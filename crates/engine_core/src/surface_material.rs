@@ -294,10 +294,26 @@ impl UnifiedMaterialAsset {
                 base.kind = other;
                 if other == SurfaceKind::Snow || other == SurfaceKind::Ice {
                     base.visual.base_color = [0.92, 0.95, 0.98, 1.0];
-                    base.visual.roughness = if other == SurfaceKind::Ice { 0.08 } else { 0.78 };
-                    base.physics.static_friction = if other == SurfaceKind::Ice { 0.12 } else { 0.35 };
-                    base.physics.dynamic_friction = if other == SurfaceKind::Ice { 0.07 } else { 0.28 };
-                    base.acoustics.absorption = if other == SurfaceKind::Snow { 0.68 } else { 0.04 };
+                    base.visual.roughness = if other == SurfaceKind::Ice {
+                        0.08
+                    } else {
+                        0.78
+                    };
+                    base.physics.static_friction = if other == SurfaceKind::Ice {
+                        0.12
+                    } else {
+                        0.35
+                    };
+                    base.physics.dynamic_friction = if other == SurfaceKind::Ice {
+                        0.07
+                    } else {
+                        0.28
+                    };
+                    base.acoustics.absorption = if other == SurfaceKind::Snow {
+                        0.68
+                    } else {
+                        0.04
+                    };
                 }
                 base
             }
@@ -382,7 +398,12 @@ impl UnifiedMaterialAsset {
         let ice_rough = wet_rough * (1.0 - ice) + 0.06 * ice;
         let roughness = (ice_rough * (1.0 - snow) + 0.78 * snow).clamp(0.04, 1.0);
 
-        let clear_coat = self.visual.clear_coat.max(wet * 0.65).max(puddle * 0.95).max(ice * 0.9);
+        let clear_coat = self
+            .visual
+            .clear_coat
+            .max(wet * 0.65)
+            .max(puddle * 0.95)
+            .max(ice * 0.9);
 
         // Friction: wet asphalt loses ~30-40% grip; ice drops toward 0.10.
         let wet_fric_scale = 1.0 - 0.35 * wet - 0.15 * puddle;
@@ -516,7 +537,14 @@ impl AutomotivePaintProfile {
             finish,
             base_color: [rgb[0], rgb[1], rgb[2], 1.0],
             secondary_pearl_color: [rgb[2], rgb[0], (rgb[1] + 0.25).min(1.0)],
-            flake_density: if matches!(finish, AutomotiveFinishKind::MetallicFlake | AutomotiveFinishKind::Pearlescent) { 0.72 } else { 0.0 },
+            flake_density: if matches!(
+                finish,
+                AutomotiveFinishKind::MetallicFlake | AutomotiveFinishKind::Pearlescent
+            ) {
+                0.72
+            } else {
+                0.0
+            },
             flake_size_um: 35.0,
             clear_coat_strength: match finish {
                 AutomotiveFinishKind::GlossClearCoat
@@ -538,7 +566,10 @@ impl AutomotivePaintProfile {
     pub fn evaluate_pbr(&self, view_angle_cos: f32) -> PbrVisualProps {
         let fresnel_shift = (1.0 - view_angle_cos.clamp(0.0, 1.0)).powi(3);
         let mut col = self.base_color;
-        if matches!(self.finish, AutomotiveFinishKind::Pearlescent | AutomotiveFinishKind::Iridescent) {
+        if matches!(
+            self.finish,
+            AutomotiveFinishKind::Pearlescent | AutomotiveFinishKind::Iridescent
+        ) {
             let t = (fresnel_shift * 0.65).clamp(0.0, 1.0);
             col[0] = col[0] * (1.0 - t) + self.secondary_pearl_color[0] * t;
             col[1] = col[1] * (1.0 - t) + self.secondary_pearl_color[1] * t;
@@ -553,7 +584,9 @@ impl AutomotivePaintProfile {
 
         let (base_metal, base_rough, aniso) = match self.finish {
             AutomotiveFinishKind::GlossClearCoat => (0.05, 0.14, 0.0),
-            AutomotiveFinishKind::MetallicFlake => (0.68 + 0.2 * self.flake_density.clamp(0.0, 1.0), 0.24, 0.0),
+            AutomotiveFinishKind::MetallicFlake => {
+                (0.68 + 0.2 * self.flake_density.clamp(0.0, 1.0), 0.24, 0.0)
+            }
             AutomotiveFinishKind::Matte => (0.08, 0.74, 0.0),
             AutomotiveFinishKind::Satin => (0.22, 0.42, 0.0),
             AutomotiveFinishKind::Pearlescent => (0.55, 0.20, 0.0),
@@ -566,8 +599,11 @@ impl AutomotivePaintProfile {
 
         let wear = self.micro_scratch_wear.clamp(0.0, 1.0);
         let wet = self.wetness.clamp(0.0, 1.0);
-        let rough = ((base_rough + wear * 0.25 + dirt * 0.35) * (1.0 - wet * 0.65)).clamp(0.02, 0.98);
-        let cc_rough = ((self.clear_coat_roughness + wear * 0.22 + dirt * 0.30) * (1.0 - wet * 0.70)).clamp(0.01, 0.95);
+        let rough =
+            ((base_rough + wear * 0.25 + dirt * 0.35) * (1.0 - wet * 0.65)).clamp(0.02, 0.98);
+        let cc_rough = ((self.clear_coat_roughness + wear * 0.22 + dirt * 0.30)
+            * (1.0 - wet * 0.70))
+            .clamp(0.01, 0.95);
 
         PbrVisualProps {
             base_color: col,

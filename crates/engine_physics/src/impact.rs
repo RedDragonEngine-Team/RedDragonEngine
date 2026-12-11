@@ -5,7 +5,8 @@
 //! normal impulse, and structural outcome (`Rebound`, `Slide`, `PlasticDent`, `Crack`, `FractureShatter`).
 
 use crate::materials::{
-    ImpactEffectProfile, MaterialInteraction, MaterialInteractionMatrix, MaterialKind, PhysicalMaterial,
+    ImpactEffectProfile, MaterialInteraction, MaterialInteractionMatrix, MaterialKind,
+    PhysicalMaterial,
 };
 use engine_core::material::Material;
 use engine_core::world::EntityId;
@@ -76,7 +77,11 @@ pub fn shattered_entity_ids(report: &ImpactReport) -> Vec<EntityId> {
     ]
     .into_iter()
     .filter_map(|(entity, outcome)| {
-        if outcome == ImpactOutcome::FractureShatter { entity } else { None }
+        if outcome == ImpactOutcome::FractureShatter {
+            entity
+        } else {
+            None
+        }
     })
     .collect()
 }
@@ -157,10 +162,22 @@ fn analyze_impact_with_profiles(
     } else {
         Vec3::Y
     };
-    let n = if n.length_squared() < 1e-6 { Vec3::Y } else { n };
+    let n = if n.length_squared() < 1e-6 {
+        Vec3::Y
+    } else {
+        n
+    };
 
-    let va = if input.vel_a.is_finite() { input.vel_a } else { Vec3::ZERO };
-    let vb = if input.vel_b.is_finite() { input.vel_b } else { Vec3::ZERO };
+    let va = if input.vel_a.is_finite() {
+        input.vel_a
+    } else {
+        Vec3::ZERO
+    };
+    let vb = if input.vel_b.is_finite() {
+        input.vel_b
+    } else {
+        Vec3::ZERO
+    };
     let rel_vel = va - vb;
     let vn = rel_vel.dot(n).abs();
     let vt_vec = rel_vel - n * rel_vel.dot(n);
@@ -168,8 +185,16 @@ fn analyze_impact_with_profiles(
     let speed = rel_vel.length().max(1e-6);
     let incidence_angle_deg = (vn / speed).clamp(0.0, 1.0).acos().to_degrees();
 
-    let inv_ma = if input.mass_a_kg.is_finite() && input.mass_a_kg > 0.0 { 1.0 / input.mass_a_kg } else { 0.0 };
-    let inv_mb = if input.mass_b_kg.is_finite() && input.mass_b_kg > 0.0 { 1.0 / input.mass_b_kg } else { 0.0 };
+    let inv_ma = if input.mass_a_kg.is_finite() && input.mass_a_kg > 0.0 {
+        1.0 / input.mass_a_kg
+    } else {
+        0.0
+    };
+    let inv_mb = if input.mass_b_kg.is_finite() && input.mass_b_kg > 0.0 {
+        1.0 / input.mass_b_kg
+    } else {
+        0.0
+    };
     let inv_sum = inv_ma + inv_mb;
     let eff_mass = if inv_sum > 1e-9 { 1.0 / inv_sum } else { 0.0 };
 
@@ -194,7 +219,8 @@ fn analyze_impact_with_profiles(
                 (ImpactOutcome::PlasticDent, dmg * 0.45)
             }
         } else if mat.brittleness < 0.35
-            && classification_energy_j >= (mat.yield_strength_mpa * 0.02).clamp(0.5, eff_fracture * 0.75)
+            && classification_energy_j
+                >= (mat.yield_strength_mpa * 0.02).clamp(0.5, eff_fracture * 0.75)
         {
             let dmg = (classification_energy_j / eff_fracture * 0.45).clamp(0.01, 0.45);
             (ImpactOutcome::PlasticDent, dmg)
@@ -220,11 +246,7 @@ fn analyze_impact_with_profiles(
     } else {
         mat_b.effect_profile
     };
-    let audio_tag = format!(
-        "impact_{:?}_{:?}",
-        input.material_a, input.material_b
-    )
-    .to_lowercase();
+    let audio_tag = format!("impact_{:?}_{:?}", input.material_a, input.material_b).to_lowercase();
 
     ImpactReport {
         entity_a: input.entity_a,
@@ -392,8 +414,7 @@ mod tests {
             },
         );
 
-        let report =
-            analyze_impact_with_core_materials_and_matrix(&input, &steel, &stone, &matrix);
+        let report = analyze_impact_with_core_materials_and_matrix(&input, &steel, &stone, &matrix);
         assert_eq!(report.combined_friction, 0.17);
         assert_eq!(report.combined_restitution, 0.11);
         assert!(report.absorbed_energy_j > 0.0);
@@ -466,7 +487,10 @@ mod tests {
         let matrix = MaterialInteractionMatrix::default();
         let dry = matrix.resolve(MaterialKind::Rubber, MaterialKind::Asphalt);
         let wet = matrix.resolve(MaterialKind::Rubber, MaterialKind::AsphaltWet);
-        assert!(dry.dynamic_friction > wet.dynamic_friction, "wet asphalt must reduce rubber grip");
+        assert!(
+            dry.dynamic_friction > wet.dynamic_friction,
+            "wet asphalt must reduce rubber grip"
+        );
 
         // High-speed Metal vs Glass -> Glass shatters
         let glass_hit = analyze_impact(&ImpactInput {

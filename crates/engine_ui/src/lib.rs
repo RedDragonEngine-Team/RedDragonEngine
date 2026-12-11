@@ -28,15 +28,15 @@ pub mod paint;
 pub mod prefab;
 pub mod responsive;
 pub mod style;
-pub mod text_i18n;
-pub mod typography;
-pub mod world_space;
 #[cfg(test)]
 mod tests_framework;
 #[cfg(test)]
 mod tests_mandato13;
 #[cfg(test)]
 mod tests_mandato13b;
+pub mod text_i18n;
+pub mod typography;
+pub mod world_space;
 
 use engine_core::EngineContext;
 use serde::{Deserialize, Serialize};
@@ -68,7 +68,12 @@ impl UiColor {
         [self.r, self.g, self.b, self.a]
     }
     pub fn from_array(a: [f32; 4]) -> Self {
-        Self { r: a[0], g: a[1], b: a[2], a: a[3] }
+        Self {
+            r: a[0],
+            g: a[1],
+            b: a[2],
+            a: a[3],
+        }
     }
 }
 
@@ -163,16 +168,47 @@ impl Default for WidgetStyle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ShapeKind {
     Rectangle,
-    RoundedRect { radius: f32 },
-    Circle { radius: f32 },
+    RoundedRect {
+        radius: f32,
+    },
+    Circle {
+        radius: f32,
+    },
     Ellipse,
-    Line { end_offset: [f32; 2], thickness: f32 },
-    Polygon { points: Vec<[f32; 2]> },
-    Arc { radius: f32, start_deg: f32, end_deg: f32, thickness: f32 },
-    Ring { inner_radius: f32, outer_radius: f32 },
-    Sector { radius: f32, start_deg: f32, end_deg: f32 },
-    Polyline { points: Vec<[f32; 2]>, thickness: f32, closed: bool },
-    Bezier { p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], thickness: f32 },
+    Line {
+        end_offset: [f32; 2],
+        thickness: f32,
+    },
+    Polygon {
+        points: Vec<[f32; 2]>,
+    },
+    Arc {
+        radius: f32,
+        start_deg: f32,
+        end_deg: f32,
+        thickness: f32,
+    },
+    Ring {
+        inner_radius: f32,
+        outer_radius: f32,
+    },
+    Sector {
+        radius: f32,
+        start_deg: f32,
+        end_deg: f32,
+    },
+    Polyline {
+        points: Vec<[f32; 2]>,
+        thickness: f32,
+        closed: bool,
+    },
+    Bezier {
+        p0: [f32; 2],
+        p1: [f32; 2],
+        p2: [f32; 2],
+        p3: [f32; 2],
+        thickness: f32,
+    },
 }
 
 impl ShapeKind {
@@ -212,13 +248,20 @@ impl ShapeKind {
                 let ny = (y - cy) / ry;
                 nx * nx + ny * ny <= 1.0
             }
-            Self::Ring { inner_radius, outer_radius } => {
+            Self::Ring {
+                inner_radius,
+                outer_radius,
+            } => {
                 let dx = x - cx;
                 let dy = y - cy;
                 let d2 = dx * dx + dy * dy;
                 d2 >= inner_radius * inner_radius && d2 <= outer_radius * outer_radius
             }
-            Self::Sector { radius, start_deg, end_deg } => {
+            Self::Sector {
+                radius,
+                start_deg,
+                end_deg,
+            } => {
                 let dx = x - cx;
                 let dy = y - cy;
                 if dx * dx + dy * dy > radius * radius {
@@ -226,7 +269,12 @@ impl ShapeKind {
                 }
                 angle_in_arc(dy.atan2(dx).to_degrees(), *start_deg, *end_deg)
             }
-            Self::Arc { radius, start_deg, end_deg, thickness } => {
+            Self::Arc {
+                radius,
+                start_deg,
+                end_deg,
+                thickness,
+            } => {
                 let dx = x - cx;
                 let dy = y - cy;
                 let d = dx.hypot(dy);
@@ -236,7 +284,10 @@ impl ShapeKind {
                 }
                 angle_in_arc(dy.atan2(dx).to_degrees(), *start_deg, *end_deg)
             }
-            Self::Line { end_offset, thickness } => {
+            Self::Line {
+                end_offset,
+                thickness,
+            } => {
                 let p0 = [rect.x, rect.y];
                 let p1 = [rect.x + end_offset[0], rect.y + end_offset[1]];
                 point_segment_dist_sq([x, y], p0, p1) <= (thickness * 0.5).max(2.0).powi(2)
@@ -262,7 +313,11 @@ impl ShapeKind {
                 }
                 inside
             }
-            Self::Polyline { points, thickness, closed } => {
+            Self::Polyline {
+                points,
+                thickness,
+                closed,
+            } => {
                 if points.len() < 2 {
                     return false;
                 }
@@ -283,7 +338,13 @@ impl ShapeKind {
                 }
                 false
             }
-            Self::Bezier { p0, p1, p2, p3, thickness } => {
+            Self::Bezier {
+                p0,
+                p1,
+                p2,
+                p3,
+                thickness,
+            } => {
                 let thresh2 = (thickness * 0.5).max(2.0).powi(2);
                 let lx = x - rect.x;
                 let ly = y - rect.y;
@@ -303,7 +364,13 @@ impl ShapeKind {
     }
 }
 
-pub fn eval_cubic_bezier(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], t: f32) -> [f32; 2] {
+pub fn eval_cubic_bezier(
+    p0: [f32; 2],
+    p1: [f32; 2],
+    p2: [f32; 2],
+    p3: [f32; 2],
+    t: f32,
+) -> [f32; 2] {
     let u = 1.0 - t;
     let uu = u * u;
     let tt = t * t;
@@ -352,51 +419,192 @@ pub enum WidgetKind {
     // Layout containers
     Canvas,
     HudLayer,
-    HorizontalBox { spacing: f32 },
-    VerticalBox { spacing: f32 },
-    GridPanel { columns: usize, spacing: f32 },
-    ScrollBox { horizontal: bool, spacing: f32 },
+    HorizontalBox {
+        spacing: f32,
+    },
+    VerticalBox {
+        spacing: f32,
+    },
+    GridPanel {
+        columns: usize,
+        spacing: f32,
+    },
+    ScrollBox {
+        horizontal: bool,
+        spacing: f32,
+    },
     Overlay,
-    Border { padding: f32 },
-    ScaleBox { stretch_mode: String },
-    SizeBox { min_width: f32, min_height: f32 },
-    WrapBox { spacing: f32 },
-    WidgetSwitcher { active_index: usize },
-    BackgroundBlur { blur_strength: f32, tint: UiColor },
+    Border {
+        padding: f32,
+    },
+    ScaleBox {
+        stretch_mode: String,
+    },
+    SizeBox {
+        min_width: f32,
+        min_height: f32,
+    },
+    WrapBox {
+        spacing: f32,
+    },
+    WidgetSwitcher {
+        active_index: usize,
+    },
+    BackgroundBlur {
+        blur_strength: f32,
+        tint: UiColor,
+    },
 
     // Panels, Windows & Modals
-    Panel { title: Option<String> },
-    Window { title: String, draggable: bool, closable: bool },
-    Modal { title: String, backdrop_opacity: f32 },
+    Panel {
+        title: Option<String>,
+    },
+    Window {
+        title: String,
+        draggable: bool,
+        closable: bool,
+    },
+    Modal {
+        title: String,
+        backdrop_opacity: f32,
+    },
 
     // Interactive Controls & Data Widgets
-    Button { label: String, on_click_hook: String },
-    Text { content: String, font_size: f32, color: UiColor },
-    RichText { content: String, font_size: f32, color: UiColor, highlight_color: UiColor },
-    TextInput { text: String, placeholder: String, on_submit_hook: String },
-    SpinBox { value: f32, min: f32, max: f32, step: f32, on_change_hook: String },
-    ComboBox { options: Vec<String>, selected_index: usize, on_change_hook: String },
-    ProgressBar { value: f32, min: f32, max: f32, fill_color: UiColor, show_label: bool },
-    RadialGauge { value: f32, min: f32, max: f32, fill_color: UiColor, thickness: f32, label: String },
-    Slider { value: f32, min: f32, max: f32, on_change_hook: String },
-    Checkbox { checked: bool, label: String, on_toggle_hook: String },
-    ToggleSwitch { on: bool, label: String, on_color: UiColor, on_toggle_hook: String },
-    KeybindButton { action_name: String, key_label: String, on_rebind_hook: String },
-    CircularThrobber { speed: f32, radius: f32, color: UiColor, label: String },
-    ListView { items: Vec<String>, selected_index: usize, on_select_hook: String },
-    TabBar { tabs: Vec<String>, active_tab: usize, on_tab_hook: String },
-    Slot { slot_index: u32, item_id: Option<String>, count: u32, icon: Option<String> },
-    ActionHotbar { slot_count: usize, active_slot: usize },
-    Minimap { zoom: f32, show_player_arrow: bool, show_grid: bool, radar_color: UiColor },
-    Crosshair { style: String, size: f32, gap: f32, thickness: f32, color: UiColor },
-    CompassBar { heading_deg: f32, show_markers: bool, accent_color: UiColor },
-    NotificationToast { title: String, subtitle: String, accent_color: UiColor },
-    Image { asset_path: String, tint: UiColor },
-    Divider { horizontal: bool, thickness: f32 },
+    Button {
+        label: String,
+        on_click_hook: String,
+    },
+    Text {
+        content: String,
+        font_size: f32,
+        color: UiColor,
+    },
+    RichText {
+        content: String,
+        font_size: f32,
+        color: UiColor,
+        highlight_color: UiColor,
+    },
+    TextInput {
+        text: String,
+        placeholder: String,
+        on_submit_hook: String,
+    },
+    SpinBox {
+        value: f32,
+        min: f32,
+        max: f32,
+        step: f32,
+        on_change_hook: String,
+    },
+    ComboBox {
+        options: Vec<String>,
+        selected_index: usize,
+        on_change_hook: String,
+    },
+    ProgressBar {
+        value: f32,
+        min: f32,
+        max: f32,
+        fill_color: UiColor,
+        show_label: bool,
+    },
+    RadialGauge {
+        value: f32,
+        min: f32,
+        max: f32,
+        fill_color: UiColor,
+        thickness: f32,
+        label: String,
+    },
+    Slider {
+        value: f32,
+        min: f32,
+        max: f32,
+        on_change_hook: String,
+    },
+    Checkbox {
+        checked: bool,
+        label: String,
+        on_toggle_hook: String,
+    },
+    ToggleSwitch {
+        on: bool,
+        label: String,
+        on_color: UiColor,
+        on_toggle_hook: String,
+    },
+    KeybindButton {
+        action_name: String,
+        key_label: String,
+        on_rebind_hook: String,
+    },
+    CircularThrobber {
+        speed: f32,
+        radius: f32,
+        color: UiColor,
+        label: String,
+    },
+    ListView {
+        items: Vec<String>,
+        selected_index: usize,
+        on_select_hook: String,
+    },
+    TabBar {
+        tabs: Vec<String>,
+        active_tab: usize,
+        on_tab_hook: String,
+    },
+    Slot {
+        slot_index: u32,
+        item_id: Option<String>,
+        count: u32,
+        icon: Option<String>,
+    },
+    ActionHotbar {
+        slot_count: usize,
+        active_slot: usize,
+    },
+    Minimap {
+        zoom: f32,
+        show_player_arrow: bool,
+        show_grid: bool,
+        radar_color: UiColor,
+    },
+    Crosshair {
+        style: String,
+        size: f32,
+        gap: f32,
+        thickness: f32,
+        color: UiColor,
+    },
+    CompassBar {
+        heading_deg: f32,
+        show_markers: bool,
+        accent_color: UiColor,
+    },
+    NotificationToast {
+        title: String,
+        subtitle: String,
+        accent_color: UiColor,
+    },
+    Image {
+        asset_path: String,
+        tint: UiColor,
+    },
+    Divider {
+        horizontal: bool,
+        thickness: f32,
+    },
     Spacer,
 
     // Vector Shapes
-    Shape { kind: ShapeKind, fill: UiColor, stroke: UiColor, stroke_width: f32 },
+    Shape {
+        kind: ShapeKind,
+        fill: UiColor,
+        stroke: UiColor,
+        stroke_width: f32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -523,14 +731,21 @@ impl UiTree {
     pub fn trigger_click(&self, widget_id: WidgetId, ctx: &EngineContext) {
         if let Some(w) = self.widgets.get(&widget_id) {
             match &w.kind {
-                WidgetKind::Button { on_click_hook, label } => {
+                WidgetKind::Button {
+                    on_click_hook,
+                    label,
+                } => {
                     ctx.hooks.do_action(
                         on_click_hook,
                         "engine_ui",
                         &json!({ "widget_id": widget_id.to_string(), "name": w.name, "label": label }),
                     );
                 }
-                WidgetKind::Checkbox { checked, on_toggle_hook, label } => {
+                WidgetKind::Checkbox {
+                    checked,
+                    on_toggle_hook,
+                    label,
+                } => {
                     ctx.hooks.do_action(
                         on_toggle_hook,
                         "engine_ui",
@@ -559,7 +774,12 @@ impl UiTree {
     /// Resolve anchors, Flex/Grid layout containers, data bindings, and z-order into a draw list.
     pub fn build_draw_list(&self, viewport_w: f32, viewport_h: f32) -> Vec<UiDrawCommand> {
         let mut list = Vec::new();
-        let vp = UiRect { x: 0.0, y: 0.0, width: viewport_w, height: viewport_h };
+        let vp = UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: viewport_w,
+            height: viewport_h,
+        };
         for &root in &self.roots {
             self.collect_draw(root, vp, 1.0, None, &mut list);
         }
@@ -581,7 +801,8 @@ impl UiTree {
         if !w.visible {
             return;
         }
-        let resolved = override_rect.unwrap_or_else(|| resolve_anchor(w.anchor, w.rect, parent_rect));
+        let resolved =
+            override_rect.unwrap_or_else(|| resolve_anchor(w.anchor, w.rect, parent_rect));
         let opacity = (parent_opacity * w.style.opacity).clamp(0.0, 1.0);
 
         // Apply live data-binding if present
@@ -673,16 +894,29 @@ impl UiTree {
                     }
                 }
             }
-            WidgetKind::ScrollBox { horizontal, spacing } => {
+            WidgetKind::ScrollBox {
+                horizontal,
+                spacing,
+            } => {
                 let mut cursor = if horizontal { inner.x } else { inner.y };
                 for &child_id in &w.children {
                     if let Some(cw) = self.widgets.get(&child_id) {
                         let cr = if horizontal {
-                            let r = UiRect { x: cursor, y: inner.y, width: cw.rect.width, height: cw.rect.height };
+                            let r = UiRect {
+                                x: cursor,
+                                y: inner.y,
+                                width: cw.rect.width,
+                                height: cw.rect.height,
+                            };
                             cursor += cw.rect.width + spacing;
                             r
                         } else {
-                            let r = UiRect { x: inner.x, y: cursor, width: cw.rect.width, height: cw.rect.height };
+                            let r = UiRect {
+                                x: inner.x,
+                                y: cursor,
+                                width: cw.rect.width,
+                                height: cw.rect.height,
+                            };
                             cursor += cw.rect.height + spacing;
                             r
                         };
@@ -702,7 +936,12 @@ impl UiTree {
                             cy += row_h + spacing;
                             row_h = 0.0;
                         }
-                        let cr = UiRect { x: cx, y: cy, width: cw.rect.width, height: cw.rect.height };
+                        let cr = UiRect {
+                            x: cx,
+                            y: cy,
+                            width: cw.rect.width,
+                            height: cw.rect.height,
+                        };
                         cx += cw.rect.width + spacing;
                         row_h = row_h.max(cw.rect.height);
                         self.collect_draw(child_id, inner, opacity, Some(cr), out);
@@ -714,7 +953,11 @@ impl UiTree {
                     self.collect_draw(child_id, inner, opacity, None, out);
                 }
             }
-            WidgetKind::Overlay | WidgetKind::Border { .. } | WidgetKind::ScaleBox { .. } | WidgetKind::SizeBox { .. } | WidgetKind::BackgroundBlur { .. } => {
+            WidgetKind::Overlay
+            | WidgetKind::Border { .. }
+            | WidgetKind::ScaleBox { .. }
+            | WidgetKind::SizeBox { .. }
+            | WidgetKind::BackgroundBlur { .. } => {
                 for &child_id in &w.children {
                     self.collect_draw(child_id, inner, opacity, None, out);
                 }
@@ -733,7 +976,12 @@ impl UiTree {
             Widget::new(
                 "PlayerHUD",
                 WidgetKind::HudLayer,
-                UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
             )
             .with_anchor(Anchor::Stretch),
         );
@@ -749,7 +997,12 @@ impl UiTree {
                     fill_color: UiColor::rgba(0.18, 0.80, 0.35, 1.0),
                     show_label: true,
                 },
-                UiRect { x: 20.0, y: 44.0, width: 220.0, height: 22.0 },
+                UiRect {
+                    x: 20.0,
+                    y: 44.0,
+                    width: 220.0,
+                    height: 22.0,
+                },
             )
             .with_binding("player.hp")
             .with_z(10),
@@ -766,7 +1019,12 @@ impl UiTree {
                     fill_color: UiColor::rgba(0.15, 0.62, 0.95, 1.0),
                     show_label: true,
                 },
-                UiRect { x: 20.0, y: 72.0, width: 185.0, height: 16.0 },
+                UiRect {
+                    x: 20.0,
+                    y: 72.0,
+                    width: 185.0,
+                    height: 16.0,
+                },
             )
             .with_binding("player.stamina")
             .with_z(10),
@@ -777,7 +1035,12 @@ impl UiTree {
             Widget::new(
                 "QuickSlotBar",
                 WidgetKind::HorizontalBox { spacing: 8.0 },
-                UiRect { x: 20.0, y: -74.0, width: 240.0, height: 58.0 },
+                UiRect {
+                    x: 20.0,
+                    y: -74.0,
+                    width: 240.0,
+                    height: 58.0,
+                },
             )
             .with_anchor(Anchor::BottomLeft)
             .with_z(10),
@@ -798,7 +1061,12 @@ impl UiTree {
                         count: if i < 2 { 1 } else { 0 },
                         icon: None,
                     },
-                    UiRect { x: 0.0, y: 0.0, width: 48.0, height: 48.0 },
+                    UiRect {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 48.0,
+                        height: 48.0,
+                    },
                 )
                 .with_z(11),
             );
@@ -811,8 +1079,16 @@ impl UiTree {
         let modal = self.add_root(
             Widget::new(
                 "InventoryModal",
-                WidgetKind::Modal { title: "Inventory (GridPanel)".into(), backdrop_opacity: 0.45 },
-                UiRect { x: 0.0, y: 0.0, width: 290.0, height: 225.0 },
+                WidgetKind::Modal {
+                    title: "Inventory (GridPanel)".into(),
+                    backdrop_opacity: 0.45,
+                },
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 290.0,
+                    height: 225.0,
+                },
             )
             .with_anchor(Anchor::Center)
             .with_z(50),
@@ -821,8 +1097,16 @@ impl UiTree {
             modal,
             Widget::new(
                 "InventoryGrid",
-                WidgetKind::GridPanel { columns: 4, spacing: 8.0 },
-                UiRect { x: 14.0, y: 36.0, width: 260.0, height: 130.0 },
+                WidgetKind::GridPanel {
+                    columns: 4,
+                    spacing: 8.0,
+                },
+                UiRect {
+                    x: 14.0,
+                    y: 36.0,
+                    width: 260.0,
+                    height: 130.0,
+                },
             )
             .with_z(51),
         );
@@ -837,7 +1121,12 @@ impl UiTree {
                         count: if i == 0 { 2 } else { 0 },
                         icon: None,
                     },
-                    UiRect { x: 0.0, y: 0.0, width: 52.0, height: 52.0 },
+                    UiRect {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 52.0,
+                        height: 52.0,
+                    },
                 )
                 .with_z(52),
             );
@@ -850,7 +1139,12 @@ impl UiTree {
                     label: "Use Selected Item".into(),
                     on_click_hook: "ui.inventory_use".into(),
                 },
-                UiRect { x: 16.0, y: 184.0, width: 258.0, height: 28.0 },
+                UiRect {
+                    x: 16.0,
+                    y: 184.0,
+                    width: 258.0,
+                    height: 28.0,
+                },
             )
             .with_z(52),
         );
@@ -860,13 +1154,27 @@ impl UiTree {
     /// Preset 3: AAA Main Menu Template (Title, Play, Settings, Quit + Quality Dropdown).
     pub fn create_main_menu_template(&mut self) -> WidgetId {
         let root = self.add_root(
-            Widget::new("MainMenuCanvas", WidgetKind::Canvas, UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 })
-                .with_anchor(Anchor::Stretch),
+            Widget::new(
+                "MainMenuCanvas",
+                WidgetKind::Canvas,
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
+            )
+            .with_anchor(Anchor::Stretch),
         );
         let mut panel = Widget::new(
             "MenuPanel",
             WidgetKind::Panel { title: None },
-            UiRect { x: 72.0, y: 0.0, width: 320.0, height: 420.0 },
+            UiRect {
+                x: 72.0,
+                y: 0.0,
+                width: 320.0,
+                height: 420.0,
+            },
         )
         .with_anchor(Anchor::CenterLeft)
         .with_z(10);
@@ -880,8 +1188,17 @@ impl UiTree {
             panel_id,
             Widget::new(
                 "GameTitle",
-                WidgetKind::Text { content: "PROJECT ENGINE".into(), font_size: 26.0, color: UiColor::WHITE },
-                UiRect { x: 24.0, y: 28.0, width: 270.0, height: 34.0 },
+                WidgetKind::Text {
+                    content: "PROJECT ENGINE".into(),
+                    font_size: 26.0,
+                    color: UiColor::WHITE,
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 28.0,
+                    width: 270.0,
+                    height: 34.0,
+                },
             )
             .with_z(11),
         );
@@ -889,16 +1206,32 @@ impl UiTree {
             panel_id,
             Widget::new(
                 "TitleDivider",
-                WidgetKind::Divider { horizontal: true, thickness: 2.0 },
-                UiRect { x: 24.0, y: 70.0, width: 270.0, height: 4.0 },
+                WidgetKind::Divider {
+                    horizontal: true,
+                    thickness: 2.0,
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 70.0,
+                    width: 270.0,
+                    height: 4.0,
+                },
             )
             .with_z(11),
         );
 
         let mut btn_play = Widget::new(
             "Btn_Continue",
-            WidgetKind::Button { label: "PLAY GAME".into(), on_click_hook: "ui.menu_play".into() },
-            UiRect { x: 24.0, y: 96.0, width: 270.0, height: 42.0 },
+            WidgetKind::Button {
+                label: "PLAY GAME".into(),
+                on_click_hook: "ui.menu_play".into(),
+            },
+            UiRect {
+                x: 24.0,
+                y: 96.0,
+                width: 270.0,
+                height: 42.0,
+            },
         )
         .with_z(11);
         btn_play.style.background = UiColor::ACCENT;
@@ -909,8 +1242,16 @@ impl UiTree {
             panel_id,
             Widget::new(
                 "Btn_LoadGame",
-                WidgetKind::Button { label: "LOAD LEVEL".into(), on_click_hook: "ui.menu_load".into() },
-                UiRect { x: 24.0, y: 150.0, width: 270.0, height: 38.0 },
+                WidgetKind::Button {
+                    label: "LOAD LEVEL".into(),
+                    on_click_hook: "ui.menu_load".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 150.0,
+                    width: 270.0,
+                    height: 38.0,
+                },
             )
             .with_z(11),
         );
@@ -923,7 +1264,12 @@ impl UiTree {
                     selected_index: 0,
                     on_change_hook: "ui.quality_changed".into(),
                 },
-                UiRect { x: 24.0, y: 204.0, width: 270.0, height: 34.0 },
+                UiRect {
+                    x: 24.0,
+                    y: 204.0,
+                    width: 270.0,
+                    height: 34.0,
+                },
             )
             .with_z(11),
         );
@@ -936,7 +1282,12 @@ impl UiTree {
                     placeholder: "Enter player name...".into(),
                     on_submit_hook: "ui.profile_submit".into(),
                 },
-                UiRect { x: 24.0, y: 254.0, width: 270.0, height: 34.0 },
+                UiRect {
+                    x: 24.0,
+                    y: 254.0,
+                    width: 270.0,
+                    height: 34.0,
+                },
             )
             .with_z(11),
         );
@@ -944,8 +1295,16 @@ impl UiTree {
             panel_id,
             Widget::new(
                 "Btn_Quit",
-                WidgetKind::Button { label: "QUIT TO DESKTOP".into(), on_click_hook: "ui.menu_quit".into() },
-                UiRect { x: 24.0, y: 350.0, width: 270.0, height: 38.0 },
+                WidgetKind::Button {
+                    label: "QUIT TO DESKTOP".into(),
+                    on_click_hook: "ui.menu_quit".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 350.0,
+                    width: 270.0,
+                    height: 38.0,
+                },
             )
             .with_z(11),
         );
@@ -955,8 +1314,17 @@ impl UiTree {
     /// Preset 4: Modern RPG Radial HUD (Radial HP Gauge, Stamina Bar, Quest Tracker, Quickbar).
     pub fn create_rpg_hud_template(&mut self) -> WidgetId {
         let root = self.add_root(
-            Widget::new("RpgHudCanvas", WidgetKind::HudLayer, UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 })
-                .with_anchor(Anchor::Stretch),
+            Widget::new(
+                "RpgHudCanvas",
+                WidgetKind::HudLayer,
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1280.0,
+                    height: 720.0,
+                },
+            )
+            .with_anchor(Anchor::Stretch),
         );
         self.add_child(
             root,
@@ -970,7 +1338,12 @@ impl UiTree {
                     thickness: 10.0,
                     label: "HP".into(),
                 },
-                UiRect { x: 24.0, y: 24.0, width: 92.0, height: 92.0 },
+                UiRect {
+                    x: 24.0,
+                    y: 24.0,
+                    width: 92.0,
+                    height: 92.0,
+                },
             )
             .with_binding("player.hp")
             .with_z(12),
@@ -986,15 +1359,27 @@ impl UiTree {
                     fill_color: UiColor::rgba(0.18, 0.62, 0.96, 1.0),
                     show_label: true,
                 },
-                UiRect { x: 128.0, y: 58.0, width: 190.0, height: 22.0 },
+                UiRect {
+                    x: 128.0,
+                    y: 58.0,
+                    width: 190.0,
+                    height: 22.0,
+                },
             )
             .with_binding("player.stamina")
             .with_z(12),
         );
         let mut quest_panel = Widget::new(
             "QuestTracker",
-            WidgetKind::Panel { title: Some("ACTIVE QUEST".into()) },
-            UiRect { x: -24.0, y: 24.0, width: 250.0, height: 84.0 },
+            WidgetKind::Panel {
+                title: Some("ACTIVE QUEST".into()),
+            },
+            UiRect {
+                x: -24.0,
+                y: 24.0,
+                width: 250.0,
+                height: 84.0,
+            },
         )
         .with_anchor(Anchor::TopRight)
         .with_z(12);
@@ -1009,7 +1394,12 @@ impl UiTree {
                     font_size: 13.0,
                     color: UiColor::rgba(0.95, 0.85, 0.45, 1.0),
                 },
-                UiRect { x: 10.0, y: 34.0, width: 230.0, height: 22.0 },
+                UiRect {
+                    x: 10.0,
+                    y: 34.0,
+                    width: 230.0,
+                    height: 22.0,
+                },
             )
             .with_z(13),
         );
@@ -1021,8 +1411,16 @@ impl UiTree {
         let modal = self.add_root(
             Widget::new(
                 "PauseModal",
-                WidgetKind::Modal { title: "GAME PAUSED".into(), backdrop_opacity: 0.55 },
-                UiRect { x: 0.0, y: 0.0, width: 320.0, height: 250.0 },
+                WidgetKind::Modal {
+                    title: "GAME PAUSED".into(),
+                    backdrop_opacity: 0.55,
+                },
+                UiRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 320.0,
+                    height: 250.0,
+                },
             )
             .with_anchor(Anchor::Center)
             .with_z(80),
@@ -1031,8 +1429,16 @@ impl UiTree {
             modal,
             Widget::new(
                 "Btn_Resume",
-                WidgetKind::Button { label: "RESUME".into(), on_click_hook: "ui.pause_resume".into() },
-                UiRect { x: 24.0, y: 44.0, width: 272.0, height: 36.0 },
+                WidgetKind::Button {
+                    label: "RESUME".into(),
+                    on_click_hook: "ui.pause_resume".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 44.0,
+                    width: 272.0,
+                    height: 36.0,
+                },
             )
             .with_z(81),
         );
@@ -1040,8 +1446,18 @@ impl UiTree {
             modal,
             Widget::new(
                 "MasterVolume",
-                WidgetKind::Slider { value: 0.8, min: 0.0, max: 1.0, on_change_hook: "audio.master_volume".into() },
-                UiRect { x: 24.0, y: 102.0, width: 272.0, height: 26.0 },
+                WidgetKind::Slider {
+                    value: 0.8,
+                    min: 0.0,
+                    max: 1.0,
+                    on_change_hook: "audio.master_volume".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 102.0,
+                    width: 272.0,
+                    height: 26.0,
+                },
             )
             .with_z(81),
         );
@@ -1049,8 +1465,17 @@ impl UiTree {
             modal,
             Widget::new(
                 "Chk_Subtitles",
-                WidgetKind::Checkbox { checked: true, label: "Show Subtitles".into(), on_toggle_hook: "ui.subtitles".into() },
-                UiRect { x: 24.0, y: 144.0, width: 200.0, height: 24.0 },
+                WidgetKind::Checkbox {
+                    checked: true,
+                    label: "Show Subtitles".into(),
+                    on_toggle_hook: "ui.subtitles".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 144.0,
+                    width: 200.0,
+                    height: 24.0,
+                },
             )
             .with_z(81),
         );
@@ -1058,8 +1483,16 @@ impl UiTree {
             modal,
             Widget::new(
                 "Btn_ExitMenu",
-                WidgetKind::Button { label: "RETURN TO MAIN MENU".into(), on_click_hook: "ui.pause_exit".into() },
-                UiRect { x: 24.0, y: 192.0, width: 272.0, height: 36.0 },
+                WidgetKind::Button {
+                    label: "RETURN TO MAIN MENU".into(),
+                    on_click_hook: "ui.pause_exit".into(),
+                },
+                UiRect {
+                    x: 24.0,
+                    y: 192.0,
+                    width: 272.0,
+                    height: 36.0,
+                },
             )
             .with_z(81),
         );
@@ -1069,15 +1502,51 @@ impl UiTree {
 
 fn resolve_anchor(anchor: Anchor, local: UiRect, parent: UiRect) -> UiRect {
     match anchor {
-        Anchor::TopLeft => UiRect { x: parent.x + local.x, y: parent.y + local.y, ..local },
-        Anchor::TopCenter => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + local.y, ..local },
-        Anchor::TopRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + local.y, ..local },
-        Anchor::CenterLeft => UiRect { x: parent.x + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
-        Anchor::Center => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
-        Anchor::CenterRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + (parent.height - local.height) * 0.5 + local.y, ..local },
-        Anchor::BottomLeft => UiRect { x: parent.x + local.x, y: parent.y + parent.height + local.y, ..local },
-        Anchor::BottomCenter => UiRect { x: parent.x + (parent.width - local.width) * 0.5 + local.x, y: parent.y + parent.height + local.y, ..local },
-        Anchor::BottomRight => UiRect { x: parent.x + parent.width - local.width + local.x, y: parent.y + parent.height + local.y, ..local },
+        Anchor::TopLeft => UiRect {
+            x: parent.x + local.x,
+            y: parent.y + local.y,
+            ..local
+        },
+        Anchor::TopCenter => UiRect {
+            x: parent.x + (parent.width - local.width) * 0.5 + local.x,
+            y: parent.y + local.y,
+            ..local
+        },
+        Anchor::TopRight => UiRect {
+            x: parent.x + parent.width - local.width + local.x,
+            y: parent.y + local.y,
+            ..local
+        },
+        Anchor::CenterLeft => UiRect {
+            x: parent.x + local.x,
+            y: parent.y + (parent.height - local.height) * 0.5 + local.y,
+            ..local
+        },
+        Anchor::Center => UiRect {
+            x: parent.x + (parent.width - local.width) * 0.5 + local.x,
+            y: parent.y + (parent.height - local.height) * 0.5 + local.y,
+            ..local
+        },
+        Anchor::CenterRight => UiRect {
+            x: parent.x + parent.width - local.width + local.x,
+            y: parent.y + (parent.height - local.height) * 0.5 + local.y,
+            ..local
+        },
+        Anchor::BottomLeft => UiRect {
+            x: parent.x + local.x,
+            y: parent.y + parent.height + local.y,
+            ..local
+        },
+        Anchor::BottomCenter => UiRect {
+            x: parent.x + (parent.width - local.width) * 0.5 + local.x,
+            y: parent.y + parent.height + local.y,
+            ..local
+        },
+        Anchor::BottomRight => UiRect {
+            x: parent.x + parent.width - local.width + local.x,
+            y: parent.y + parent.height + local.y,
+            ..local
+        },
         Anchor::Stretch => parent,
     }
 }

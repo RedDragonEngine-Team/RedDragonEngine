@@ -5,10 +5,18 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::ik_blend::{blend_poses_layered, solve_fabrik, solve_look_at, solve_two_bone_ik, BlendSpace2D, BoneMask};
-    use crate::motion_ai::{edit_clip_by_instruction, generate_clip_from_prompt, FacialExpression, FacialRigState, MotionDatabase, MotionFeature};
+    use crate::ik_blend::{
+        blend_poses_layered, solve_fabrik, solve_look_at, solve_two_bone_ik, BlendSpace2D, BoneMask,
+    };
+    use crate::motion_ai::{
+        edit_clip_by_instruction, generate_clip_from_prompt, FacialExpression, FacialRigState,
+        MotionDatabase, MotionFeature,
+    };
     use crate::retarget::{export_clip_to_bvh, import_bvh, retarget_clip, RetargetProfile};
-    use crate::skinning::{apply_dual_quaternion_skinning_vertices, apply_morph_targets, normalize_skin_weights, validate_skeleton, MorphTarget};
+    use crate::skinning::{
+        apply_dual_quaternion_skinning_vertices, apply_morph_targets, normalize_skin_weights,
+        validate_skeleton, MorphTarget,
+    };
     use crate::{Bone, BoneTransform, Skeleton};
     use engine_core::mesh::{MeshData, SkinWeight};
     use glam::{Mat4, Quat, Vec2, Vec3};
@@ -17,7 +25,11 @@ mod tests {
         let mk = |bn: &str, parent: Option<usize>, y: f32| Bone {
             name: format!("{}{}", prefix, bn),
             parent,
-            local_bind_pose: BoneTransform { translation: Vec3::new(0.0, y, 0.0), rotation: Quat::IDENTITY, scale: Vec3::ONE },
+            local_bind_pose: BoneTransform {
+                translation: Vec3::new(0.0, y, 0.0),
+                rotation: Quat::IDENTITY,
+                scale: Vec3::ONE,
+            },
             inverse_bind_matrix: Mat4::IDENTITY,
         };
         Skeleton {
@@ -68,17 +80,32 @@ mod tests {
         let base_pose: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
         let mut wave_pose = base_pose.clone();
         wave_pose[4].rotation = Quat::from_rotation_z(1.4); // RightUpperArm raised
-        wave_pose[2].rotation = solve_look_at(Vec3::new(0.0, 1.6, 0.0), Vec3::new(2.0, 1.6, 3.0), 60.0, 35.0);
+        wave_pose[2].rotation = solve_look_at(
+            Vec3::new(0.0, 1.6, 0.0),
+            Vec3::new(2.0, 1.6, 3.0),
+            60.0,
+            35.0,
+        );
 
         let mut upper_mask = BoneMask::uniform(skel.bones.len(), 0.0);
         upper_mask.weights[2] = 1.0; // Head
         upper_mask.weights[4] = 1.0; // RightUpperArm
         let blended = blend_poses_layered(&base_pose, &wave_pose, &upper_mask, 1.0);
-        assert_eq!(blended[5].rotation, base_pose[5].rotation, "Legs must stay on locomotion base layer");
-        assert!((blended[4].rotation.dot(wave_pose[4].rotation).abs() - 1.0).abs() < 1e-4, "Right arm must wave");
+        assert_eq!(
+            blended[5].rotation, base_pose[5].rotation,
+            "Legs must stay on locomotion base layer"
+        );
+        assert!(
+            (blended[4].rotation.dot(wave_pose[4].rotation).abs() - 1.0).abs() < 1e-4,
+            "Right arm must wave"
+        );
 
         let bs = BlendSpace2D {
-            samples: vec![("Idle".into(), Vec2::ZERO), ("Walk".into(), Vec2::new(0.0, 1.0)), ("StrafeR".into(), Vec2::new(1.0, 0.0))],
+            samples: vec![
+                ("Idle".into(), Vec2::ZERO),
+                ("Walk".into(), Vec2::new(0.0, 1.0)),
+                ("StrafeR".into(), Vec2::new(1.0, 0.0)),
+            ],
         };
         let ws = bs.evaluate_weights(Vec2::new(0.4, 0.6));
         let sum: f32 = ws.iter().map(|(_, w)| w).sum();
@@ -89,7 +116,13 @@ mod tests {
         face.apply_expression(FacialExpression::Smile, 0.7);
         face.apply_phoneme_viseme("AA", 1.0);
         face.tick_procedural(0.016, Vec3::new(0.2, 0.0, 1.0));
-        assert!(face.blendshapes.get("mouthSmileLeft").copied().unwrap_or(0.0) > 0.6);
+        assert!(
+            face.blendshapes
+                .get("mouthSmileLeft")
+                .copied()
+                .unwrap_or(0.0)
+                > 0.6
+        );
         assert!(face.blendshapes.get("jawOpen").copied().unwrap_or(0.0) > 0.7);
         assert!(face.eye_yaw_deg > 5.0);
     }
@@ -101,7 +134,11 @@ mod tests {
         let end = Vec3::new(0.0, 0.0, 0.0);
         let target = Vec3::new(0.0, 0.25, 0.55); // step on stair
         let (s_mid, s_end) = solve_two_bone_ik(root, mid, end, target, Vec3::new(0.0, 0.5, 1.0));
-        assert!(s_end.distance(target) < 0.001, "Two-Bone IK error must be < 1 mm, got {}", s_end.distance(target));
+        assert!(
+            s_end.distance(target) < 0.001,
+            "Two-Bone IK error must be < 1 mm, got {}",
+            s_end.distance(target)
+        );
         assert!((root.distance(s_mid) - 0.5).abs() < 1e-3);
 
         // Test M: Non-humanoid 5-joint articulated robotic arm via FABRIK
@@ -114,7 +151,11 @@ mod tests {
         ];
         let reach = Vec3::new(0.9, 0.7, 0.4);
         let (_iters, err) = solve_fabrik(&mut arm, reach, 20, 0.0005);
-        assert!(err < 0.001, "FABRIK robot arm error {:.4} m exceeds 1 mm", err);
+        assert!(
+            err < 0.001,
+            "FABRIK robot arm error {:.4} m exceeds 1 mm",
+            err
+        );
     }
 
     #[test]
@@ -127,22 +168,56 @@ mod tests {
 
         // DQS volume preservation + Morph Target + Weight normalization
         let mut mesh = MeshData::cube(1.0);
-        mesh.skin_weights = vec![SkinWeight { joints: [0, 1, 0, 0], weights: [0.5, 0.5, 0.0, 0.0] }; mesh.vertices.len()];
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [0, 1, 0, 0],
+                weights: [0.5, 0.5, 0.0, 0.0]
+            };
+            mesh.vertices.len()
+        ];
         normalize_skin_weights(&mut mesh.skin_weights, 2);
-        let mats = [Mat4::IDENTITY, Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2)];
+        let mats = [
+            Mat4::IDENTITY,
+            Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        ];
         let mut dqs_verts = apply_dual_quaternion_skinning_vertices(&mesh, &mats);
         assert_eq!(dqs_verts.len(), mesh.vertices.len());
-        let mt = MorphTarget { name: "Smile".into(), position_deltas: vec![[0.0, 0.05, 0.0]; dqs_verts.len()], normal_deltas: Vec::new() };
+        let mt = MorphTarget {
+            name: "Smile".into(),
+            position_deltas: vec![[0.0, 0.05, 0.0]; dqs_verts.len()],
+            normal_deltas: Vec::new(),
+        };
         apply_morph_targets(&mut dqs_verts, &[mt], &[1.0]);
 
         // Motion Matching nearest-neighbor query
         let db = MotionDatabase {
             features: vec![
-                MotionFeature { clip_index: 0, time_s: 0.0, root_vel: Vec3::ZERO, future_pos_05s: Vec3::ZERO, left_foot_local: Vec3::ZERO, right_foot_local: Vec3::ZERO },
-                MotionFeature { clip_index: 1, time_s: 0.4, root_vel: Vec3::new(0.0, 0.0, 4.0), future_pos_05s: Vec3::new(0.0, 0.0, 2.0), left_foot_local: Vec3::ZERO, right_foot_local: Vec3::ZERO },
+                MotionFeature {
+                    clip_index: 0,
+                    time_s: 0.0,
+                    root_vel: Vec3::ZERO,
+                    future_pos_05s: Vec3::ZERO,
+                    left_foot_local: Vec3::ZERO,
+                    right_foot_local: Vec3::ZERO,
+                },
+                MotionFeature {
+                    clip_index: 1,
+                    time_s: 0.4,
+                    root_vel: Vec3::new(0.0, 0.0, 4.0),
+                    future_pos_05s: Vec3::new(0.0, 0.0, 2.0),
+                    left_foot_local: Vec3::ZERO,
+                    right_foot_local: Vec3::ZERO,
+                },
             ],
         };
-        let (ci, _t, _cost) = db.query(Vec3::new(0.0, 0.0, 3.8), Vec3::new(0.0, 0.0, 1.9), Vec3::ZERO, Vec3::ZERO).unwrap();
+        let (ci, _t, _cost) = db
+            .query(
+                Vec3::new(0.0, 0.0, 3.8),
+                Vec3::new(0.0, 0.0, 1.9),
+                Vec3::ZERO,
+                Vec3::ZERO,
+            )
+            .unwrap();
         assert_eq!(ci, 1, "Motion matching must select running feature");
     }
 }

@@ -107,7 +107,10 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
         )])
         .map_err(|e| anyhow::anyhow!(e))?;
     let repaired = catalog.repair_world_references(&mut world, &mut mats);
-    ensure!(moved.len() == 1 && repaired == 1, "Redirector rename + repair failed");
+    ensure!(
+        moved.len() == 1 && repaired == 1,
+        "Redirector rename + repair failed"
+    );
     ensure!(
         world.entities.get(&hero_id).and_then(|e| e.mesh.as_deref())
             == Some("/Game/Actors/MainHero")
@@ -124,7 +127,10 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
         color: [1.0, 1.0, 1.0, 1.0],
     });
     let report_before = analyze_mesh(&raw_mesh);
-    ensure!(!report_before.warnings.is_empty(), "Expected UV/normal warning");
+    ensure!(
+        !report_before.warnings.is_empty(),
+        "Expected UV/normal warning"
+    );
     let mut repaired_mesh = raw_mesh.clone();
     let repair_report = repair_mesh_with_report(&mut repaired_mesh, false);
     ensure!(repair_report.recomputed_normals || !repaired_mesh.vertices.is_empty());
@@ -148,7 +154,11 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
         root_transform: Mat4::IDENTITY,
     };
     let skel_warnings = validate_skeleton(&skel, 256);
-    ensure!(skel_warnings.is_empty(), "Unexpected skeleton warnings: {:?}", skel_warnings);
+    ensure!(
+        skel_warnings.is_empty(),
+        "Unexpected skeleton warnings: {:?}",
+        skel_warnings
+    );
 
     let tex_cls = classify_texture_semantic("hero_BaseColor.png");
     ensure!(tex_cls.semantic == TextureSemantic::BaseColor);
@@ -171,7 +181,9 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
     let eanim = cook_animation_clip_to_bytes(&clip, 0.001, 0.2)?;
     let eshader = cook_shader_to_bytes("pbr_main", &[0x07230203, 0x00010000, 0])?;
     let escene = cook_scene_json_to_bytes(br#"{"name":"PipelineShowcaseMain"}"#)?;
-    ensure!(!etex.mips.is_empty() && !eanim.is_empty() && !eshader.is_empty() && !escene.is_empty());
+    ensure!(
+        !etex.mips.is_empty() && !eanim.is_empty() && !eshader.is_empty() && !escene.is_empty()
+    );
 
     std::fs::write(&char_src, b"hero-glb-bytes-v2-modified")?;
     let fp2 = source_file_fingerprint(&char_src, "v1")?;
@@ -196,18 +208,23 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
         local_scale: Vec3::ONE,
         tag_override: Some("entry_crate".into()),
     });
-    building_prefab.variant_overrides.push(PrefabVariantOverride {
-        entity_index: 0,
-        position_delta: None,
-        scale_mult: None,
-        mesh: None,
-        material: Some("steel".into()),
-        add_tags: vec!["reinforced".into()],
-    });
+    building_prefab
+        .variant_overrides
+        .push(PrefabVariantOverride {
+            entity_index: 0,
+            position_delta: None,
+            scale_mult: None,
+            mesh: None,
+            material: Some("steel".into()),
+            add_tags: vec!["reinforced".into()],
+        });
     prefabs.insert(building_prefab.clone());
 
-    let spawned_ids = building_prefab.spawn_into_ex(&mut world, &prefabs, Vec3::new(10.0, 0.0, 0.0), 0);
-    let root_inst_id = *spawned_ids.first().ok_or_else(|| anyhow::anyhow!("Empty prefab spawn"))?;
+    let spawned_ids =
+        building_prefab.spawn_into_ex(&mut world, &prefabs, Vec3::new(10.0, 0.0, 0.0), 0);
+    let root_inst_id = *spawned_ids
+        .first()
+        .ok_or_else(|| anyhow::anyhow!("Empty prefab spawn"))?;
     if let Some(ent) = world.entities.get_mut(&root_inst_id) {
         Prefab::mark_instance_override(ent, "material");
         ent.material = Some("custom_gold".into());
@@ -215,11 +232,18 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
     let mut edited_prefab = building_prefab.clone();
     edited_prefab.version += 1;
     edited_prefab.entities[0].material = Some("titanium".into());
-    let (_updated, preserved) =
-        edited_prefab.propagate_to_world(&mut world, &prefabs, ConflictPolicy::PreserveInstanceOverride);
+    let (_updated, preserved) = edited_prefab.propagate_to_world(
+        &mut world,
+        &prefabs,
+        ConflictPolicy::PreserveInstanceOverride,
+    );
     ensure!(preserved >= 1);
     ensure!(
-        world.entities.get(&root_inst_id).and_then(|e| e.material.as_deref()) == Some("custom_gold"),
+        world
+            .entities
+            .get(&root_inst_id)
+            .and_then(|e| e.material.as_deref())
+            == Some("custom_gold"),
         "Instance override was overwritten!"
     );
 
@@ -317,7 +341,10 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
         }
     }));
     let after_count = ctx.world.read().entities.len();
-    ensure!(before_count == after_count, "Transactional batch rollback failed: {batch_resp}");
+    ensure!(
+        before_count == after_count,
+        "Transactional batch rollback failed: {batch_resp}"
+    );
 
     // 7. Save & Reopen Scene (§9 / §11)
     let scene_path = proj_dir.join("scenes/main.scene.json");

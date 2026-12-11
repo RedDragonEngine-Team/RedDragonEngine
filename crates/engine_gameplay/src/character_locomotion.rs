@@ -13,7 +13,9 @@
 //!   Swimming (buoyancy + 3D water locomotion), Moving Platforms (linear + yaw carry), 1st & 3rd Person.
 
 use crate::collision::{CharacterCollider, ObstacleBox};
-use crate::traversal::{evaluate_traversal, TraversalAction, TraversalConfig, TraversalPlan, TraversalProbe};
+use crate::traversal::{
+    evaluate_traversal, TraversalAction, TraversalConfig, TraversalPlan, TraversalProbe,
+};
 use engine_core::world::EntityId;
 use engine_physics::{CharacterMoveResult, PhysicsWorld};
 use glam::{Quat, Vec3};
@@ -442,7 +444,8 @@ impl UniversalCharacterMotor {
 
     /// Interpolated render position between the last two fixed simulation steps (§2).
     pub fn interpolated_position(&self) -> Vec3 {
-        self.prev_fixed_pos.lerp(self.position, self.render_interp_alpha.clamp(0.0, 1.0))
+        self.prev_fixed_pos
+            .lerp(self.position, self.render_interp_alpha.clamp(0.0, 1.0))
     }
 
     /// Predicted braking stop distance (`v^2 / (2 * decel)`) for Distance Matching & Debug Trajectory (§4, §9).
@@ -505,7 +508,14 @@ impl UniversalCharacterMotor {
         obstacles: &[ObstacleBox],
         dt: f32,
     ) {
-        self.step_internal(intent, physics, fallback_floor_y, ignore_entity, obstacles, dt);
+        self.step_internal(
+            intent,
+            physics,
+            fallback_floor_y,
+            ignore_entity,
+            obstacles,
+            dt,
+        );
     }
 
     fn step_internal(
@@ -626,7 +636,11 @@ impl UniversalCharacterMotor {
                 self.jump_phase = JumpPhase7::Grounded;
                 let wish_xz = Vec3::new(intent.wish_dir_world.x, 0.0, intent.wish_dir_world.z);
                 let swim_spd = self.profile.swim_speed_m_s
-                    * if intent.sprint { self.profile.swim_sprint_mult } else { 1.0 };
+                    * if intent.sprint {
+                        self.profile.swim_sprint_mult
+                    } else {
+                        1.0
+                    };
                 let target_vel = Vec3::new(
                     wish_xz.x * swim_spd,
                     intent.swim_vertical * swim_spd * 0.75,
@@ -637,7 +651,8 @@ impl UniversalCharacterMotor {
                 if intent.swim_vertical.abs() < 0.05 {
                     let target_chest_y = water_y - self.profile.standing_height_m * 0.72;
                     let depth_err = target_chest_y - self.position.y;
-                    self.velocity.y += (depth_err * self.profile.water_buoyancy_accel_m_s2 * dt).clamp(-4.0, 4.0);
+                    self.velocity.y +=
+                        (depth_err * self.profile.water_buoyancy_accel_m_s2 * dt).clamp(-4.0, 4.0);
                 }
                 if wish_xz.length_squared() > 1e-3 {
                     let target_yaw = wish_xz.x.atan2(wish_xz.z);
@@ -647,7 +662,14 @@ impl UniversalCharacterMotor {
                         self.profile.max_turn_rate_deg_s.to_radians() * 0.65 * dt,
                     );
                 }
-                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, false, dt);
+                self.sweep_and_resolve(
+                    physics,
+                    fallback_floor_y,
+                    ignore_entity,
+                    obstacles,
+                    false,
+                    dt,
+                );
                 self.domain = MovementDomain::Swimming;
                 return;
             } else if self.domain == MovementDomain::Swimming {
@@ -656,12 +678,19 @@ impl UniversalCharacterMotor {
         }
 
         // 3. Ladder / Wall Climbing Domain Check
-        if intent.in_climb_zone && (self.domain == MovementDomain::Climbing || intent.climb_vertical.abs() > 0.1) {
+        if intent.in_climb_zone
+            && (self.domain == MovementDomain::Climbing || intent.climb_vertical.abs() > 0.1)
+        {
             self.domain = MovementDomain::Climbing;
             self.grounded = false;
             self.jump_phase = JumpPhase7::Grounded;
-            let lateral = Vec3::new(intent.wish_dir_world.x, 0.0, intent.wish_dir_world.z) * (self.profile.climb_speed_m_s * 0.55);
-            self.velocity = Vec3::new(lateral.x, intent.climb_vertical * self.profile.climb_speed_m_s, lateral.z);
+            let lateral = Vec3::new(intent.wish_dir_world.x, 0.0, intent.wish_dir_world.z)
+                * (self.profile.climb_speed_m_s * 0.55);
+            self.velocity = Vec3::new(
+                lateral.x,
+                intent.climb_vertical * self.profile.climb_speed_m_s,
+                lateral.z,
+            );
             if self.jump_buffer_timer_s > 0.0 {
                 // Wall / ladder jump dismount!
                 self.jump_buffer_timer_s = 0.0;
@@ -670,7 +699,14 @@ impl UniversalCharacterMotor {
                 self.velocity = back * 3.8 + Vec3::Y * (self.profile.jump_velocity_m_s * 0.82);
                 self.jump_phase = JumpPhase7::Ascending;
             } else {
-                self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, false, dt);
+                self.sweep_and_resolve(
+                    physics,
+                    fallback_floor_y,
+                    ignore_entity,
+                    obstacles,
+                    false,
+                    dt,
+                );
                 if let Some(top_y) = intent.climb_zone_top_y {
                     if self.position.y >= top_y {
                         self.position.y = top_y;
@@ -694,18 +730,36 @@ impl UniversalCharacterMotor {
         // 4. Crouch, Power-Slide, Dodge & Roll State Transitions
         let wish_flat = Vec3::new(intent.wish_dir_world.x, 0.0, intent.wish_dir_world.z);
         let wish_mag = wish_flat.length().clamp(0.0, 1.0);
-        let wish_dir = if wish_mag > 1e-4 { wish_flat / wish_mag } else { Vec3::ZERO };
+        let wish_dir = if wish_mag > 1e-4 {
+            wish_flat / wish_mag
+        } else {
+            Vec3::ZERO
+        };
 
-        if first_sub && self.grounded && !matches!(self.domain, MovementDomain::Dodging | MovementDomain::Rolling) {
+        if first_sub
+            && self.grounded
+            && !matches!(
+                self.domain,
+                MovementDomain::Dodging | MovementDomain::Rolling
+            )
+        {
             if intent.roll_pressed {
                 self.domain = MovementDomain::Rolling;
-                self.action_dir = if wish_mag > 0.1 { wish_dir } else { self.rotation() * Vec3::Z };
+                self.action_dir = if wish_mag > 0.1 {
+                    wish_dir
+                } else {
+                    self.rotation() * Vec3::Z
+                };
                 self.action_timer_s = 0.0;
                 self.action_duration_s = self.profile.roll_duration_s.max(0.2);
                 self.yaw_rad = self.action_dir.x.atan2(self.action_dir.z);
             } else if intent.dodge_pressed {
                 self.domain = MovementDomain::Dodging;
-                self.action_dir = if wish_mag > 0.1 { wish_dir } else { -(self.rotation() * Vec3::Z) };
+                self.action_dir = if wish_mag > 0.1 {
+                    wish_dir
+                } else {
+                    -(self.rotation() * Vec3::Z)
+                };
                 self.action_timer_s = 0.0;
                 self.action_duration_s = self.profile.dodge_duration_s.max(0.15);
             } else if intent.crouch_held
@@ -715,8 +769,14 @@ impl UniversalCharacterMotor {
                 // High-speed crouch initiates Momentum Power-Slide!
                 self.domain = MovementDomain::Sliding;
                 let cur_h = Vec3::new(self.velocity.x, 0.0, self.velocity.z).normalize_or_zero();
-                self.action_dir = if cur_h.length_squared() > 0.1 { cur_h } else { self.rotation() * Vec3::Z };
-                let launch = self.horizontal_speed().max(self.profile.slide_initial_speed_m_s);
+                self.action_dir = if cur_h.length_squared() > 0.1 {
+                    cur_h
+                } else {
+                    self.rotation() * Vec3::Z
+                };
+                let launch = self
+                    .horizontal_speed()
+                    .max(self.profile.slide_initial_speed_m_s);
                 self.velocity.x = self.action_dir.x * launch;
                 self.velocity.z = self.action_dir.z * launch;
             }
@@ -754,7 +814,8 @@ impl UniversalCharacterMotor {
         } else {
             self.profile.standing_height_m
         };
-        self.current_capsule_height_m += (target_h - self.current_capsule_height_m) * (dt * 16.0).clamp(0.0, 1.0);
+        self.current_capsule_height_m +=
+            (target_h - self.current_capsule_height_m) * (dt * 16.0).clamp(0.0, 1.0);
 
         // 5. Horizontal Velocity Update (Authority-aware: RootMotion vs Dodge/Roll/Slide vs Inertia Accel/Decel)
         match self.authority {
@@ -796,14 +857,20 @@ impl UniversalCharacterMotor {
                 }
                 MovementDomain::Sliding => {
                     // Downhill slope boosts slide; flat/uphill bleeds speed smoothly into Crouch
-                    let slope_tangent = (Vec3::NEG_Y - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal))
-                        .with_y(0.0);
+                    let slope_tangent = (Vec3::NEG_Y
+                        - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal))
+                    .with_y(0.0);
                     let downhill_boost = slope_tangent.dot(self.action_dir) * 14.0;
                     let cur_spd = self.horizontal_speed();
-                    let next_spd = (cur_spd + (downhill_boost - self.profile.slide_friction_m_s2) * dt).max(0.0);
+                    let next_spd = (cur_spd
+                        + (downhill_boost - self.profile.slide_friction_m_s2) * dt)
+                        .max(0.0);
                     self.velocity.x = self.action_dir.x * next_spd;
                     self.velocity.z = self.action_dir.z * next_spd;
-                    if !intent.crouch_held || next_spd <= self.profile.slide_min_speed_m_s || !self.grounded {
+                    if !intent.crouch_held
+                        || next_spd <= self.profile.slide_min_speed_m_s
+                        || !self.grounded
+                    {
                         self.domain = if is_crouched && self.grounded {
                             MovementDomain::Crouching
                         } else if self.grounded {
@@ -826,15 +893,28 @@ impl UniversalCharacterMotor {
 
                     // Orientation & Strafe / Backpedal speed scaling
                     let max_turn = self.profile.max_turn_rate_deg_s.to_radians() * dt;
-                    let strafe_mode = intent.aim_dir_world.is_some() || !self.profile.orient_rotation_to_movement;
+                    let strafe_mode =
+                        intent.aim_dir_world.is_some() || !self.profile.orient_rotation_to_movement;
                     if let Some(aim) = intent.aim_dir_world {
                         if aim.x.hypot(aim.z) > 1e-3 {
-                            self.yaw_rad = rotate_towards_angle(self.yaw_rad, aim.x.atan2(aim.z), max_turn * 1.35);
+                            self.yaw_rad = rotate_towards_angle(
+                                self.yaw_rad,
+                                aim.x.atan2(aim.z),
+                                max_turn * 1.35,
+                            );
                         }
                     } else if self.profile.orient_rotation_to_movement && wish_mag > 0.05 {
                         let target_yaw = wish_dir.x.atan2(wish_dir.z);
-                        let air_turn_scale = if self.grounded { 1.0 } else { self.profile.air_control.clamp(0.2, 1.0) };
-                        self.yaw_rad = rotate_towards_angle(self.yaw_rad, target_yaw, max_turn * air_turn_scale);
+                        let air_turn_scale = if self.grounded {
+                            1.0
+                        } else {
+                            self.profile.air_control.clamp(0.2, 1.0)
+                        };
+                        self.yaw_rad = rotate_towards_angle(
+                            self.yaw_rad,
+                            target_yaw,
+                            max_turn * air_turn_scale,
+                        );
                     }
 
                     // Select gait & max speed.
@@ -856,10 +936,18 @@ impl UniversalCharacterMotor {
                         self.gait = LocomotionGait::Sprint;
                         self.profile.sprint_speed_m_s
                     } else if intent.walk_toggle || wish_mag < 0.55 {
-                        self.gait = if strafe_mode { LocomotionGait::Strafe } else { LocomotionGait::Walk };
+                        self.gait = if strafe_mode {
+                            LocomotionGait::Strafe
+                        } else {
+                            LocomotionGait::Walk
+                        };
                         self.profile.walk_speed_m_s * (wish_mag / 0.55).min(1.0)
                     } else {
-                        self.gait = if strafe_mode { LocomotionGait::Strafe } else { LocomotionGait::Run };
+                        self.gait = if strafe_mode {
+                            LocomotionGait::Strafe
+                        } else {
+                            LocomotionGait::Run
+                        };
                         self.profile.run_speed_m_s * wish_mag
                     };
 
@@ -867,16 +955,22 @@ impl UniversalCharacterMotor {
                         let fwd = Vec3::new(self.yaw_rad.sin(), 0.0, self.yaw_rad.cos());
                         let align = fwd.dot(wish_dir); // +1 forward, 0 pure strafe, -1 backpedal
                         let dir_mult = if align >= 0.0 {
-                            self.profile.strafe_speed_mult + (1.0 - self.profile.strafe_speed_mult) * align
+                            self.profile.strafe_speed_mult
+                                + (1.0 - self.profile.strafe_speed_mult) * align
                         } else {
                             self.profile.strafe_speed_mult
-                                + (self.profile.backpedal_speed_mult - self.profile.strafe_speed_mult) * (-align)
+                                + (self.profile.backpedal_speed_mult
+                                    - self.profile.strafe_speed_mult)
+                                    * (-align)
                         };
                         target_spd *= dir_mult;
                     }
 
                     // Heavy landing recovery brief momentum dampen
-                    if self.grounded && self.landing_recovery_timer_s > 0.0 && self.jump_phase == JumpPhase7::HeavyLanding {
+                    if self.grounded
+                        && self.landing_recovery_timer_s > 0.0
+                        && self.jump_phase == JumpPhase7::HeavyLanding
+                    {
                         target_spd *= 0.38;
                     }
 
@@ -885,7 +979,8 @@ impl UniversalCharacterMotor {
                     let new_vel_xz = if self.grounded {
                         if wish_mag <= 0.05 {
                             // Crisp ground deceleration + braking friction (zero ice-skating!)
-                            let friction_drop = cur_vel_xz * (self.profile.braking_friction * dt).clamp(0.0, 0.85);
+                            let friction_drop =
+                                cur_vel_xz * (self.profile.braking_friction * dt).clamp(0.0, 0.85);
                             let after_fric = cur_vel_xz - friction_drop;
                             let step = self.profile.ground_decel_m_s2 * dt;
                             if after_fric.length() <= step {
@@ -897,7 +992,11 @@ impl UniversalCharacterMotor {
                             let reversing = cur_vel_xz.length_squared() > 0.25
                                 && cur_vel_xz.normalize_or_zero().dot(wish_dir) < -0.35;
                             let accel = self.profile.ground_accel_m_s2
-                                * if reversing { self.profile.pivot_accel_mult } else { 1.0 };
+                                * if reversing {
+                                    self.profile.pivot_accel_mult
+                                } else {
+                                    1.0
+                                };
                             let delta = target_vel_xz - cur_vel_xz;
                             let max_step = accel * dt;
                             if delta.length() <= max_step {
@@ -908,7 +1007,8 @@ impl UniversalCharacterMotor {
                         }
                     } else {
                         // Airborne momentum preservation + responsive Air Control (§3)
-                        let air_acc = self.profile.air_accel_m_s2 * self.profile.air_control.clamp(0.05, 1.0);
+                        let air_acc =
+                            self.profile.air_accel_m_s2 * self.profile.air_control.clamp(0.05, 1.0);
                         let delta = target_vel_xz - cur_vel_xz;
                         let max_step = air_acc * dt;
                         if wish_mag > 0.05 {
@@ -936,14 +1036,18 @@ impl UniversalCharacterMotor {
 
             if self.landing_recovery_timer_s > 0.0 {
                 self.landing_recovery_timer_s = (self.landing_recovery_timer_s - dt).max(0.0);
-                if self.landing_recovery_timer_s <= 0.0 && self.jump_phase != JumpPhase7::Anticipation {
+                if self.landing_recovery_timer_s <= 0.0
+                    && self.jump_phase != JumpPhase7::Anticipation
+                {
                     self.jump_phase = JumpPhase7::Grounded;
                 }
             }
 
             // Steep unwalkable slope sliding
             if self.slope_angle_deg > self.profile.max_walkable_slope_deg + 0.5 {
-                let slide_dir = (Vec3::NEG_Y - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal)).normalize_or_zero();
+                let slide_dir = (Vec3::NEG_Y
+                    - self.ground_normal * Vec3::NEG_Y.dot(self.ground_normal))
+                .normalize_or_zero();
                 self.velocity += slide_dir * (self.profile.slope_slide_accel_m_s2 * dt);
             }
         } else {
@@ -951,7 +1055,8 @@ impl UniversalCharacterMotor {
             self.peak_airborne_y = self.peak_airborne_y.max(self.position.y);
         }
 
-        let walkable = !self.grounded || self.slope_angle_deg <= self.profile.max_walkable_slope_deg + 1.0;
+        let walkable =
+            !self.grounded || self.slope_angle_deg <= self.profile.max_walkable_slope_deg + 1.0;
         let can_ground_jump = (self.grounded || self.coyote_timer_s > 0.0) && walkable;
         let can_air_jump = !can_ground_jump
             && self.jumps_used > 0
@@ -988,7 +1093,8 @@ impl UniversalCharacterMotor {
             } else {
                 self.profile.gravity_down_m_s2
             };
-            self.velocity.y = (self.velocity.y - grav * dt).max(-self.profile.terminal_fall_speed_m_s);
+            self.velocity.y =
+                (self.velocity.y - grav * dt).max(-self.profile.terminal_fall_speed_m_s);
         } else if self.grounded && self.velocity.y <= 0.0 {
             // Tiny downward hold-force only so Rapier detects ground contact cleanly without accumulating negative vy
             self.velocity.y = -0.05;
@@ -999,7 +1105,14 @@ impl UniversalCharacterMotor {
         let pre_sweep_vy = self.velocity.y;
         let knockback = intent.external_knockback_velocity.with_y(0.0);
         self.velocity += knockback;
-        self.sweep_and_resolve(physics, fallback_floor_y, ignore_entity, obstacles, was_grounded, dt);
+        self.sweep_and_resolve(
+            physics,
+            fallback_floor_y,
+            ignore_entity,
+            obstacles,
+            was_grounded,
+            dt,
+        );
         self.velocity -= knockback;
 
         if self.hit_ceiling && self.velocity.y > 0.0 {
@@ -1057,8 +1170,9 @@ impl UniversalCharacterMotor {
             self.landing_recovery_timer_s = 0.0;
         }
         if impact_speed_m_s > self.profile.fall_damage_threshold_speed_m_s {
-            self.last_fall_damage =
-                (impact_speed_m_s - self.profile.fall_damage_threshold_speed_m_s) * self.profile.fall_damage_per_m_s;
+            self.last_fall_damage = (impact_speed_m_s
+                - self.profile.fall_damage_threshold_speed_m_s)
+                * self.profile.fall_damage_per_m_s;
         }
     }
 
@@ -1109,7 +1223,8 @@ impl UniversalCharacterMotor {
             radius: self.profile.capsule_radius_m,
             height: self.current_capsule_height_m,
             step_height: self.profile.max_step_height_m,
-        }.resolve_with_ground(self.position, obstacles, floor_y);
+        }
+        .resolve_with_ground(self.position, obstacles, floor_y);
         self.position = col.position;
         let supported_by_obstacle_top = obstacles.iter().any(|b| {
             let dx = self.position.x - self.position.x.clamp(b.min.x, b.max.x);
@@ -1227,7 +1342,10 @@ mod tests {
             saw_anticipation_or_ascend |= motor.jump_phase == JumpPhase7::Ascending;
             saw_apex |= motor.jump_phase == JumpPhase7::Apex;
             saw_descending |= motor.jump_phase == JumpPhase7::Descending;
-            saw_landing |= matches!(motor.jump_phase, JumpPhase7::LightLanding | JumpPhase7::HeavyLanding);
+            saw_landing |= matches!(
+                motor.jump_phase,
+                JumpPhase7::LightLanding | JumpPhase7::HeavyLanding
+            );
         }
 
         assert!(saw_anticipation_or_ascend && saw_apex && saw_descending && saw_landing);
@@ -1347,56 +1465,122 @@ mod tests {
     fn external_reaction_displacement_uses_the_motor_capsule_sweep_without_persisting_velocity() {
         let mut physics = PhysicsWorld::default();
         physics.add_body(
-            EntityId::from_u128(42), Vec3::new(0.0, -0.5, 0.0), Quat::IDENTITY,
-            &RigidBodyDesc { kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.5, 10.0] },
-                ..Default::default() },
+            EntityId::from_u128(42),
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [10.0, 0.5, 10.0],
+                },
+                ..Default::default()
+            },
         );
-        let mut motor = UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
-        motor.step(CharacterMoveIntent { external_knockback_velocity: Vec3::X * 5.0, ..Default::default() },
-            Some(&mut physics), None, None, 0.1);
-        assert!(motor.position.x > 0.35, "reaction must be resolved by the motor sweep, x={}", motor.position.x);
-        assert!(motor.velocity.x.abs() < 0.1, "transient reaction must not remain as locomotion velocity");
+        let mut motor =
+            UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
+        motor.step(
+            CharacterMoveIntent {
+                external_knockback_velocity: Vec3::X * 5.0,
+                ..Default::default()
+            },
+            Some(&mut physics),
+            None,
+            None,
+            0.1,
+        );
+        assert!(
+            motor.position.x > 0.35,
+            "reaction must be resolved by the motor sweep, x={}",
+            motor.position.x
+        );
+        assert!(
+            motor.velocity.x.abs() < 0.1,
+            "transient reaction must not remain as locomotion velocity"
+        );
     }
 
     #[test]
     fn extracted_root_motion_delta_is_swept_once_across_fixed_substeps() {
-        let mut motor = UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
+        let mut motor =
+            UniversalCharacterMotor::new(CharacterMovementProfile::default(), Vec3::ZERO, 0.0);
         motor.authority = MotionAuthorityMode::RootMotionFull;
-        motor.step(CharacterMoveIntent {
-            root_motion_delta: Vec3::new(0.6, 0.0, 0.0),
-            root_yaw_delta_rad: 0.4,
-            ..Default::default()
-        }, None, Some(0.0), None, 1.0 / 30.0);
-        assert!((motor.position.x - 0.6).abs() < 1e-4, "root delta applied more or less than once: {}", motor.position.x);
-        assert!((motor.yaw_rad - 0.4).abs() < 1e-4, "root yaw applied more or less than once: {}", motor.yaw_rad);
+        motor.step(
+            CharacterMoveIntent {
+                root_motion_delta: Vec3::new(0.6, 0.0, 0.0),
+                root_yaw_delta_rad: 0.4,
+                ..Default::default()
+            },
+            None,
+            Some(0.0),
+            None,
+            1.0 / 30.0,
+        );
+        assert!(
+            (motor.position.x - 0.6).abs() < 1e-4,
+            "root delta applied more or less than once: {}",
+            motor.position.x
+        );
+        assert!(
+            (motor.yaw_rad - 0.4).abs() < 1e-4,
+            "root yaw applied more or less than once: {}",
+            motor.yaw_rad
+        );
     }
 
     #[test]
     fn no_rapier_fallback_resolves_cached_walls_and_steps_inside_the_motor() {
         let profile = CharacterMovementProfile::preset_humanoid_athletic();
-        let wall = ObstacleBox { min: Vec3::new(1.0, 0.0, -2.0), max: Vec3::new(2.0, 3.0, 2.0) };
+        let wall = ObstacleBox {
+            min: Vec3::new(1.0, 0.0, -2.0),
+            max: Vec3::new(2.0, 3.0, 2.0),
+        };
         let mut against_wall = UniversalCharacterMotor::new(profile.clone(), Vec3::ZERO, 0.0);
         for _ in 0..90 {
             against_wall.step_with_obstacles(
-                CharacterMoveIntent { wish_dir_world: Vec3::X, ..Default::default() },
-                None, Some(0.0), None, &[wall], 1.0 / 60.0,
+                CharacterMoveIntent {
+                    wish_dir_world: Vec3::X,
+                    ..Default::default()
+                },
+                None,
+                Some(0.0),
+                None,
+                &[wall],
+                1.0 / 60.0,
             );
         }
         assert!(against_wall.hit_wall);
-        assert!(against_wall.position.x <= 1.0 - profile.capsule_radius_m + 0.02,
-            "fallback motor penetrated wall: x={}", against_wall.position.x);
+        assert!(
+            against_wall.position.x <= 1.0 - profile.capsule_radius_m + 0.02,
+            "fallback motor penetrated wall: x={}",
+            against_wall.position.x
+        );
 
-        let step = ObstacleBox { min: Vec3::new(0.4, 0.0, -0.5), max: Vec3::new(1.4, 0.28, 0.5) };
+        let step = ObstacleBox {
+            min: Vec3::new(0.4, 0.0, -0.5),
+            max: Vec3::new(1.4, 0.28, 0.5),
+        };
         let mut onto_step = UniversalCharacterMotor::new(profile, Vec3::ZERO, 0.0);
         for _ in 0..24 {
             onto_step.step_with_obstacles(
-                CharacterMoveIntent { wish_dir_world: Vec3::X, ..Default::default() },
-                None, Some(0.0), None, &[step], 1.0 / 60.0,
+                CharacterMoveIntent {
+                    wish_dir_world: Vec3::X,
+                    ..Default::default()
+                },
+                None,
+                Some(0.0),
+                None,
+                &[step],
+                1.0 / 60.0,
             );
-            if onto_step.position.y >= 0.27 { break; }
+            if onto_step.position.y >= 0.27 {
+                break;
+            }
         }
-        assert!(onto_step.position.y >= 0.27, "fallback motor failed to step onto low obstacle: y={}", onto_step.position.y);
+        assert!(
+            onto_step.position.y >= 0.27,
+            "fallback motor failed to step onto low obstacle: y={}",
+            onto_step.position.y
+        );
         assert!(onto_step.grounded, "motor should be grounded on step top at x={:.6}, y={:.6}, z={:.6}, radius={}, dx={}, dz={}, dy={}", onto_step.position.x, onto_step.position.y, onto_step.position.z, onto_step.profile.capsule_radius_m, onto_step.position.x - onto_step.position.x.clamp(step.min.x, step.max.x), onto_step.position.z - onto_step.position.z.clamp(step.min.z, step.max.z), onto_step.position.y-step.max.y);
     }
 
@@ -1429,8 +1613,16 @@ mod tests {
                 1.0 / 60.0,
             );
         }
-        assert_eq!(motor.gait, LocomotionGait::Sprint, "Tank forward sprint must NOT be locked out");
-        assert!(motor.velocity.z > orig_run + 0.5, "Tank forward sprint must exceed run speed: vz={}", motor.velocity.z);
+        assert_eq!(
+            motor.gait,
+            LocomotionGait::Sprint,
+            "Tank forward sprint must NOT be locked out"
+        );
+        assert!(
+            motor.velocity.z > orig_run + 0.5,
+            "Tank forward sprint must exceed run speed: vz={}",
+            motor.velocity.z
+        );
 
         // Backpedal (-Z) with sprint held in Tank mode must NOT sprint
         for _ in 0..30 {
@@ -1446,7 +1638,11 @@ mod tests {
                 1.0 / 60.0,
             );
         }
-        assert_ne!(motor.gait, LocomotionGait::Sprint, "Tank backpedal must not trigger Sprint gait");
+        assert_ne!(
+            motor.gait,
+            LocomotionGait::Sprint,
+            "Tank backpedal must not trigger Sprint gait"
+        );
 
         // Apply strong transient knockback and confirm base profile speeds remain untouched
         motor.step(

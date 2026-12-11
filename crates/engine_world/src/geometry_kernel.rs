@@ -61,18 +61,42 @@ impl EditableMesh {
             Vec3::new(-hx, hy, hz),   // 7
         ];
         let faces = vec![
-            PolyFace { verts: vec![0, 3, 2, 1], material_id: 0 }, // -Z
-            PolyFace { verts: vec![4, 5, 6, 7], material_id: 0 }, // +Z
-            PolyFace { verts: vec![0, 4, 7, 3], material_id: 0 }, // -X
-            PolyFace { verts: vec![1, 2, 6, 5], material_id: 0 }, // +X
-            PolyFace { verts: vec![0, 1, 5, 4], material_id: 0 }, // -Y
-            PolyFace { verts: vec![3, 7, 6, 2], material_id: 0 }, // +Y
+            PolyFace {
+                verts: vec![0, 3, 2, 1],
+                material_id: 0,
+            }, // -Z
+            PolyFace {
+                verts: vec![4, 5, 6, 7],
+                material_id: 0,
+            }, // +Z
+            PolyFace {
+                verts: vec![0, 4, 7, 3],
+                material_id: 0,
+            }, // -X
+            PolyFace {
+                verts: vec![1, 2, 6, 5],
+                material_id: 0,
+            }, // +X
+            PolyFace {
+                verts: vec![0, 1, 5, 4],
+                material_id: 0,
+            }, // -Y
+            PolyFace {
+                verts: vec![3, 7, 6, 2],
+                material_id: 0,
+            }, // +Y
         ];
-        Self { name: name.into(), positions, faces }
+        Self {
+            name: name.into(),
+            positions,
+            faces,
+        }
     }
 
     pub fn face_normal(&self, face_idx: usize) -> Vec3 {
-        let Some(f) = self.faces.get(face_idx) else { return Vec3::Y; };
+        let Some(f) = self.faces.get(face_idx) else {
+            return Vec3::Y;
+        };
         if f.verts.len() < 3 {
             return Vec3::Y;
         }
@@ -83,7 +107,9 @@ impl EditableMesh {
     }
 
     pub fn face_center(&self, face_idx: usize) -> Vec3 {
-        let Some(f) = self.faces.get(face_idx) else { return Vec3::ZERO; };
+        let Some(f) = self.faces.get(face_idx) else {
+            return Vec3::ZERO;
+        };
         if f.verts.is_empty() {
             return Vec3::ZERO;
         }
@@ -117,7 +143,10 @@ impl EditableMesh {
             let b = old_verts[(i + 1) % n];
             let c = new_verts[(i + 1) % n];
             let d = new_verts[i];
-            self.faces.push(PolyFace { verts: vec![a, b, c, d], material_id: mat_id });
+            self.faces.push(PolyFace {
+                verts: vec![a, b, c, d],
+                material_id: mat_id,
+            });
         }
         Some(face_idx)
     }
@@ -148,7 +177,10 @@ impl EditableMesh {
             let b = old_verts[(i + 1) % n];
             let c = inner[(i + 1) % n];
             let d = inner[i];
-            self.faces.push(PolyFace { verts: vec![a, b, c, d], material_id: mat_id });
+            self.faces.push(PolyFace {
+                verts: vec![a, b, c, d],
+                material_id: mat_id,
+            });
         }
         Some(face_idx)
     }
@@ -168,7 +200,8 @@ impl EditableMesh {
             if n < 3 {
                 continue;
             }
-            let center_pos: Vec3 = f.verts.iter().map(|&i| self.positions[i]).sum::<Vec3>() / n as f32;
+            let center_pos: Vec3 =
+                f.verts.iter().map(|&i| self.positions[i]).sum::<Vec3>() / n as f32;
             let c_idx = self.positions.len();
             self.positions.push(center_pos);
             let mut mids = Vec::with_capacity(n);
@@ -178,7 +211,8 @@ impl EditableMesh {
                 let key = if a < b { (a, b) } else { (b, a) };
                 let m = *edge_mid.entry(key).or_insert_with(|| {
                     let idx = self.positions.len();
-                    self.positions.push((self.positions[a] + self.positions[b]) * 0.5);
+                    self.positions
+                        .push((self.positions[a] + self.positions[b]) * 0.5);
                     idx
                 });
                 mids.push(m);
@@ -187,7 +221,10 @@ impl EditableMesh {
                 let prev_m = mids[(i + n - 1) % n];
                 let v = f.verts[i];
                 let next_m = mids[i];
-                self.faces.push(PolyFace { verts: vec![prev_m, v, next_m, c_idx], material_id: f.material_id });
+                self.faces.push(PolyFace {
+                    verts: vec![prev_m, v, next_m, c_idx],
+                    material_id: f.material_id,
+                });
             }
         }
     }
@@ -218,7 +255,10 @@ impl EditableMesh {
         for f in orig_faces {
             let mut mirrored: Vec<usize> = f.verts.iter().rev().map(|&i| i + base_v).collect();
             mirrored.shrink_to_fit();
-            self.faces.push(PolyFace { verts: mirrored, material_id: f.material_id });
+            self.faces.push(PolyFace {
+                verts: mirrored,
+                material_id: f.material_id,
+            });
         }
     }
 
@@ -276,7 +316,10 @@ impl EditableMesh {
             boundary_edges,
             degenerate_faces,
             nan_vertices,
-            is_watertight: boundary_edges == 0 && non_manifold_edges == 0 && degenerate_faces == 0 && nan_vertices == 0,
+            is_watertight: boundary_edges == 0
+                && non_manifold_edges == 0
+                && degenerate_faces == 0
+                && nan_vertices == 0,
         }
     }
 
@@ -350,7 +393,13 @@ pub fn primitive_ellipsoid(name: &str, radii: Vec3, stacks: usize, slices: usize
             let nz = phi.sin() * theta.sin();
             verts.push(Vertex {
                 position: [nx * radii.x, ny * radii.y, nz * radii.z],
-                normal: Vec3::new(nx / radii.x.max(1e-3), ny / radii.y.max(1e-3), nz / radii.z.max(1e-3)).normalize_or_zero().to_array(),
+                normal: Vec3::new(
+                    nx / radii.x.max(1e-3),
+                    ny / radii.y.max(1e-3),
+                    nz / radii.z.max(1e-3),
+                )
+                .normalize_or_zero()
+                .to_array(),
                 uv: [sl as f32 / slices as f32, st as f32 / stacks as f32],
                 color: [1.0; 4],
             });
@@ -402,7 +451,13 @@ pub fn primitive_dome(name: &str, radius: f32, stacks: usize, slices: usize) -> 
     MeshData::new(name, verts, indices)
 }
 
-pub fn primitive_arch(name: &str, span_m: f32, thickness_m: f32, depth_m: f32, segs: usize) -> MeshData {
+pub fn primitive_arch(
+    name: &str,
+    span_m: f32,
+    thickness_m: f32,
+    depth_m: f32,
+    segs: usize,
+) -> MeshData {
     let segs = segs.clamp(4, 32);
     let r_in = (span_m * 0.5).max(0.2);
     let r_out = r_in + thickness_m.max(0.1);
@@ -413,8 +468,18 @@ pub fn primitive_arch(name: &str, span_m: f32, thickness_m: f32, depth_m: f32, s
         let a = (i as f32 / segs as f32) * std::f32::consts::PI;
         let (s, c) = a.sin_cos();
         for &z in &[-hz, hz] {
-            verts.push(Vertex { position: [c * r_in, s * r_in, z], normal: [-c, -s, 0.0], uv: [i as f32 / segs as f32, 0.0], color: [1.0; 4] });
-            verts.push(Vertex { position: [c * r_out, s * r_out, z], normal: [c, s, 0.0], uv: [i as f32 / segs as f32, 1.0], color: [1.0; 4] });
+            verts.push(Vertex {
+                position: [c * r_in, s * r_in, z],
+                normal: [-c, -s, 0.0],
+                uv: [i as f32 / segs as f32, 0.0],
+                color: [1.0; 4],
+            });
+            verts.push(Vertex {
+                position: [c * r_out, s * r_out, z],
+                normal: [c, s, 0.0],
+                uv: [i as f32 / segs as f32, 1.0],
+                color: [1.0; 4],
+            });
         }
     }
     for i in 0..segs {
@@ -431,7 +496,14 @@ pub fn primitive_arch(name: &str, span_m: f32, thickness_m: f32, depth_m: f32, s
     m
 }
 
-pub fn primitive_helix(name: &str, radius_m: f32, pitch_m: f32, turns: f32, tube_radius_m: f32, steps: usize) -> MeshData {
+pub fn primitive_helix(
+    name: &str,
+    radius_m: f32,
+    pitch_m: f32,
+    turns: f32,
+    tube_radius_m: f32,
+    steps: usize,
+) -> MeshData {
     let steps = steps.clamp(12, 256);
     let sides = 6usize;
     let mut verts = Vec::new();
@@ -439,7 +511,11 @@ pub fn primitive_helix(name: &str, radius_m: f32, pitch_m: f32, turns: f32, tube
     for i in 0..=steps {
         let t = i as f32 / steps as f32;
         let ang = t * turns * std::f32::consts::TAU;
-        let center = Vec3::new(ang.cos() * radius_m, t * turns * pitch_m, ang.sin() * radius_m);
+        let center = Vec3::new(
+            ang.cos() * radius_m,
+            t * turns * pitch_m,
+            ang.sin() * radius_m,
+        );
         let radial = Vec3::new(ang.cos(), 0.0, ang.sin());
         for s in 0..sides {
             let sa = (s as f32 / sides as f32) * std::f32::consts::TAU;
@@ -510,7 +586,11 @@ pub fn snap_socket_transform(
     let target_fwd = (parent_rot * parent_socket.local_forward).normalize_or_zero();
     let child_rot = Quat::from_rotation_arc(
         (-child_socket.local_forward).normalize_or_zero(),
-        if target_fwd.length_squared() > 1e-6 { target_fwd } else { Vec3::Z },
+        if target_fwd.length_squared() > 1e-6 {
+            target_fwd
+        } else {
+            Vec3::Z
+        },
     );
     let child_pos = target_pos - child_rot * child_socket.local_offset;
     (child_pos, child_rot)
@@ -548,7 +628,9 @@ pub fn loft_superellipse_body(
     let mut indices = Vec::with_capacity((stations.len() - 1) * segs * 6 + segs * 6);
 
     let z_min = stations.first().map(|s| s.z).unwrap_or(0.0);
-    let z_span = (stations.last().map(|s| s.z).unwrap_or(1.0) - z_min).abs().max(0.001);
+    let z_span = (stations.last().map(|s| s.z).unwrap_or(1.0) - z_min)
+        .abs()
+        .max(0.001);
 
     for st in stations {
         let p = st.superellipse_power.clamp(1.2, 8.0);
@@ -636,11 +718,17 @@ pub fn revolve_profile_x(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geospatial_lidar::{wgs84_to_engine_local, LidarClass, LidarPoint, PointCloudChunkedStore, Wgs84Coord};
-    use crate::procedural_graph::{GeoNodeOp, GeometryGraph, GeometryGraphCache, ProceduralBuildingSpec};
+    use crate::geospatial_lidar::{
+        wgs84_to_engine_local, LidarClass, LidarPoint, PointCloudChunkedStore, Wgs84Coord,
+    };
+    use crate::procedural_graph::{
+        GeoNodeOp, GeometryGraph, GeometryGraphCache, ProceduralBuildingSpec,
+    };
     use crate::world_generators::generate_building;
     use engine_core::asset_registry::AssetRegistry;
-    use engine_core::command::{register_deduplicated_mesh, CommandProcessor, DirtyFlags, EngineCommand};
+    use engine_core::command::{
+        register_deduplicated_mesh, CommandProcessor, DirtyFlags, EngineCommand,
+    };
     use engine_core::world::Transform;
     use engine_core::EngineContext;
     use std::time::Instant;
@@ -660,7 +748,10 @@ mod tests {
 
         // Corrupt vertex with NaN + degenerate face -> inspect detects, repair fixes!
         cube.positions.push(Vec3::new(f32::NAN, 0.0, 0.0));
-        cube.faces.push(PolyFace { verts: vec![0, 0, 0], material_id: 0 });
+        cube.faces.push(PolyFace {
+            verts: vec![0, 0, 0],
+            material_id: 0,
+        });
         let bad_rep = cube.inspect_topology();
         assert_eq!(bad_rep.nan_vertices, 1);
         assert!(bad_rep.degenerate_faces >= 1);
@@ -678,8 +769,22 @@ mod tests {
     fn test_scenario_b_and_c_procedural_building_warm_cache_and_100k_city_dedup() {
         // Scenario B: Cold vs Warm GeometryGraph incremental cache (§33, §34)
         let mut graph = GeometryGraph::new("ScenarioB_Building", 42);
-        graph.add_node(1, "Base", GeoNodeOp::PrimitiveBox { size: [12.0, 18.0, 10.0], material: "plaster".into() });
-        graph.add_node(2, "Mat", GeoNodeOp::AssignMaterial { input: 1, material_name: "limestone".into() });
+        graph.add_node(
+            1,
+            "Base",
+            GeoNodeOp::PrimitiveBox {
+                size: [12.0, 18.0, 10.0],
+                material: "plaster".into(),
+            },
+        );
+        graph.add_node(
+            2,
+            "Mat",
+            GeoNodeOp::AssignMaterial {
+                input: 1,
+                material_name: "limestone".into(),
+            },
+        );
         graph.output_node = 2;
         let mut cache = GeometryGraphCache::default();
         let t_cold = Instant::now();
@@ -712,7 +817,8 @@ mod tests {
         };
         let built = generate_building(&spec).unwrap();
         let mut reg = AssetRegistry::default();
-        let (h0, hash0, _) = register_deduplicated_mesh(&mut reg, "palazzo_shared", built.mesh.clone(), true);
+        let (h0, hash0, _) =
+            register_deduplicated_mesh(&mut reg, "palazzo_shared", built.mesh.clone(), true);
 
         let t0 = Instant::now();
         let mut city_instances: Vec<(ContentHash, [f32; 3])> = Vec::with_capacity(100_000);
@@ -728,9 +834,20 @@ mod tests {
         assert!(gen_ms < 50.0, "100k city instancing took {:.2}ms", gen_ms);
 
         // Modular socket snapping (§12)
-        let s_parent = ModularSocket { name: "east".into(), local_offset: Vec3::new(4.0, 0.0, 0.0), local_forward: Vec3::X, tag: "wall".into() };
-        let s_child = ModularSocket { name: "west".into(), local_offset: Vec3::new(-4.0, 0.0, 0.0), local_forward: -Vec3::X, tag: "wall".into() };
-        let (c_pos, _c_rot) = snap_socket_transform(Vec3::ZERO, Quat::IDENTITY, &s_parent, &s_child);
+        let s_parent = ModularSocket {
+            name: "east".into(),
+            local_offset: Vec3::new(4.0, 0.0, 0.0),
+            local_forward: Vec3::X,
+            tag: "wall".into(),
+        };
+        let s_child = ModularSocket {
+            name: "west".into(),
+            local_offset: Vec3::new(-4.0, 0.0, 0.0),
+            local_forward: -Vec3::X,
+            tag: "wall".into(),
+        };
+        let (c_pos, _c_rot) =
+            snap_socket_transform(Vec3::ZERO, Quat::IDENTITY, &s_parent, &s_child);
         assert!((c_pos - Vec3::new(8.0, 0.0, 0.0)).length() < 1e-3);
     }
 
@@ -738,7 +855,11 @@ mod tests {
     fn test_scenarios_d_e_f_g_geospatial_lidar_ai_commands_and_physics_integration() {
         // Scenario D & E: Geospatial Palermo + Chunked LiDAR
         let origin = Wgs84Coord::palermo_teatro_massimo();
-        let target = Wgs84Coord { lat_deg: 38.1156, lon_deg: 13.3614, alt_m: 16.0 };
+        let target = Wgs84Coord {
+            lat_deg: 38.1156,
+            lon_deg: 13.3614,
+            alt_m: 16.0,
+        };
         let local = wgs84_to_engine_local(target, origin);
         assert!(local.length() > 100.0 && local.is_finite());
 

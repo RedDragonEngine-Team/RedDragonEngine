@@ -44,7 +44,9 @@ impl crate::runtime::PureEvaluation<'_> {
         match kind {
             // Option & Result
             RustOptionSome => {
-                let inner = self.eval_data_input(src_id, "value", ctx).unwrap_or(Value::Null);
+                let inner = self
+                    .eval_data_input(src_id, "value", ctx)
+                    .unwrap_or(Value::Null);
                 Some(json!({ "Some": inner }))
             }
             RustOptionNone => Some(json!({ "None": true })),
@@ -60,11 +62,14 @@ impl crate::runtime::PureEvaluation<'_> {
                 if let Some(v) = opt.as_ref().and_then(|o| o.get("Some")) {
                     Some(v.clone())
                 } else {
-                    self.eval_data_input(src_id, "default", ctx).or(Some(Value::Null))
+                    self.eval_data_input(src_id, "default", ctx)
+                        .or(Some(Value::Null))
                 }
             }
             RustResultOk => {
-                let inner = self.eval_data_input(src_id, "value", ctx).unwrap_or(Value::Null);
+                let inner = self
+                    .eval_data_input(src_id, "value", ctx)
+                    .unwrap_or(Value::Null);
                 Some(json!({ "Ok": inner }))
             }
             RustResultErr => {
@@ -80,21 +85,35 @@ impl crate::runtime::PureEvaluation<'_> {
             }
 
             // Struct, Enum, Tuple
-            RustMakeStruct { struct_name, field_a, field_b } => {
-                let a = self.eval_data_input(src_id, "a", ctx).unwrap_or(Value::Null);
-                let b = self.eval_data_input(src_id, "b", ctx).unwrap_or(Value::Null);
+            RustMakeStruct {
+                struct_name,
+                field_a,
+                field_b,
+            } => {
+                let a = self
+                    .eval_data_input(src_id, "a", ctx)
+                    .unwrap_or(Value::Null);
+                let b = self
+                    .eval_data_input(src_id, "b", ctx)
+                    .unwrap_or(Value::Null);
                 Some(json!({ "__struct": struct_name, field_a: a, field_b: b }))
             }
             RustBreakStruct { field, .. } => self
                 .eval_data_input(src_id, "input", ctx)
                 .and_then(|v| v.get(field).cloned()),
             RustMakeEnum { enum_name, variant } => {
-                let payload = self.eval_data_input(src_id, "payload", ctx).unwrap_or(Value::Null);
+                let payload = self
+                    .eval_data_input(src_id, "payload", ctx)
+                    .unwrap_or(Value::Null);
                 Some(json!({ "__enum": enum_name, "variant": variant, "payload": payload }))
             }
             RustMakeTuple => {
-                let a = self.eval_data_input(src_id, "first", ctx).unwrap_or(Value::Null);
-                let b = self.eval_data_input(src_id, "second", ctx).unwrap_or(Value::Null);
+                let a = self
+                    .eval_data_input(src_id, "first", ctx)
+                    .unwrap_or(Value::Null);
+                let b = self
+                    .eval_data_input(src_id, "second", ctx)
+                    .unwrap_or(Value::Null);
                 Some(json!([a, b]))
             }
             RustBreakTuple => {
@@ -117,14 +136,18 @@ impl crate::runtime::PureEvaluation<'_> {
                         .find_by_name(&target)
                         .map(|e| e.class_name.clone())
                         .unwrap_or_else(|| target.clone());
-                    ctx.classes.read().implements_interface(&cls_name, trait_name)
+                    ctx.classes
+                        .read()
+                        .implements_interface(&cls_name, trait_name)
                 };
                 Some(json!(ok))
             }
             RustGenericCast { target_type } => {
                 let v = self.eval_data_input(src_id, "input", ctx)?;
                 match target_type.as_str() {
-                    "i64" | "i32" | "u32" | "usize" => Some(json!(v.as_f64().unwrap_or(0.0) as i64)),
+                    "i64" | "i32" | "u32" | "usize" => {
+                        Some(json!(v.as_f64().unwrap_or(0.0) as i64))
+                    }
                     "f32" | "f64" => Some(json!(v.as_f64().unwrap_or(0.0))),
                     "String" => Some(json!(v.to_string())),
                     "bool" => Some(json!(v.as_bool().unwrap_or(false))),
@@ -134,46 +157,80 @@ impl crate::runtime::PureEvaluation<'_> {
 
             // Vec & HashMap pure queries
             RustVecContains { array_var } => {
-                let needle = self.eval_data_input(src_id, "item", ctx).unwrap_or(Value::Null);
-                let found = self.graph
+                let needle = self
+                    .eval_data_input(src_id, "item", ctx)
+                    .unwrap_or(Value::Null);
+                let found = self
+                    .graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
                     .is_some_and(|a| a.contains(&needle));
                 Some(json!(found))
             }
-            RustVecFilterGt { array_var, threshold } => {
-                let filtered: Vec<Value> = self.graph
+            RustVecFilterGt {
+                array_var,
+                threshold,
+            } => {
+                let filtered: Vec<Value> = self
+                    .graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter(|x| x.as_f64().is_some_and(|n| n > *threshold)).cloned().collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter(|x| x.as_f64().is_some_and(|n| n > *threshold))
+                            .cloned()
+                            .collect()
+                    })
                     .unwrap_or_default();
                 Some(Value::Array(filtered))
             }
             RustVecMapScale { array_var, factor } => {
-                let mapped: Vec<Value> = self.graph
+                let mapped: Vec<Value> = self
+                    .graph
                     .variables
                     .get(array_var)
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().map(|x| json!(x.as_f64().unwrap_or(0.0) * *factor)).collect())
+                    .map(|a| {
+                        a.iter()
+                            .map(|x| json!(x.as_f64().unwrap_or(0.0) * *factor))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 Some(Value::Array(mapped))
             }
             RustMapGet { map_var } => {
                 let key = self.eval_string_input(src_id, "key", ctx);
-                match self.graph.variables.get(map_var).and_then(|v| v.as_object()).and_then(|m| m.get(&key)) {
+                match self
+                    .graph
+                    .variables
+                    .get(map_var)
+                    .and_then(|v| v.as_object())
+                    .and_then(|m| m.get(&key))
+                {
                     Some(v) => Some(json!({ "Some": v })),
                     None => Some(json!({ "None": true })),
                 }
             }
             RustMapContainsKey { map_var } => {
                 let key = self.eval_string_input(src_id, "key", ctx);
-                let has = self.graph.variables.get(map_var).and_then(|v| v.as_object()).is_some_and(|m| m.contains_key(&key));
+                let has = self
+                    .graph
+                    .variables
+                    .get(map_var)
+                    .and_then(|v| v.as_object())
+                    .is_some_and(|m| m.contains_key(&key));
                 Some(json!(has))
             }
             RustMapLen { map_var } => {
-                let len = self.graph.variables.get(map_var).and_then(|v| v.as_object()).map(|m| m.len()).unwrap_or(0);
+                let len = self
+                    .graph
+                    .variables
+                    .get(map_var)
+                    .and_then(|v| v.as_object())
+                    .map(|m| m.len())
+                    .unwrap_or(0);
                 Some(json!(len as i64))
             }
 
@@ -199,9 +256,14 @@ impl crate::runtime::PureEvaluation<'_> {
                 let t = ((f_in("x") - e0) / (e1 - e0).max(1e-6)).clamp(0.0, 1.0);
                 Some(json!(t * t * (3.0 - 2.0 * t)))
             }
-            Vec3Dot => Some(json!(self.eval_vec3_input(src_id, "a", ctx).dot(self.eval_vec3_input(src_id, "b", ctx)) as f64)),
+            Vec3Dot => Some(json!(self
+                .eval_vec3_input(src_id, "a", ctx)
+                .dot(self.eval_vec3_input(src_id, "b", ctx))
+                as f64)),
             Vec3Cross => {
-                let c = self.eval_vec3_input(src_id, "a", ctx).cross(self.eval_vec3_input(src_id, "b", ctx));
+                let c = self
+                    .eval_vec3_input(src_id, "a", ctx)
+                    .cross(self.eval_vec3_input(src_id, "b", ctx));
                 Some(json!([c.x, c.y, c.z]))
             }
             Vec3Length => Some(json!(self.eval_vec3_input(src_id, "a", ctx).length() as f64)),
@@ -219,7 +281,12 @@ impl crate::runtime::PureEvaluation<'_> {
             }
             QuatFromEuler => {
                 let e = self.eval_vec3_input(src_id, "euler", ctx);
-                let q = Quat::from_euler(glam::EulerRot::YXZ, e.x.to_radians(), e.y.to_radians(), e.z.to_radians());
+                let q = Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    e.x.to_radians(),
+                    e.y.to_radians(),
+                    e.z.to_radians(),
+                );
                 Some(json!([q.x, q.y, q.z, q.w]))
             }
             QuatMultiply => {
@@ -240,18 +307,27 @@ impl crate::runtime::PureEvaluation<'_> {
             }
 
             // Advanced Strings
-            StringLen => Some(json!(self.eval_string_input(src_id, "s", ctx).chars().count() as i64)),
+            StringLen => Some(json!(
+                self.eval_string_input(src_id, "s", ctx).chars().count() as i64
+            )),
             StringSplit { delimiter } => {
                 let s = self.eval_string_input(src_id, "s", ctx);
                 let parts: Vec<Value> = s.split(delimiter.as_str()).map(|p| json!(p)).collect();
                 Some(Value::Array(parts))
             }
-            StringReplace { from, to } => {
-                Some(json!(self.eval_string_input(src_id, "s", ctx).replace(from.as_str(), to.as_str())))
-            }
-            StringToLower => Some(json!(self.eval_string_input(src_id, "s", ctx).to_lowercase())),
-            StringToUpper => Some(json!(self.eval_string_input(src_id, "s", ctx).to_uppercase())),
-            StringTrim => Some(json!(self.eval_string_input(src_id, "s", ctx).trim().to_string())),
+            StringReplace { from, to } => Some(json!(self
+                .eval_string_input(src_id, "s", ctx)
+                .replace(from.as_str(), to.as_str()))),
+            StringToLower => Some(json!(self
+                .eval_string_input(src_id, "s", ctx)
+                .to_lowercase())),
+            StringToUpper => Some(json!(self
+                .eval_string_input(src_id, "s", ctx)
+                .to_uppercase())),
+            StringTrim => Some(json!(self
+                .eval_string_input(src_id, "s", ctx)
+                .trim()
+                .to_string())),
             StringFormat => {
                 let tmpl = self.eval_string_input(src_id, "template", ctx);
                 let arg = self.eval_string_input(src_id, "arg", ctx);
@@ -264,21 +340,47 @@ impl crate::runtime::PureEvaluation<'_> {
                 let w = Vec3::new(3.5 + (p.y * 0.05).min(4.0), 0.0, 0.8);
                 Some(json!([w.x, w.y, w.z]))
             }
-            GetInputAxis { axis_name } => self.graph.variables.get(&format!("input.{axis_name}")).cloned().or(Some(json!(0.0))),
-            IsKeyDown { key } => self.graph.variables.get(&format!("key.{key}")).cloned().or(Some(json!(false))),
+            GetInputAxis { axis_name } => self
+                .graph
+                .variables
+                .get(&format!("input.{axis_name}"))
+                .cloned()
+                .or(Some(json!(0.0))),
+            IsKeyDown { key } => self
+                .graph
+                .variables
+                .get(&format!("key.{key}"))
+                .cloned()
+                .or(Some(json!(false))),
             GetDeltaTime => Some(json!(self.graph.last_dt)),
-            GetGameTime => self.graph.variables.get("__game_time").cloned().or(Some(json!(self.graph.last_dt))),
+            GetGameTime => self
+                .graph
+                .variables
+                .get("__game_time")
+                .cloned()
+                .or(Some(json!(self.graph.last_dt))),
             GetActiveCameraZone => Some(
-                self.graph.variables
+                self.graph
+                    .variables
                     .get("__active_camera_zone")
                     .cloned()
                     .unwrap_or_else(|| json!("cam01_entry")),
             ),
-            GetGameInstanceVar { key } => ctx.game_instance.read().get_var(key).cloned().or(Some(json!(null))),
+            GetGameInstanceVar { key } => ctx
+                .game_instance
+                .read()
+                .get_var(key)
+                .cloned()
+                .or(Some(json!(null))),
             IsPlayerInCameraZone { zone_id } => {
                 let target = self.eval_string_input(src_id, "zone_id", ctx);
-                let expected = if target.is_empty() { zone_id.as_str() } else { target.as_str() };
-                let active = self.graph
+                let expected = if target.is_empty() {
+                    zone_id.as_str()
+                } else {
+                    target.as_str()
+                };
+                let active = self
+                    .graph
                     .variables
                     .get("__active_camera_zone")
                     .and_then(|v| v.as_str())
@@ -293,21 +395,40 @@ impl crate::runtime::PureEvaluation<'_> {
                 "vec3_val" => Some(json!(self.graph.last_interface_payload.3)),
                 _ => Some(Value::Null),
             },
-            SendInterfaceMessage { .. } => self.graph.variables.get("__last_bpi_handled").cloned().or(Some(json!(false))),
-            DoesImplementInterface { interface_name, target_entity } => {
+            SendInterfaceMessage { .. } => self
+                .graph
+                .variables
+                .get("__last_bpi_handled")
+                .cloned()
+                .or(Some(json!(false))),
+            DoesImplementInterface {
+                interface_name,
+                target_entity,
+            } => {
                 let t_in = self.eval_string_input(src_id, "target", ctx);
-                let target = if t_in.is_empty() { target_entity.as_str() } else { t_in.as_str() };
+                let target = if t_in.is_empty() {
+                    target_entity.as_str()
+                } else {
+                    t_in.as_str()
+                };
                 let cls_name = ctx
                     .world
                     .read()
                     .find_by_name(target)
                     .map(|e| e.class_name.clone())
                     .unwrap_or_else(|| target.to_string());
-                Some(json!(ctx.classes.read().implements_interface(&cls_name, interface_name)))
+                Some(json!(ctx
+                    .classes
+                    .read()
+                    .implements_interface(&cls_name, interface_name)))
             }
             CastToClass { target_entity, .. } => {
                 let t_in = self.eval_string_input(src_id, "target", ctx);
-                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
+                let target = if t_in.is_empty() {
+                    target_entity.clone()
+                } else {
+                    t_in
+                };
                 Some(json!(target))
             }
             // UE5 Raycast / Shape Trace & BreakHitResult Pure Outputs
@@ -329,32 +450,36 @@ impl crate::runtime::PureEvaluation<'_> {
                 "return_value" => Some(json!(!self.graph.last_trace_hits.is_empty())),
                 "hit_count" => Some(json!(self.graph.last_trace_hits.len() as i64)),
                 "out_hit" => Some(
-                    self.graph.last_trace_hits
+                    self.graph
+                        .last_trace_hits
                         .first()
                         .unwrap_or(&self.graph.last_hit_result)
                         .to_json(),
                 ),
-                "hit_actor" => Some(json!(
-                    self.graph.last_trace_hits
-                        .first()
-                        .map(|h| h.hit_actor.as_str())
-                        .unwrap_or("None")
-                )),
-                "all_actors" => Some(json!(
-                    self.graph.last_trace_hits
-                        .iter()
-                        .map(|h| h.hit_actor.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )),
+                "hit_actor" => Some(json!(self
+                    .graph
+                    .last_trace_hits
+                    .first()
+                    .map(|h| h.hit_actor.as_str())
+                    .unwrap_or("None"))),
+                "all_actors" => Some(json!(self
+                    .graph
+                    .last_trace_hits
+                    .iter()
+                    .map(|h| h.hit_actor.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "))),
                 _ => Some(Value::Null),
             },
             SphereOverlapActors { .. } => match from_pin {
                 "return_value" => Some(json!(!self.graph.last_overlap_actors.is_empty())),
                 "count" => Some(json!(self.graph.last_overlap_actors.len() as i64)),
-                "nearest_actor" => Some(json!(
-                    self.graph.last_overlap_actors.first().map(|s| s.as_str()).unwrap_or("None")
-                )),
+                "nearest_actor" => Some(json!(self
+                    .graph
+                    .last_overlap_actors
+                    .first()
+                    .map(|s| s.as_str())
+                    .unwrap_or("None"))),
                 "all_actors" => Some(json!(self.graph.last_overlap_actors.join(", "))),
                 _ => Some(Value::Null),
             },
@@ -400,7 +525,12 @@ impl crate::runtime::PureEvaluation<'_> {
                         .values()
                         .find(|e| e.active && (e.camera.is_some() || e.class_name == "CameraActor"))
                         .or_else(|| w.find_by_name("Remy_Player"))
-                        .map(|e| (e.transform.position + glam::Vec3::new(0.0, 1.45, 0.0), e.transform.forward().normalize_or_zero()))
+                        .map(|e| {
+                            (
+                                e.transform.position + glam::Vec3::new(0.0, 1.45, 0.0),
+                                e.transform.forward().normalize_or_zero(),
+                            )
+                        })
                         .unwrap_or((glam::Vec3::new(0.0, 1.6, 0.0), -glam::Vec3::Z))
                 };
                 match from_pin {
@@ -439,10 +569,18 @@ impl crate::runtime::PureEvaluation<'_> {
                     _ => Some(json!(best.as_ref().map(|b| b.2).unwrap_or(f32::MAX))),
                 }
             }
-            GameCheckLineOfSight { from_entity, to_entity, max_dist } => {
+            GameCheckLineOfSight {
+                from_entity,
+                to_entity,
+                max_dist,
+            } => {
                 let limit = {
                     let v = f_in("max_dist") as f32;
-                    if v > 0.01 { v } else { *max_dist }
+                    if v > 0.01 {
+                        v
+                    } else {
+                        *max_dist
+                    }
                 };
                 let w = ctx.world.read();
                 let dist = match (w.find_by_name(from_entity), w.find_by_name(to_entity)) {
@@ -455,7 +593,9 @@ impl crate::runtime::PureEvaluation<'_> {
                 }
             }
             GameEvaluateDecisionAsset { asset_path } => {
-                let Some(asset) = engine_gameplay::ai_framework::DecisionAsset::load(asset_path).ok() else {
+                let Some(asset) =
+                    engine_gameplay::ai_framework::DecisionAsset::load(asset_path).ok()
+                else {
                     return Some(match from_pin {
                         "valid" => json!(false),
                         "action_id" | "next_state" => json!(""),
@@ -463,16 +603,38 @@ impl crate::runtime::PureEvaluation<'_> {
                     });
                 };
                 let mut runtime = engine_gameplay::ai_framework::DecisionRuntime::default();
-                let choice = runtime.evaluate(
-                    &asset,
-                    |condition| self.graph.variables.get(condition).and_then(Value::as_bool).unwrap_or(false),
-                    |curve| curve.iter().map(|(_, score)| *score).fold(0.0_f32, f32::max),
-                ).ok().flatten();
+                let choice = runtime
+                    .evaluate(
+                        &asset,
+                        |condition| {
+                            self.graph
+                                .variables
+                                .get(condition)
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false)
+                        },
+                        |curve| {
+                            curve
+                                .iter()
+                                .map(|(_, score)| *score)
+                                .fold(0.0_f32, f32::max)
+                        },
+                    )
+                    .ok()
+                    .flatten();
                 match from_pin {
                     "valid" => Some(json!(choice.is_some())),
-                    "action_id" => Some(json!(choice.as_ref().map(|choice| choice.action_id.as_str()).unwrap_or(""))),
-                    "priority" => Some(json!(choice.as_ref().map(|choice| choice.priority).unwrap_or(0))),
-                    "next_state" => Some(json!(choice.and_then(|choice| choice.next_state).unwrap_or_default())),
+                    "action_id" => Some(json!(choice
+                        .as_ref()
+                        .map(|choice| choice.action_id.as_str())
+                        .unwrap_or(""))),
+                    "priority" => Some(json!(choice
+                        .as_ref()
+                        .map(|choice| choice.priority)
+                        .unwrap_or(0))),
+                    "next_state" => Some(json!(choice
+                        .and_then(|choice| choice.next_state)
+                        .unwrap_or_default())),
                     _ => Some(Value::Null),
                 }
             }
@@ -481,14 +643,23 @@ impl crate::runtime::PureEvaluation<'_> {
                 let tgt = self.eval_vec3_input(src_id, "target", ctx);
                 let spd = {
                     let s = f_in("speed") as f32;
-                    if s > 0.001 { s } else { *speed }
+                    if s > 0.001 {
+                        s
+                    } else {
+                        *speed
+                    }
                 };
                 let alpha = 1.0 - (-spd * self.graph.last_dt.max(0.001)).exp();
                 let out = cur.lerp(tgt, alpha.clamp(0.0, 1.0));
                 Some(json!([out.x, out.y, out.z]))
             }
             GameCooldownGate { .. } => {
-                let rem = self.graph.cooldown_state.get(&src_id).copied().unwrap_or(0.0);
+                let rem = self
+                    .graph
+                    .cooldown_state
+                    .get(&src_id)
+                    .copied()
+                    .unwrap_or(0.0);
                 Some(json!(rem))
             }
             GameWeightedRandom => {
@@ -496,7 +667,13 @@ impl crate::runtime::PureEvaluation<'_> {
                 let w1 = f_in("w1").max(0.0);
                 let w2 = f_in("w2").max(0.0);
                 let total = (w0 + w1 + w2).max(1e-6);
-                let t = (self.graph.variables.get("__game_time").and_then(|v| v.as_f64()).unwrap_or(0.37) * 12.9898)
+                let t = (self
+                    .graph
+                    .variables
+                    .get("__game_time")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.37)
+                    * 12.9898)
                     .sin()
                     .abs()
                     .fract();
@@ -514,7 +691,11 @@ impl crate::runtime::PureEvaluation<'_> {
                 let raw = f_in("raw_damage").max(0.0);
                 let crit = {
                     let c = f_in("crit_mult");
-                    if c > 0.01 { c } else { 1.0 }
+                    if c > 0.01 {
+                        c
+                    } else {
+                        1.0
+                    }
                 };
                 let mit = (1.0 - (*armor_pct as f64).clamp(0.0, 0.95)).max(0.05);
                 Some(json!(raw * crit * mit))
@@ -530,7 +711,11 @@ impl crate::runtime::PureEvaluation<'_> {
             }
             GameHasGameplayTag { entity_name, tag } => {
                 let e_in = self.eval_string_input(src_id, "entity", ctx);
-                let name = if e_in.is_empty() { entity_name.as_str() } else { e_in.as_str() };
+                let name = if e_in.is_empty() {
+                    entity_name.as_str()
+                } else {
+                    e_in.as_str()
+                };
                 let has = ctx
                     .world
                     .read()
@@ -543,16 +728,36 @@ impl crate::runtime::PureEvaluation<'_> {
                 let key_act = format!("__vfx_active_{}", instance_tag);
                 let key_cnt = format!("__vfx_particles_{}", instance_tag);
                 if from_pin == "particles" {
-                    Some(self.graph.variables.get(&key_cnt).cloned().unwrap_or_else(|| json!(0)))
+                    Some(
+                        self.graph
+                            .variables
+                            .get(&key_cnt)
+                            .cloned()
+                            .unwrap_or_else(|| json!(0)),
+                    )
                 } else {
-                    Some(self.graph.variables.get(&key_act).cloned().unwrap_or_else(|| json!(true)))
+                    Some(
+                        self.graph
+                            .variables
+                            .get(&key_act)
+                            .cloned()
+                            .unwrap_or_else(|| json!(true)),
+                    )
                 }
             }
-            GasGetAttribute { entity_name, attribute_id } => {
+            GasGetAttribute {
+                entity_name,
+                attribute_id,
+            } => {
                 let e_in = self.eval_string_input(src_id, "entity", ctx);
-                let name = if e_in.is_empty() { entity_name.as_str() } else { e_in.as_str() };
+                let name = if e_in.is_empty() {
+                    entity_name.as_str()
+                } else {
+                    e_in.as_str()
+                };
                 let var_key = format!("__gas_attr_{}_{}", name, attribute_id);
-                let val = self.graph
+                let val = self
+                    .graph
                     .variables
                     .get(&var_key)
                     .and_then(|v| v.as_f64())
@@ -569,9 +774,18 @@ impl crate::runtime::PureEvaluation<'_> {
             }
             GasActivateAbility { ability_id, .. } => {
                 let key = format!("__gas_last_activated_{}", ability_id);
-                Some(self.graph.variables.get(&key).cloned().unwrap_or_else(|| json!(true)))
+                Some(
+                    self.graph
+                        .variables
+                        .get(&key)
+                        .cloned()
+                        .unwrap_or_else(|| json!(true)),
+                )
             }
-            FactionGetAttitude { faction_a, faction_b } => {
+            FactionGetAttitude {
+                faction_a,
+                faction_b,
+            } => {
                 let same = faction_a.eq_ignore_ascii_case(faction_b);
                 if from_pin == "is_hostile" {
                     Some(json!(!same))
@@ -582,7 +796,6 @@ impl crate::runtime::PureEvaluation<'_> {
             _ => None,
         }
     }
-
 }
 
 impl BlueprintGraph {
@@ -598,14 +811,23 @@ impl BlueprintGraph {
         match kind {
             RustTryPropagate => {
                 let input = self.eval_data_input(id, "input", ctx);
-                if let Some(val) = input.as_ref().and_then(|v| v.get("Some").or_else(|| v.get("Ok"))).cloned() {
+                if let Some(val) = input
+                    .as_ref()
+                    .and_then(|v| v.get("Some").or_else(|| v.get("Ok")))
+                    .cloned()
+                {
                     self.variables.insert("__last_try".into(), val);
                     self.exec_from_pin(id, "ok_out", dt, ctx, steps);
                 } else {
                     self.exec_from_pin(id, "err_out", dt, ctx, steps);
                 }
             }
-            RustMatchEnum { arm_a, arm_b, arm_c, .. } => {
+            RustMatchEnum {
+                arm_a,
+                arm_b,
+                arm_c,
+                ..
+            } => {
                 let val = self.eval_data_input(id, "value", ctx);
                 let variant = val
                     .as_ref()
@@ -634,7 +856,10 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            RustCallTraitMethod { trait_name, method_name } => {
+            RustCallTraitMethod {
+                trait_name,
+                method_name,
+            } => {
                 let target = self.eval_string_input(id, "target", ctx);
                 let arg = self.eval_data_input(id, "arg", ctx).unwrap_or(Value::Null);
                 ctx.hooks.do_action(
@@ -653,7 +878,8 @@ impl BlueprintGraph {
                     .unwrap_or_default();
                 for (idx, elem) in items.into_iter().take(64).enumerate() {
                     self.variables.insert("__foreach_elem".into(), elem);
-                    self.variables.insert("__foreach_idx".into(), json!(idx as i64));
+                    self.variables
+                        .insert("__foreach_idx".into(), json!(idx as i64));
                     self.exec_from_pin(id, "loop_body", dt, ctx, steps);
                 }
                 self.exec_from_pin(id, "completed", dt, ctx, steps);
@@ -665,7 +891,11 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             RustVecRemove { array_var } => {
-                let idx = self.eval_data_input(id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
+                let idx = self
+                    .eval_data_input(id, "index", ctx)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0)
+                    .max(0) as usize;
                 if let Some(Value::Array(arr)) = self.variables.get_mut(array_var) {
                     if idx < arr.len() {
                         arr.remove(idx);
@@ -675,8 +905,13 @@ impl BlueprintGraph {
             }
             RustMapInsert { map_var } => {
                 let key = self.eval_string_input(id, "key", ctx);
-                let val = self.eval_data_input(id, "value", ctx).unwrap_or(Value::Null);
-                let entry = self.variables.entry(map_var.clone()).or_insert_with(|| json!({}));
+                let val = self
+                    .eval_data_input(id, "value", ctx)
+                    .unwrap_or(Value::Null);
+                let entry = self
+                    .variables
+                    .entry(map_var.clone())
+                    .or_insert_with(|| json!({}));
                 if let Some(obj) = entry.as_object_mut() {
                     obj.insert(key, val);
                 }
@@ -690,57 +925,121 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             SetCameraFov { fov_deg } => {
-                ctx.hooks.do_action("camera.set_fov", &self.name, &json!({ "fov_deg": fov_deg }));
+                ctx.hooks
+                    .do_action("camera.set_fov", &self.name, &json!({ "fov_deg": fov_deg }));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlendToVirtualCamera { camera_name, blend_s } => {
-                ctx.hooks.do_action("camera.blend_to", &self.name, &json!({ "camera": camera_name, "blend_s": blend_s }));
+            BlendToVirtualCamera {
+                camera_name,
+                blend_s,
+            } => {
+                ctx.hooks.do_action(
+                    "camera.blend_to",
+                    &self.name,
+                    &json!({ "camera": camera_name, "blend_s": blend_s }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PlayCinematicSequence { sequence_name } => {
-                ctx.hooks.do_action("sequencer.play", &self.name, &json!({ "sequence": sequence_name }));
+                ctx.hooks.do_action(
+                    "sequencer.play",
+                    &self.name,
+                    &json!({ "sequence": sequence_name }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             SetWeatherPreset { preset } => {
-                ctx.hooks.do_action("environment.set_weather", &self.name, &json!({ "preset": preset }));
+                ctx.hooks.do_action(
+                    "environment.set_weather",
+                    &self.name,
+                    &json!({ "preset": preset }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             SetTimeOfDay { hour } => {
-                ctx.hooks.do_action("environment.set_time", &self.name, &json!({ "hour": hour }));
+                ctx.hooks
+                    .do_action("environment.set_time", &self.name, &json!({ "hour": hour }));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetSurfaceWetness { entity_name, wetness } => {
-                ctx.hooks.do_action("material.set_wetness", &self.name, &json!({ "entity": entity_name, "wetness": wetness }));
+            SetSurfaceWetness {
+                entity_name,
+                wetness,
+            } => {
+                ctx.hooks.do_action(
+                    "material.set_wetness",
+                    &self.name,
+                    &json!({ "entity": entity_name, "wetness": wetness }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PlaySpatialSound { cue_id } => {
                 let loc = self.eval_vec3_input(id, "location", ctx);
-                ctx.hooks.do_action("audio.play_3d", &self.name, &json!({ "cue": cue_id, "location": [loc.x, loc.y, loc.z] }));
+                ctx.hooks.do_action(
+                    "audio.play_3d",
+                    &self.name,
+                    &json!({ "cue": cue_id, "location": [loc.x, loc.y, loc.z] }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetAcousticPortal { portal_name, openness } => {
-                ctx.hooks.do_action("audio.set_portal", &self.name, &json!({ "portal": portal_name, "openness": openness }));
+            SetAcousticPortal {
+                portal_name,
+                openness,
+            } => {
+                ctx.hooks.do_action(
+                    "audio.set_portal",
+                    &self.name,
+                    &json!({ "portal": portal_name, "openness": openness }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            TriggerFracture { entity_name, energy_j } => {
-                ctx.hooks.do_action("destruction.fracture", &self.name, &json!({ "entity": entity_name, "energy_j": energy_j }));
+            TriggerFracture {
+                entity_name,
+                energy_j,
+            } => {
+                ctx.hooks.do_action(
+                    "destruction.fracture",
+                    &self.name,
+                    &json!({ "entity": entity_name, "energy_j": energy_j }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             SetTimeDilation { scale } => {
-                ctx.hooks.do_action("engine.set_time_dilation", &self.name, &json!({ "scale": scale }));
+                ctx.hooks.do_action(
+                    "engine.set_time_dilation",
+                    &self.name,
+                    &json!({ "scale": scale }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             // Pre-Rendered Backgrounds & Fixed Camera Hooks
             SetPreRenderedMode { enabled } => {
-                let en = self.eval_data_input(id, "enabled", ctx).and_then(|v| v.as_bool()).unwrap_or(*enabled);
-                ctx.hooks.do_action("prerendered.set_mode", &self.name, &json!({ "enabled": en }));
+                let en = self
+                    .eval_data_input(id, "enabled", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(*enabled);
+                ctx.hooks.do_action(
+                    "prerendered.set_mode",
+                    &self.name,
+                    &json!({ "enabled": en }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetPreRenderedPlate { plate_path, depth_mask_path } => {
+            SetPreRenderedPlate {
+                plate_path,
+                depth_mask_path,
+            } => {
                 let p_in = self.eval_string_input(id, "plate_path", ctx);
                 let d_in = self.eval_string_input(id, "depth_mask_path", ctx);
-                let plate = if p_in.is_empty() { plate_path.clone() } else { p_in };
-                let depth = if d_in.is_empty() { depth_mask_path.clone() } else { d_in };
+                let plate = if p_in.is_empty() {
+                    plate_path.clone()
+                } else {
+                    p_in
+                };
+                let depth = if d_in.is_empty() {
+                    depth_mask_path.clone()
+                } else {
+                    d_in
+                };
                 ctx.hooks.do_action(
                     "prerendered.set_plate",
                     &self.name,
@@ -748,7 +1047,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            AddFixedCameraZone { zone_id, plate_path, fov_deg } => {
+            AddFixedCameraZone {
+                zone_id,
+                plate_path,
+                fov_deg,
+            } => {
                 let tmin = self.eval_vec3_input(id, "trigger_min", ctx);
                 let tmax = self.eval_vec3_input(id, "trigger_max", ctx);
                 let cpos = self.eval_vec3_input(id, "camera_pos", ctx);
@@ -793,12 +1096,28 @@ impl BlueprintGraph {
                     .and_then(|v| v.as_f64())
                     .map(|f| f as f32)
                     .unwrap_or(*opacity);
-                ctx.hooks.do_action("prerendered.set_shadow_opacity", &self.name, &json!({ "opacity": op }));
+                ctx.hooks.do_action(
+                    "prerendered.set_shadow_opacity",
+                    &self.name,
+                    &json!({ "opacity": op }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetZoneLightFlicker { light_name, speed, amount } => {
-                let spd = self.eval_data_input(id, "speed", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*speed);
-                let amt = self.eval_data_input(id, "amount", ctx).and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or(*amount);
+            SetZoneLightFlicker {
+                light_name,
+                speed,
+                amount,
+            } => {
+                let spd = self
+                    .eval_data_input(id, "speed", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*speed);
+                let amt = self
+                    .eval_data_input(id, "amount", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32)
+                    .unwrap_or(*amount);
                 ctx.hooks.do_action(
                     "prerendered.set_light_flicker",
                     &self.name,
@@ -808,8 +1127,13 @@ impl BlueprintGraph {
             }
             TriggerCameraCut { zone_id, fade_s } => {
                 let z_in = self.eval_string_input(id, "zone_id", ctx);
-                let zid = if z_in.is_empty() { zone_id.clone() } else { z_in };
-                self.variables.insert("__active_camera_zone".into(), json!(zid));
+                let zid = if z_in.is_empty() {
+                    zone_id.clone()
+                } else {
+                    z_in
+                };
+                self.variables
+                    .insert("__active_camera_zone".into(), json!(zid));
                 ctx.hooks.do_action(
                     "prerendered.trigger_cut",
                     &self.name,
@@ -817,9 +1141,17 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            OpenLevelTravel { level_name, player_start_tag, fade_s } => {
+            OpenLevelTravel {
+                level_name,
+                player_start_tag,
+                fade_s,
+            } => {
                 let l_in = self.eval_string_input(id, "level_name", ctx);
-                let mut target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                let mut target = if l_in.is_empty() {
+                    level_name.clone()
+                } else {
+                    l_in
+                };
                 if target.trim().is_empty() || target.trim() == "L_Floor2" {
                     if let Some(title) = self.nodes.get(&id).map(|n| n.title.trim().to_string()) {
                         let low = title.to_ascii_lowercase();
@@ -834,27 +1166,47 @@ impl BlueprintGraph {
                 }
                 ctx.logger.info(
                     "Blueprint",
-                    format!("[{}] OpenLevelTravel -> '{}' (PlayerStart='{}', fade={:.2}s)", self.name, target, player_start_tag, fade_s),
+                    format!(
+                        "[{}] OpenLevelTravel -> '{}' (PlayerStart='{}', fade={:.2}s)",
+                        self.name, target, player_start_tag, fade_s
+                    ),
                 );
-                ctx.level_streaming.write().request_open_level(target, player_start_tag.clone(), *fade_s);
+                ctx.level_streaming.write().request_open_level(
+                    target,
+                    player_start_tag.clone(),
+                    *fade_s,
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            LoadStreamLevel { level_name, make_visible } => {
+            LoadStreamLevel {
+                level_name,
+                make_visible,
+            } => {
                 let l_in = self.eval_string_input(id, "level_name", ctx);
-                let target = if l_in.is_empty() { level_name.clone() } else { l_in };
-                ctx.level_streaming.write().request_load_stream(target, *make_visible);
+                let target = if l_in.is_empty() {
+                    level_name.clone()
+                } else {
+                    l_in
+                };
+                ctx.level_streaming
+                    .write()
+                    .request_load_stream(target, *make_visible);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             UnloadStreamLevel { level_name } => {
                 let l_in = self.eval_string_input(id, "level_name", ctx);
-                let target = if l_in.is_empty() { level_name.clone() } else { l_in };
+                let target = if l_in.is_empty() {
+                    level_name.clone()
+                } else {
+                    l_in
+                };
                 ctx.level_streaming.write().request_unload_stream(target);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             SetGameInstanceVar { key, value } => {
-                let v = self
-                    .eval_data_input(id, "value", ctx)
-                    .unwrap_or_else(|| serde_json::from_str(value).unwrap_or_else(|_| json!(value)));
+                let v = self.eval_data_input(id, "value", ctx).unwrap_or_else(|| {
+                    serde_json::from_str(value).unwrap_or_else(|_| json!(value))
+                });
                 ctx.game_instance.write().set_var(key.clone(), v);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
@@ -865,8 +1217,15 @@ impl BlueprintGraph {
                 target_entity,
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
-                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
-                let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let target = if t_in.is_empty() {
+                    target_entity.clone()
+                } else {
+                    t_in
+                };
+                let fval = self
+                    .eval_data_input(id, "float_val", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 let sval = self.eval_string_input(id, "string_val", ctx);
                 let vval = self.eval_vec3_input(id, "vec3_val", ctx);
                 let is_broadcast = target.is_empty() || target == "*";
@@ -879,8 +1238,13 @@ impl BlueprintGraph {
                         .map(|e| e.class_name.clone())
                         .unwrap_or_else(|| target.clone())
                 };
-                let implemented = is_broadcast || ctx.classes.read().implements_interface(&cls_name, interface_name);
-                self.variables.insert("__last_bpi_handled".into(), json!(implemented));
+                let implemented = is_broadcast
+                    || ctx
+                        .classes
+                        .read()
+                        .implements_interface(&cls_name, interface_name);
+                self.variables
+                    .insert("__last_bpi_handled".into(), json!(implemented));
                 let msg_payload = json!({
                     "interface": interface_name,
                     "function": function_name,
@@ -905,7 +1269,11 @@ impl BlueprintGraph {
                 target_entity,
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
-                let target = if t_in.is_empty() { target_entity.clone() } else { t_in };
+                let target = if t_in.is_empty() {
+                    target_entity.clone()
+                } else {
+                    t_in
+                };
                 let cls_name = ctx
                     .world
                     .read()
@@ -931,7 +1299,8 @@ impl BlueprintGraph {
             }
             // === Advanced VFX Engine Complete Blueprint Execution (§14) ===
             SpawnVfx { system_name, tag } => {
-                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                self.variables
+                    .insert(format!("__vfx_active_{}", tag), json!(true));
                 ctx.hooks.do_action(
                     "vfx.command",
                     &format!("blueprint:{}", self.name),
@@ -939,9 +1308,15 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SpawnVfxAttached { system_name, entity_name, socket_name, tag } => {
+            SpawnVfxAttached {
+                system_name,
+                entity_name,
+                socket_name,
+                tag,
+            } => {
                 let off = self.eval_vec3_input(id, "offset", ctx);
-                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                self.variables
+                    .insert(format!("__vfx_active_{}", tag), json!(true));
                 ctx.hooks.do_action(
                     "vfx.command",
                     &format!("blueprint:{}", self.name),
@@ -956,19 +1331,31 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SpawnVfxAtLocation { system_name, location, scale, tag } => {
+            SpawnVfxAtLocation {
+                system_name,
+                location,
+                scale,
+                tag,
+            } => {
                 let loc = self
                     .eval_data_input(id, "location", ctx)
                     .and_then(|v| v.as_array().cloned())
                     .filter(|a| a.len() == 3)
-                    .map(|a| [
-                        a[0].as_f64().unwrap_or(0.0) as f32,
-                        a[1].as_f64().unwrap_or(0.0) as f32,
-                        a[2].as_f64().unwrap_or(0.0) as f32,
-                    ])
+                    .map(|a| {
+                        [
+                            a[0].as_f64().unwrap_or(0.0) as f32,
+                            a[1].as_f64().unwrap_or(0.0) as f32,
+                            a[2].as_f64().unwrap_or(0.0) as f32,
+                        ]
+                    })
                     .unwrap_or(*location);
-                let sc = self.eval_data_input(id, "scale", ctx).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(*scale);
-                self.variables.insert(format!("__vfx_active_{}", tag), json!(true));
+                let sc = self
+                    .eval_data_input(id, "scale", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .unwrap_or(*scale);
+                self.variables
+                    .insert(format!("__vfx_active_{}", tag), json!(true));
                 ctx.hooks.do_action(
                     "niagara.spawn_at_location",
                     &format!("blueprint:{}", self.name),
@@ -976,18 +1363,28 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SpawnVfxComposition { composition_id, location, scale } => {
+            SpawnVfxComposition {
+                composition_id,
+                location,
+                scale,
+            } => {
                 let loc = self
                     .eval_data_input(id, "location", ctx)
                     .and_then(|v| v.as_array().cloned())
                     .filter(|a| a.len() == 3)
-                    .map(|a| [
-                        a[0].as_f64().unwrap_or(0.0) as f32,
-                        a[1].as_f64().unwrap_or(0.0) as f32,
-                        a[2].as_f64().unwrap_or(0.0) as f32,
-                    ])
+                    .map(|a| {
+                        [
+                            a[0].as_f64().unwrap_or(0.0) as f32,
+                            a[1].as_f64().unwrap_or(0.0) as f32,
+                            a[2].as_f64().unwrap_or(0.0) as f32,
+                        ]
+                    })
                     .unwrap_or(*location);
-                let sc = self.eval_data_input(id, "scale", ctx).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(*scale);
+                let sc = self
+                    .eval_data_input(id, "scale", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .unwrap_or(*scale);
                 ctx.hooks.do_action(
                     "vfx.command",
                     &format!("blueprint:{}", self.name),
@@ -996,22 +1393,45 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PlayVfx { instance_tag } => {
-                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(true));
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "play", "tag": instance_tag }));
+                self.variables
+                    .insert(format!("__vfx_active_{}", instance_tag), json!(true));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "play", "tag": instance_tag }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PauseVfx { instance_tag } => {
-                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(false));
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "pause", "tag": instance_tag }));
+                self.variables
+                    .insert(format!("__vfx_active_{}", instance_tag), json!(false));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "pause", "tag": instance_tag }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             StopVfx { instance_tag } | DestroyVfx { instance_tag } => {
-                self.variables.insert(format!("__vfx_active_{}", instance_tag), json!(false));
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "destroy", "tag": instance_tag }));
+                self.variables
+                    .insert(format!("__vfx_active_{}", instance_tag), json!(false));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "destroy", "tag": instance_tag }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxParameter { instance_tag, param_name, value } => {
-                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*value);
+            SetVfxParameter {
+                instance_tag,
+                param_name,
+                value,
+            } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(*value);
                 ctx.hooks.do_action(
                     "niagara.set_user_param",
                     &self.name,
@@ -1027,50 +1447,114 @@ impl BlueprintGraph {
                     c[1] = v.y;
                     c[2] = v.z;
                 }
-                if let Some(a) = self.eval_data_input(id, "alpha", ctx).and_then(|v| v.as_f64()) {
+                if let Some(a) = self
+                    .eval_data_input(id, "alpha", ctx)
+                    .and_then(|v| v.as_f64())
+                {
                     c[3] = a as f32;
                 }
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_color", "tag": instance_tag, "rgba": c }));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "set_color", "tag": instance_tag, "rgba": c }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxIntensity { instance_tag, intensity } => {
-                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*intensity);
-                ctx.hooks.do_action("niagara.set_user_param", &self.name, &json!({ "instance_tag": instance_tag, "param_name": "Intensity", "value": v }));
+            SetVfxIntensity {
+                instance_tag,
+                intensity,
+            } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(*intensity);
+                ctx.hooks.do_action(
+                    "niagara.set_user_param",
+                    &self.name,
+                    &json!({ "instance_tag": instance_tag, "param_name": "Intensity", "value": v }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxDirection { instance_tag, direction } => {
+            SetVfxDirection {
+                instance_tag,
+                direction,
+            } => {
                 let dir = if self.eval_data_input(id, "direction", ctx).is_some() {
                     let v = self.eval_vec3_input(id, "direction", ctx);
                     [v.x, v.y, v.z]
                 } else {
                     *direction
                 };
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_direction", "tag": instance_tag, "direction": dir }));
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "set_direction", "tag": instance_tag, "direction": dir }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxScale { instance_tag, scale } => {
-                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(*scale);
-                ctx.hooks.do_action("niagara.set_user_param", &self.name, &json!({ "instance_tag": instance_tag, "param_name": "Scale", "value": v }));
+            SetVfxScale {
+                instance_tag,
+                scale,
+            } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(*scale);
+                ctx.hooks.do_action(
+                    "niagara.set_user_param",
+                    &self.name,
+                    &json!({ "instance_tag": instance_tag, "param_name": "Scale", "value": v }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxQuality { instance_tag, quality } => {
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "set_quality", "tag": instance_tag, "quality": quality }));
+            SetVfxQuality {
+                instance_tag,
+                quality,
+            } => {
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "set_quality", "tag": instance_tag, "quality": quality }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            TriggerVfxBurst { instance_tag, count } => {
-                let cnt = self.eval_data_input(id, "count", ctx).and_then(|x| x.as_i64()).map(|x| x.max(1) as u32).unwrap_or(*count);
-                ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "burst", "tag": instance_tag, "count": cnt }));
+            TriggerVfxBurst {
+                instance_tag,
+                count,
+            } => {
+                let cnt = self
+                    .eval_data_input(id, "count", ctx)
+                    .and_then(|x| x.as_i64())
+                    .map(|x| x.max(1) as u32)
+                    .unwrap_or(*count);
+                ctx.hooks.do_action(
+                    "vfx.command",
+                    &self.name,
+                    &json!({ "op": "burst", "tag": instance_tag, "count": cnt }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            EnableVfxEmitter { instance_tag, emitter_name } => {
+            EnableVfxEmitter {
+                instance_tag,
+                emitter_name,
+            } => {
                 ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "enable_emitter", "tag": instance_tag, "emitter": emitter_name, "enabled": true }));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            DisableVfxEmitter { instance_tag, emitter_name } => {
+            DisableVfxEmitter {
+                instance_tag,
+                emitter_name,
+            } => {
                 ctx.hooks.do_action("vfx.command", &self.name, &json!({ "op": "enable_emitter", "tag": instance_tag, "emitter": emitter_name, "enabled": false }));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            AttachVfxToSocket { instance_tag, entity_name, socket_name } => {
+            AttachVfxToSocket {
+                instance_tag,
+                entity_name,
+                socket_name,
+            } => {
                 let off = self.eval_vec3_input(id, "offset", ctx);
                 ctx.hooks.do_action(
                     "vfx.command",
@@ -1085,7 +1569,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxVectorField { instance_tag, strength, frequency } => {
+            SetVfxVectorField {
+                instance_tag,
+                strength,
+                frequency,
+            } => {
                 ctx.hooks.do_action(
                     "vfx.command",
                     &self.name,
@@ -1093,7 +1581,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            SetVfxCollisionMode { instance_tag, enabled, restitution } => {
+            SetVfxCollisionMode {
+                instance_tag,
+                enabled,
+                restitution,
+            } => {
                 ctx.hooks.do_action(
                     "vfx.command",
                     &self.name,
@@ -1110,7 +1602,11 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             CancelCombatAttack => {
-                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "cancel_attack" }));
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "cancel_attack" }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             EquipWeaponAsset { weapon_id } => {
@@ -1122,25 +1618,43 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             DropEquippedWeapon => {
-                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "drop_weapon" }));
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "drop_weapon" }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PerformCombatDodge => {
-                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "combat_dodge" }));
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "combat_dodge" }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             PerformCombatParry => {
-                ctx.hooks.do_action("gameplay.command", &self.name, &json!({ "op": "combat_parry" }));
+                ctx.hooks.do_action(
+                    "gameplay.command",
+                    &self.name,
+                    &json!({ "op": "combat_parry" }),
+                );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            GasSetAttributeBase { entity_name, attribute_id, value } => {
+            GasSetAttributeBase {
+                entity_name,
+                attribute_id,
+                value,
+            } => {
                 let v = self
                     .eval_data_input(id, "value", ctx)
                     .and_then(|x| x.as_f64())
                     .map(|x| x as f32)
                     .unwrap_or(*value);
-                self.variables
-                    .insert(format!("__gas_attr_{}_{}", entity_name, attribute_id), json!(v));
+                self.variables.insert(
+                    format!("__gas_attr_{}_{}", entity_name, attribute_id),
+                    json!(v),
+                );
                 {
                     let mut w = ctx.world.write();
                     if let Some(eid) = w.find_by_name(entity_name).map(|e| e.id) {
@@ -1162,7 +1676,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            GasActivateAbility { entity_name, ability_id } => {
+            GasActivateAbility {
+                entity_name,
+                ability_id,
+            } => {
                 self.variables
                     .insert(format!("__gas_last_activated_{}", ability_id), json!(true));
                 ctx.hooks.do_action(
@@ -1172,7 +1689,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            GasApplyEffect { entity_name, effect_id, magnitude, duration_s } => {
+            GasApplyEffect {
+                entity_name,
+                effect_id,
+                magnitude,
+                duration_s,
+            } => {
                 let mag = self
                     .eval_data_input(id, "magnitude", ctx)
                     .and_then(|x| x.as_f64())
@@ -1213,7 +1735,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            InventoryGiveItem { entity_name, item_id, quantity } => {
+            InventoryGiveItem {
+                entity_name,
+                item_id,
+                quantity,
+            } => {
                 ctx.hooks.do_action(
                     "gameplay.command",
                     &self.name,
@@ -1221,7 +1747,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            InventoryEquipItem { entity_name, item_id, slot } => {
+            InventoryEquipItem {
+                entity_name,
+                item_id,
+                slot,
+            } => {
                 ctx.hooks.do_action(
                     "gameplay.command",
                     &self.name,
@@ -1229,7 +1759,11 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            InteractionTrigger { actor_name, target_name, action_id } => {
+            InteractionTrigger {
+                actor_name,
+                target_name,
+                action_id,
+            } => {
                 ctx.hooks.do_action(
                     "gameplay.command",
                     &self.name,
@@ -1241,7 +1775,12 @@ impl BlueprintGraph {
         }
     }
 
-    pub(crate) fn eval_opt_vec3_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<glam::Vec3> {
+    pub(crate) fn eval_opt_vec3_input(
+        &self,
+        node_id: NodeId,
+        pin: &str,
+        ctx: &EngineContext,
+    ) -> Option<glam::Vec3> {
         let v = self.eval_data_input(node_id, pin, ctx)?;
         let a = v.as_array()?;
         Some(glam::Vec3::new(
@@ -1274,8 +1813,14 @@ impl BlueprintGraph {
         let pin_start = self.eval_opt_vec3_input(id, "start", ctx);
         let pin_end = self.eval_opt_vec3_input(id, "end", ctx);
         let extra_ign = self.eval_string_input(id, "ignore_actor", ctx);
-        let (start, end, ignore_id) =
-            crate::trace::resolve_trace_segment(ctx, origin_entity, distance, pin_start, pin_end, ignore_self);
+        let (start, end, ignore_id) = crate::trace::resolve_trace_segment(
+            ctx,
+            origin_entity,
+            distance,
+            pin_start,
+            pin_end,
+            ignore_self,
+        );
         let mut ignore_names: Vec<String> = ignore_actors
             .split(',')
             .map(|s| s.trim().to_string())
@@ -1297,20 +1842,38 @@ impl BlueprintGraph {
             },
         );
         let first = hits.into_iter().next();
-        crate::trace::emit_debug_trace(ctx, &self.name, shape_label, start, end, first.as_ref(), draw_debug, debug_duration);
+        crate::trace::emit_debug_trace(
+            ctx,
+            &self.name,
+            shape_label,
+            start,
+            end,
+            first.as_ref(),
+            draw_debug,
+            debug_duration,
+        );
         if let Some(hr) = first {
             if !out_hit_actor_var.is_empty() {
-                self.variables.insert(out_hit_actor_var.to_string(), Value::String(hr.hit_actor.clone()));
+                self.variables.insert(
+                    out_hit_actor_var.to_string(),
+                    Value::String(hr.hit_actor.clone()),
+                );
             }
             if !out_hit_distance_var.is_empty() {
-                self.variables.insert(out_hit_distance_var.to_string(), json!(hr.distance));
+                self.variables
+                    .insert(out_hit_distance_var.to_string(), json!(hr.distance));
             }
             if log_hit {
                 ctx.logger.info(
                     "Raycast",
                     format!(
                         "[{}] {} [{}] HIT '{}' at {:.2}m (Mat: {})",
-                        self.name, shape_label, channel_or_object, hr.hit_actor, hr.distance, hr.phys_mat
+                        self.name,
+                        shape_label,
+                        channel_or_object,
+                        hr.hit_actor,
+                        hr.distance,
+                        hr.phys_mat
                     ),
                 );
             }
@@ -1332,15 +1895,23 @@ impl BlueprintGraph {
             self.exec_from_pin(id, "hit", dt, ctx, steps);
         } else {
             if !out_hit_actor_var.is_empty() {
-                self.variables.insert(out_hit_actor_var.to_string(), Value::String("None".into()));
+                self.variables
+                    .insert(out_hit_actor_var.to_string(), Value::String("None".into()));
             }
             if !out_hit_distance_var.is_empty() {
-                self.variables.insert(out_hit_distance_var.to_string(), json!(0.0));
+                self.variables
+                    .insert(out_hit_distance_var.to_string(), json!(0.0));
             }
             if log_hit {
                 ctx.logger.info(
                     "Raycast",
-                    format!("[{}] {} [{}] -> Miss ({:.1}m)", self.name, shape_label, channel_or_object, start.distance(end)),
+                    format!(
+                        "[{}] {} [{}] -> Miss ({:.1}m)",
+                        self.name,
+                        shape_label,
+                        channel_or_object,
+                        start.distance(end)
+                    ),
                 );
             }
             self.last_hit_result = crate::BpHitResult::miss(start, end);
@@ -1369,8 +1940,14 @@ impl BlueprintGraph {
         let pin_start = self.eval_opt_vec3_input(id, "start", ctx);
         let pin_end = self.eval_opt_vec3_input(id, "end", ctx);
         let extra_ign = self.eval_string_input(id, "ignore_actor", ctx);
-        let (start, end, ignore_id) =
-            crate::trace::resolve_trace_segment(ctx, origin_entity, distance, pin_start, pin_end, ignore_self);
+        let (start, end, ignore_id) = crate::trace::resolve_trace_segment(
+            ctx,
+            origin_entity,
+            distance,
+            pin_start,
+            pin_end,
+            ignore_self,
+        );
         let mut ignore_names: Vec<String> = ignore_actors
             .split(',')
             .map(|s| s.trim().to_string())
@@ -1391,7 +1968,16 @@ impl BlueprintGraph {
                 multi: true,
             },
         );
-        crate::trace::emit_debug_trace(ctx, &self.name, shape_label, start, end, hits.first(), draw_debug, debug_duration);
+        crate::trace::emit_debug_trace(
+            ctx,
+            &self.name,
+            shape_label,
+            start,
+            end,
+            hits.first(),
+            draw_debug,
+            debug_duration,
+        );
         if let Some(first) = hits.first().cloned() {
             self.last_hit_result = first;
             self.last_trace_hits = hits;

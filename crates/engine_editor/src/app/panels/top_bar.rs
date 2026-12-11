@@ -91,8 +91,17 @@ fn draw_dropdown_banner(ui: &mut Ui, title: &str, subtitle: &str, accent: Color3
                 ui.painter().rect_filled(bar, Rounding::same(1.5), accent);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(RichText::new(title).size(11.5).strong().color(Color32::WHITE));
-                    ui.label(RichText::new(subtitle).size(9.8).color(Color32::from_rgb(154, 174, 204)));
+                    ui.label(
+                        RichText::new(title)
+                            .size(11.5)
+                            .strong()
+                            .color(Color32::WHITE),
+                    );
+                    ui.label(
+                        RichText::new(subtitle)
+                            .size(9.8)
+                            .color(Color32::from_rgb(154, 174, 204)),
+                    );
                 });
             });
         });
@@ -116,7 +125,10 @@ fn draw_dropdown_section(ui: &mut Ui, title: &str, accent: Color32) {
         if rem.width() > 10.0 {
             let y = rem.center().y;
             ui.painter().line_segment(
-                [Pos2::new(rem.left() + 2.0, y), Pos2::new(rem.right() - 2.0, y)],
+                [
+                    Pos2::new(rem.left() + 2.0, y),
+                    Pos2::new(rem.right() - 2.0, y),
+                ],
                 Stroke::new(1.0_f32, Color32::from_rgb(48, 54, 66)),
             );
         }
@@ -139,7 +151,10 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
     p.rect_stroke(
         rect,
         Rounding::same(3.5),
-        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 195)),
+        Stroke::new(
+            1.0_f32,
+            Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 195),
+        ),
     );
 
     let inner = rect.shrink(1.8);
@@ -148,13 +163,23 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Home, fg);
         }
         MenuIcon::FolderOpen => {
-            crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Folder, accent);
+            crate::ue5_panels::paint_ui_icon(
+                p,
+                inner,
+                crate::ue5_panels::UiIconKind::Folder,
+                accent,
+            );
         }
         MenuIcon::Save => {
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Save, fg);
         }
         MenuIcon::SaveAs => {
-            crate::ue5_panels::paint_ui_icon(p, inner.shrink(0.6), crate::ue5_panels::UiIconKind::Save, fg);
+            crate::ue5_panels::paint_ui_icon(
+                p,
+                inner.shrink(0.6),
+                crate::ue5_panels::UiIconKind::Save,
+                fg,
+            );
             p.circle_filled(c + Vec2::new(s * 0.24, s * 0.24), 2.3, accent);
         }
         MenuIcon::Backup => {
@@ -163,7 +188,12 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             p.line_segment([c, c + Vec2::new(s * 0.14, s * 0.06)], ast);
         }
         MenuIcon::LevelMap => {
-            crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::LevelMap, accent);
+            crate::ue5_panels::paint_ui_icon(
+                p,
+                inner,
+                crate::ue5_panels::UiIconKind::LevelMap,
+                accent,
+            );
         }
         MenuIcon::Import => {
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Import, fg);
@@ -172,37 +202,108 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Export, fg);
         }
         MenuIcon::LabVisual | MenuIcon::Niagara => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::Niagara, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::Niagara,
+                accent,
+            );
         }
         MenuIcon::LabPhysics => {
             let b = Rect::from_center_size(c + Vec2::new(0.0, -s * 0.06), Vec2::splat(s * 0.34));
             p.rect_stroke(b, Rounding::same(1.0), st);
-            p.line_segment([c + Vec2::new(-s * 0.26, s * 0.26), c + Vec2::new(s * 0.26, s * 0.26)], ast);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.26, s * 0.26),
+                    c + Vec2::new(s * 0.26, s * 0.26),
+                ],
+                ast,
+            );
         }
         MenuIcon::Screenshot => {
-            let body = Rect::from_center_size(c + Vec2::new(0.0, s * 0.03), Vec2::new(s * 0.56, s * 0.38));
+            let body =
+                Rect::from_center_size(c + Vec2::new(0.0, s * 0.03), Vec2::new(s * 0.56, s * 0.38));
             p.rect_stroke(body, Rounding::same(1.5), st);
             p.circle_stroke(body.center(), s * 0.11, ast);
         }
         MenuIcon::Exit => {
-            p.line_segment([c + Vec2::new(-s * 0.22, -s * 0.22), c + Vec2::new(-s * 0.22, s * 0.22)], st);
-            p.line_segment([c + Vec2::new(-s * 0.08, 0.0), c + Vec2::new(s * 0.24, 0.0)], st);
-            p.line_segment([c + Vec2::new(s * 0.10, -s * 0.14), c + Vec2::new(s * 0.24, 0.0)], st);
-            p.line_segment([c + Vec2::new(s * 0.10, s * 0.14), c + Vec2::new(s * 0.24, 0.0)], st);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.22, -s * 0.22),
+                    c + Vec2::new(-s * 0.22, s * 0.22),
+                ],
+                st,
+            );
+            p.line_segment(
+                [c + Vec2::new(-s * 0.08, 0.0), c + Vec2::new(s * 0.24, 0.0)],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.10, -s * 0.14),
+                    c + Vec2::new(s * 0.24, 0.0),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.10, s * 0.14),
+                    c + Vec2::new(s * 0.24, 0.0),
+                ],
+                st,
+            );
         }
         MenuIcon::Undo => {
-            p.line_segment([c + Vec2::new(s * 0.22, s * 0.10), c + Vec2::new(-s * 0.20, -s * 0.06)], st);
-            p.line_segment([c + Vec2::new(-s * 0.20, -s * 0.06), c + Vec2::new(-s * 0.04, -s * 0.22)], st);
-            p.line_segment([c + Vec2::new(-s * 0.20, -s * 0.06), c + Vec2::new(-s * 0.06, s * 0.14)], st);
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.22, s * 0.10),
+                    c + Vec2::new(-s * 0.20, -s * 0.06),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.20, -s * 0.06),
+                    c + Vec2::new(-s * 0.04, -s * 0.22),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.20, -s * 0.06),
+                    c + Vec2::new(-s * 0.06, s * 0.14),
+                ],
+                st,
+            );
         }
         MenuIcon::Redo => {
-            p.line_segment([c + Vec2::new(-s * 0.22, s * 0.10), c + Vec2::new(s * 0.20, -s * 0.06)], st);
-            p.line_segment([c + Vec2::new(s * 0.20, -s * 0.06), c + Vec2::new(s * 0.04, -s * 0.22)], st);
-            p.line_segment([c + Vec2::new(s * 0.20, -s * 0.06), c + Vec2::new(s * 0.06, s * 0.14)], st);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.22, s * 0.10),
+                    c + Vec2::new(s * 0.20, -s * 0.06),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.20, -s * 0.06),
+                    c + Vec2::new(s * 0.04, -s * 0.22),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.20, -s * 0.06),
+                    c + Vec2::new(s * 0.06, s * 0.14),
+                ],
+                st,
+            );
         }
         MenuIcon::Duplicate => {
-            let r1 = Rect::from_center_size(c + Vec2::new(-s * 0.08, -s * 0.08), Vec2::splat(s * 0.34));
-            let r2 = Rect::from_center_size(c + Vec2::new(s * 0.10, s * 0.10), Vec2::splat(s * 0.34));
+            let r1 =
+                Rect::from_center_size(c + Vec2::new(-s * 0.08, -s * 0.08), Vec2::splat(s * 0.34));
+            let r2 =
+                Rect::from_center_size(c + Vec2::new(s * 0.10, s * 0.10), Vec2::splat(s * 0.34));
             p.rect_stroke(r1, Rounding::same(1.0), ast);
             p.rect_filled(r2, Rounding::same(1.0), fg);
         }
@@ -211,14 +312,47 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             p.circle_filled(c, 1.5, accent);
         }
         MenuIcon::SnapFloor => {
-            p.line_segment([c + Vec2::new(0.0, -s * 0.24), c + Vec2::new(0.0, s * 0.12)], st);
-            p.line_segment([c + Vec2::new(-s * 0.14, -s * 0.02), c + Vec2::new(0.0, s * 0.13)], st);
-            p.line_segment([c + Vec2::new(s * 0.14, -s * 0.02), c + Vec2::new(0.0, s * 0.13)], st);
-            p.line_segment([c + Vec2::new(-s * 0.24, s * 0.24), c + Vec2::new(s * 0.24, s * 0.24)], ast);
+            p.line_segment(
+                [c + Vec2::new(0.0, -s * 0.24), c + Vec2::new(0.0, s * 0.12)],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.14, -s * 0.02),
+                    c + Vec2::new(0.0, s * 0.13),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.14, -s * 0.02),
+                    c + Vec2::new(0.0, s * 0.13),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.24, s * 0.24),
+                    c + Vec2::new(s * 0.24, s * 0.24),
+                ],
+                ast,
+            );
         }
         MenuIcon::Delete => {
-            p.line_segment([c + Vec2::new(-s * 0.20, -s * 0.20), c + Vec2::new(s * 0.20, s * 0.20)], st);
-            p.line_segment([c + Vec2::new(s * 0.20, -s * 0.20), c + Vec2::new(-s * 0.20, s * 0.20)], st);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.20, -s * 0.20),
+                    c + Vec2::new(s * 0.20, s * 0.20),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.20, -s * 0.20),
+                    c + Vec2::new(-s * 0.20, s * 0.20),
+                ],
+                st,
+            );
         }
         MenuIcon::Settings => {
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Settings, fg);
@@ -226,63 +360,168 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
         MenuIcon::Panel | MenuIcon::LayoutReset => {
             let b = Rect::from_center_size(c, Vec2::new(s * 0.56, s * 0.44));
             p.rect_stroke(b, Rounding::same(1.5), st);
-            p.line_segment([Pos2::new(b.left() + b.width() * 0.35, b.top()), Pos2::new(b.left() + b.width() * 0.35, b.bottom())], ast);
+            p.line_segment(
+                [
+                    Pos2::new(b.left() + b.width() * 0.35, b.top()),
+                    Pos2::new(b.left() + b.width() * 0.35, b.bottom()),
+                ],
+                ast,
+            );
         }
         MenuIcon::Terminal => {
-            p.line_segment([c + Vec2::new(-s * 0.22, -s * 0.14), c + Vec2::new(-s * 0.04, 0.0)], st);
-            p.line_segment([c + Vec2::new(-s * 0.04, 0.0), c + Vec2::new(-s * 0.22, s * 0.14)], st);
-            p.line_segment([c + Vec2::new(s * 0.04, s * 0.16), c + Vec2::new(s * 0.24, s * 0.16)], ast);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.22, -s * 0.14),
+                    c + Vec2::new(-s * 0.04, 0.0),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.04, 0.0),
+                    c + Vec2::new(-s * 0.22, s * 0.14),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(s * 0.04, s * 0.16),
+                    c + Vec2::new(s * 0.24, s * 0.16),
+                ],
+                ast,
+            );
         }
         MenuIcon::Gauge => {
             p.circle_stroke(c + Vec2::new(0.0, s * 0.06), s * 0.24, st);
-            p.line_segment([c + Vec2::new(0.0, s * 0.08), c + Vec2::new(s * 0.16, -s * 0.12)], ast);
+            p.line_segment(
+                [
+                    c + Vec2::new(0.0, s * 0.08),
+                    c + Vec2::new(s * 0.16, -s * 0.12),
+                ],
+                ast,
+            );
         }
         MenuIcon::AiBrain => {
             p.circle_filled(c, 2.2, fg);
-            for d in [Vec2::new(-0.22, -0.18), Vec2::new(0.22, -0.18), Vec2::new(-0.20, 0.20), Vec2::new(0.20, 0.20)] {
+            for d in [
+                Vec2::new(-0.22, -0.18),
+                Vec2::new(0.22, -0.18),
+                Vec2::new(-0.20, 0.20),
+                Vec2::new(0.20, 0.20),
+            ] {
                 let pt = c + d * s;
                 p.line_segment([c, pt], ast);
                 p.circle_filled(pt, 1.5, fg);
             }
         }
         MenuIcon::Gizmo => {
-            p.line_segment([c, c + Vec2::new(0.0, -s * 0.26)], Stroke::new(1.4_f32, theme::UE5_AXIS_Y));
-            p.line_segment([c, c + Vec2::new(s * 0.26, 0.0)], Stroke::new(1.4_f32, theme::UE5_AXIS_X));
-            p.line_segment([c, c + Vec2::new(-s * 0.18, s * 0.18)], Stroke::new(1.4_f32, theme::UE5_AXIS_Z));
+            p.line_segment(
+                [c, c + Vec2::new(0.0, -s * 0.26)],
+                Stroke::new(1.4_f32, theme::UE5_AXIS_Y),
+            );
+            p.line_segment(
+                [c, c + Vec2::new(s * 0.26, 0.0)],
+                Stroke::new(1.4_f32, theme::UE5_AXIS_X),
+            );
+            p.line_segment(
+                [c, c + Vec2::new(-s * 0.18, s * 0.18)],
+                Stroke::new(1.4_f32, theme::UE5_AXIS_Z),
+            );
         }
         MenuIcon::Blueprint => {
-            crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Blueprints, fg);
+            crate::ue5_panels::paint_ui_icon(
+                p,
+                inner,
+                crate::ue5_panels::UiIconKind::Blueprints,
+                fg,
+            );
         }
         MenuIcon::Material => {
             p.circle_filled(c, s * 0.26, accent);
-            p.circle_filled(c + Vec2::new(-s * 0.08, -s * 0.08), s * 0.08, Color32::WHITE);
+            p.circle_filled(
+                c + Vec2::new(-s * 0.08, -s * 0.08),
+                s * 0.08,
+                Color32::WHITE,
+            );
         }
         MenuIcon::Animation => {
             p.circle_filled(c + Vec2::new(0.0, -s * 0.20), s * 0.10, fg);
-            p.line_segment([c + Vec2::new(0.0, -s * 0.09), c + Vec2::new(0.0, s * 0.10)], st);
-            p.line_segment([c + Vec2::new(-s * 0.20, -s * 0.02), c + Vec2::new(s * 0.20, -s * 0.05)], st);
-            p.line_segment([c + Vec2::new(0.0, s * 0.10), c + Vec2::new(-s * 0.15, s * 0.27)], st);
-            p.line_segment([c + Vec2::new(0.0, s * 0.10), c + Vec2::new(s * 0.15, s * 0.27)], st);
+            p.line_segment(
+                [c + Vec2::new(0.0, -s * 0.09), c + Vec2::new(0.0, s * 0.10)],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.20, -s * 0.02),
+                    c + Vec2::new(s * 0.20, -s * 0.05),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(0.0, s * 0.10),
+                    c + Vec2::new(-s * 0.15, s * 0.27),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(0.0, s * 0.10),
+                    c + Vec2::new(s * 0.15, s * 0.27),
+                ],
+                st,
+            );
         }
         MenuIcon::Audio => {
             for (dx, h) in [(-0.20, 0.12), (-0.07, 0.24), (0.07, 0.18), (0.20, 0.10)] {
-                p.line_segment([c + Vec2::new(dx * s, -h * s), c + Vec2::new(dx * s, h * s)], st);
+                p.line_segment(
+                    [c + Vec2::new(dx * s, -h * s), c + Vec2::new(dx * s, h * s)],
+                    st,
+                );
             }
         }
         MenuIcon::UiWidget => {
             let b = Rect::from_center_size(c, Vec2::new(s * 0.56, s * 0.42));
             p.rect_stroke(b, Rounding::same(1.5), st);
-            p.line_segment([Pos2::new(b.left(), b.top() + 3.5), Pos2::new(b.right(), b.top() + 3.5)], ast);
+            p.line_segment(
+                [
+                    Pos2::new(b.left(), b.top() + 3.5),
+                    Pos2::new(b.right(), b.top() + 3.5),
+                ],
+                ast,
+            );
         }
         MenuIcon::Sequencer => {
-            crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Cinematics, fg);
+            crate::ue5_panels::paint_ui_icon(
+                p,
+                inner,
+                crate::ue5_panels::UiIconKind::Cinematics,
+                fg,
+            );
         }
         MenuIcon::World => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::Foliage, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::Foliage,
+                accent,
+            );
         }
         MenuIcon::Combat => {
-            p.line_segment([c + Vec2::new(-s * 0.22, s * 0.22), c + Vec2::new(s * 0.22, -s * 0.22)], st);
-            p.line_segment([c + Vec2::new(-s * 0.10, -s * 0.04), c + Vec2::new(s * 0.04, s * 0.10)], ast);
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.22, s * 0.22),
+                    c + Vec2::new(s * 0.22, -s * 0.22),
+                ],
+                st,
+            );
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.10, -s * 0.04),
+                    c + Vec2::new(s * 0.04, s * 0.10),
+                ],
+                ast,
+            );
         }
         MenuIcon::Vehicle => {
             let body = Rect::from_center_size(c, Vec2::new(s * 0.54, s * 0.24));
@@ -291,12 +530,25 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             p.circle_filled(c + Vec2::new(s * 0.16, s * 0.17), 2.0, accent);
         }
         MenuIcon::Quest => {
-            let flag = vec![c + Vec2::new(-s * 0.16, -s * 0.24), c + Vec2::new(s * 0.24, -s * 0.10), c + Vec2::new(-s * 0.16, s * 0.04)];
-            p.line_segment([c + Vec2::new(-s * 0.16, -s * 0.24), c + Vec2::new(-s * 0.16, s * 0.26)], st);
+            let flag = vec![
+                c + Vec2::new(-s * 0.16, -s * 0.24),
+                c + Vec2::new(s * 0.24, -s * 0.10),
+                c + Vec2::new(-s * 0.16, s * 0.04),
+            ];
+            p.line_segment(
+                [
+                    c + Vec2::new(-s * 0.16, -s * 0.24),
+                    c + Vec2::new(-s * 0.16, s * 0.26),
+                ],
+                st,
+            );
             p.add(egui::Shape::convex_polygon(flag, accent, Stroke::NONE));
         }
         MenuIcon::Dialogue => {
-            let bub = Rect::from_center_size(c + Vec2::new(0.0, -s * 0.04), Vec2::new(s * 0.54, s * 0.36));
+            let bub = Rect::from_center_size(
+                c + Vec2::new(0.0, -s * 0.04),
+                Vec2::new(s * 0.54, s * 0.36),
+            );
             p.rect_stroke(bub, Rounding::same(2.5), st);
             p.circle_filled(c + Vec2::new(-s * 0.11, -s * 0.04), 1.2, accent);
             p.circle_filled(c + Vec2::new(0.0, -s * 0.04), 1.2, accent);
@@ -306,22 +558,52 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
             crate::ue5_panels::paint_ui_icon(p, inner, crate::ue5_panels::UiIconKind::Plugins, fg);
         }
         MenuIcon::ActorCube => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::Cube, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::Cube,
+                accent,
+            );
         }
         MenuIcon::ActorSphere => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::Sphere, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::Sphere,
+                accent,
+            );
         }
         MenuIcon::ActorLight => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::PointLight, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::PointLight,
+                accent,
+            );
         }
         MenuIcon::ActorSpot => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::SpotLight, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::SpotLight,
+                accent,
+            );
         }
         MenuIcon::ActorStart => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::PlayerStart, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::PlayerStart,
+                accent,
+            );
         }
         MenuIcon::ActorTrigger => {
-            crate::ue5_panels::paint_actor_vector_icon(p, inner, crate::ue5_panels::ActorIconKind::Volume, accent);
+            crate::ue5_panels::paint_actor_vector_icon(
+                p,
+                inner,
+                crate::ue5_panels::ActorIconKind::Volume,
+                accent,
+            );
         }
         MenuIcon::ClearSelect => {
             let b = Rect::from_center_size(c, Vec2::splat(s * 0.44));
@@ -331,7 +613,10 @@ fn paint_menu_icon(p: &egui::Painter, rect: Rect, icon: MenuIcon, accent: Color3
         MenuIcon::Info => {
             p.circle_stroke(c, s * 0.27, st);
             p.circle_filled(c + Vec2::new(0.0, -s * 0.12), 1.2, fg);
-            p.line_segment([c + Vec2::new(0.0, -s * 0.02), c + Vec2::new(0.0, s * 0.16)], st);
+            p.line_segment(
+                [c + Vec2::new(0.0, -s * 0.02), c + Vec2::new(0.0, s * 0.16)],
+                st,
+            );
         }
     }
 }
@@ -352,10 +637,17 @@ fn draw_menu_row(
 
     if hovered {
         p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(36, 78, 138));
-        p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(76, 142, 232)));
+        p.rect_stroke(
+            rect,
+            Rounding::same(4.0),
+            Stroke::new(1.0_f32, Color32::from_rgb(76, 142, 232)),
+        );
     }
 
-    let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + 13.0, rect.center().y), Vec2::splat(16.0));
+    let icon_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + 13.0, rect.center().y),
+        Vec2::splat(16.0),
+    );
     paint_menu_icon(p, icon_rect, icon, accent);
 
     let text_col = if hovered {
@@ -386,9 +678,16 @@ fn draw_menu_row(
                 Color32::from_rgb(30, 34, 42)
             };
             p.rect_filled(pill_rect, Rounding::same(3.0), pill_bg);
-            p.rect_stroke(pill_rect, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)));
+            p.rect_stroke(
+                pill_rect,
+                Rounding::same(3.0),
+                Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)),
+            );
             p.galley(
-                Pos2::new(pill_rect.center().x - galley.size().x * 0.5, pill_rect.center().y - galley.size().y * 0.5),
+                Pos2::new(
+                    pill_rect.center().x - galley.size().x * 0.5,
+                    pill_rect.center().y - galley.size().y * 0.5,
+                ),
                 galley,
                 Color32::WHITE,
             );
@@ -422,20 +721,35 @@ fn draw_menu_toggle(
     let p = ui.painter();
     if hovered {
         p.rect_filled(rect, Rounding::same(4.0), Color32::from_rgb(36, 78, 138));
-        p.rect_stroke(rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(76, 142, 232)));
+        p.rect_stroke(
+            rect,
+            Rounding::same(4.0),
+            Stroke::new(1.0_f32, Color32::from_rgb(76, 142, 232)),
+        );
     }
 
-    let chk_rect = Rect::from_center_size(Pos2::new(rect.left() + 13.0, rect.center().y), Vec2::splat(15.5));
+    let chk_rect = Rect::from_center_size(
+        Pos2::new(rect.left() + 13.0, rect.center().y),
+        Vec2::splat(15.5),
+    );
     if *value {
         p.rect_filled(chk_rect, Rounding::same(3.5), accent);
-        p.rect_stroke(chk_rect, Rounding::same(3.5), Stroke::new(1.0_f32, Color32::WHITE));
+        p.rect_stroke(
+            chk_rect,
+            Rounding::same(3.5),
+            Stroke::new(1.0_f32, Color32::WHITE),
+        );
         let c = chk_rect.center();
         let ck_st = Stroke::new(1.7_f32, Color32::WHITE);
         p.line_segment([c + Vec2::new(-3.6, 0.2), c + Vec2::new(-1.0, 2.8)], ck_st);
         p.line_segment([c + Vec2::new(-1.0, 2.8), c + Vec2::new(4.0, -2.8)], ck_st);
     } else {
         p.rect_filled(chk_rect, Rounding::same(3.5), Color32::from_rgb(26, 30, 38));
-        p.rect_stroke(chk_rect, Rounding::same(3.5), Stroke::new(1.0_f32, Color32::from_rgb(74, 82, 98)));
+        p.rect_stroke(
+            chk_rect,
+            Rounding::same(3.5),
+            Stroke::new(1.0_f32, Color32::from_rgb(74, 82, 98)),
+        );
     }
 
     let text_col = if hovered || *value {
@@ -460,10 +774,21 @@ fn draw_menu_toggle(
                 Pos2::new(rect.right() - pill_w * 0.5 - 5.0, rect.center().y),
                 Vec2::new(pill_w, 15.0),
             );
-            p.rect_filled(pill_rect, Rounding::same(3.0), Color32::from_rgb(30, 34, 42));
-            p.rect_stroke(pill_rect, Rounding::same(3.0), Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)));
+            p.rect_filled(
+                pill_rect,
+                Rounding::same(3.0),
+                Color32::from_rgb(30, 34, 42),
+            );
+            p.rect_stroke(
+                pill_rect,
+                Rounding::same(3.0),
+                Stroke::new(1.0_f32, Color32::from_rgb(56, 64, 78)),
+            );
             p.galley(
-                Pos2::new(pill_rect.center().x - galley.size().x * 0.5, pill_rect.center().y - galley.size().y * 0.5),
+                Pos2::new(
+                    pill_rect.center().x - galley.size().x * 0.5,
+                    pill_rect.center().y - galley.size().y * 0.5,
+                ),
                 galley,
                 Color32::WHITE,
             );
@@ -491,34 +816,46 @@ fn draw_menu_submenu(
 }
 
 impl EditorApp {
-    pub(crate) fn draw_top_and_status_bars(&mut self, ui_ctx: &egui::Context, level_name: &str, gpu_name: &str, latest_metrics: Option<&FrameMetrics>) {
-            // Automatically detect any unsaved changes in world, blueprints, materials, widgets, folders, audio or VFX
-            self.refresh_project_dirty();
+    pub(crate) fn draw_top_and_status_bars(
+        &mut self,
+        ui_ctx: &egui::Context,
+        level_name: &str,
+        gpu_name: &str,
+        latest_metrics: Option<&FrameMetrics>,
+    ) {
+        // Automatically detect any unsaved changes in world, blueprints, materials, widgets, folders, audio or VFX
+        self.refresh_project_dirty();
 
-            // Background Auto-Save timer (every 180s when enabled & dirty)
-            let autosave_en_id = egui::Id::new("ue5_autosave_enabled");
-            let autosave_ts_id = egui::Id::new("ue5_autosave_last_ts");
-            let mut autosave_enabled = ui_ctx.data(|d| d.get_temp::<bool>(autosave_en_id).unwrap_or(true));
-            let last_as = ui_ctx.data(|d| d.get_temp::<Instant>(autosave_ts_id).unwrap_or_else(Instant::now));
-            if autosave_enabled
-                && self.project_dirty
-                && !self.pie_active
-                && !self.project_browser.open
-                && last_as.elapsed().as_secs() >= 180
-            {
-                self.run_background_autosave();
-                ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
-            } else if !self.project_dirty {
-                ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
-            }
+        // Background Auto-Save timer (every 180s when enabled & dirty)
+        let autosave_en_id = egui::Id::new("ue5_autosave_enabled");
+        let autosave_ts_id = egui::Id::new("ue5_autosave_last_ts");
+        let mut autosave_enabled =
+            ui_ctx.data(|d| d.get_temp::<bool>(autosave_en_id).unwrap_or(true));
+        let last_as = ui_ctx.data(|d| {
+            d.get_temp::<Instant>(autosave_ts_id)
+                .unwrap_or_else(Instant::now)
+        });
+        if autosave_enabled
+            && self.project_dirty
+            && !self.pie_active
+            && !self.project_browser.open
+            && last_as.elapsed().as_secs() >= 180
+        {
+            self.run_background_autosave();
+            ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
+        } else if !self.project_dirty {
+            ui_ctx.data_mut(|d| d.insert_temp(autosave_ts_id, Instant::now()));
+        }
 
-            // Global Ctrl+S shortcut to save the full project immediately (when not in Project Browser)
-            if !self.project_browser.open && ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
-                self.save_current_project();
-            }
+        // Global Ctrl+S shortcut to save the full project immediately (when not in Project Browser)
+        if !self.project_browser.open
+            && ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S))
+        {
+            self.save_current_project();
+        }
 
-            // 1. TOP BAR: Authentic Minimalist Unreal Engine 5 Menu Bar + Level Tab Strip + Main Toolbar
-            egui::TopBottomPanel::top("ue5_menu_and_toolbar")
+        // 1. TOP BAR: Authentic Minimalist Unreal Engine 5 Menu Bar + Level Tab Strip + Main Toolbar
+        egui::TopBottomPanel::top("ue5_menu_and_toolbar")
                 .frame(
                     egui::Frame::none()
                         .fill(egui::Color32::from_rgb(20, 20, 22))
@@ -2165,8 +2502,8 @@ impl EditorApp {
                     }
                 });
 
-            // 2. VERY BOTTOM UE5 STATUS BAR (Content Drawer, Output Log, Cmd Console, GPU/MCP status)
-            egui::TopBottomPanel::bottom("ue5_status_bar")
+        // 2. VERY BOTTOM UE5 STATUS BAR (Content Drawer, Output Log, Cmd Console, GPU/MCP status)
+        egui::TopBottomPanel::bottom("ue5_status_bar")
                 .exact_height(26.0)
                 .frame(egui::Frame::none().fill(theme::UE5_BG_DARKEST).inner_margin(egui::Margin::symmetric(6.0, 3.0)))
                 .show(ui_ctx, |ui| {
@@ -2225,150 +2562,157 @@ impl EditorApp {
                     });
                 });
 
-            // 3. UE5 SAVE-ON-EXIT CONFIRMATION MODAL
-            if self.show_exit_save_dialog {
-                let mut save_and_exit = false;
-                let mut discard_and_exit = false;
-                let mut cancel = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        // 3. UE5 SAVE-ON-EXIT CONFIRMATION MODAL
+        if self.show_exit_save_dialog {
+            let mut save_and_exit = false;
+            let mut discard_and_exit = false;
+            let mut cancel = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
 
-                egui::Window::new("Save Content")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-                    .fixed_size(egui::vec2(410.0, 148.0))
-                    .show(ui_ctx, |ui| {
-                        ui.add_space(4.0);
-                        ui.horizontal(|ui| {
+            egui::Window::new("Save Content")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .fixed_size(egui::vec2(410.0, 148.0))
+                .show(ui_ctx, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new("⚠")
+                                .size(24.0)
+                                .color(egui::Color32::from_rgb(252, 196, 66)),
+                        );
+                        ui.vertical(|ui| {
                             ui.label(
-                                egui::RichText::new("⚠")
-                                    .size(24.0)
-                                    .color(egui::Color32::from_rgb(252, 196, 66)),
+                                egui::RichText::new(format!(
+                                    "Ci sono modifiche non salvate nel progetto '{}'.",
+                                    self.project_name
+                                ))
+                                .strong()
+                                .size(12.5)
+                                .color(egui::Color32::WHITE),
                             );
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "Ci sono modifiche non salvate nel progetto '{}'.",
-                                        self.project_name
-                                    ))
-                                    .strong()
-                                    .size(12.5)
-                                    .color(egui::Color32::WHITE),
-                                );
-                                ui.add_space(3.0);
-                                ui.label(
-                                    egui::RichText::new(
-                                        "Vuoi salvare il progetto prima di chiudere RedDragonEngine?",
-                                    )
-                                    .size(11.5)
-                                    .color(egui::Color32::from_rgb(196, 202, 214)),
-                                );
-                            });
-                        });
-
-                        ui.add_space(16.0);
-                        ui.separator();
-                        ui.add_space(4.0);
-                        ui.horizontal(|ui| {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Cancel").clicked() {
-                                    cancel = true;
-                                }
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("Don't Save")
-                                                .color(egui::Color32::from_rgb(255, 196, 196)),
-                                        )
-                                        .fill(egui::Color32::from_rgb(126, 38, 38)),
-                                    )
-                                    .clicked()
-                                {
-                                    discard_and_exit = true;
-                                }
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("💾 Save & Exit")
-                                                .strong()
-                                                .color(egui::Color32::WHITE),
-                                        )
-                                        .fill(egui::Color32::from_rgb(0, 112, 224)),
-                                    )
-                                    .clicked()
-                                {
-                                    save_and_exit = true;
-                                }
-                            });
+                            ui.add_space(3.0);
+                            ui.label(
+                                egui::RichText::new(
+                                    "Vuoi salvare il progetto prima di chiudere RedDragonEngine?",
+                                )
+                                .size(11.5)
+                                .color(egui::Color32::from_rgb(196, 202, 214)),
+                            );
                         });
                     });
 
-                if save_and_exit {
-                    self.save_current_project();
-                    self.show_exit_save_dialog = false;
-                    self.confirmed_exit = true;
-                } else if discard_and_exit {
-                    self.project_dirty = false;
-                    self.show_exit_save_dialog = false;
-                    self.confirmed_exit = true;
-                } else if cancel {
-                    self.show_exit_save_dialog = false;
-                }
-            }
-
-            // 4. UE5 "SAVE PROJECT AS..." MODAL
-            let mut save_as_open = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("ue5_save_as_open")).unwrap_or(false));
-            if save_as_open {
-                let mut draft = ui_ctx.data(|d| {
-                    d.get_temp::<String>(egui::Id::new("ue5_save_as_name"))
-                        .unwrap_or_else(|| format!("{}_Copy", self.project_name))
-                });
-                let mut do_save_as = false;
-                let mut cancel_as = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
-
-                egui::Window::new("Save Project As...")
-                    .collapsible(false)
-                    .resizable(false)
-                    .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-                    .fixed_size(egui::vec2(360.0, 128.0))
-                    .show(ui_ctx, |ui| {
-                        ui.label("Nuovo nome del progetto (copia completa in projects/<Nome>/):");
-                        ui.add_space(4.0);
-                        let te = ui.add_sized([ui.available_width(), 24.0], egui::TextEdit::singleline(&mut draft));
-                        if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            do_save_as = true;
-                        }
-                        ui.add_space(10.0);
-                        ui.horizontal(|ui| {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Cancel").clicked() {
-                                    cancel_as = true;
-                                }
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("💾 Save As").strong().color(egui::Color32::WHITE),
-                                        )
-                                        .fill(egui::Color32::from_rgb(0, 112, 224)),
+                    ui.add_space(16.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Cancel").clicked() {
+                                cancel = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("Don't Save")
+                                            .color(egui::Color32::from_rgb(255, 196, 196)),
                                     )
-                                    .clicked()
-                                {
-                                    do_save_as = true;
-                                }
-                            });
+                                    .fill(egui::Color32::from_rgb(126, 38, 38)),
+                                )
+                                .clicked()
+                            {
+                                discard_and_exit = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("💾 Save & Exit")
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(egui::Color32::from_rgb(0, 112, 224)),
+                                )
+                                .clicked()
+                            {
+                                save_and_exit = true;
+                            }
                         });
                     });
-
-                if do_save_as {
-                    self.save_project_as(&draft);
-                    save_as_open = false;
-                } else if cancel_as {
-                    save_as_open = false;
-                }
-                ui_ctx.data_mut(|d| {
-                    d.insert_temp(egui::Id::new("ue5_save_as_open"), save_as_open);
-                    d.insert_temp(egui::Id::new("ue5_save_as_name"), draft);
                 });
-            }
 
+            if save_and_exit {
+                self.save_current_project();
+                self.show_exit_save_dialog = false;
+                self.confirmed_exit = true;
+            } else if discard_and_exit {
+                self.project_dirty = false;
+                self.show_exit_save_dialog = false;
+                self.confirmed_exit = true;
+            } else if cancel {
+                self.show_exit_save_dialog = false;
+            }
+        }
+
+        // 4. UE5 "SAVE PROJECT AS..." MODAL
+        let mut save_as_open = ui_ctx.data(|d| {
+            d.get_temp::<bool>(egui::Id::new("ue5_save_as_open"))
+                .unwrap_or(false)
+        });
+        if save_as_open {
+            let mut draft = ui_ctx.data(|d| {
+                d.get_temp::<String>(egui::Id::new("ue5_save_as_name"))
+                    .unwrap_or_else(|| format!("{}_Copy", self.project_name))
+            });
+            let mut do_save_as = false;
+            let mut cancel_as = ui_ctx.input(|i| i.key_pressed(egui::Key::Escape));
+
+            egui::Window::new("Save Project As...")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .fixed_size(egui::vec2(360.0, 128.0))
+                .show(ui_ctx, |ui| {
+                    ui.label("Nuovo nome del progetto (copia completa in projects/<Nome>/):");
+                    ui.add_space(4.0);
+                    let te = ui.add_sized(
+                        [ui.available_width(), 24.0],
+                        egui::TextEdit::singleline(&mut draft),
+                    );
+                    if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        do_save_as = true;
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Cancel").clicked() {
+                                cancel_as = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("💾 Save As")
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(egui::Color32::from_rgb(0, 112, 224)),
+                                )
+                                .clicked()
+                            {
+                                do_save_as = true;
+                            }
+                        });
+                    });
+                });
+
+            if do_save_as {
+                self.save_project_as(&draft);
+                save_as_open = false;
+            } else if cancel_as {
+                save_as_open = false;
+            }
+            ui_ctx.data_mut(|d| {
+                d.insert_temp(egui::Id::new("ue5_save_as_open"), save_as_open);
+                d.insert_temp(egui::Id::new("ue5_save_as_name"), draft);
+            });
+        }
     }
 }

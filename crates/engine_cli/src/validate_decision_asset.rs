@@ -17,7 +17,9 @@ mod tests {
 
     #[test]
     fn validates_json_and_ron_assets() {
-        let asset = DecisionAsset::example_assets().remove("BT_Guard_Default").unwrap();
+        let asset = DecisionAsset::example_assets()
+            .remove("BT_Guard_Default")
+            .unwrap();
         let dir = std::env::temp_dir().join(format!("decision-asset-cli-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let json_path = dir.join("asset.json");

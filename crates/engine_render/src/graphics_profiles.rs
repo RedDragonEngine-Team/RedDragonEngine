@@ -261,14 +261,23 @@ mod tests {
 
     #[test]
     fn tsr_jitter_scales_phase_count_and_vendor_stubs_never_fake_availability() {
-        let native = TemporalSuperResolutionConfig { internal_scale: 1.0, ..Default::default() };
-        let perf = TemporalSuperResolutionConfig { internal_scale: 0.5, ..Default::default() };
+        let native = TemporalSuperResolutionConfig {
+            internal_scale: 1.0,
+            ..Default::default()
+        };
+        let perf = TemporalSuperResolutionConfig {
+            internal_scale: 0.5,
+            ..Default::default()
+        };
         assert_eq!(native.recommended_jitter_phases(), 8);
         assert_eq!(perf.recommended_jitter_phases(), 32);
         let j = perf.halton_jitter_px(3);
         assert!(j[0].abs() <= 0.5 && j[1].abs() <= 0.5);
 
         let dlss = UnlinkedVendorUpscalerStub("NVIDIA DLSS");
-        assert!(!dlss.is_sdk_linked(), "must never simulate unlinked proprietary SDKs");
+        assert!(
+            !dlss.is_sdk_linked(),
+            "must never simulate unlinked proprietary SDKs"
+        );
     }
 }

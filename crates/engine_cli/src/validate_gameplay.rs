@@ -31,8 +31,8 @@ use engine_gameplay::advanced_combat::{
 };
 use engine_gameplay::combat::DamagePipeline;
 use engine_gameplay::factions_progression::{
-    FactionAttitude, FactionDefinition, FactionRegistry, MatchOutcome, MissionAndMatchDirector,
-    MissionTrigger, ProgressionTracker, unlock_skill_and_apply_grants,
+    unlock_skill_and_apply_grants, FactionAttitude, FactionDefinition, FactionRegistry,
+    MatchOutcome, MissionAndMatchDirector, MissionTrigger, ProgressionTracker,
 };
 use engine_gameplay::foundation::{GameplayTagRegistry, ModifierOp, TagQuerySpec};
 use engine_gameplay::gas::{
@@ -241,7 +241,10 @@ fn verify_user_project_all_11_scenarios(
         0.38,
         &npc.humanoid_hurtboxes(),
     );
-    ensure!(!punch_hits.is_empty(), "Bare-handed punch must hit NPC hurtbox");
+    ensure!(
+        !punch_hits.is_empty(),
+        "Bare-handed punch must hit NPC hurtbox"
+    );
     player.melee.interrupt_attack();
     let kick_node = player
         .request_melee_input(ComboInputKind::KickOrSpecial, &unarmed_combo)
@@ -289,7 +292,10 @@ fn verify_user_project_all_11_scenarios(
         sock.evaluate_world_transform(true, Vec3::ZERO, Quat::IDENTITY, 1.0, Some(Mat4::IDENTITY));
     let (holstered_pos, _) =
         sock.evaluate_world_transform(false, Vec3::ZERO, Quat::IDENTITY, 1.0, Some(Mat4::IDENTITY));
-    ensure!(drawn_pos != holstered_pos, "Drawn RightHand and Holstered Spine2 transforms must differ");
+    ensure!(
+        drawn_pos != holstered_pos,
+        "Drawn RightHand and Holstered Spine2 transforms must differ"
+    );
     player.equip_melee_weapon(
         primary_wpn_def
             .melee_weapon_profile
@@ -321,7 +327,10 @@ fn verify_user_project_all_11_scenarios(
         0.48,
         &npc.humanoid_hurtboxes(),
     );
-    ensure!(!wpn_hits.is_empty(), "Equipped weapon arc sweep must hit NPC");
+    ensure!(
+        !wpn_hits.is_empty(),
+        "Equipped weapon arc sweep must hit NPC"
+    );
     // Advance into combo window and chain step 2 -> step 3!
     player.tick_into(
         0.10,
@@ -366,7 +375,10 @@ fn verify_user_project_all_11_scenarios(
         &tag_reg,
         &mut def_ev,
     );
-    ensure!(head_hit.final_damage > 24.0, "Headshot must multiply damage");
+    ensure!(
+        head_hit.final_damage > 24.0,
+        "Headshot must multiply damage"
+    );
     ensure!(player.hitstop_remaining_s > 0.0 && npc.hitstop_remaining_s > 0.0);
     player.hitstop_remaining_s = 0.0;
     npc.hitstop_remaining_s = 0.0;
@@ -413,7 +425,10 @@ fn verify_user_project_all_11_scenarios(
         &tag_reg,
         &mut def_ev,
     );
-    ensure!(kd_out.entered_knockdown, "Heavy launch must enter Knockdown");
+    ensure!(
+        kd_out.entered_knockdown,
+        "Heavy launch must enter Knockdown"
+    );
     let death_out = resolve_unified_combat_hit(
         &mut player,
         &mut npc,
@@ -533,7 +548,9 @@ fn verify_user_project_all_11_scenarios(
     door.actions.push(InteractionDefinition {
         action_id: "barricade_coop".into(),
         display_label: "Move Heavy Barricade".into(),
-        input_mode: InteractionInputMode::Cooperative { min_participants: 2 },
+        input_mode: InteractionInputMode::Cooperative {
+            min_participants: 2,
+        },
         priority: 8,
         visibility_condition: InteractionCondition::Always,
         availability_condition: InteractionCondition::MaxDistance(3.0),
@@ -640,17 +657,83 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
         schema_version: 1,
         schema_id: "scifi.operator_schema".into(),
         attributes: vec![
-            AttributeDef { id: "MaxHealth".into(), base_value: 150.0, min_value: 1.0, max_value: 5000.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "Health".into(), base_value: 150.0, min_value: 0.0, max_value: 5000.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "MaxPlasmaShield".into(), base_value: 80.0, min_value: 0.0, max_value: 5000.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "PlasmaShield".into(), base_value: 80.0, min_value: 0.0, max_value: 5000.0, regen_per_sec: 6.0 },
-            AttributeDef { id: "ReactorHeat".into(), base_value: 10.0, min_value: 0.0, max_value: 100.0, regen_per_sec: -12.0 },
-            AttributeDef { id: "CoolingEfficiency".into(), base_value: 1.0, min_value: 0.1, max_value: 3.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "Strength".into(), base_value: 18.0, min_value: 0.0, max_value: 500.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "Defense".into(), base_value: 14.0, min_value: 0.0, max_value: 500.0, regen_per_sec: 0.0 },
-            AttributeDef { id: "Energy".into(), base_value: 120.0, min_value: 0.0, max_value: 500.0, regen_per_sec: 8.0 },
-            AttributeDef { id: "Stamina".into(), base_value: 100.0, min_value: 0.0, max_value: 500.0, regen_per_sec: 15.0 },
-            AttributeDef { id: "Experience".into(), base_value: 0.0, min_value: 0.0, max_value: 1_000_000.0, regen_per_sec: 0.0 },
+            AttributeDef {
+                id: "MaxHealth".into(),
+                base_value: 150.0,
+                min_value: 1.0,
+                max_value: 5000.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "Health".into(),
+                base_value: 150.0,
+                min_value: 0.0,
+                max_value: 5000.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "MaxPlasmaShield".into(),
+                base_value: 80.0,
+                min_value: 0.0,
+                max_value: 5000.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "PlasmaShield".into(),
+                base_value: 80.0,
+                min_value: 0.0,
+                max_value: 5000.0,
+                regen_per_sec: 6.0,
+            },
+            AttributeDef {
+                id: "ReactorHeat".into(),
+                base_value: 10.0,
+                min_value: 0.0,
+                max_value: 100.0,
+                regen_per_sec: -12.0,
+            },
+            AttributeDef {
+                id: "CoolingEfficiency".into(),
+                base_value: 1.0,
+                min_value: 0.1,
+                max_value: 3.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "Strength".into(),
+                base_value: 18.0,
+                min_value: 0.0,
+                max_value: 500.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "Defense".into(),
+                base_value: 14.0,
+                min_value: 0.0,
+                max_value: 500.0,
+                regen_per_sec: 0.0,
+            },
+            AttributeDef {
+                id: "Energy".into(),
+                base_value: 120.0,
+                min_value: 0.0,
+                max_value: 500.0,
+                regen_per_sec: 8.0,
+            },
+            AttributeDef {
+                id: "Stamina".into(),
+                base_value: 100.0,
+                min_value: 0.0,
+                max_value: 500.0,
+                regen_per_sec: 15.0,
+            },
+            AttributeDef {
+                id: "Experience".into(),
+                base_value: 0.0,
+                min_value: 0.0,
+                max_value: 1_000_000.0,
+                regen_per_sec: 0.0,
+            },
         ],
         dynamic_max_bindings: vec![
             ("Health".into(), "MaxHealth".into()),
@@ -706,11 +789,9 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
         }),
     )?;
     ensure!(val_res["issue_count"].as_u64() == Some(0));
-    ensure!(
-        val_res["reference_matches"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-    );
+    ensure!(val_res["reference_matches"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty()));
 
     // 3. Charged Railgun Piercing Projectile + Reactive Emergency Shield + Skill Tree + Factions + Save/Load
     let mut tag_reg = GameplayTagRegistry::preset_common_gameplay_tags();
@@ -726,7 +807,8 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
         ..Default::default()
     });
 
-    let mut vanguard = UniversalCombatant::new(10, "Vanguard_01", "Vanguard_Corps", 1, &mut tag_reg);
+    let mut vanguard =
+        UniversalCombatant::new(10, "Vanguard_01", "Vanguard_Corps", 1, &mut tag_reg);
     vanguard.attributes = schema
         .build_attribute_set()
         .map_err(|e| anyhow::anyhow!(e))?;
@@ -794,9 +876,11 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
     );
 
     // Fire piercing railgun through 2 aligned synthetic drones!
-    let mut drone_a = UniversalCombatant::new(21, "Synth_Drone_A", "Rogue_Synthetics", 2, &mut tag_reg);
+    let mut drone_a =
+        UniversalCombatant::new(21, "Synth_Drone_A", "Rogue_Synthetics", 2, &mut tag_reg);
     drone_a.position = Vec3::new(0.0, 0.0, 2.0);
-    let mut drone_b = UniversalCombatant::new(22, "Synth_Drone_B", "Rogue_Synthetics", 2, &mut tag_reg);
+    let mut drone_b =
+        UniversalCombatant::new(22, "Synth_Drone_B", "Rogue_Synthetics", 2, &mut tag_reg);
     drone_b.position = Vec3::new(0.0, 0.0, 3.8);
 
     ensure!(vanguard.try_fire_ranged_weapon(&mut proj_pool, Vec3::Z, None) == 1);
@@ -864,12 +948,11 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
     bp.connect(n_set, "exec_out", n_tag, "exec_in");
     bp_lib.graphs.insert(bp.name.clone(), bp);
     bp_lib.tick_all(0.016, &ctx);
-    ensure!(
-        ctx.world
-            .read()
-            .find_by_name("Vanguard_01")
-            .is_some_and(|e| e.tags.contains("Status.Buff.Haste"))
-    );
+    ensure!(ctx
+        .world
+        .read()
+        .find_by_name("Vanguard_01")
+        .is_some_and(|e| e.tags.contains("Status.Buff.Haste")));
 
     // Save & Reload versioned GameplaySaveSnapshot on disk
     let save_path = proj_dir.join("Saved").join("scifi_checkpoint.sav.json");
@@ -903,16 +986,17 @@ fn create_and_verify_independent_scifi_showcase() -> Result<Value> {
         MatchOutcome::InProgress,
         MissionTrigger::SurvivedSeconds { duration_s: 1.0 },
         ProgressionTracker::default(),
-        unlock_skill_and_apply_grants as fn(
-            &mut SkillTree,
-            &str,
-            &mut engine_gameplay::gas::AttributeSet,
-            &mut engine_gameplay::foundation::GameplayTagContainer,
-            &mut engine_gameplay::gas::EffectContainer,
-            &mut engine_gameplay::universal_gas::UniversalAbilityRunner,
-            &HashMap<String, UniversalAbilityAsset>,
-            &mut GameplayTagRegistry,
-        ) -> Result<u32, String>,
+        unlock_skill_and_apply_grants
+            as fn(
+                &mut SkillTree,
+                &str,
+                &mut engine_gameplay::gas::AttributeSet,
+                &mut engine_gameplay::foundation::GameplayTagContainer,
+                &mut engine_gameplay::gas::EffectContainer,
+                &mut engine_gameplay::universal_gas::UniversalAbilityRunner,
+                &HashMap<String, UniversalAbilityAsset>,
+                &mut GameplayTagRegistry,
+            ) -> Result<u32, String>,
         ItemCapabilityFlags::default(),
         ItemDefinition::simple("x", "x", 1.0, 1),
         SkillNodeDef {

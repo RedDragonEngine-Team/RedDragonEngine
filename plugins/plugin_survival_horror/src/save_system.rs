@@ -221,21 +221,23 @@ impl HorrorGameOptions {
     }
 
     pub fn try_load_from_file(path: &Path) -> Option<Self> {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| {
-                let mut options = serde_json::from_str::<serde_json::Value>(&text).ok()?;
-                if options.get("quality_preset").and_then(serde_json::Value::as_str) == Some("RetroPs1")
-                    && options.get("video_effects").is_none()
-                {
-                    options["video_effects"] = serde_json::to_value(VideoEffects {
-                        vertex_snap_grid: 160.0,
-                        color_levels: 24.0,
-                        crt_scanlines: 0.32,
-                    }).ok()?;
-                }
-                serde_json::from_value(options).ok()
-            })
+        std::fs::read_to_string(path).ok().and_then(|text| {
+            let mut options = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+            if options
+                .get("quality_preset")
+                .and_then(serde_json::Value::as_str)
+                == Some("RetroPs1")
+                && options.get("video_effects").is_none()
+            {
+                options["video_effects"] = serde_json::to_value(VideoEffects {
+                    vertex_snap_grid: 160.0,
+                    color_levels: 24.0,
+                    crt_scanlines: 0.32,
+                })
+                .ok()?;
+            }
+            serde_json::from_value(options).ok()
+        })
     }
 
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
@@ -277,7 +279,10 @@ mod tests {
         assert!(bank.has_any_save());
         assert_eq!(bank.total_saves, 1);
         assert_eq!(bank.slots[0].as_ref().unwrap().save_count, 1);
-        assert_eq!(bank.slots[0].as_ref().unwrap().formatted_playtime(), "00:03:05");
+        assert_eq!(
+            bank.slots[0].as_ref().unwrap().formatted_playtime(),
+            "00:03:05"
+        );
         assert!(bank.delete_slot(0));
         assert!(!bank.has_any_save());
     }
@@ -295,7 +300,8 @@ mod tests {
 
     #[test]
     fn legacy_option_file_migrates_effects_and_saves_neutral_quality() {
-        let path = std::env::temp_dir().join(format!("red-dragon-options-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("red-dragon-options-{}.json", std::process::id()));
         let mut legacy = serde_json::to_value(HorrorGameOptions::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("video_effects");
         legacy["quality_preset"] = serde_json::json!("RetroPs1");
@@ -304,9 +310,14 @@ mod tests {
         let options = HorrorGameOptions::load_from_file(&path);
         assert_eq!(options.quality_preset, HorrorQualityPreset::Low);
         assert_eq!(GiQuality::from(options.quality_preset), GiQuality::Low);
-        assert_eq!(options.video_effects, VideoEffects {
-            vertex_snap_grid: 160.0, color_levels: 24.0, crt_scanlines: 0.32,
-        });
+        assert_eq!(
+            options.video_effects,
+            VideoEffects {
+                vertex_snap_grid: 160.0,
+                color_levels: 24.0,
+                crt_scanlines: 0.32,
+            }
+        );
         options.save_to_file(&path).unwrap();
         let saved = std::fs::read_to_string(&path).unwrap();
         std::fs::remove_file(path).unwrap();

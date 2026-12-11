@@ -8,7 +8,9 @@
 //! - 10 Color Grading Presets + Viewport Debug Modes
 //! - Built-in DragonPath Multi-Bounce Monte Carlo Reference Path Tracer (`--benchmark` or UI button)
 
-use engine_core::material::{Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType};
+use engine_core::material::{
+    Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType,
+};
 use engine_core::mesh::{MeshData, Vertex};
 use engine_core::world::{Entity, LightComponent, LightKind, World};
 use engine_core::EngineContext;
@@ -20,7 +22,9 @@ use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
 use engine_render::lighting_presets::DirectionalLightingPreset;
 use engine_render::path_tracer::{build_cornell_box_scene, build_roughness_metallic_grid_scene};
 use engine_render::pbr_material_library::generate_and_register_official_20_pbr_materials;
-use engine_render::ray_tracing::{probe_vulkan_hardware, GpuCapabilitiesReport, RayTracingSceneManager};
+use engine_render::ray_tracing::{
+    probe_vulkan_hardware, GpuCapabilitiesReport, RayTracingSceneManager,
+};
 use engine_render::view_mode::ViewportMode;
 use engine_render::vulkan_renderer::rtx_pipeline::{
     RtxDebugMode, RT_FLAGS_ALL, RT_FLAG_CONTACT_AO, RT_FLAG_GI, RT_FLAG_REFLECTIONS,
@@ -39,12 +43,12 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-mod visual_fidelity;
 mod geometry_benchmark;
-mod production_slices;
 mod mandato33_slices;
 mod mandato34;
 mod mandato35;
+mod production_slices;
+mod visual_fidelity;
 
 const ENVIRONMENTS: [&str; 20] = [
     "1. Survival Horror Corridor",
@@ -69,26 +73,14 @@ const ENVIRONMENTS: [&str; 20] = [
     "20. 100M Virtual Geometry & VFX Ultra Arena",
 ];
 
-fn add_box(
-    w: &mut World,
-    name: &str,
-    pos: Vec3,
-    scale: Vec3,
-    mat: &str,
-) {
+fn add_box(w: &mut World, name: &str, pos: Vec3, scale: Vec3, mat: &str) {
     let mut e = Entity::new(name).with_mesh("cube", mat);
     e.transform.position = pos;
     e.transform.scale = scale;
     w.spawn(e);
 }
 
-fn add_sphere(
-    w: &mut World,
-    name: &str,
-    pos: Vec3,
-    radius: f32,
-    mat: &str,
-) {
+fn add_sphere(w: &mut World, name: &str, pos: Vec3, radius: f32, mat: &str) {
     let mut e = Entity::new(name).with_mesh("sphere", mat);
     e.transform.position = pos;
     e.transform.scale = Vec3::splat(radius * 2.0);
@@ -139,7 +131,16 @@ fn write_alpha_checker_texture(path: &std::path::Path) -> anyhow::Result<()> {
             let opaque = (cell_x + cell_y) % 2 == 0;
             let i = ((y * side + x) * 4) as usize;
             // Same RGB in both cells. The lower alpha passes the legacy 0.02 cutoff.
-            rgba[i..i + 4].copy_from_slice(&[244, 30, 18, if opaque { 255 } else { ALPHA_CUTOUT_REJECTED_ALPHA }]);
+            rgba[i..i + 4].copy_from_slice(&[
+                244,
+                30,
+                18,
+                if opaque {
+                    255
+                } else {
+                    ALPHA_CUTOUT_REJECTED_ALPHA
+                },
+            ]);
         }
     }
     if let Some(parent) = path.parent() {
@@ -176,13 +177,19 @@ fn projected_world_pixel(
     image_width: u32,
     image_height: u32,
 ) -> anyhow::Result<(u32, u32)> {
-    anyhow::ensure!(image_width > 8 && image_height > 8, "alpha-cutout capture is too small");
+    anyhow::ensure!(
+        image_width > 8 && image_height > 8,
+        "alpha-cutout capture is too small"
+    );
     let forward = (camera.target - camera.position).normalize_or_zero();
     let right = forward.cross(camera.up).normalize_or_zero();
     let up = right.cross(forward).normalize_or_zero();
     let relative = world_point - camera.position;
     let depth = relative.dot(forward);
-    anyhow::ensure!(depth > 0.0, "alpha-cutout sample point is behind the camera");
+    anyhow::ensure!(
+        depth > 0.0,
+        "alpha-cutout sample point is behind the camera"
+    );
     let tan_half_y = (camera.fov_degrees.to_radians() * 0.5).tan();
     let aspect = image_width as f32 / image_height as f32;
     let ndc_x = relative.dot(right) / (depth * tan_half_y * aspect);
@@ -228,10 +235,7 @@ fn alpha_cutout_capture_metrics(
     // column 3 and reverse the opaque and rejected rows.
     let opaque_uv = ALPHA_CUTOUT_OPAQUE_UV;
     let transparent_uv = ALPHA_CUTOUT_HOLE_UV;
-    let opaque = mean_rgb_patch(
-        &rgba,
-        projected_uv_pixel(camera, opaque_uv, width, height)?,
-    );
+    let opaque = mean_rgb_patch(&rgba, projected_uv_pixel(camera, opaque_uv, width, height)?);
     let transparent = mean_rgb_patch(
         &rgba,
         projected_uv_pixel(camera, transparent_uv, width, height)?,
@@ -281,50 +285,394 @@ fn capture_raster_png(
 
 fn register_showcase_materials(ctx: &EngineContext) {
     let mut mats = ctx.materials.write();
-    let specs: &[(&str, [f32; 4], f32, f32, MaterialShadingModel, [f32; 3], f32)] = &[
-        ("lab_white", [0.82, 0.81, 0.78, 1.0], 0.0, 0.86, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_red", [0.80, 0.10, 0.09, 1.0], 0.0, 0.84, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_green", [0.11, 0.68, 0.16, 1.0], 0.0, 0.84, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_asphalt", [0.14, 0.15, 0.17, 1.0], 0.0, 0.32, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_ochre", [0.84, 0.65, 0.30, 1.0], 0.0, 0.78, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
-        ("lab_terracotta", [0.74, 0.34, 0.24, 1.0], 0.0, 0.76, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
-        ("lab_wood", [0.36, 0.22, 0.13, 1.0], 0.0, 0.64, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_concrete", [0.46, 0.48, 0.50, 1.0], 0.0, 0.88, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_gold", [0.96, 0.78, 0.34, 1.0], 1.0, 0.14, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_chrome", [0.92, 0.94, 0.97, 1.0], 1.0, 0.08, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_car_crimson", [0.76, 0.08, 0.14, 1.0], 0.65, 0.16, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
-        ("lab_skin", [0.92, 0.76, 0.68, 1.0], 0.0, 0.60, MaterialShadingModel::Subsurface, [0.0; 3], 0.0),
-        ("lab_water", [0.12, 0.42, 0.58, 0.78], 0.0, 0.06, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("lab_emissive_warm", [1.0, 0.88, 0.65, 1.0], 0.0, 0.2, MaterialShadingModel::DefaultLit, [1.0, 0.82, 0.48], 4.5),
-        ("lab_emissive_cyan", [0.24, 0.88, 1.0, 1.0], 0.0, 0.2, MaterialShadingModel::DefaultLit, [0.18, 0.84, 1.0], 4.0),
-        ("lab_emissive_magenta", [1.0, 0.16, 0.72, 1.0], 0.0, 0.15, MaterialShadingModel::DefaultLit, [1.0, 0.12, 0.68], 6.0),
-        ("lab_emissive_red", [1.0, 0.10, 0.08, 1.0], 0.0, 0.15, MaterialShadingModel::DefaultLit, [1.0, 0.08, 0.05], 5.5),
-        ("lab_foliage", [0.22, 0.56, 0.24, 1.0], 0.0, 0.72, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
-        ("lab_horror_wall", [0.26, 0.25, 0.22, 1.0], 0.0, 0.90, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+    let specs: &[(
+        &str,
+        [f32; 4],
+        f32,
+        f32,
+        MaterialShadingModel,
+        [f32; 3],
+        f32,
+    )] = &[
+        (
+            "lab_white",
+            [0.82, 0.81, 0.78, 1.0],
+            0.0,
+            0.86,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_red",
+            [0.80, 0.10, 0.09, 1.0],
+            0.0,
+            0.84,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_green",
+            [0.11, 0.68, 0.16, 1.0],
+            0.0,
+            0.84,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_asphalt",
+            [0.14, 0.15, 0.17, 1.0],
+            0.0,
+            0.32,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_ochre",
+            [0.84, 0.65, 0.30, 1.0],
+            0.0,
+            0.78,
+            MaterialShadingModel::StylizedAnime,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_terracotta",
+            [0.74, 0.34, 0.24, 1.0],
+            0.0,
+            0.76,
+            MaterialShadingModel::StylizedAnime,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_wood",
+            [0.36, 0.22, 0.13, 1.0],
+            0.0,
+            0.64,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_concrete",
+            [0.46, 0.48, 0.50, 1.0],
+            0.0,
+            0.88,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_gold",
+            [0.96, 0.78, 0.34, 1.0],
+            1.0,
+            0.14,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_chrome",
+            [0.92, 0.94, 0.97, 1.0],
+            1.0,
+            0.08,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_car_crimson",
+            [0.76, 0.08, 0.14, 1.0],
+            0.65,
+            0.16,
+            MaterialShadingModel::ClearCoat,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_skin",
+            [0.92, 0.76, 0.68, 1.0],
+            0.0,
+            0.60,
+            MaterialShadingModel::Subsurface,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_water",
+            [0.12, 0.42, 0.58, 0.78],
+            0.0,
+            0.06,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_emissive_warm",
+            [1.0, 0.88, 0.65, 1.0],
+            0.0,
+            0.2,
+            MaterialShadingModel::DefaultLit,
+            [1.0, 0.82, 0.48],
+            4.5,
+        ),
+        (
+            "lab_emissive_cyan",
+            [0.24, 0.88, 1.0, 1.0],
+            0.0,
+            0.2,
+            MaterialShadingModel::DefaultLit,
+            [0.18, 0.84, 1.0],
+            4.0,
+        ),
+        (
+            "lab_emissive_magenta",
+            [1.0, 0.16, 0.72, 1.0],
+            0.0,
+            0.15,
+            MaterialShadingModel::DefaultLit,
+            [1.0, 0.12, 0.68],
+            6.0,
+        ),
+        (
+            "lab_emissive_red",
+            [1.0, 0.10, 0.08, 1.0],
+            0.0,
+            0.15,
+            MaterialShadingModel::DefaultLit,
+            [1.0, 0.08, 0.05],
+            5.5,
+        ),
+        (
+            "lab_foliage",
+            [0.22, 0.56, 0.24, 1.0],
+            0.0,
+            0.72,
+            MaterialShadingModel::StylizedAnime,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "lab_horror_wall",
+            [0.26, 0.25, 0.22, 1.0],
+            0.0,
+            0.90,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
         // Mandato 21 Part IV §15 — 20 Official Reference PBR Materials (physically calibrated)
-        ("pbr_intonaco", [0.85, 0.79, 0.68, 1.0], 0.0, 0.86, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_cemento", [0.48, 0.49, 0.50, 1.0], 0.0, 0.88, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_pietra", [0.56, 0.52, 0.45, 1.0], 0.0, 0.82, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_marmo", [0.91, 0.90, 0.87, 1.0], 0.0, 0.14, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_basolato", [0.34, 0.34, 0.36, 1.0], 0.0, 0.56, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_asfalto", [0.16, 0.17, 0.19, 1.0], 0.0, 0.72, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_asfalto_bagnato", [0.09, 0.10, 0.12, 1.0], 0.0, 0.06, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_legno_naturale", [0.46, 0.28, 0.15, 1.0], 0.0, 0.70, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_legno_verniciato", [0.32, 0.17, 0.09, 1.0], 0.0, 0.22, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
-        ("pbr_ceramica", [0.92, 0.93, 0.94, 1.0], 0.0, 0.12, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
-        ("pbr_acciaio", [0.76, 0.78, 0.81, 1.0], 1.0, 0.24, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_alluminio", [0.89, 0.91, 0.93, 1.0], 1.0, 0.16, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_oro", [0.98, 0.78, 0.30, 1.0], 1.0, 0.09, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_rame", [0.94, 0.56, 0.42, 1.0], 1.0, 0.18, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_gomma", [0.08, 0.08, 0.09, 1.0], 0.0, 0.84, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_pelle", [0.22, 0.12, 0.08, 1.0], 0.0, 0.44, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_tessuto", [0.20, 0.32, 0.48, 1.0], 0.0, 0.92, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_vetro", [0.12, 0.18, 0.22, 0.85], 0.15, 0.04, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_vernice_auto", [0.82, 0.06, 0.10, 1.0], 0.72, 0.08, MaterialShadingModel::ClearCoat, [0.0; 3], 0.0),
-        ("pbr_vegetazione", [0.18, 0.48, 0.19, 1.0], 0.0, 0.68, MaterialShadingModel::StylizedAnime, [0.0; 3], 0.0),
-        ("pbr_persiana_verde", [0.14, 0.36, 0.24, 1.0], 0.0, 0.62, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_ferro_battuto", [0.12, 0.13, 0.15, 1.0], 0.88, 0.42, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
-        ("pbr_capelli_scuri", [0.06, 0.05, 0.07, 1.0], 0.05, 0.28, MaterialShadingModel::DefaultLit, [0.0; 3], 0.0),
+        (
+            "pbr_intonaco",
+            [0.85, 0.79, 0.68, 1.0],
+            0.0,
+            0.86,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_cemento",
+            [0.48, 0.49, 0.50, 1.0],
+            0.0,
+            0.88,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_pietra",
+            [0.56, 0.52, 0.45, 1.0],
+            0.0,
+            0.82,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_marmo",
+            [0.91, 0.90, 0.87, 1.0],
+            0.0,
+            0.14,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_basolato",
+            [0.34, 0.34, 0.36, 1.0],
+            0.0,
+            0.56,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_asfalto",
+            [0.16, 0.17, 0.19, 1.0],
+            0.0,
+            0.72,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_asfalto_bagnato",
+            [0.09, 0.10, 0.12, 1.0],
+            0.0,
+            0.06,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_legno_naturale",
+            [0.46, 0.28, 0.15, 1.0],
+            0.0,
+            0.70,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_legno_verniciato",
+            [0.32, 0.17, 0.09, 1.0],
+            0.0,
+            0.22,
+            MaterialShadingModel::ClearCoat,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_ceramica",
+            [0.92, 0.93, 0.94, 1.0],
+            0.0,
+            0.12,
+            MaterialShadingModel::ClearCoat,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_acciaio",
+            [0.76, 0.78, 0.81, 1.0],
+            1.0,
+            0.24,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_alluminio",
+            [0.89, 0.91, 0.93, 1.0],
+            1.0,
+            0.16,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_oro",
+            [0.98, 0.78, 0.30, 1.0],
+            1.0,
+            0.09,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_rame",
+            [0.94, 0.56, 0.42, 1.0],
+            1.0,
+            0.18,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_gomma",
+            [0.08, 0.08, 0.09, 1.0],
+            0.0,
+            0.84,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_pelle",
+            [0.22, 0.12, 0.08, 1.0],
+            0.0,
+            0.44,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_tessuto",
+            [0.20, 0.32, 0.48, 1.0],
+            0.0,
+            0.92,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_vetro",
+            [0.12, 0.18, 0.22, 0.85],
+            0.15,
+            0.04,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_vernice_auto",
+            [0.82, 0.06, 0.10, 1.0],
+            0.72,
+            0.08,
+            MaterialShadingModel::ClearCoat,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_vegetazione",
+            [0.18, 0.48, 0.19, 1.0],
+            0.0,
+            0.68,
+            MaterialShadingModel::StylizedAnime,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_persiana_verde",
+            [0.14, 0.36, 0.24, 1.0],
+            0.0,
+            0.62,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_ferro_battuto",
+            [0.12, 0.13, 0.15, 1.0],
+            0.88,
+            0.42,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
+        (
+            "pbr_capelli_scuri",
+            [0.06, 0.05, 0.07, 1.0],
+            0.05,
+            0.28,
+            MaterialShadingModel::DefaultLit,
+            [0.0; 3],
+            0.0,
+        ),
     ];
     for &(name, bc, met, rgh, sm, em, ems) in specs {
         let mut m = Material::preset(name, PhysicalSurfaceType::Custom);
@@ -359,42 +707,180 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
 
     // Base SkyLight + Sun
     let (sun_col, sun_int, sky_int) = match env_idx {
-        0 => ([0.72, 0.78, 0.92], 0.18, 0.12), // Horror Corridor
-        4 => ([0.55, 0.68, 0.95], 0.32, 0.22), // Rainy Night City
+        0 => ([0.72, 0.78, 0.92], 0.18, 0.12),  // Horror Corridor
+        4 => ([0.55, 0.68, 0.95], 0.32, 0.22),  // Rainy Night City
         13 => ([0.98, 0.95, 0.90], 0.25, 0.18), // Cornell Box
         _ => ([1.0, 0.94, 0.86], 1.45, 0.42),
     };
-    add_light(&mut w, "SunLight", Vec3::new(8.0, 14.0, 6.0), LightKind::Directional, sun_col, sun_int, 120.0);
-    add_light(&mut w, "SkyFill", Vec3::new(0.0, 10.0, 0.0), LightKind::Point, [0.58, 0.72, 0.92], sky_int, 200.0);
+    add_light(
+        &mut w,
+        "SunLight",
+        Vec3::new(8.0, 14.0, 6.0),
+        LightKind::Directional,
+        sun_col,
+        sun_int,
+        120.0,
+    );
+    add_light(
+        &mut w,
+        "SkyFill",
+        Vec3::new(0.0, 10.0, 0.0),
+        LightKind::Point,
+        [0.58, 0.72, 0.92],
+        sky_int,
+        200.0,
+    );
 
     match env_idx {
         0 => {
             // 1. Survival Horror Corridor (detailed: worn wood floor, baseboards, pillars, recessed doorframes, pipes, warm lamps)
-            add_box(&mut w, "CorridorFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(4.2, 0.2, 22.0), "pbr_legno_naturale");
-            add_box(&mut w, "CorridorCeiling", Vec3::new(0.0, 3.3, 0.0), Vec3::new(4.4, 0.2, 22.0), "pbr_cemento");
-            add_box(&mut w, "WallLeft", Vec3::new(-2.1, 1.6, 0.0), Vec3::new(0.25, 3.2, 22.0), "lab_horror_wall");
-            add_box(&mut w, "WallRight", Vec3::new(2.1, 1.6, 0.0), Vec3::new(0.25, 3.2, 22.0), "lab_horror_wall");
-            add_box(&mut w, "EndWall", Vec3::new(0.0, 1.6, -11.0), Vec3::new(4.4, 3.2, 0.25), "lab_horror_wall");
-            add_box(&mut w, "BaseboardL", Vec3::new(-1.94, 0.11, 0.0), Vec3::new(0.10, 0.22, 22.0), "pbr_legno_verniciato");
-            add_box(&mut w, "BaseboardR", Vec3::new(1.94, 0.11, 0.0), Vec3::new(0.10, 0.22, 22.0), "pbr_legno_verniciato");
+            add_box(
+                &mut w,
+                "CorridorFloor",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(4.2, 0.2, 22.0),
+                "pbr_legno_naturale",
+            );
+            add_box(
+                &mut w,
+                "CorridorCeiling",
+                Vec3::new(0.0, 3.3, 0.0),
+                Vec3::new(4.4, 0.2, 22.0),
+                "pbr_cemento",
+            );
+            add_box(
+                &mut w,
+                "WallLeft",
+                Vec3::new(-2.1, 1.6, 0.0),
+                Vec3::new(0.25, 3.2, 22.0),
+                "lab_horror_wall",
+            );
+            add_box(
+                &mut w,
+                "WallRight",
+                Vec3::new(2.1, 1.6, 0.0),
+                Vec3::new(0.25, 3.2, 22.0),
+                "lab_horror_wall",
+            );
+            add_box(
+                &mut w,
+                "EndWall",
+                Vec3::new(0.0, 1.6, -11.0),
+                Vec3::new(4.4, 3.2, 0.25),
+                "lab_horror_wall",
+            );
+            add_box(
+                &mut w,
+                "BaseboardL",
+                Vec3::new(-1.94, 0.11, 0.0),
+                Vec3::new(0.10, 0.22, 22.0),
+                "pbr_legno_verniciato",
+            );
+            add_box(
+                &mut w,
+                "BaseboardR",
+                Vec3::new(1.94, 0.11, 0.0),
+                Vec3::new(0.10, 0.22, 22.0),
+                "pbr_legno_verniciato",
+            );
             // Ceiling steel pipes + structural pillars + recessed doors
-            add_box(&mut w, "PipeL", Vec3::new(-1.7, 3.05, 0.0), Vec3::new(0.10, 0.10, 21.0), "pbr_acciaio");
-            add_box(&mut w, "PipeR", Vec3::new(1.7, 3.05, 0.0), Vec3::new(0.10, 0.10, 21.0), "pbr_rame");
+            add_box(
+                &mut w,
+                "PipeL",
+                Vec3::new(-1.7, 3.05, 0.0),
+                Vec3::new(0.10, 0.10, 21.0),
+                "pbr_acciaio",
+            );
+            add_box(
+                &mut w,
+                "PipeR",
+                Vec3::new(1.7, 3.05, 0.0),
+                Vec3::new(0.10, 0.10, 21.0),
+                "pbr_rame",
+            );
             for z in [-8.0, -4.0, 0.0, 4.0] {
-                add_box(&mut w, &format!("PillarL_{z}"), Vec3::new(-1.88, 1.6, z), Vec3::new(0.26, 3.2, 0.28), "pbr_cemento");
-                add_box(&mut w, &format!("PillarR_{z}"), Vec3::new(1.88, 1.6, z), Vec3::new(0.26, 3.2, 0.28), "pbr_cemento");
-                add_box(&mut w, &format!("Beam_{z}"), Vec3::new(0.0, 3.12, z), Vec3::new(4.0, 0.22, 0.28), "pbr_cemento");
+                add_box(
+                    &mut w,
+                    &format!("PillarL_{z}"),
+                    Vec3::new(-1.88, 1.6, z),
+                    Vec3::new(0.26, 3.2, 0.28),
+                    "pbr_cemento",
+                );
+                add_box(
+                    &mut w,
+                    &format!("PillarR_{z}"),
+                    Vec3::new(1.88, 1.6, z),
+                    Vec3::new(0.26, 3.2, 0.28),
+                    "pbr_cemento",
+                );
+                add_box(
+                    &mut w,
+                    &format!("Beam_{z}"),
+                    Vec3::new(0.0, 3.12, z),
+                    Vec3::new(4.0, 0.22, 0.28),
+                    "pbr_cemento",
+                );
             }
             // End door with wooden jambs & metallic handle
-            add_box(&mut w, "EndDoorLeaf", Vec3::new(0.0, 1.15, -10.84), Vec3::new(1.15, 2.30, 0.10), "pbr_legno_verniciato");
-            add_box(&mut w, "EndDoorFrameL", Vec3::new(-0.62, 1.18, -10.78), Vec3::new(0.12, 2.38, 0.16), "pbr_legno_naturale");
-            add_box(&mut w, "EndDoorFrameR", Vec3::new(0.62, 1.18, -10.78), Vec3::new(0.12, 2.38, 0.16), "pbr_legno_naturale");
-            add_box(&mut w, "EndDoorHeader", Vec3::new(0.0, 2.35, -10.78), Vec3::new(1.36, 0.14, 0.16), "pbr_legno_naturale");
-            add_sphere(&mut w, "DoorKnob", Vec3::new(0.42, 1.05, -10.72), 0.06, "pbr_oro");
+            add_box(
+                &mut w,
+                "EndDoorLeaf",
+                Vec3::new(0.0, 1.15, -10.84),
+                Vec3::new(1.15, 2.30, 0.10),
+                "pbr_legno_verniciato",
+            );
+            add_box(
+                &mut w,
+                "EndDoorFrameL",
+                Vec3::new(-0.62, 1.18, -10.78),
+                Vec3::new(0.12, 2.38, 0.16),
+                "pbr_legno_naturale",
+            );
+            add_box(
+                &mut w,
+                "EndDoorFrameR",
+                Vec3::new(0.62, 1.18, -10.78),
+                Vec3::new(0.12, 2.38, 0.16),
+                "pbr_legno_naturale",
+            );
+            add_box(
+                &mut w,
+                "EndDoorHeader",
+                Vec3::new(0.0, 2.35, -10.78),
+                Vec3::new(1.36, 0.14, 0.16),
+                "pbr_legno_naturale",
+            );
+            add_sphere(
+                &mut w,
+                "DoorKnob",
+                Vec3::new(0.42, 1.05, -10.72),
+                0.06,
+                "pbr_oro",
+            );
             for z in [-7.0, -1.0, 5.0] {
-                add_box(&mut w, &format!("LampCage_{z}"), Vec3::new(0.0, 3.16, z), Vec3::new(0.70, 0.08, 0.70), "pbr_ferro_battuto");
-                add_box(&mut w, &format!("Lamp_{z}"), Vec3::new(0.0, 3.09, z), Vec3::new(0.55, 0.06, 0.55), "lab_emissive_warm");
-                add_light(&mut w, &format!("LampLight_{z}"), Vec3::new(0.0, 2.90, z), LightKind::Point, [1.0, 0.76, 0.48], 4.2, 12.0);
+                add_box(
+                    &mut w,
+                    &format!("LampCage_{z}"),
+                    Vec3::new(0.0, 3.16, z),
+                    Vec3::new(0.70, 0.08, 0.70),
+                    "pbr_ferro_battuto",
+                );
+                add_box(
+                    &mut w,
+                    &format!("Lamp_{z}"),
+                    Vec3::new(0.0, 3.09, z),
+                    Vec3::new(0.55, 0.06, 0.55),
+                    "lab_emissive_warm",
+                );
+                add_light(
+                    &mut w,
+                    &format!("LampLight_{z}"),
+                    Vec3::new(0.0, 2.90, z),
+                    LightKind::Point,
+                    [1.0, 0.76, 0.48],
+                    4.2,
+                    12.0,
+                );
             }
             camera.position = Vec3::new(0.0, 1.65, 8.2);
             camera.target = Vec3::new(0.0, 1.35, -4.0);
@@ -403,10 +889,28 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             // 4. Palermo Mediterranean Urban Street (60m high-detail reusable urban modules: basolato, raised sidewalks,
             //    curbs, facades with recessed windows, stone sills, green shutters, stringcourse cornices, balconies with
             //    wrought-iron railings, shopfronts, street lamps, benches, and palm trees — ZERO bare blocks!)
-            add_box(&mut w, "RoadBasolato", Vec3::new(0.0, -0.10, 0.0), Vec3::new(10.4, 0.20, 48.0), "pbr_basolato");
+            add_box(
+                &mut w,
+                "RoadBasolato",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(10.4, 0.20, 48.0),
+                "pbr_basolato",
+            );
             for side in [-1.0_f32, 1.0_f32] {
-                add_box(&mut w, &format!("Sidewalk_{side}"), Vec3::new(side * 6.9, 0.02, 0.0), Vec3::new(3.4, 0.24, 48.0), "pbr_pietra");
-                add_box(&mut w, &format!("Curb_{side}"), Vec3::new(side * 5.25, 0.05, 0.0), Vec3::new(0.24, 0.26, 48.0), "pbr_cemento");
+                add_box(
+                    &mut w,
+                    &format!("Sidewalk_{side}"),
+                    Vec3::new(side * 6.9, 0.02, 0.0),
+                    Vec3::new(3.4, 0.24, 48.0),
+                    "pbr_pietra",
+                );
+                add_box(
+                    &mut w,
+                    &format!("Curb_{side}"),
+                    Vec3::new(side * 5.25, 0.05, 0.0),
+                    Vec3::new(0.24, 0.26, 48.0),
+                    "pbr_cemento",
+                );
             }
             for (si, &side) in [-1.0_f32, 1.0_f32].iter().enumerate() {
                 for (bi, &z) in [-14.0_f32, -5.0, 4.0, 13.0].iter().enumerate() {
@@ -418,76 +922,273 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
                         _ => "pbr_intonaco",
                     };
                     // Main building body + ground plinth + cornice + roof parapet
-                    add_box(&mut w, &format!("Palazzo_{si}_{bi}"), Vec3::new(fac_x, 4.4, z), Vec3::new(5.2, 8.8, 8.4), mat);
-                    add_box(&mut w, &format!("Plinth_{si}_{bi}"), Vec3::new(front_x - side * 0.05, 0.55, z), Vec3::new(0.25, 1.1, 8.45), "pbr_pietra");
-                    add_box(&mut w, &format!("StringCourse1_{si}_{bi}"), Vec3::new(front_x - side * 0.14, 3.25, z), Vec3::new(0.32, 0.22, 8.55), "pbr_pietra");
-                    add_box(&mut w, &format!("RoofCornice_{si}_{bi}"), Vec3::new(front_x - side * 0.28, 8.85, z), Vec3::new(0.65, 0.34, 8.75), "pbr_pietra");
+                    add_box(
+                        &mut w,
+                        &format!("Palazzo_{si}_{bi}"),
+                        Vec3::new(fac_x, 4.4, z),
+                        Vec3::new(5.2, 8.8, 8.4),
+                        mat,
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("Plinth_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.05, 0.55, z),
+                        Vec3::new(0.25, 1.1, 8.45),
+                        "pbr_pietra",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("StringCourse1_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.14, 3.25, z),
+                        Vec3::new(0.32, 0.22, 8.55),
+                        "pbr_pietra",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("RoofCornice_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.28, 8.85, z),
+                        Vec3::new(0.65, 0.34, 8.75),
+                        "pbr_pietra",
+                    );
                     // Ground-floor shopfront door + glowing sign
-                    add_box(&mut w, &format!("ShopDoor_{si}_{bi}"), Vec3::new(front_x - side * 0.06, 1.35, z), Vec3::new(0.18, 2.35, 2.2), "pbr_legno_verniciato");
-                    add_box(&mut w, &format!("ShopGlass_{si}_{bi}"), Vec3::new(front_x - side * 0.09, 1.45, z), Vec3::new(0.10, 1.85, 1.85), "pbr_vetro");
-                    add_box(&mut w, &format!("ShopSign_{si}_{bi}"), Vec3::new(front_x - side * 0.16, 2.75, z), Vec3::new(0.12, 0.38, 2.6), if bi % 2 == 0 { "lab_emissive_warm" } else { "lab_emissive_cyan" });
+                    add_box(
+                        &mut w,
+                        &format!("ShopDoor_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.06, 1.35, z),
+                        Vec3::new(0.18, 2.35, 2.2),
+                        "pbr_legno_verniciato",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("ShopGlass_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.09, 1.45, z),
+                        Vec3::new(0.10, 1.85, 1.85),
+                        "pbr_vetro",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("ShopSign_{si}_{bi}"),
+                        Vec3::new(front_x - side * 0.16, 2.75, z),
+                        Vec3::new(0.12, 0.38, 2.6),
+                        if bi % 2 == 0 {
+                            "lab_emissive_warm"
+                        } else {
+                            "lab_emissive_cyan"
+                        },
+                    );
                     // Upper-floor balconies + stone corbels + wrought-iron railings + shuttered windows!
                     for &floor_y in &[4.8_f32, 7.2_f32] {
                         for &wz in &[z - 2.1, z + 2.1] {
                             // Window frame, glass & open Sicilian green shutters
-                            add_box(&mut w, &format!("WinGlass_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.04, floor_y, wz), Vec3::new(0.12, 1.65, 1.05), "pbr_vetro");
-                            add_box(&mut w, &format!("WinFrameTop_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y + 0.88, wz), Vec3::new(0.22, 0.16, 1.28), "pbr_pietra");
-                            add_box(&mut w, &format!("ShutterA_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y, wz - 0.72), Vec3::new(0.10, 1.62, 0.42), "pbr_persiana_verde");
-                            add_box(&mut w, &format!("ShutterB_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.12, floor_y, wz + 0.72), Vec3::new(0.10, 1.62, 0.42), "pbr_persiana_verde");
+                            add_box(
+                                &mut w,
+                                &format!("WinGlass_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.04, floor_y, wz),
+                                Vec3::new(0.12, 1.65, 1.05),
+                                "pbr_vetro",
+                            );
+                            add_box(
+                                &mut w,
+                                &format!("WinFrameTop_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.12, floor_y + 0.88, wz),
+                                Vec3::new(0.22, 0.16, 1.28),
+                                "pbr_pietra",
+                            );
+                            add_box(
+                                &mut w,
+                                &format!("ShutterA_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.12, floor_y, wz - 0.72),
+                                Vec3::new(0.10, 1.62, 0.42),
+                                "pbr_persiana_verde",
+                            );
+                            add_box(
+                                &mut w,
+                                &format!("ShutterB_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.12, floor_y, wz + 0.72),
+                                Vec3::new(0.10, 1.62, 0.42),
+                                "pbr_persiana_verde",
+                            );
                             // Balcony slab + wrought-iron railing bar & balusters
-                            add_box(&mut w, &format!("BalcSlab_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.48, floor_y - 0.88, wz), Vec3::new(0.95, 0.16, 1.95), "pbr_pietra");
-                            add_box(&mut w, &format!("BalcRailTop_{si}_{bi}_{floor_y}_{wz}"), Vec3::new(front_x - side * 0.90, floor_y - 0.05, wz), Vec3::new(0.06, 0.06, 1.92), "pbr_ferro_battuto");
+                            add_box(
+                                &mut w,
+                                &format!("BalcSlab_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.48, floor_y - 0.88, wz),
+                                Vec3::new(0.95, 0.16, 1.95),
+                                "pbr_pietra",
+                            );
+                            add_box(
+                                &mut w,
+                                &format!("BalcRailTop_{si}_{bi}_{floor_y}_{wz}"),
+                                Vec3::new(front_x - side * 0.90, floor_y - 0.05, wz),
+                                Vec3::new(0.06, 0.06, 1.92),
+                                "pbr_ferro_battuto",
+                            );
                             for &bz in &[-0.85_f32, -0.42, 0.0, 0.42, 0.85] {
-                                add_box(&mut w, &format!("Baluster_{si}_{bi}_{floor_y}_{wz}_{bz}"), Vec3::new(front_x - side * 0.90, floor_y - 0.46, wz + bz), Vec3::new(0.05, 0.78, 0.05), "pbr_ferro_battuto");
+                                add_box(
+                                    &mut w,
+                                    &format!("Baluster_{si}_{bi}_{floor_y}_{wz}_{bz}"),
+                                    Vec3::new(front_x - side * 0.90, floor_y - 0.46, wz + bz),
+                                    Vec3::new(0.05, 0.78, 0.05),
+                                    "pbr_ferro_battuto",
+                                );
                             }
                         }
                     }
                 }
                 // Street lamps + benches + palm trees along sidewalks!
                 for &lz in &[-9.0_f32, 0.0, 9.0] {
-                    add_box(&mut w, &format!("LampPost_{si}_{lz}"), Vec3::new(side * 5.6, 2.2, lz), Vec3::new(0.14, 4.4, 0.14), "pbr_ferro_battuto");
-                    add_box(&mut w, &format!("LampArm_{si}_{lz}"), Vec3::new(side * 5.2, 4.35, lz), Vec3::new(0.85, 0.09, 0.09), "pbr_ferro_battuto");
-                    add_box(&mut w, &format!("LampHead_{si}_{lz}"), Vec3::new(side * 4.85, 4.18, lz), Vec3::new(0.28, 0.24, 0.28), "lab_emissive_warm");
+                    add_box(
+                        &mut w,
+                        &format!("LampPost_{si}_{lz}"),
+                        Vec3::new(side * 5.6, 2.2, lz),
+                        Vec3::new(0.14, 4.4, 0.14),
+                        "pbr_ferro_battuto",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("LampArm_{si}_{lz}"),
+                        Vec3::new(side * 5.2, 4.35, lz),
+                        Vec3::new(0.85, 0.09, 0.09),
+                        "pbr_ferro_battuto",
+                    );
+                    add_box(
+                        &mut w,
+                        &format!("LampHead_{si}_{lz}"),
+                        Vec3::new(side * 4.85, 4.18, lz),
+                        Vec3::new(0.28, 0.24, 0.28),
+                        "lab_emissive_warm",
+                    );
                 }
                 // Bench + Real Multi-Frond Sicilian Palm Tree (`DragonVegetation` §21 — ZERO green sphere placeholders!)
-                add_box(&mut w, &format!("BenchSeat_{si}"), Vec3::new(side * 6.5, 0.56, 3.0), Vec3::new(0.55, 0.08, 1.8), "pbr_legno_naturale");
-                add_box(&mut w, &format!("BenchBack_{si}"), Vec3::new(side * 6.75, 0.90, 3.0), Vec3::new(0.08, 0.52, 1.8), "pbr_legno_naturale");
-                let mut palm = Entity::new(format!("SicilianPalm_{si}")).with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
+                add_box(
+                    &mut w,
+                    &format!("BenchSeat_{si}"),
+                    Vec3::new(side * 6.5, 0.56, 3.0),
+                    Vec3::new(0.55, 0.08, 1.8),
+                    "pbr_legno_naturale",
+                );
+                add_box(
+                    &mut w,
+                    &format!("BenchBack_{si}"),
+                    Vec3::new(side * 6.75, 0.90, 3.0),
+                    Vec3::new(0.08, 0.52, 1.8),
+                    "pbr_legno_naturale",
+                );
+                let mut palm = Entity::new(format!("SicilianPalm_{si}"))
+                    .with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
                 palm.transform.position = Vec3::new(side * 6.2, 0.14, -3.5);
                 palm.transform.scale = Vec3::splat(1.15);
                 w.spawn(palm);
-                let mut palm2 = Entity::new(format!("SicilianPalmFar_{si}")).with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
+                let mut palm2 = Entity::new(format!("SicilianPalmFar_{si}"))
+                    .with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
                 palm2.transform.position = Vec3::new(side * 6.2, 0.14, -12.5);
                 palm2.transform.scale = Vec3::splat(1.05);
                 w.spawn(palm2);
             }
-            add_light(&mut w, "StreetLamp1", Vec3::new(-4.8, 4.0, 0.0), LightKind::Point, [1.0, 0.72, 0.36], 5.0, 16.0);
+            add_light(
+                &mut w,
+                "StreetLamp1",
+                Vec3::new(-4.8, 4.0, 0.0),
+                LightKind::Point,
+                [1.0, 0.72, 0.36],
+                5.0,
+                16.0,
+            );
             camera.position = Vec3::new(0.0, 2.8, 13.5);
             camera.target = Vec3::new(0.0, 2.4, -4.0);
         }
         4 => {
             // 8. Night & Rain Laboratory (wet mirror-like asphalt + glowing neon signs reflected cleanly!)
-            add_box(&mut w, "WetAsphalt", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 32.0), "pbr_asfalto_bagnato");
+            add_box(
+                &mut w,
+                "WetAsphalt",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(14.0, 0.20, 32.0),
+                "pbr_asfalto_bagnato",
+            );
             for &side in &[-1.0_f32, 1.0_f32] {
-                add_box(&mut w, &format!("WetCurb_{side}"), Vec3::new(side * 5.6, 0.06, 0.0), Vec3::new(2.2, 0.24, 32.0), "pbr_basolato");
-                add_box(&mut w, &format!("NightBldg_{side}"), Vec3::new(side * 8.2, 4.2, -2.0), Vec3::new(3.2, 8.4, 24.0), "pbr_cemento");
-                add_box(&mut w, &format!("NeonBar1_{side}"), Vec3::new(side * 6.5, 3.2, -4.0), Vec3::new(0.18, 0.55, 4.2), if side < 0.0 { "lab_emissive_magenta" } else { "lab_emissive_cyan" });
-                add_box(&mut w, &format!("NeonBar2_{side}"), Vec3::new(side * 6.5, 1.6, 1.5), Vec3::new(0.18, 0.42, 3.0), if side < 0.0 { "lab_emissive_cyan" } else { "lab_emissive_warm" });
+                add_box(
+                    &mut w,
+                    &format!("WetCurb_{side}"),
+                    Vec3::new(side * 5.6, 0.06, 0.0),
+                    Vec3::new(2.2, 0.24, 32.0),
+                    "pbr_basolato",
+                );
+                add_box(
+                    &mut w,
+                    &format!("NightBldg_{side}"),
+                    Vec3::new(side * 8.2, 4.2, -2.0),
+                    Vec3::new(3.2, 8.4, 24.0),
+                    "pbr_cemento",
+                );
+                add_box(
+                    &mut w,
+                    &format!("NeonBar1_{side}"),
+                    Vec3::new(side * 6.5, 3.2, -4.0),
+                    Vec3::new(0.18, 0.55, 4.2),
+                    if side < 0.0 {
+                        "lab_emissive_magenta"
+                    } else {
+                        "lab_emissive_cyan"
+                    },
+                );
+                add_box(
+                    &mut w,
+                    &format!("NeonBar2_{side}"),
+                    Vec3::new(side * 6.5, 1.6, 1.5),
+                    Vec3::new(0.18, 0.42, 3.0),
+                    if side < 0.0 {
+                        "lab_emissive_cyan"
+                    } else {
+                        "lab_emissive_warm"
+                    },
+                );
             }
-            add_box(&mut w, "HeroWetSphere", Vec3::new(0.0, 0.75, -1.5), Vec3::new(0.0, 0.0, 0.0), "pbr_acciaio");
-            add_sphere(&mut w, "WetChromeBall", Vec3::new(0.0, 0.72, -1.5), 0.72, "pbr_alluminio");
+            add_box(
+                &mut w,
+                "HeroWetSphere",
+                Vec3::new(0.0, 0.75, -1.5),
+                Vec3::new(0.0, 0.0, 0.0),
+                "pbr_acciaio",
+            );
+            add_sphere(
+                &mut w,
+                "WetChromeBall",
+                Vec3::new(0.0, 0.72, -1.5),
+                0.72,
+                "pbr_alluminio",
+            );
             // Mandato 31 WS25: Parked city vehicles, benches & reflective rain puddles along wet avenue
-            let mut ncar = Entity::new("NightParkedCar").with_mesh("mesh_city_car", "pbr_vernice_auto");
+            let mut ncar =
+                Entity::new("NightParkedCar").with_mesh("mesh_city_car", "pbr_vernice_auto");
             ncar.transform.position = Vec3::new(-3.2, 0.0, -4.5);
             w.spawn(ncar);
-            let mut nscoot = Entity::new("NightScooter").with_mesh("mesh_city_scooter", "pbr_acciaio");
+            let mut nscoot =
+                Entity::new("NightScooter").with_mesh("mesh_city_scooter", "pbr_acciaio");
             nscoot.transform.position = Vec3::new(3.6, 0.0, -2.2);
             w.spawn(nscoot);
-            let mut nbench = Entity::new("NightWetBench").with_mesh("mesh_urban_bench", "pbr_legno_verniciato");
+            let mut nbench =
+                Entity::new("NightWetBench").with_mesh("mesh_urban_bench", "pbr_legno_verniciato");
             nbench.transform.position = Vec3::new(5.2, 0.16, 1.0);
             w.spawn(nbench);
-            add_light(&mut w, "NeonKeyL", Vec3::new(-4.5, 3.2, -3.5), LightKind::Point, [1.0, 0.22, 0.75], 6.5, 16.0);
-            add_light(&mut w, "NeonKeyR", Vec3::new(4.5, 3.2, -3.5), LightKind::Point, [0.18, 0.85, 1.0], 6.5, 16.0);
+            add_light(
+                &mut w,
+                "NeonKeyL",
+                Vec3::new(-4.5, 3.2, -3.5),
+                LightKind::Point,
+                [1.0, 0.22, 0.75],
+                6.5,
+                16.0,
+            );
+            add_light(
+                &mut w,
+                "NeonKeyR",
+                Vec3::new(4.5, 3.2, -3.5),
+                LightKind::Point,
+                [0.18, 0.85, 1.0],
+                6.5,
+                16.0,
+            );
             camera.position = Vec3::new(0.0, 1.8, 7.8);
             camera.target = Vec3::new(0.0, 1.3, -4.0);
         }
@@ -495,54 +1196,163 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             // 5. Automotive Showroom — Multi-part Detailed Sport Coupe (sculpted chassis, sloped hood, glass cabin,
             //    rear wing spoiler, front grille, LED headlights, red tail-lights, 4 rubber tires + aluminum rims +
             //    red brake calipers, side mirrors, studio cyclorama & overhead softbox — ZERO placeholder boxes!)
-            add_box(&mut w, "ShowroomFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(22.0, 0.20, 22.0), "pbr_marmo");
-            add_box(&mut w, "ShowroomBackWall", Vec3::new(0.0, 3.2, -6.5), Vec3::new(22.0, 6.6, 0.3), "pbr_cemento");
+            add_box(
+                &mut w,
+                "ShowroomFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(22.0, 0.20, 22.0),
+                "pbr_marmo",
+            );
+            add_box(
+                &mut w,
+                "ShowroomBackWall",
+                Vec3::new(0.0, 3.2, -6.5),
+                Vec3::new(22.0, 6.6, 0.3),
+                "pbr_cemento",
+            );
             // Lower sculpted chassis + front splitter + rear diffuser
-            add_box(&mut w, "CarLowerChassis", Vec3::new(0.0, 0.46, 0.0), Vec3::new(1.98, 0.42, 4.46), "pbr_vernice_auto");
-            add_box(&mut w, "CarFrontSplitter", Vec3::new(0.0, 0.24, 2.26), Vec3::new(2.04, 0.08, 0.32), "pbr_ferro_battuto");
-            add_box(&mut w, "CarRearDiffuser", Vec3::new(0.0, 0.26, -2.24), Vec3::new(1.94, 0.16, 0.24), "pbr_ferro_battuto");
+            add_box(
+                &mut w,
+                "CarLowerChassis",
+                Vec3::new(0.0, 0.46, 0.0),
+                Vec3::new(1.98, 0.42, 4.46),
+                "pbr_vernice_auto",
+            );
+            add_box(
+                &mut w,
+                "CarFrontSplitter",
+                Vec3::new(0.0, 0.24, 2.26),
+                Vec3::new(2.04, 0.08, 0.32),
+                "pbr_ferro_battuto",
+            );
+            add_box(
+                &mut w,
+                "CarRearDiffuser",
+                Vec3::new(0.0, 0.26, -2.24),
+                Vec3::new(1.94, 0.16, 0.24),
+                "pbr_ferro_battuto",
+            );
             // Sloped hood & rear decklid
             let mut hood = Entity::new("CarHood").with_mesh("cube", "pbr_vernice_auto");
             hood.transform.position = Vec3::new(0.0, 0.72, 1.32);
             hood.transform.scale = Vec3::new(1.86, 0.24, 1.62);
             hood.transform.rotation = Quat::from_rotation_x(0.09);
             w.spawn(hood);
-            add_box(&mut w, "CarRearDeck", Vec3::new(0.0, 0.78, -1.48), Vec3::new(1.88, 0.28, 1.32), "pbr_vernice_auto");
+            add_box(
+                &mut w,
+                "CarRearDeck",
+                Vec3::new(0.0, 0.78, -1.48),
+                Vec3::new(1.88, 0.28, 1.32),
+                "pbr_vernice_auto",
+            );
             // Cabin roof + angled windshield + side glass + rear glass
-            add_box(&mut w, "CarRoof", Vec3::new(0.0, 1.26, -0.18), Vec3::new(1.48, 0.10, 1.56), "pbr_vernice_auto");
-            add_box(&mut w, "CarCabinGlass", Vec3::new(0.0, 1.02, -0.16), Vec3::new(1.56, 0.44, 1.88), "pbr_vetro");
+            add_box(
+                &mut w,
+                "CarRoof",
+                Vec3::new(0.0, 1.26, -0.18),
+                Vec3::new(1.48, 0.10, 1.56),
+                "pbr_vernice_auto",
+            );
+            add_box(
+                &mut w,
+                "CarCabinGlass",
+                Vec3::new(0.0, 1.02, -0.16),
+                Vec3::new(1.56, 0.44, 1.88),
+                "pbr_vetro",
+            );
             let mut wind = Entity::new("CarWindshield").with_mesh("cube", "pbr_vetro");
             wind.transform.position = Vec3::new(0.0, 1.03, 0.80);
             wind.transform.scale = Vec3::new(1.52, 0.08, 0.88);
             wind.transform.rotation = Quat::from_rotation_x(0.56);
             w.spawn(wind);
             // Rear aero spoiler + pylons + side mirrors + front grille
-            add_box(&mut w, "CarSpoilerBlade", Vec3::new(0.0, 1.12, -2.06), Vec3::new(1.86, 0.06, 0.30), "pbr_ferro_battuto");
-            add_box(&mut w, "CarSpoilerPylonL", Vec3::new(-0.56, 0.96, -2.02), Vec3::new(0.06, 0.28, 0.16), "pbr_ferro_battuto");
-            add_box(&mut w, "CarSpoilerPylonR", Vec3::new(0.56, 0.96, -2.02), Vec3::new(0.06, 0.28, 0.16), "pbr_ferro_battuto");
-            add_box(&mut w, "CarGrille", Vec3::new(0.0, 0.42, 2.24), Vec3::new(1.12, 0.22, 0.08), "pbr_ferro_battuto");
+            add_box(
+                &mut w,
+                "CarSpoilerBlade",
+                Vec3::new(0.0, 1.12, -2.06),
+                Vec3::new(1.86, 0.06, 0.30),
+                "pbr_ferro_battuto",
+            );
+            add_box(
+                &mut w,
+                "CarSpoilerPylonL",
+                Vec3::new(-0.56, 0.96, -2.02),
+                Vec3::new(0.06, 0.28, 0.16),
+                "pbr_ferro_battuto",
+            );
+            add_box(
+                &mut w,
+                "CarSpoilerPylonR",
+                Vec3::new(0.56, 0.96, -2.02),
+                Vec3::new(0.06, 0.28, 0.16),
+                "pbr_ferro_battuto",
+            );
+            add_box(
+                &mut w,
+                "CarGrille",
+                Vec3::new(0.0, 0.42, 2.24),
+                Vec3::new(1.12, 0.22, 0.08),
+                "pbr_ferro_battuto",
+            );
             for &sx in &[-1.02_f32, 1.02_f32] {
-                add_box(&mut w, &format!("Mirror_{sx}"), Vec3::new(sx, 0.92, 0.52), Vec3::new(0.22, 0.12, 0.16), "pbr_vernice_auto");
+                add_box(
+                    &mut w,
+                    &format!("Mirror_{sx}"),
+                    Vec3::new(sx, 0.92, 0.52),
+                    Vec3::new(0.22, 0.12, 0.16),
+                    "pbr_vernice_auto",
+                );
             }
             // Emissive LED headlights & red rear tail-lights
             for &lx in &[-0.68_f32, 0.68_f32] {
-                add_box(&mut w, &format!("Headlight_{lx}"), Vec3::new(lx, 0.56, 2.23), Vec3::new(0.36, 0.12, 0.08), "lab_emissive_warm");
-                add_box(&mut w, &format!("Taillight_{lx}"), Vec3::new(lx, 0.64, -2.23), Vec3::new(0.42, 0.10, 0.08), "lab_emissive_red");
+                add_box(
+                    &mut w,
+                    &format!("Headlight_{lx}"),
+                    Vec3::new(lx, 0.56, 2.23),
+                    Vec3::new(0.36, 0.12, 0.08),
+                    "lab_emissive_warm",
+                );
+                add_box(
+                    &mut w,
+                    &format!("Taillight_{lx}"),
+                    Vec3::new(lx, 0.64, -2.23),
+                    Vec3::new(0.42, 0.10, 0.08),
+                    "lab_emissive_red",
+                );
             }
             // 4 Rubber Tires + Aluminum Rims + Red Brake Calipers (firmly touching y = 0.0!)
-            for (wx, wz) in [(-1.02_f32, 1.38_f32), (1.02, 1.38), (-1.02, -1.38), (1.02, -1.38)] {
-                let mut tire = Entity::new(format!("Tire_{wx}_{wz}")).with_mesh("sphere", "pbr_gomma");
+            for (wx, wz) in [
+                (-1.02_f32, 1.38_f32),
+                (1.02, 1.38),
+                (-1.02, -1.38),
+                (1.02, -1.38),
+            ] {
+                let mut tire =
+                    Entity::new(format!("Tire_{wx}_{wz}")).with_mesh("sphere", "pbr_gomma");
                 tire.transform.position = Vec3::new(wx, 0.36, wz);
                 tire.transform.scale = Vec3::new(0.30, 0.72, 0.72);
                 w.spawn(tire);
-                let mut rim = Entity::new(format!("Rim_{wx}_{wz}")).with_mesh("sphere", "pbr_alluminio");
+                let mut rim =
+                    Entity::new(format!("Rim_{wx}_{wz}")).with_mesh("sphere", "pbr_alluminio");
                 rim.transform.position = Vec3::new(wx + wx.signum() * 0.05, 0.36, wz);
                 rim.transform.scale = Vec3::new(0.24, 0.48, 0.48);
                 w.spawn(rim);
-                add_box(&mut w, &format!("Caliper_{wx}_{wz}"), Vec3::new(wx + wx.signum() * 0.04, 0.42, wz - 0.12), Vec3::new(0.10, 0.14, 0.12), "lab_red");
+                add_box(
+                    &mut w,
+                    &format!("Caliper_{wx}_{wz}"),
+                    Vec3::new(wx + wx.signum() * 0.04, 0.42, wz - 0.12),
+                    Vec3::new(0.10, 0.14, 0.12),
+                    "lab_red",
+                );
             }
             // Studio Softbox Area Light overhead
-            add_box(&mut w, "SoftboxPanel", Vec3::new(0.0, 4.4, 0.0), Vec3::new(3.8, 0.12, 5.4), "lab_emissive_warm");
+            add_box(
+                &mut w,
+                "SoftboxPanel",
+                Vec3::new(0.0, 4.4, 0.0),
+                Vec3::new(3.8, 0.12, 5.4),
+                "lab_emissive_warm",
+            );
             let mut sb = Entity::new("StudioSoftboxLight");
             sb.transform.position = Vec3::new(0.0, 4.15, 0.0);
             sb.light = Some(LightComponent {
@@ -563,27 +1373,113 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
         }
         6 => {
             // 7. Character Studio (stylized hero bust/figure on stone pedestal: SSS skin, dark glossy hair, leather jacket, cloth)
-            add_box(&mut w, "StudioFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 14.0), "pbr_marmo");
-            add_box(&mut w, "StudioBackdrop", Vec3::new(0.0, 2.8, -3.5), Vec3::new(10.0, 6.0, 0.25), "pbr_cemento");
-            add_box(&mut w, "Pedestal", Vec3::new(0.0, 0.25, 0.0), Vec3::new(1.6, 0.50, 1.6), "pbr_pietra");
-            add_box(&mut w, "Legs", Vec3::new(0.0, 0.95, 0.0), Vec3::new(0.55, 0.90, 0.34), "pbr_tessuto");
-            add_box(&mut w, "TorsoJacket", Vec3::new(0.0, 1.72, 0.0), Vec3::new(0.72, 0.78, 0.38), "pbr_pelle");
-            add_sphere(&mut w, "HeadSkin", Vec3::new(0.0, 2.38, 0.0), 0.26, "lab_skin");
-            add_sphere(&mut w, "HairCrown", Vec3::new(0.0, 2.48, -0.05), 0.27, "pbr_capelli_scuri");
-            add_box(&mut w, "StudioSoftbox", Vec3::new(0.0, 4.2, 0.5), Vec3::new(2.8, 0.10, 2.2), "lab_emissive_warm");
-            add_light(&mut w, "KeyChar", Vec3::new(2.6, 3.6, 3.0), LightKind::Point, [1.0, 0.94, 0.86], 5.5, 16.0);
-            add_light(&mut w, "RimChar", Vec3::new(-2.8, 2.8, -2.0), LightKind::Point, [0.35, 0.72, 1.0], 4.0, 14.0);
+            add_box(
+                &mut w,
+                "StudioFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(14.0, 0.20, 14.0),
+                "pbr_marmo",
+            );
+            add_box(
+                &mut w,
+                "StudioBackdrop",
+                Vec3::new(0.0, 2.8, -3.5),
+                Vec3::new(10.0, 6.0, 0.25),
+                "pbr_cemento",
+            );
+            add_box(
+                &mut w,
+                "Pedestal",
+                Vec3::new(0.0, 0.25, 0.0),
+                Vec3::new(1.6, 0.50, 1.6),
+                "pbr_pietra",
+            );
+            add_box(
+                &mut w,
+                "Legs",
+                Vec3::new(0.0, 0.95, 0.0),
+                Vec3::new(0.55, 0.90, 0.34),
+                "pbr_tessuto",
+            );
+            add_box(
+                &mut w,
+                "TorsoJacket",
+                Vec3::new(0.0, 1.72, 0.0),
+                Vec3::new(0.72, 0.78, 0.38),
+                "pbr_pelle",
+            );
+            add_sphere(
+                &mut w,
+                "HeadSkin",
+                Vec3::new(0.0, 2.38, 0.0),
+                0.26,
+                "lab_skin",
+            );
+            add_sphere(
+                &mut w,
+                "HairCrown",
+                Vec3::new(0.0, 2.48, -0.05),
+                0.27,
+                "pbr_capelli_scuri",
+            );
+            add_box(
+                &mut w,
+                "StudioSoftbox",
+                Vec3::new(0.0, 4.2, 0.5),
+                Vec3::new(2.8, 0.10, 2.2),
+                "lab_emissive_warm",
+            );
+            add_light(
+                &mut w,
+                "KeyChar",
+                Vec3::new(2.6, 3.6, 3.0),
+                LightKind::Point,
+                [1.0, 0.94, 0.86],
+                5.5,
+                16.0,
+            );
+            add_light(
+                &mut w,
+                "RimChar",
+                Vec3::new(-2.8, 2.8, -2.0),
+                LightKind::Point,
+                [0.35, 0.72, 1.0],
+                4.0,
+                14.0,
+            );
             camera.position = Vec3::new(0.0, 2.0, 4.2);
             camera.target = Vec3::new(0.0, 1.65, 0.0);
         }
         10 => {
             // 2. Material Studio — All 20 Official Reference PBR Materials (§15) in a 5x4 Gallery!
-            add_box(&mut w, "LabFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(16.0, 0.20, 14.0), "pbr_cemento");
+            add_box(
+                &mut w,
+                "LabFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(16.0, 0.20, 14.0),
+                "pbr_cemento",
+            );
             let official_20 = [
-                "pbr_intonaco", "pbr_cemento", "pbr_pietra", "pbr_marmo", "pbr_basolato",
-                "pbr_asfalto", "pbr_asfalto_bagnato", "pbr_legno_naturale", "pbr_legno_verniciato", "pbr_ceramica",
-                "pbr_acciaio", "pbr_alluminio", "pbr_oro", "pbr_rame", "pbr_gomma",
-                "pbr_pelle", "pbr_tessuto", "pbr_vetro", "pbr_vernice_auto", "pbr_vegetazione",
+                "pbr_intonaco",
+                "pbr_cemento",
+                "pbr_pietra",
+                "pbr_marmo",
+                "pbr_basolato",
+                "pbr_asfalto",
+                "pbr_asfalto_bagnato",
+                "pbr_legno_naturale",
+                "pbr_legno_verniciato",
+                "pbr_ceramica",
+                "pbr_acciaio",
+                "pbr_alluminio",
+                "pbr_oro",
+                "pbr_rame",
+                "pbr_gomma",
+                "pbr_pelle",
+                "pbr_tessuto",
+                "pbr_vetro",
+                "pbr_vernice_auto",
+                "pbr_vegetazione",
             ];
             for (idx, &mat_name) in official_20.iter().enumerate() {
                 let col = idx % 5;
@@ -591,46 +1487,170 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
                 let x = (col as f32 - 2.0) * 1.45;
                 let y = 0.52 + (row as f32) * 1.15;
                 let z = -(row as f32) * 0.45;
-                add_sphere(&mut w, &format!("Mat20_{mat_name}"), Vec3::new(x, y, z), 0.46, mat_name);
+                add_sphere(
+                    &mut w,
+                    &format!("Mat20_{mat_name}"),
+                    Vec3::new(x, y, z),
+                    0.46,
+                    mat_name,
+                );
             }
-            add_box(&mut w, "MatSoftbox", Vec3::new(0.0, 6.0, 1.5), Vec3::new(5.5, 0.14, 3.0), "lab_emissive_warm");
-            add_light(&mut w, "KeyLight", Vec3::new(3.8, 5.6, 4.8), LightKind::Point, [1.0, 0.95, 0.88], 7.0, 24.0);
+            add_box(
+                &mut w,
+                "MatSoftbox",
+                Vec3::new(0.0, 6.0, 1.5),
+                Vec3::new(5.5, 0.14, 3.0),
+                "lab_emissive_warm",
+            );
+            add_light(
+                &mut w,
+                "KeyLight",
+                Vec3::new(3.8, 5.6, 4.8),
+                LightKind::Point,
+                [1.0, 0.95, 0.88],
+                7.0,
+                24.0,
+            );
             camera.position = Vec3::new(0.0, 2.35, 7.6);
             camera.target = Vec3::new(0.0, 2.05, -0.5);
         }
         11 => {
             // 3. Reflection Room with OFF-SCREEN OBJECTS BEHIND THE CAMERA (§9 Proof of Real Hardware RT!)
-            add_box(&mut w, "ReflFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(14.0, 0.20, 18.0), "pbr_asfalto_bagnato");
-            add_box(&mut w, "ReflBackWall", Vec3::new(0.0, 2.6, -4.5), Vec3::new(14.0, 5.4, 0.25), "pbr_cemento");
+            add_box(
+                &mut w,
+                "ReflFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(14.0, 0.20, 18.0),
+                "pbr_asfalto_bagnato",
+            );
+            add_box(
+                &mut w,
+                "ReflBackWall",
+                Vec3::new(0.0, 2.6, -4.5),
+                Vec3::new(14.0, 5.4, 0.25),
+                "pbr_cemento",
+            );
             // Hero mirror chrome sphere + gold sphere + mirror slab in front of camera
-            add_sphere(&mut w, "HeroMirrorSphere", Vec3::new(0.0, 1.15, -0.5), 1.15, "pbr_alluminio");
-            add_sphere(&mut w, "HeroGoldMirror", Vec3::new(-2.1, 0.72, -0.8), 0.72, "pbr_oro");
-            add_sphere(&mut w, "HeroCarPaint", Vec3::new(2.1, 0.72, -0.8), 0.72, "pbr_vernice_auto");
+            add_sphere(
+                &mut w,
+                "HeroMirrorSphere",
+                Vec3::new(0.0, 1.15, -0.5),
+                1.15,
+                "pbr_alluminio",
+            );
+            add_sphere(
+                &mut w,
+                "HeroGoldMirror",
+                Vec3::new(-2.1, 0.72, -0.8),
+                0.72,
+                "pbr_oro",
+            );
+            add_sphere(
+                &mut w,
+                "HeroCarPaint",
+                Vec3::new(2.1, 0.72, -0.8),
+                0.72,
+                "pbr_vernice_auto",
+            );
             // OFF-SCREEN OBJECTS BEHIND THE CAMERA (z = +7.2, COMPLETELY OUTSIDE CAMERA FRUSTUM!)
             // Invisible to SSR/raster; CLEARLY VISIBLE reflected in the hero spheres ONLY when Hardware RT is ON!
-            add_box(&mut w, "OffScreenMagentaWall", Vec3::new(-1.8, 2.0, 7.2), Vec3::new(2.6, 3.2, 0.30), "lab_emissive_magenta");
-            add_box(&mut w, "OffScreenCyanTotem", Vec3::new(1.8, 2.0, 7.2), Vec3::new(2.6, 3.2, 0.30), "lab_emissive_cyan");
-            add_box(&mut w, "OffScreenWarmArch", Vec3::new(0.0, 3.8, 7.0), Vec3::new(6.8, 0.65, 0.35), "lab_emissive_warm");
-            add_light(&mut w, "StudioKey", Vec3::new(0.0, 4.4, 1.5), LightKind::Point, [1.0, 0.96, 0.90], 5.0, 18.0);
+            add_box(
+                &mut w,
+                "OffScreenMagentaWall",
+                Vec3::new(-1.8, 2.0, 7.2),
+                Vec3::new(2.6, 3.2, 0.30),
+                "lab_emissive_magenta",
+            );
+            add_box(
+                &mut w,
+                "OffScreenCyanTotem",
+                Vec3::new(1.8, 2.0, 7.2),
+                Vec3::new(2.6, 3.2, 0.30),
+                "lab_emissive_cyan",
+            );
+            add_box(
+                &mut w,
+                "OffScreenWarmArch",
+                Vec3::new(0.0, 3.8, 7.0),
+                Vec3::new(6.8, 0.65, 0.35),
+                "lab_emissive_warm",
+            );
+            add_light(
+                &mut w,
+                "StudioKey",
+                Vec3::new(0.0, 4.4, 1.5),
+                LightKind::Point,
+                [1.0, 0.96, 0.90],
+                5.0,
+                18.0,
+            );
             camera.position = Vec3::new(0.0, 1.55, 4.2);
             camera.target = Vec3::new(0.0, 1.05, -0.8);
         }
         13 | 12 => {
             // 1. Physically Convincing Cornell Box (spheres resting EXACTLY on y = 0.0, Rect Area Light ceiling!)
-            add_box(&mut w, "CB_Floor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(4.2, 0.20, 4.2), "lab_white");
-            add_box(&mut w, "CB_Ceiling", Vec3::new(0.0, 4.10, 0.0), Vec3::new(4.2, 0.20, 4.2), "lab_white");
-            add_box(&mut w, "CB_Back", Vec3::new(0.0, 2.0, -2.1), Vec3::new(4.2, 4.2, 0.20), "lab_white");
-            add_box(&mut w, "CB_LeftRed", Vec3::new(-2.1, 2.0, 0.0), Vec3::new(0.20, 4.2, 4.2), "lab_red");
-            add_box(&mut w, "CB_RightGreen", Vec3::new(2.1, 2.0, 0.0), Vec3::new(0.20, 4.2, 4.2), "lab_green");
-            add_box(&mut w, "CB_LightPanel", Vec3::new(0.0, 3.96, 0.0), Vec3::new(1.4, 0.06, 1.4), "lab_emissive_warm");
+            add_box(
+                &mut w,
+                "CB_Floor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(4.2, 0.20, 4.2),
+                "lab_white",
+            );
+            add_box(
+                &mut w,
+                "CB_Ceiling",
+                Vec3::new(0.0, 4.10, 0.0),
+                Vec3::new(4.2, 0.20, 4.2),
+                "lab_white",
+            );
+            add_box(
+                &mut w,
+                "CB_Back",
+                Vec3::new(0.0, 2.0, -2.1),
+                Vec3::new(4.2, 4.2, 0.20),
+                "lab_white",
+            );
+            add_box(
+                &mut w,
+                "CB_LeftRed",
+                Vec3::new(-2.1, 2.0, 0.0),
+                Vec3::new(0.20, 4.2, 4.2),
+                "lab_red",
+            );
+            add_box(
+                &mut w,
+                "CB_RightGreen",
+                Vec3::new(2.1, 2.0, 0.0),
+                Vec3::new(0.20, 4.2, 4.2),
+                "lab_green",
+            );
+            add_box(
+                &mut w,
+                "CB_LightPanel",
+                Vec3::new(0.0, 3.96, 0.0),
+                Vec3::new(1.4, 0.06, 1.4),
+                "lab_emissive_warm",
+            );
             let mut tall = Entity::new("CB_TallBox").with_mesh("cube", "lab_white");
             tall.transform.position = Vec3::new(-0.72, 0.95, -0.78);
             tall.transform.scale = Vec3::new(1.05, 1.90, 1.05);
             tall.transform.rotation = Quat::from_rotation_y(0.32);
             w.spawn(tall);
             // Spheres resting EXACTLY on y = 0.0 (center.y == radius!) for tight contact shadows
-            add_sphere(&mut w, "CB_GoldSphere", Vec3::new(0.88, 0.65, -0.45), 0.65, "pbr_oro");
-            add_sphere(&mut w, "CB_ChromeSphere", Vec3::new(-0.48, 0.56, 0.65), 0.56, "pbr_alluminio");
+            add_sphere(
+                &mut w,
+                "CB_GoldSphere",
+                Vec3::new(0.88, 0.65, -0.45),
+                0.65,
+                "pbr_oro",
+            );
+            add_sphere(
+                &mut w,
+                "CB_ChromeSphere",
+                Vec3::new(-0.48, 0.56, 0.65),
+                0.56,
+                "pbr_alluminio",
+            );
             let mut rect_l = Entity::new("CB_CeilingAreaLight");
             rect_l.transform.position = Vec3::new(0.0, 3.88, 0.0);
             rect_l.light = Some(LightComponent {
@@ -652,14 +1672,19 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
         9 => {
             // Mandato 29 §2/§11: Live DragonWater Showcase (Gerstner LOD0 ocean + coastal rocks)
             let wcfg = engine_render::water::DragonWaterPreset::MediterraneanSea.to_config();
-            let mut wmesh = engine_render::water::generate_water_grid_mesh("dragon_water_ocean", 48.0, 48.0, 0);
+            let mut wmesh =
+                engine_render::water::generate_water_grid_mesh("dragon_water_ocean", 48.0, 48.0, 0);
             for v in &mut wmesh.vertices {
-                let (pos, n) = wcfg.evaluate_gerstner(glam::Vec2::new(v.position[0], v.position[2]), 1.25);
+                let (pos, n) =
+                    wcfg.evaluate_gerstner(glam::Vec2::new(v.position[0], v.position[2]), 1.25);
                 v.position = pos.to_array();
                 v.normal = n.to_array();
             }
-            ctx.asset_registry.write().register_mesh("dragon_water_ocean", wmesh, false);
-            let mut wmat = Material::preset("dragon_water_mediterranean", PhysicalSurfaceType::Water);
+            ctx.asset_registry
+                .write()
+                .register_mesh("dragon_water_ocean", wmesh, false);
+            let mut wmat =
+                Material::preset("dragon_water_mediterranean", PhysicalSurfaceType::Water);
             wmat.base_color = [0.08, 0.46, 0.56, 0.88];
             wmat.roughness = 0.04;
             wmat.metallic = 0.08;
@@ -671,11 +1696,43 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             water_e.material = Some("dragon_water_mediterranean".into());
             w.spawn(water_e);
 
-            add_box(&mut w, "Seabed", Vec3::new(0.0, -2.5, 0.0), Vec3::new(56.0, 0.4, 56.0), "lab_concrete");
-            add_sphere(&mut w, "CoastalRockA", Vec3::new(-4.5, -0.4, -3.0), 2.1, "lab_concrete");
-            add_sphere(&mut w, "CoastalRockB", Vec3::new(5.2, -0.6, -5.5), 2.6, "lab_concrete");
-            add_box(&mut w, "PierPillar", Vec3::new(0.0, 1.4, -7.5), Vec3::new(1.2, 4.2, 1.2), "lab_gold");
-            add_light(&mut w, "OceanSun", Vec3::new(12.0, 14.0, 8.0), LightKind::Directional, [1.0, 0.94, 0.84], 2.8, 80.0);
+            add_box(
+                &mut w,
+                "Seabed",
+                Vec3::new(0.0, -2.5, 0.0),
+                Vec3::new(56.0, 0.4, 56.0),
+                "lab_concrete",
+            );
+            add_sphere(
+                &mut w,
+                "CoastalRockA",
+                Vec3::new(-4.5, -0.4, -3.0),
+                2.1,
+                "lab_concrete",
+            );
+            add_sphere(
+                &mut w,
+                "CoastalRockB",
+                Vec3::new(5.2, -0.6, -5.5),
+                2.6,
+                "lab_concrete",
+            );
+            add_box(
+                &mut w,
+                "PierPillar",
+                Vec3::new(0.0, 1.4, -7.5),
+                Vec3::new(1.2, 4.2, 1.2),
+                "lab_gold",
+            );
+            add_light(
+                &mut w,
+                "OceanSun",
+                Vec3::new(12.0, 14.0, 8.0),
+                LightKind::Directional,
+                [1.0, 0.94, 0.84],
+                2.8,
+                80.0,
+            );
             camera.position = Vec3::new(0.0, 3.8, 12.5);
             camera.target = Vec3::new(0.0, 0.4, -4.0);
         }
@@ -691,19 +1748,36 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             };
             let fft_n = 16usize;
             let fft_tile = engine_render::water::evaluate_phillips_fft_tile(&fft_cfg, fft_n, 2.4);
-            let mut wmesh = engine_render::water::generate_water_grid_mesh("dragon_water_storm_fft", 52.0, 52.0, 0);
+            let mut wmesh = engine_render::water::generate_water_grid_mesh(
+                "dragon_water_storm_fft",
+                52.0,
+                52.0,
+                0,
+            );
             let grid_stride = 65usize;
             for (vi, v) in wmesh.vertices.iter_mut().enumerate() {
                 let ix = (vi % grid_stride) % fft_n;
                 let iz = (vi / grid_stride) % fft_n;
-                let (gpos, gn) = storm_cfg.evaluate_gerstner(glam::Vec2::new(v.position[0], v.position[2]), 2.4);
+                let (gpos, gn) =
+                    storm_cfg.evaluate_gerstner(glam::Vec2::new(v.position[0], v.position[2]), 2.4);
                 let fft_d = fft_tile[iz * fft_n + ix];
-                v.position = [gpos.x + fft_d[0] * 0.25, gpos.y + fft_d[1] * 0.35, gpos.z + fft_d[2] * 0.25];
+                v.position = [
+                    gpos.x + fft_d[0] * 0.25,
+                    gpos.y + fft_d[1] * 0.35,
+                    gpos.z + fft_d[2] * 0.25,
+                ];
                 let crest_foam = ((v.position[1] - 0.35) / 0.85).clamp(0.0, 1.0);
-                v.color = [0.15 + 0.80 * crest_foam, 0.32 + 0.65 * crest_foam, 0.45 + 0.55 * crest_foam, 1.0];
+                v.color = [
+                    0.15 + 0.80 * crest_foam,
+                    0.32 + 0.65 * crest_foam,
+                    0.45 + 0.55 * crest_foam,
+                    1.0,
+                ];
                 v.normal = gn.to_array();
             }
-            ctx.asset_registry.write().register_mesh("dragon_water_storm_fft", wmesh, false);
+            ctx.asset_registry
+                .write()
+                .register_mesh("dragon_water_storm_fft", wmesh, false);
             let mut smat = Material::preset("dragon_water_storm_mat", PhysicalSurfaceType::Water);
             smat.base_color = [0.08, 0.26, 0.38, 0.96];
             smat.roughness = 0.07;
@@ -715,43 +1789,128 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             se.mesh = Some("dragon_water_storm_fft".into());
             se.material = Some("dragon_water_storm_mat".into());
             w.spawn(se);
-            add_box(&mut w, "LighthouseBase", Vec3::new(0.0, 2.2, -9.0), Vec3::new(2.6, 6.4, 2.6), "pbr_pietra");
-            add_sphere(&mut w, "LighthouseBeacon", Vec3::new(0.0, 5.8, -9.0), 0.75, "lab_emissive_warm");
-            add_sphere(&mut w, "ReefBoulderL", Vec3::new(-5.5, -0.2, -4.0), 2.4, "pbr_basolato");
-            add_sphere(&mut w, "ReefBoulderR", Vec3::new(6.0, -0.3, -5.0), 2.8, "pbr_basolato");
-            add_light(&mut w, "StormLightning", Vec3::new(-10.0, 16.0, 6.0), LightKind::Directional, [0.72, 0.84, 1.0], 3.4, 90.0);
-            add_light(&mut w, "BeaconGlow", Vec3::new(0.0, 6.0, -8.2), LightKind::Point, [1.0, 0.82, 0.42], 9.0, 26.0);
+            add_box(
+                &mut w,
+                "LighthouseBase",
+                Vec3::new(0.0, 2.2, -9.0),
+                Vec3::new(2.6, 6.4, 2.6),
+                "pbr_pietra",
+            );
+            add_sphere(
+                &mut w,
+                "LighthouseBeacon",
+                Vec3::new(0.0, 5.8, -9.0),
+                0.75,
+                "lab_emissive_warm",
+            );
+            add_sphere(
+                &mut w,
+                "ReefBoulderL",
+                Vec3::new(-5.5, -0.2, -4.0),
+                2.4,
+                "pbr_basolato",
+            );
+            add_sphere(
+                &mut w,
+                "ReefBoulderR",
+                Vec3::new(6.0, -0.3, -5.0),
+                2.8,
+                "pbr_basolato",
+            );
+            add_light(
+                &mut w,
+                "StormLightning",
+                Vec3::new(-10.0, 16.0, 6.0),
+                LightKind::Directional,
+                [0.72, 0.84, 1.0],
+                3.4,
+                90.0,
+            );
+            add_light(
+                &mut w,
+                "BeaconGlow",
+                Vec3::new(0.0, 6.0, -8.2),
+                LightKind::Point,
+                [1.0, 0.82, 0.42],
+                9.0,
+                26.0,
+            );
             camera.position = Vec3::new(0.0, 4.4, 13.5);
             camera.target = Vec3::new(0.0, 1.0, -5.0);
         }
         15 => {
             // 16. Underwater Volumetrics & Caustics Reef (Mandato 30 §12 WS08/WS17)
-            add_box(&mut w, "SandySeabed", Vec3::new(0.0, -0.1, 0.0), Vec3::new(36.0, 0.2, 36.0), "pbr_intonaco");
+            add_box(
+                &mut w,
+                "SandySeabed",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(36.0, 0.2, 36.0),
+                "pbr_intonaco",
+            );
             for i in 0..8 {
                 let ang = (i as f32 / 8.0) * std::f32::consts::TAU;
                 let rx = ang.cos() * 5.2;
                 let rz = ang.sin() * 5.2 - 2.0;
-                add_box(&mut w, &format!("AncientColumn_{i}"), Vec3::new(rx, 2.1, rz), Vec3::new(0.85, 4.2, 0.85), "pbr_marmo");
-                add_sphere(&mut w, &format!("BiolumCoral_{i}"), Vec3::new(rx * 0.65, 0.45, rz * 0.65), 0.45, if i % 2 == 0 { "lab_emissive_cyan" } else { "lab_emissive_magenta" });
+                add_box(
+                    &mut w,
+                    &format!("AncientColumn_{i}"),
+                    Vec3::new(rx, 2.1, rz),
+                    Vec3::new(0.85, 4.2, 0.85),
+                    "pbr_marmo",
+                );
+                add_sphere(
+                    &mut w,
+                    &format!("BiolumCoral_{i}"),
+                    Vec3::new(rx * 0.65, 0.45, rz * 0.65),
+                    0.45,
+                    if i % 2 == 0 {
+                        "lab_emissive_cyan"
+                    } else {
+                        "lab_emissive_magenta"
+                    },
+                );
             }
-            add_light(&mut w, "UnderwaterCausticSun", Vec3::new(3.0, 18.0, 4.0), LightKind::Directional, [0.28, 0.86, 0.96], 3.2, 80.0);
+            add_light(
+                &mut w,
+                "UnderwaterCausticSun",
+                Vec3::new(3.0, 18.0, 4.0),
+                LightKind::Directional,
+                [0.28, 0.86, 0.96],
+                3.2,
+                80.0,
+            );
             camera.position = Vec3::new(0.0, 2.2, 8.8);
             camera.target = Vec3::new(0.0, 1.4, -2.0);
         }
         16 => {
             // 17. Dense Wind Meadow & Palm Canopy (Mandato 30 §14 WS09/WS17)
-            add_box(&mut w, "MeadowTerrain", Vec3::new(0.0, -0.1, 0.0), Vec3::new(48.0, 0.2, 48.0), "pbr_vegetazione");
+            add_box(
+                &mut w,
+                "MeadowTerrain",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(48.0, 0.2, 48.0),
+                "pbr_vegetazione",
+            );
             for gz in -3i32..=3 {
                 for gx in -3i32..=3 {
                     let px = gx as f32 * 3.4 + ((gz & 1) as f32) * 1.2;
                     let pz = gz as f32 * 3.4 - 3.0;
-                    let mut tree = Entity::new(format!("Palm_{gx}_{gz}")).with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
+                    let mut tree = Entity::new(format!("Palm_{gx}_{gz}"))
+                        .with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
                     tree.transform.position = Vec3::new(px, 0.0, pz);
                     tree.transform.scale = Vec3::splat(0.85 + ((gx + gz).abs() as f32) * 0.06);
                     w.spawn(tree);
                 }
             }
-            add_light(&mut w, "MeadowGoldenSun", Vec3::new(14.0, 15.0, 10.0), LightKind::Directional, [1.0, 0.92, 0.76], 3.1, 100.0);
+            add_light(
+                &mut w,
+                "MeadowGoldenSun",
+                Vec3::new(14.0, 15.0, 10.0),
+                LightKind::Directional,
+                [1.0, 0.92, 0.76],
+                3.1,
+                100.0,
+            );
             camera.position = Vec3::new(0.0, 3.6, 13.0);
             camera.target = Vec3::new(0.0, 2.0, -3.0);
         }
@@ -759,11 +1918,15 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
             // 18. Snowy Alpine Clipmap Mountain (Mandato 30 §13 WS09/WS17)
             let alpine_h = |x: f32, z: f32| -> f32 {
                 let r = (x * x + z * z).sqrt();
-                let ridge = (x * 0.18).sin() * (z * 0.16).cos() * 2.2 + (x * 0.42 + z * 0.31).sin() * 0.65;
+                let ridge =
+                    (x * 0.18).sin() * (z * 0.16).cos() * 2.2 + (x * 0.42 + z * 0.31).sin() * 0.65;
                 (5.6 * (-r * 0.038).exp() + ridge.max(-0.5)).max(-0.2)
             };
             for lvl in 0..=2u8 {
-                let mut ring = engine_world::visual_fidelity_presets::generate_geometry_clipmap_ring_mesh(lvl, 1.1, 32);
+                let mut ring =
+                    engine_world::visual_fidelity_presets::generate_geometry_clipmap_ring_mesh(
+                        lvl, 1.1, 32,
+                    );
                 for v in &mut ring.vertices {
                     let (x, z) = (v.position[0], v.position[2]);
                     let h = alpine_h(x, z);
@@ -773,7 +1936,12 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
                     let n = Vec3::new(-dhx, 1.0, -dhz).normalize();
                     v.position[1] = h;
                     v.normal = n.to_array();
-                    let splat = engine_world::visual_fidelity_presets::evaluate_terrain_splat_weights(h * 320.0, n.y, 0.0);
+                    let splat =
+                        engine_world::visual_fidelity_presets::evaluate_terrain_splat_weights(
+                            h * 320.0,
+                            n.y,
+                            0.0,
+                        );
                     v.color = [
                         0.28 * splat[0] + 0.42 * splat[1] + 0.96 * splat[2],
                         0.46 * splat[0] + 0.40 * splat[1] + 0.98 * splat[2],
@@ -782,22 +1950,67 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
                     ];
                 }
                 let mname = format!("alpine_clipmap_L{lvl}");
-                ctx.asset_registry.write().register_mesh(&mname, ring, false);
+                ctx.asset_registry
+                    .write()
+                    .register_mesh(&mname, ring, false);
                 let mut e = Entity::new(format!("AlpineClipmap_L{lvl}"));
                 e.mesh = Some(mname);
                 e.material = Some("lab_white".into());
                 w.spawn(e);
             }
             // Mandato 31 WS25: Alpine Timber Chalet Village with snow-covered roofs & glowing cabin windows
-            for (ci, &(cx, cz)) in [(-5.5f32, 4.5f32), (5.8, 3.2), (-3.2, -5.8)].iter().enumerate() {
+            for (ci, &(cx, cz)) in [(-5.5f32, 4.5f32), (5.8, 3.2), (-3.2, -5.8)]
+                .iter()
+                .enumerate()
+            {
                 let gy = alpine_h(cx, cz);
-                add_box(&mut w, &format!("ChaletStoneBase_{ci}"), Vec3::new(cx, gy + 0.35, cz), Vec3::new(2.8, 0.7, 2.4), "pbr_pietra");
-                add_box(&mut w, &format!("ChaletTimberBody_{ci}"), Vec3::new(cx, gy + 1.45, cz), Vec3::new(2.6, 1.5, 2.2), "pbr_legno_naturale");
-                add_box(&mut w, &format!("ChaletSnowRoof_{ci}"), Vec3::new(cx, gy + 2.38, cz), Vec3::new(3.1, 0.38, 2.7), "lab_white");
-                add_box(&mut w, &format!("ChaletWarmWin_{ci}"), Vec3::new(cx, gy + 1.45, cz + 1.12), Vec3::new(0.75, 0.55, 0.08), "lab_emissive_warm");
-                add_light(&mut w, &format!("ChaletLantern_{ci}"), Vec3::new(cx, gy + 1.6, cz + 1.6), LightKind::Point, [1.0, 0.78, 0.45], 3.8, 10.0);
+                add_box(
+                    &mut w,
+                    &format!("ChaletStoneBase_{ci}"),
+                    Vec3::new(cx, gy + 0.35, cz),
+                    Vec3::new(2.8, 0.7, 2.4),
+                    "pbr_pietra",
+                );
+                add_box(
+                    &mut w,
+                    &format!("ChaletTimberBody_{ci}"),
+                    Vec3::new(cx, gy + 1.45, cz),
+                    Vec3::new(2.6, 1.5, 2.2),
+                    "pbr_legno_naturale",
+                );
+                add_box(
+                    &mut w,
+                    &format!("ChaletSnowRoof_{ci}"),
+                    Vec3::new(cx, gy + 2.38, cz),
+                    Vec3::new(3.1, 0.38, 2.7),
+                    "lab_white",
+                );
+                add_box(
+                    &mut w,
+                    &format!("ChaletWarmWin_{ci}"),
+                    Vec3::new(cx, gy + 1.45, cz + 1.12),
+                    Vec3::new(0.75, 0.55, 0.08),
+                    "lab_emissive_warm",
+                );
+                add_light(
+                    &mut w,
+                    &format!("ChaletLantern_{ci}"),
+                    Vec3::new(cx, gy + 1.6, cz + 1.6),
+                    LightKind::Point,
+                    [1.0, 0.78, 0.45],
+                    3.8,
+                    10.0,
+                );
             }
-            add_light(&mut w, "AlpineCrispSun", Vec3::new(14.0, 12.0, 9.0), LightKind::Directional, [1.0, 0.96, 0.90], 3.4, 120.0);
+            add_light(
+                &mut w,
+                "AlpineCrispSun",
+                Vec3::new(14.0, 12.0, 9.0),
+                LightKind::Directional,
+                [1.0, 0.96, 0.90],
+                3.4,
+                120.0,
+            );
             camera.position = Vec3::new(4.5, 7.6, 17.5);
             camera.target = Vec3::new(0.0, 2.2, 0.0);
         }
@@ -815,129 +2028,474 @@ fn build_environment(ctx: &EngineContext, env_idx: usize, camera: &mut Camera) {
                 gm.blend_mode = MaterialBlendMode::Translucent;
                 ctx.materials.write().insert(gm);
             }
-            add_box(&mut w, "WetAsphaltLabFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(18.0, 0.2, 18.0), "pbr_asfalto_bagnato");
+            add_box(
+                &mut w,
+                "WetAsphaltLabFloor",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(18.0, 0.2, 18.0),
+                "pbr_asfalto_bagnato",
+            );
             let glass_mats = ["oit_glass_cyan", "oit_glass_amber", "oit_glass_magenta"];
             for (i, &z) in [-2.2_f32, -0.8, 0.6].iter().enumerate() {
-                add_box(&mut w, &format!("OitGlassPane_{i}"), Vec3::new((i as f32 - 1.0) * 0.65, 1.35, z), Vec3::new(2.4, 2.2, 0.06), glass_mats[i]);
+                add_box(
+                    &mut w,
+                    &format!("OitGlassPane_{i}"),
+                    Vec3::new((i as f32 - 1.0) * 0.65, 1.35, z),
+                    Vec3::new(2.4, 2.2, 0.06),
+                    glass_mats[i],
+                );
             }
-            add_sphere(&mut w, "BehindGlassGold", Vec3::new(0.0, 1.15, -4.0), 1.05, "pbr_oro");
-            add_box(&mut w, "PuddleDecalPatch", Vec3::new(0.0, 0.015, 2.0), Vec3::new(3.4, 0.02, 2.0), "pbr_alluminio");
-            add_light(&mut w, "LabRectKey", Vec3::new(3.5, 5.2, 4.5), LightKind::Point, [1.0, 0.96, 0.92], 7.5, 24.0);
+            add_sphere(
+                &mut w,
+                "BehindGlassGold",
+                Vec3::new(0.0, 1.15, -4.0),
+                1.05,
+                "pbr_oro",
+            );
+            add_box(
+                &mut w,
+                "PuddleDecalPatch",
+                Vec3::new(0.0, 0.015, 2.0),
+                Vec3::new(3.4, 0.02, 2.0),
+                "pbr_alluminio",
+            );
+            add_light(
+                &mut w,
+                "LabRectKey",
+                Vec3::new(3.5, 5.2, 4.5),
+                LightKind::Point,
+                [1.0, 0.96, 0.92],
+                7.5,
+                24.0,
+            );
             camera.position = Vec3::new(1.1, 2.0, 6.2);
             camera.target = Vec3::new(0.0, 1.2, -1.6);
         }
         19 => {
             // 20. 100M Virtual Geometry & VFX Ultra Arena (Mandato 30 §3 & §15 WS02/WS10/WS17)
-            add_box(&mut w, "ArenaFloor", Vec3::new(0.0, -0.1, 0.0), Vec3::new(40.0, 0.2, 40.0), "pbr_basolato");
+            add_box(
+                &mut w,
+                "ArenaFloor",
+                Vec3::new(0.0, -0.1, 0.0),
+                Vec3::new(40.0, 0.2, 40.0),
+                "pbr_basolato",
+            );
             for i in 0..24 {
                 let ang = (i as f32 / 24.0) * std::f32::consts::TAU;
                 let r = 9.5;
                 let x = ang.cos() * r;
                 let z = ang.sin() * r;
-                add_box(&mut w, &format!("ColonnadePillar_{i}"), Vec3::new(x, 2.4, z), Vec3::new(0.9, 4.8, 0.9), "pbr_marmo");
-                add_sphere(&mut w, &format!("ClusterStatue_{i}"), Vec3::new(x * 0.72, 0.85, z * 0.72), 0.65, if i % 2 == 0 { "pbr_oro" } else { "pbr_rame" });
+                add_box(
+                    &mut w,
+                    &format!("ColonnadePillar_{i}"),
+                    Vec3::new(x, 2.4, z),
+                    Vec3::new(0.9, 4.8, 0.9),
+                    "pbr_marmo",
+                );
+                add_sphere(
+                    &mut w,
+                    &format!("ClusterStatue_{i}"),
+                    Vec3::new(x * 0.72, 0.85, z * 0.72),
+                    0.65,
+                    if i % 2 == 0 { "pbr_oro" } else { "pbr_rame" },
+                );
             }
-            add_sphere(&mut w, "VfxPlasmaSingularity", Vec3::new(0.0, 1.9, 0.0), 1.1, "lab_emissive_cyan");
-            add_light(&mut w, "ArenaCoreLight", Vec3::new(0.0, 3.2, 0.0), LightKind::Point, [0.35, 0.88, 1.0], 11.0, 28.0);
-            add_light(&mut w, "ArenaSun", Vec3::new(10.0, 16.0, 8.0), LightKind::Directional, [1.0, 0.93, 0.84], 2.6, 90.0);
+            add_sphere(
+                &mut w,
+                "VfxPlasmaSingularity",
+                Vec3::new(0.0, 1.9, 0.0),
+                1.1,
+                "lab_emissive_cyan",
+            );
+            add_light(
+                &mut w,
+                "ArenaCoreLight",
+                Vec3::new(0.0, 3.2, 0.0),
+                LightKind::Point,
+                [0.35, 0.88, 1.0],
+                11.0,
+                28.0,
+            );
+            add_light(
+                &mut w,
+                "ArenaSun",
+                Vec3::new(10.0, 16.0, 8.0),
+                LightKind::Directional,
+                [1.0, 0.93, 0.84],
+                2.6,
+                90.0,
+            );
             camera.position = Vec3::new(2.2, 6.2, 14.5);
             camera.target = Vec3::new(0.0, 1.6, 0.0);
         }
         1 => {
             // 2. Modern Photorealistic Apartment Interior (Mandato 31 WS25: oak floor, daylight window bay,
             //    walnut dining table, velvet sofa, marble coffee table, ceramic/gold decor & warm architectural lighting)
-            add_box(&mut w, "AptOakFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(11.0, 0.20, 12.0), "pbr_legno_verniciato");
-            add_box(&mut w, "AptCeiling", Vec3::new(0.0, 3.40, 0.0), Vec3::new(11.2, 0.20, 12.2), "pbr_intonaco");
-            add_box(&mut w, "AptBackWall", Vec3::new(0.0, 1.65, -5.8), Vec3::new(11.2, 3.5, 0.25), "pbr_intonaco");
-            add_box(&mut w, "AptRightWall", Vec3::new(5.4, 1.65, 0.0), Vec3::new(0.25, 3.5, 12.0), "pbr_intonaco");
+            add_box(
+                &mut w,
+                "AptOakFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(11.0, 0.20, 12.0),
+                "pbr_legno_verniciato",
+            );
+            add_box(
+                &mut w,
+                "AptCeiling",
+                Vec3::new(0.0, 3.40, 0.0),
+                Vec3::new(11.2, 0.20, 12.2),
+                "pbr_intonaco",
+            );
+            add_box(
+                &mut w,
+                "AptBackWall",
+                Vec3::new(0.0, 1.65, -5.8),
+                Vec3::new(11.2, 3.5, 0.25),
+                "pbr_intonaco",
+            );
+            add_box(
+                &mut w,
+                "AptRightWall",
+                Vec3::new(5.4, 1.65, 0.0),
+                Vec3::new(0.25, 3.5, 12.0),
+                "pbr_intonaco",
+            );
             // Left Window Wall with sunlit glass mullion bays
             for wz in [-3.6f32, 0.0, 3.6] {
-                add_box(&mut w, &format!("AptMullion_{wz}"), Vec3::new(-5.4, 1.65, wz - 1.7), Vec3::new(0.28, 3.5, 0.45), "pbr_pietra");
-                add_box(&mut w, &format!("AptWindowGlass_{wz}"), Vec3::new(-5.45, 1.75, wz), Vec3::new(0.08, 2.6, 2.8), "pbr_vetro");
+                add_box(
+                    &mut w,
+                    &format!("AptMullion_{wz}"),
+                    Vec3::new(-5.4, 1.65, wz - 1.7),
+                    Vec3::new(0.28, 3.5, 0.45),
+                    "pbr_pietra",
+                );
+                add_box(
+                    &mut w,
+                    &format!("AptWindowGlass_{wz}"),
+                    Vec3::new(-5.45, 1.75, wz),
+                    Vec3::new(0.08, 2.6, 2.8),
+                    "pbr_vetro",
+                );
             }
             // Velvet sofa + cushions + marble coffee table + walnut bookshelf
-            add_box(&mut w, "VelvetSofaBase", Vec3::new(1.8, 0.35, -1.8), Vec3::new(3.2, 0.45, 1.15), "pbr_tessuto");
-            add_box(&mut w, "VelvetSofaBack", Vec3::new(1.8, 0.82, -2.28), Vec3::new(3.2, 0.68, 0.26), "pbr_tessuto");
-            add_box(&mut w, "MarbleCoffeeTable", Vec3::new(1.8, 0.42, -0.15), Vec3::new(1.8, 0.08, 0.95), "pbr_marmo");
+            add_box(
+                &mut w,
+                "VelvetSofaBase",
+                Vec3::new(1.8, 0.35, -1.8),
+                Vec3::new(3.2, 0.45, 1.15),
+                "pbr_tessuto",
+            );
+            add_box(
+                &mut w,
+                "VelvetSofaBack",
+                Vec3::new(1.8, 0.82, -2.28),
+                Vec3::new(3.2, 0.68, 0.26),
+                "pbr_tessuto",
+            );
+            add_box(
+                &mut w,
+                "MarbleCoffeeTable",
+                Vec3::new(1.8, 0.42, -0.15),
+                Vec3::new(1.8, 0.08, 0.95),
+                "pbr_marmo",
+            );
             for lx in [1.0f32, 2.6] {
-                add_box(&mut w, &format!("TableLeg_{lx}"), Vec3::new(lx, 0.20, -0.15), Vec3::new(0.08, 0.40, 0.78), "pbr_ferro_battuto");
+                add_box(
+                    &mut w,
+                    &format!("TableLeg_{lx}"),
+                    Vec3::new(lx, 0.20, -0.15),
+                    Vec3::new(0.08, 0.40, 0.78),
+                    "pbr_ferro_battuto",
+                );
             }
-            add_sphere(&mut w, "CeramicCenterpiece", Vec3::new(1.5, 0.62, -0.15), 0.16, "pbr_ceramica");
-            add_sphere(&mut w, "GoldSculpture", Vec3::new(2.1, 0.58, -0.15), 0.13, "pbr_oro");
-            add_box(&mut w, "WalnutCredenza", Vec3::new(0.0, 0.65, -5.3), Vec3::new(3.8, 1.1, 0.65), "pbr_legno_naturale");
-            add_box(&mut w, "FramedCanvas", Vec3::new(0.0, 2.05, -5.62), Vec3::new(2.2, 1.25, 0.08), "lab_terracotta");
-            add_light(&mut w, "WindowDaylightPortal", Vec3::new(-4.8, 2.1, 0.0), LightKind::Rect, [1.0, 0.96, 0.88], 6.8, 18.0);
-            add_light(&mut w, "WarmPendant", Vec3::new(1.8, 2.85, -0.5), LightKind::Point, [1.0, 0.80, 0.54], 4.2, 12.0);
+            add_sphere(
+                &mut w,
+                "CeramicCenterpiece",
+                Vec3::new(1.5, 0.62, -0.15),
+                0.16,
+                "pbr_ceramica",
+            );
+            add_sphere(
+                &mut w,
+                "GoldSculpture",
+                Vec3::new(2.1, 0.58, -0.15),
+                0.13,
+                "pbr_oro",
+            );
+            add_box(
+                &mut w,
+                "WalnutCredenza",
+                Vec3::new(0.0, 0.65, -5.3),
+                Vec3::new(3.8, 1.1, 0.65),
+                "pbr_legno_naturale",
+            );
+            add_box(
+                &mut w,
+                "FramedCanvas",
+                Vec3::new(0.0, 2.05, -5.62),
+                Vec3::new(2.2, 1.25, 0.08),
+                "lab_terracotta",
+            );
+            add_light(
+                &mut w,
+                "WindowDaylightPortal",
+                Vec3::new(-4.8, 2.1, 0.0),
+                LightKind::Rect,
+                [1.0, 0.96, 0.88],
+                6.8,
+                18.0,
+            );
+            add_light(
+                &mut w,
+                "WarmPendant",
+                Vec3::new(1.8, 2.85, -0.5),
+                LightKind::Point,
+                [1.0, 0.80, 0.54],
+                4.2,
+                12.0,
+            );
             camera.position = Vec3::new(-1.8, 1.75, 4.6);
             camera.target = Vec3::new(1.0, 1.15, -2.4);
         }
         2 => {
             // 3. Industrial Steel Hangar & Skylight Warehouse (Mandato 31 WS25)
-            add_box(&mut w, "HangarConcreteFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(26.0, 0.20, 34.0), "pbr_cemento");
+            add_box(
+                &mut w,
+                "HangarConcreteFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(26.0, 0.20, 34.0),
+                "pbr_cemento",
+            );
             for side in [-1.0f32, 1.0] {
-                add_box(&mut w, &format!("HangarWall_{side}"), Vec3::new(side * 12.8, 4.2, 0.0), Vec3::new(0.35, 8.6, 34.0), "pbr_cemento");
+                add_box(
+                    &mut w,
+                    &format!("HangarWall_{side}"),
+                    Vec3::new(side * 12.8, 4.2, 0.0),
+                    Vec3::new(0.35, 8.6, 34.0),
+                    "pbr_cemento",
+                );
                 for z in [-12.0f32, -6.0, 0.0, 6.0, 12.0] {
-                    add_box(&mut w, &format!("SteelIBeam_{side}_{z}"), Vec3::new(side * 12.1, 4.2, z), Vec3::new(0.45, 8.4, 0.45), "pbr_acciaio");
+                    add_box(
+                        &mut w,
+                        &format!("SteelIBeam_{side}_{z}"),
+                        Vec3::new(side * 12.1, 4.2, z),
+                        Vec3::new(0.45, 8.4, 0.45),
+                        "pbr_acciaio",
+                    );
                 }
             }
             for z in [-10.0f32, -3.0, 4.0] {
-                add_box(&mut w, &format!("RoofTruss_{z}"), Vec3::new(0.0, 8.2, z), Vec3::new(25.2, 0.42, 0.42), "pbr_ferro_battuto");
-                add_box(&mut w, &format!("SkylightStrip_{z}"), Vec3::new(0.0, 8.45, z + 2.5), Vec3::new(8.5, 0.08, 1.8), "lab_emissive_warm");
+                add_box(
+                    &mut w,
+                    &format!("RoofTruss_{z}"),
+                    Vec3::new(0.0, 8.2, z),
+                    Vec3::new(25.2, 0.42, 0.42),
+                    "pbr_ferro_battuto",
+                );
+                add_box(
+                    &mut w,
+                    &format!("SkylightStrip_{z}"),
+                    Vec3::new(0.0, 8.45, z + 2.5),
+                    Vec3::new(8.5, 0.08, 1.8),
+                    "lab_emissive_warm",
+                );
             }
-            for (ci, &(cx, cz, mat)) in [(-5.5f32, -6.0f32, "pbr_vernice_auto"), (5.8, -8.0, "pbr_legno_naturale"), (-6.2, 1.5, "pbr_acciaio")].iter().enumerate() {
-                add_box(&mut w, &format!("CargoContainer_{ci}"), Vec3::new(cx, 1.3, cz), Vec3::new(2.6, 2.6, 5.8), mat);
+            for (ci, &(cx, cz, mat)) in [
+                (-5.5f32, -6.0f32, "pbr_vernice_auto"),
+                (5.8, -8.0, "pbr_legno_naturale"),
+                (-6.2, 1.5, "pbr_acciaio"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                add_box(
+                    &mut w,
+                    &format!("CargoContainer_{ci}"),
+                    Vec3::new(cx, 1.3, cz),
+                    Vec3::new(2.6, 2.6, 5.8),
+                    mat,
+                );
             }
-            let mut hcar = Entity::new("WarehouseInspectionVehicle").with_mesh("mesh_city_car", "pbr_alluminio");
+            let mut hcar = Entity::new("WarehouseInspectionVehicle")
+                .with_mesh("mesh_city_car", "pbr_alluminio");
             hcar.transform.position = Vec3::new(0.4, 0.0, -2.5);
             w.spawn(hcar);
-            add_light(&mut w, "HangarSkylightSun", Vec3::new(6.0, 18.0, 5.0), LightKind::Directional, [1.0, 0.94, 0.85], 3.0, 120.0);
-            add_light(&mut w, "HangarSodiumFill", Vec3::new(-4.0, 6.5, -2.0), LightKind::Point, [1.0, 0.74, 0.42], 6.5, 22.0);
+            add_light(
+                &mut w,
+                "HangarSkylightSun",
+                Vec3::new(6.0, 18.0, 5.0),
+                LightKind::Directional,
+                [1.0, 0.94, 0.85],
+                3.0,
+                120.0,
+            );
+            add_light(
+                &mut w,
+                "HangarSodiumFill",
+                Vec3::new(-4.0, 6.5, -2.0),
+                LightKind::Point,
+                [1.0, 0.74, 0.42],
+                6.5,
+                22.0,
+            );
             camera.position = Vec3::new(0.0, 3.2, 12.5);
             camera.target = Vec3::new(0.0, 1.6, -4.0);
         }
         7 => {
             // 8. Stylized Anime Courtyard & Torii Arena (Mandato 31 WS13 / WS25)
-            add_box(&mut w, "CourtyardFlagstones", Vec3::new(0.0, -0.10, 0.0), Vec3::new(28.0, 0.20, 28.0), "pbr_pietra");
+            add_box(
+                &mut w,
+                "CourtyardFlagstones",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(28.0, 0.20, 28.0),
+                "pbr_pietra",
+            );
             // Crimson Torii Gate at z = -6.5
             for sx in [-2.6f32, 2.6] {
-                add_box(&mut w, &format!("ToriiPillar_{sx}"), Vec3::new(sx, 2.6, -6.5), Vec3::new(0.52, 5.2, 0.52), "lab_red");
-                add_box(&mut w, &format!("ToriiPlinth_{sx}"), Vec3::new(sx, 0.25, -6.5), Vec3::new(0.82, 0.5, 0.82), "pbr_ferro_battuto");
+                add_box(
+                    &mut w,
+                    &format!("ToriiPillar_{sx}"),
+                    Vec3::new(sx, 2.6, -6.5),
+                    Vec3::new(0.52, 5.2, 0.52),
+                    "lab_red",
+                );
+                add_box(
+                    &mut w,
+                    &format!("ToriiPlinth_{sx}"),
+                    Vec3::new(sx, 0.25, -6.5),
+                    Vec3::new(0.82, 0.5, 0.82),
+                    "pbr_ferro_battuto",
+                );
             }
-            add_box(&mut w, "ToriiKasagiTop", Vec3::new(0.0, 5.35, -6.5), Vec3::new(7.4, 0.42, 0.65), "lab_red");
-            add_box(&mut w, "ToriiShimaki", Vec3::new(0.0, 4.35, -6.5), Vec3::new(6.4, 0.28, 0.45), "pbr_ferro_battuto");
-            for (li, &(lx, lz)) in [(-4.8f32, -2.0f32), (4.8, -2.0), (-4.8, 3.5), (4.8, 3.5)].iter().enumerate() {
-                add_box(&mut w, &format!("StoneLanternPost_{li}"), Vec3::new(lx, 0.9, lz), Vec3::new(0.42, 1.8, 0.42), "pbr_pietra");
-                add_sphere(&mut w, &format!("StoneLanternCore_{li}"), Vec3::new(lx, 1.95, lz), 0.28, "lab_emissive_warm");
-                let mut tree = Entity::new(format!("CourtyardTree_{li}")).with_mesh("mesh_sicilian_palm", "lab_foliage");
+            add_box(
+                &mut w,
+                "ToriiKasagiTop",
+                Vec3::new(0.0, 5.35, -6.5),
+                Vec3::new(7.4, 0.42, 0.65),
+                "lab_red",
+            );
+            add_box(
+                &mut w,
+                "ToriiShimaki",
+                Vec3::new(0.0, 4.35, -6.5),
+                Vec3::new(6.4, 0.28, 0.45),
+                "pbr_ferro_battuto",
+            );
+            for (li, &(lx, lz)) in [(-4.8f32, -2.0f32), (4.8, -2.0), (-4.8, 3.5), (4.8, 3.5)]
+                .iter()
+                .enumerate()
+            {
+                add_box(
+                    &mut w,
+                    &format!("StoneLanternPost_{li}"),
+                    Vec3::new(lx, 0.9, lz),
+                    Vec3::new(0.42, 1.8, 0.42),
+                    "pbr_pietra",
+                );
+                add_sphere(
+                    &mut w,
+                    &format!("StoneLanternCore_{li}"),
+                    Vec3::new(lx, 1.95, lz),
+                    0.28,
+                    "lab_emissive_warm",
+                );
+                let mut tree = Entity::new(format!("CourtyardTree_{li}"))
+                    .with_mesh("mesh_sicilian_palm", "lab_foliage");
                 tree.transform.position = Vec3::new(lx * 1.45, 0.0, lz - 2.2);
                 w.spawn(tree);
             }
-            add_sphere(&mut w, "AnimeClashOrb", Vec3::new(0.0, 1.45, -1.5), 0.68, "lab_emissive_cyan");
-            add_light(&mut w, "AnimeSunsetRim", Vec3::new(-12.0, 9.0, -14.0), LightKind::Directional, [1.0, 0.76, 0.58], 3.2, 100.0);
-            add_light(&mut w, "AnimeOrbGlow", Vec3::new(0.0, 1.6, -1.5), LightKind::Point, [0.25, 0.88, 1.0], 8.0, 18.0);
+            add_sphere(
+                &mut w,
+                "AnimeClashOrb",
+                Vec3::new(0.0, 1.45, -1.5),
+                0.68,
+                "lab_emissive_cyan",
+            );
+            add_light(
+                &mut w,
+                "AnimeSunsetRim",
+                Vec3::new(-12.0, 9.0, -14.0),
+                LightKind::Directional,
+                [1.0, 0.76, 0.58],
+                3.2,
+                100.0,
+            );
+            add_light(
+                &mut w,
+                "AnimeOrbGlow",
+                Vec3::new(0.0, 1.6, -1.5),
+                LightKind::Point,
+                [0.25, 0.88, 1.0],
+                8.0,
+                18.0,
+            );
             camera.position = Vec3::new(0.0, 2.5, 9.8);
             camera.target = Vec3::new(0.0, 2.2, -5.0);
         }
         _ => {
             // 9. Sunlit Temperate Forest, River Stream & Eroded Sandstone Arch (Mandato 31 WS25)
-            add_box(&mut w, "ForestValleyGround", Vec3::new(0.0, -0.15, 0.0), Vec3::new(46.0, 0.20, 46.0), "pbr_vegetazione");
-            add_box(&mut w, "ForestRiverStream", Vec3::new(0.0, -0.02, 0.0), Vec3::new(4.6, 0.08, 44.0), "lab_water");
+            add_box(
+                &mut w,
+                "ForestValleyGround",
+                Vec3::new(0.0, -0.15, 0.0),
+                Vec3::new(46.0, 0.20, 46.0),
+                "pbr_vegetazione",
+            );
+            add_box(
+                &mut w,
+                "ForestRiverStream",
+                Vec3::new(0.0, -0.02, 0.0),
+                Vec3::new(4.6, 0.08, 44.0),
+                "lab_water",
+            );
             // Natural Eroded Rock Arch spanning the stream at z = -6.0
-            add_box(&mut w, "RockArchButtressL", Vec3::new(-3.6, 2.2, -6.0), Vec3::new(2.2, 4.6, 2.4), "pbr_pietra");
-            add_box(&mut w, "RockArchButtressR", Vec3::new(3.6, 2.2, -6.0), Vec3::new(2.2, 4.6, 2.4), "pbr_pietra");
-            add_box(&mut w, "RockArchSpan", Vec3::new(0.0, 4.4, -6.0), Vec3::new(6.8, 1.1, 2.1), "pbr_pietra");
+            add_box(
+                &mut w,
+                "RockArchButtressL",
+                Vec3::new(-3.6, 2.2, -6.0),
+                Vec3::new(2.2, 4.6, 2.4),
+                "pbr_pietra",
+            );
+            add_box(
+                &mut w,
+                "RockArchButtressR",
+                Vec3::new(3.6, 2.2, -6.0),
+                Vec3::new(2.2, 4.6, 2.4),
+                "pbr_pietra",
+            );
+            add_box(
+                &mut w,
+                "RockArchSpan",
+                Vec3::new(0.0, 4.4, -6.0),
+                Vec3::new(6.8, 1.1, 2.1),
+                "pbr_pietra",
+            );
             for i in 0..16 {
                 let side = if i % 2 == 0 { -1.0f32 } else { 1.0 };
                 let row = (i / 2) as f32;
                 let tx = side * (4.2 + (i % 3) as f32 * 2.4);
                 let tz = 8.0 - row * 3.2;
-                let mut tree = Entity::new(format!("ForestCanopy_{i}")).with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
+                let mut tree = Entity::new(format!("ForestCanopy_{i}"))
+                    .with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
                 tree.transform.position = Vec3::new(tx, 0.0, tz);
                 tree.transform.scale = Vec3::splat(0.95 + (i % 4) as f32 * 0.14);
                 w.spawn(tree);
-                add_sphere(&mut w, &format!("RiverBoulder_{i}"), Vec3::new(side * 2.4, 0.25, tz + 0.8), 0.55, "pbr_basolato");
+                add_sphere(
+                    &mut w,
+                    &format!("RiverBoulder_{i}"),
+                    Vec3::new(side * 2.4, 0.25, tz + 0.8),
+                    0.55,
+                    "pbr_basolato",
+                );
             }
-            add_light(&mut w, "ForestGodRaySun", Vec3::new(12.0, 14.0, -10.0), LightKind::Directional, [1.0, 0.93, 0.78], 3.3, 120.0);
+            add_light(
+                &mut w,
+                "ForestGodRaySun",
+                Vec3::new(12.0, 14.0, -10.0),
+                LightKind::Directional,
+                [1.0, 0.93, 0.78],
+                3.3,
+                120.0,
+            );
             camera.position = Vec3::new(0.0, 2.6, 12.5);
             camera.target = Vec3::new(0.0, 1.8, -5.0);
         }
@@ -1026,6 +2584,7 @@ struct ShowcaseApp {
     env_idx: usize,
     profile_kind: GraphicsProfileKind,
     tone_mapper: ToneMapperKind,
+    #[allow(dead_code)]
     grading: ColorGradingPreset,
     view_mode: ViewportMode,
     orbit_angle: f32,
@@ -1054,16 +2613,46 @@ struct ShowcaseApp {
 }
 
 impl ShowcaseApp {
-    fn new(benchmark_gpu_mode: bool, mandato21_part4_mode: bool, mandato21_part5_mode: bool, mandato21_part6_mode: bool, mandato21_alpha_cutout_mode: bool, mandato21_gpu_lod_mode: bool, mandato22_01b_mode: bool, mandato22_01_final_mode: bool, mandato22_03_fog_mode: bool, mandato22_03_rtx_fog_mode: bool, mandato22_04_denoise_motion: Option<bool>, mandato30_offscreen_mode: bool, mandato31_mode: bool) -> Self {
+    fn new(
+        benchmark_gpu_mode: bool,
+        mandato21_part4_mode: bool,
+        mandato21_part5_mode: bool,
+        mandato21_part6_mode: bool,
+        mandato21_alpha_cutout_mode: bool,
+        mandato21_gpu_lod_mode: bool,
+        mandato22_01b_mode: bool,
+        mandato22_01_final_mode: bool,
+        mandato22_03_fog_mode: bool,
+        mandato22_03_rtx_fog_mode: bool,
+        mandato22_04_denoise_motion: Option<bool>,
+        mandato30_offscreen_mode: bool,
+        mandato31_mode: bool,
+    ) -> Self {
         let ctx = EngineContext::new();
         let fog_fixture = mandato22_03_fog_mode || mandato22_03_rtx_fog_mode;
         if !fog_fixture && mandato22_04_denoise_motion.is_none() {
             // Register procedural urban vegetation and vehicle meshes for the interactive showcase.
             let mut reg = ctx.asset_registry.write();
-            reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
-            reg.register_mesh("mesh_city_car", engine_world::urban_tile_importer::build_city_car_mesh(), false);
-            reg.register_mesh("mesh_city_scooter", engine_world::urban_tile_importer::build_scooter_mesh(), false);
-            reg.register_mesh("mesh_urban_bench", engine_world::urban_tile_importer::build_urban_bench_mesh(), false);
+            reg.register_mesh(
+                "mesh_sicilian_palm",
+                engine_world::urban_tile_importer::build_palm_tree_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_city_car",
+                engine_world::urban_tile_importer::build_city_car_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_city_scooter",
+                engine_world::urban_tile_importer::build_scooter_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_urban_bench",
+                engine_world::urban_tile_importer::build_urban_bench_mesh(),
+                false,
+            );
         }
         register_showcase_materials(&ctx);
         let mut camera = Camera::default();
@@ -1091,10 +2680,17 @@ impl ShowcaseApp {
             grading: ColorGradingPreset::Cinematic,
             view_mode: ViewportMode::Lit,
             orbit_angle: 0.0,
-            auto_orbit: !benchmark_gpu_mode && !mandato21_part4_mode && !mandato21_part5_mode && !mandato21_part6_mode && !mandato21_alpha_cutout_mode && !mandato21_gpu_lod_mode && !fog_fixture,
+            auto_orbit: !benchmark_gpu_mode
+                && !mandato21_part4_mode
+                && !mandato21_part5_mode
+                && !mandato21_part6_mode
+                && !mandato21_alpha_cutout_mode
+                && !mandato21_gpu_lod_mode
+                && !fog_fixture,
             last_frame: Instant::now(),
             fps_smooth: 60.0,
-            status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti.".into(),
+            status_msg: "Pronto — premi [1-9] o usa il pannello per esplorare i 14 ambienti."
+                .into(),
             benchmark_gpu_mode,
             visual_fidelity: None,
             mandato21_part4_mode,
@@ -1143,13 +2739,23 @@ impl ShowcaseApp {
         // The Palermo gameplay scene references five animated Zombie GLB instances.
         // Register the same source meshes and image-backed materials used by runtime
         // before collecting RTX geometry so those entities are not silently omitted.
-        if let Ok(mut bundle) = engine_assets::import_gltf(std::path::Path::new("assets/characters/zombie/Zombie.glb")) {
+        if let Ok(mut bundle) =
+            engine_assets::import_gltf(std::path::Path::new("assets/characters/zombie/Zombie.glb"))
+        {
             let zombie_dir = PathBuf::from("assets/characters/zombie");
             {
                 let mut mats = ctx.materials.write();
                 for mut material in bundle.materials.drain(..) {
-                    let safe_name: String = material.name.chars()
-                        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                    let safe_name: String = material
+                        .name
+                        .chars()
+                        .map(|c| {
+                            if c.is_alphanumeric() || c == '_' || c == '-' {
+                                c
+                            } else {
+                                '_'
+                            }
+                        })
                         .collect();
                     let albedo = zombie_dir.join(format!("Zombie_{safe_name}_Albedo.png"));
                     let normal = zombie_dir.join(format!("Zombie_{safe_name}_Normal.png"));
@@ -1163,13 +2769,16 @@ impl ShowcaseApp {
                     mats.insert(material);
                 }
             }
-            let child_mesh_ids: Vec<String> = loaded_world.entities.values()
+            let child_mesh_ids: Vec<String> = loaded_world
+                .entities
+                .values()
                 .filter_map(|entity| entity.mesh.clone())
                 .filter(|mesh_id| mesh_id.starts_with("Zombie_"))
                 .collect();
             let mut registry = ctx.asset_registry.write();
             for mesh in bundle.meshes {
-                let mesh_ids = child_mesh_ids.iter()
+                let mesh_ids = child_mesh_ids
+                    .iter()
                     .filter(|mesh_id| mesh_id.ends_with(&mesh.name))
                     .cloned()
                     .collect::<Vec<_>>();
@@ -1189,22 +2798,47 @@ impl ShowcaseApp {
                 let max_b = cfg["max_buildings"].as_u64().unwrap_or(2200) as usize;
                 let tile_size = cfg["tile_size_m"].as_f64().unwrap_or(500.0) as f32;
                 if let Some(dir_rel) = cfg["tiles_dir"].as_str() {
-                    let mut streamer = engine_world::urban_tile_importer::CityStreamingManager::index_directory(
-                        proj_dir.join(dir_rel),
-                        [cx, cz],
-                        tile_size,
-                        rad,
-                        max_b,
-                    );
+                    let mut streamer =
+                        engine_world::urban_tile_importer::CityStreamingManager::index_directory(
+                            proj_dir.join(dir_rel),
+                            [cx, cz],
+                            tile_size,
+                            rad,
+                            max_b,
+                        );
                     if streamer.enabled {
                         if let Ok(district) = streamer.stream_around([0.0, 0.0]) {
                             let mut reg = ctx.asset_registry.write();
-                            reg.register_mesh(district.terrain_mesh.name.clone(), district.terrain_mesh, false);
-                            reg.register_mesh(district.roofs_mesh.name.clone(), district.roofs_mesh, false);
-                            reg.register_mesh(district.roads_mesh.name.clone(), district.roads_mesh, false);
-                            reg.register_mesh(district.arch_components_mesh.name.clone(), district.arch_components_mesh, false);
-                            reg.register_mesh(district.props_mesh.name.clone(), district.props_mesh, false);
-                            reg.register_mesh(district.fences_mesh.name.clone(), district.fences_mesh, false);
+                            reg.register_mesh(
+                                district.terrain_mesh.name.clone(),
+                                district.terrain_mesh,
+                                false,
+                            );
+                            reg.register_mesh(
+                                district.roofs_mesh.name.clone(),
+                                district.roofs_mesh,
+                                false,
+                            );
+                            reg.register_mesh(
+                                district.roads_mesh.name.clone(),
+                                district.roads_mesh,
+                                false,
+                            );
+                            reg.register_mesh(
+                                district.arch_components_mesh.name.clone(),
+                                district.arch_components_mesh,
+                                false,
+                            );
+                            reg.register_mesh(
+                                district.props_mesh.name.clone(),
+                                district.props_mesh,
+                                false,
+                            );
+                            reg.register_mesh(
+                                district.fences_mesh.name.clone(),
+                                district.fences_mesh,
+                                false,
+                            );
                             for (_, bm) in district.buildings_by_mat {
                                 reg.register_mesh(bm.name.clone(), bm, false);
                             }
@@ -1217,21 +2851,47 @@ impl ShowcaseApp {
         // 3. Register procedural city vehicles, palms, benches + imported Remy GLB & guitar GLB!
         {
             let mut reg = ctx.asset_registry.write();
-            reg.register_mesh("mesh_city_car", engine_world::urban_tile_importer::build_city_car_mesh(), false);
-            reg.register_mesh("mesh_city_scooter", engine_world::urban_tile_importer::build_scooter_mesh(), false);
-            reg.register_mesh("mesh_sicilian_palm", engine_world::urban_tile_importer::build_palm_tree_mesh(), false);
-            reg.register_mesh("mesh_urban_bench", engine_world::urban_tile_importer::build_urban_bench_mesh(), false);
-            reg.register_mesh("SM_DemoCar_HighPoly", engine_world::urban_tile_importer::build_city_car_mesh(), false);
+            reg.register_mesh(
+                "mesh_city_car",
+                engine_world::urban_tile_importer::build_city_car_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_city_scooter",
+                engine_world::urban_tile_importer::build_scooter_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_sicilian_palm",
+                engine_world::urban_tile_importer::build_palm_tree_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "mesh_urban_bench",
+                engine_world::urban_tile_importer::build_urban_bench_mesh(),
+                false,
+            );
+            reg.register_mesh(
+                "SM_DemoCar_HighPoly",
+                engine_world::urban_tile_importer::build_city_car_mesh(),
+                false,
+            );
             reg.register_mesh("cylinder", engine_core::mesh::MeshData::cube(0.18), false);
-            if let Ok(remy_bundle) = engine_assets::import_gltf(std::path::Path::new("assets/characters/remy/Remy.glb")) {
+            if let Ok(remy_bundle) =
+                engine_assets::import_gltf(std::path::Path::new("assets/characters/remy/Remy.glb"))
+            {
                 for (i, m) in remy_bundle.meshes.into_iter().enumerate() {
                     let base = format!("Remy_{}", m.name);
                     reg.register_mesh(base.clone(), m.clone(), false);
                     reg.register_mesh(format!("{base}_p0"), m.clone(), false);
-                    if i == 0 { reg.register_mesh("Remy_Body_p0", m, false); }
+                    if i == 0 {
+                        reg.register_mesh("Remy_Body_p0", m, false);
+                    }
                 }
             }
-            if let Ok(g_bundle) = engine_assets::import_model(&proj_dir.join("Content/Models/heavy_metal_guitar.glb")) {
+            if let Ok(g_bundle) =
+                engine_assets::import_model(&proj_dir.join("Content/Models/heavy_metal_guitar.glb"))
+            {
                 if let Some(m) = g_bundle.meshes.into_iter().next() {
                     reg.register_mesh("mesh_v_guitar", m, false);
                 }
@@ -1258,11 +2918,14 @@ impl ShowcaseApp {
 
         // 1. P0 #1: FULL REAL WORLD OF METALLARI VS TRUZZI (Palermo LiDAR City + Buildings + Roads + Vehicles + Palms!)
         let project_path = std::path::Path::new("projects/MetallariVsTruzzi");
-        let (mvt_ent_count, player_pos) = Self::hydrate_full_metallari_vs_truzzi_world(&self.ctx, project_path)?;
+        let (mvt_ent_count, player_pos) =
+            Self::hydrate_full_metallari_vs_truzzi_world(&self.ctx, project_path)?;
         let pbr_batch = {
             let world = self.ctx.world.read();
             let materials = self.ctx.materials.read();
-            let names: std::collections::BTreeSet<_> = world.entities.values()
+            let names: std::collections::BTreeSet<_> = world
+                .entities
+                .values()
                 .filter(|entity| entity.active && entity.mesh.is_some())
                 .filter_map(|entity| entity.material.as_deref())
                 .collect();
@@ -1292,7 +2955,10 @@ impl ShowcaseApp {
         for _ in 0..4 {
             let _ = r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
         }
-        r.request_screenshot_png(&self.ctx, &out_dir.join("mvt_01_palermo_full_world_raster.png"))?;
+        r.request_screenshot_png(
+            &self.ctx,
+            &out_dir.join("mvt_01_palermo_full_world_raster.png"),
+        )?;
         for _ in 0..4 {
             let _ = r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
         }
@@ -1300,10 +2966,25 @@ impl ShowcaseApp {
         // 1b. Same-camera Hybrid RTX 1080p capture of MetallariVsTruzzi FULL Palermo world (32-frame DragonDenoise 2.0)!
         r.reset_rtx_temporal_history();
         for _ in 0..31 {
-            let _ = r.render_production_rtx_frame(&self.ctx, &mvt_cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, None)?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &mvt_cam,
+                1920,
+                1080,
+                RayBudgetPreset::Balanced,
+                true,
+                false,
+                None,
+            )?;
         }
         let mvt_rtx_metrics = r.render_production_rtx_frame(
-            &self.ctx, &mvt_cam, 1920, 1080, RayBudgetPreset::Balanced, true, false,
+            &self.ctx,
+            &mvt_cam,
+            1920,
+            1080,
+            RayBudgetPreset::Balanced,
+            true,
+            false,
             Some(&out_dir.join("mvt_02_palermo_full_world_hybrid_rtx.png")),
         )?;
 
@@ -1324,7 +3005,16 @@ impl ShowcaseApp {
 
         let mut mvt_rtx_100 = Vec::with_capacity(100);
         for _ in 0..100 {
-            let m = r.render_production_rtx_frame(&self.ctx, &mvt_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false, None)?;
+            let m = r.render_production_rtx_frame(
+                &self.ctx,
+                &mvt_cam,
+                1920,
+                1080,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
             mvt_rtx_100.push(m.gpu_total_ms);
         }
         mvt_rtx_100.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
@@ -1336,7 +3026,16 @@ impl ShowcaseApp {
         r.settings.sun_intensity = 0.0;
         r.settings.exposure = 1.12;
         r.reset_rtx_temporal_history();
-        let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, false, false, Some(&out_dir.join("denoise_00_cornell_raw_off.png")))?;
+        let _ = r.render_production_rtx_frame(
+            &self.ctx,
+            &cb_cam,
+            1920,
+            1080,
+            RayBudgetPreset::Performance1Spp,
+            false,
+            false,
+            Some(&out_dir.join("denoise_00_cornell_raw_off.png")),
+        )?;
         r.reset_rtx_temporal_history();
         for f in 1..=64u32 {
             let save = match f {
@@ -1346,7 +3045,16 @@ impl ShowcaseApp {
                 64 => Some(out_dir.join("denoise_04_cornell_64f.png")),
                 _ => None,
             };
-            let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &cb_cam,
+                1920,
+                1080,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                save.as_deref(),
+            )?;
         }
 
         // 3. PALERMO STREET AAA SHOWCASE (Real Multi-Frond Palms + Physical Horizon + DragonDenoise 2.0 32f + 3 RTX Quality Profiles!) — §12, §14, §21
@@ -1358,18 +3066,39 @@ impl ShowcaseApp {
         }
         r.reset_rtx_temporal_history();
         for f in 1..=32u32 {
-            let save = if f == 32 { Some(out_dir.join("palermo_aaa_dragondenoise2_1080p.png")) } else { None };
-            let _ = r.render_production_rtx_frame(&self.ctx, &pal_cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save.as_deref())?;
+            let save = if f == 32 {
+                Some(out_dir.join("palermo_aaa_dragondenoise2_1080p.png"))
+            } else {
+                None
+            };
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &pal_cam,
+                1920,
+                1080,
+                RayBudgetPreset::Balanced,
+                true,
+                false,
+                save.as_deref(),
+            )?;
         }
         let mut profile_comparison = Vec::new();
-        for preset in [RayBudgetPreset::Performance1Spp, RayBudgetPreset::Balanced, RayBudgetPreset::HighQuality] {
+        for preset in [
+            RayBudgetPreset::Performance1Spp,
+            RayBudgetPreset::Balanced,
+            RayBudgetPreset::HighQuality,
+        ] {
             for _ in 0..5 {
-                let _ = r.render_production_rtx_frame(&self.ctx, &pal_cam, 1920, 1080, preset, true, false, None)?;
+                let _ = r.render_production_rtx_frame(
+                    &self.ctx, &pal_cam, 1920, 1080, preset, true, false, None,
+                )?;
             }
             let mut tot = 0.0;
             let mut last_m = None;
             for _ in 0..20 {
-                let m = r.render_production_rtx_frame(&self.ctx, &pal_cam, 1920, 1080, preset, true, false, None)?;
+                let m = r.render_production_rtx_frame(
+                    &self.ctx, &pal_cam, 1920, 1080, preset, true, false, None,
+                )?;
                 tot += m.gpu_total_ms;
                 last_m = Some(m);
             }
@@ -1388,14 +3117,37 @@ impl ShowcaseApp {
         let mut vram_max = 0u64;
         let mut vram_end = 0u64;
         for step in 0..100u32 {
-            let env = match step % 3 { 0 => 3, 1 => 13, _ => 5 };
-            let (sw, sh) = if step % 2 == 0 { (1920, 1080) } else { (1280, 720) };
+            let env = match step % 3 {
+                0 => 3,
+                1 => 13,
+                _ => 5,
+            };
+            let (sw, sh) = if step % 2 == 0 {
+                (1920, 1080)
+            } else {
+                (1280, 720)
+            };
             build_environment(&self.ctx, env, &mut self.camera);
             let scam = self.camera.clone();
-            let sm = r.render_production_rtx_frame(&self.ctx, &scam, sw, sh, RayBudgetPreset::Performance1Spp, true, false, None)?;
-            if step == 0 { vram_start = sm.device_local_vram_bytes; }
-            if sm.device_local_vram_bytes > vram_max { vram_max = sm.device_local_vram_bytes; }
-            if step == 99 { vram_end = sm.device_local_vram_bytes; }
+            let sm = r.render_production_rtx_frame(
+                &self.ctx,
+                &scam,
+                sw,
+                sh,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
+            if step == 0 {
+                vram_start = sm.device_local_vram_bytes;
+            }
+            if sm.device_local_vram_bytes > vram_max {
+                vram_max = sm.device_local_vram_bytes;
+            }
+            if step == 99 {
+                vram_end = sm.device_local_vram_bytes;
+            }
         }
 
         let report = json!({
@@ -1433,7 +3185,10 @@ impl ShowcaseApp {
             },
             "status": "MANDATO_21_PART6_VERIFIED"
         });
-        std::fs::write(out_dir.join("rtx3060_part6_aaa_quality_benchmark.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out_dir.join("rtx3060_part6_aaa_quality_benchmark.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         Ok(())
     }
@@ -1441,10 +3196,16 @@ impl ShowcaseApp {
     fn run_mandato21_gpu_lod_suite(&mut self) -> anyhow::Result<()> {
         use engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode;
 
-        let renderer = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("Vulkan renderer unavailable"))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Vulkan renderer unavailable"))?;
         anyhow::ensure!(
             renderer.gpu_driven_indirect_enabled
-                && renderer.gpu_driven_pass.as_ref().is_some_and(|pass| pass.enabled),
+                && renderer
+                    .gpu_driven_pass
+                    .as_ref()
+                    .is_some_and(|pass| pass.enabled),
             "GPU LOD validation requires drawIndirectFirstInstance"
         );
         let output = PathBuf::from("docs/benchmarks/mandato21_gpu_lod");
@@ -1468,15 +3229,28 @@ impl ShowcaseApp {
                 });
                 if row < subdivisions && column < subdivisions {
                     let i = row * stride + column;
-                    indices.extend_from_slice(&[i, i + 1, i + stride + 1, i, i + stride + 1, i + stride]);
+                    indices.extend_from_slice(&[
+                        i,
+                        i + 1,
+                        i + stride + 1,
+                        i,
+                        i + stride + 1,
+                        i + stride,
+                    ]);
                 }
             }
         }
         let base_triangles = indices.len() as u64 / 3;
         let mut mesh = MeshData::new(mesh_name, vertices, indices);
         let last = stride * stride - 1;
-        self.ctx.asset_registry.write().register_mesh(mesh_name, mesh.clone(), false);
-        mesh.lod_meshes.push((10.0, vec![0, subdivisions, last, 0, last, stride * subdivisions]));
+        self.ctx
+            .asset_registry
+            .write()
+            .register_mesh(mesh_name, mesh.clone(), false);
+        mesh.lod_meshes.push((
+            10.0,
+            vec![0, subdivisions, last, 0, last, stride * subdivisions],
+        ));
 
         let mut world = World::default();
         for (name, x, z) in [("NearPlane", -1.6, 0.0), ("FarPlane", 1.6, -12.0)] {
@@ -1496,7 +3270,10 @@ impl ShowcaseApp {
             ("return", 4.0, base_triangles + 2),
         ] {
             if name == "mixed" {
-                self.ctx.asset_registry.write().register_mesh(mesh_name, mesh.clone(), false);
+                self.ctx
+                    .asset_registry
+                    .write()
+                    .register_mesh(mesh_name, mesh.clone(), false);
             }
             let camera = Camera {
                 position: Vec3::new(0.0, 0.0, z),
@@ -1514,13 +3291,18 @@ impl ShowcaseApp {
             }
             gpu_ms.sort_by(f64::total_cmp);
 
-            let pass = renderer.gpu_driven_pass.as_ref().expect("previously checked");
+            let pass = renderer
+                .gpu_driven_pass
+                .as_ref()
+                .expect("previously checked");
             anyhow::ensure!(
-                pass.last_gpu_visible_instances == 2 && pass.last_gpu_drawn_triangles == expected
+                pass.last_gpu_visible_instances == 2
+                    && pass.last_gpu_drawn_triangles == expected
                     && pass.last_gpu_lod_triangles_saved == 2 * base_triangles - expected
                     && pass.last_culling_parity_delta == 0,
                 "{name}: expected two visible instances and {expected} triangles, got {} and {}",
-                pass.last_gpu_visible_instances, pass.last_gpu_drawn_triangles,
+                pass.last_gpu_visible_instances,
+                pass.last_gpu_drawn_triangles,
             );
             results.push(json!({
                 "stage": name,
@@ -1559,10 +3341,30 @@ impl ShowcaseApp {
         let mesh_name = "mandato21_alpha_cutout_quad";
 
         let mut vertices = vec![
-            Vertex { position: [-1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 0.0], color: [1.0; 4] },
-            Vertex { position: [ 1.0, -1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 0.0], color: [1.0; 4] },
-            Vertex { position: [ 1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [1.0, 1.0], color: [1.0; 4] },
-            Vertex { position: [-1.0,  1.0, 0.0], normal: [0.0, 0.0, 1.0], uv: [0.0, 1.0], color: [1.0; 4] },
+            Vertex {
+                position: [-1.0, -1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 0.0],
+                color: [1.0; 4],
+            },
+            Vertex {
+                position: [1.0, -1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 0.0],
+                color: [1.0; 4],
+            },
+            Vertex {
+                position: [1.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [1.0, 1.0],
+                color: [1.0; 4],
+            },
+            Vertex {
+                position: [-1.0, 1.0, 0.0],
+                normal: [0.0, 0.0, 1.0],
+                uv: [0.0, 1.0],
+                color: [1.0; 4],
+            },
         ];
         let vertex_factor = [0.8, 0.85, 0.9, 1.0];
         for vertex in &mut vertices {
@@ -1570,7 +3372,10 @@ impl ShowcaseApp {
             vertex.uv[0] += 1.0;
         }
         let mesh = MeshData::new(mesh_name, vertices, vec![0, 1, 2, 0, 2, 3]);
-        self.ctx.asset_registry.write().register_mesh(mesh_name, mesh, false);
+        self.ctx
+            .asset_registry
+            .write()
+            .register_mesh(mesh_name, mesh, false);
 
         let material_source = out_dir.join("alpha_cutout_material.gltf");
         let color_factor = [0.45f32, 0.55, 0.65, 1.0];
@@ -1593,7 +3398,9 @@ impl ShowcaseApp {
         });
         std::fs::write(&material_source, serde_json::to_vec_pretty(&gltf)?)?;
         let cutout = engine_assets::import_gltf(&material_source)?
-            .materials.into_iter().next()
+            .materials
+            .into_iter()
+            .next()
             .ok_or_else(|| anyhow::anyhow!("Cutout glTF has no material"))?;
         anyhow::ensure!(
             cutout.blend_mode == MaterialBlendMode::Masked
@@ -1614,7 +3421,8 @@ impl ShowcaseApp {
         }
 
         let mut world = World::default();
-        let mut backing_entity = Entity::new("AlphaCutoutOpaqueBacking").with_mesh(mesh_name, backing_name);
+        let mut backing_entity =
+            Entity::new("AlphaCutoutOpaqueBacking").with_mesh(mesh_name, backing_name);
         backing_entity.transform.position = Vec3::new(0.0, 0.0, -0.22);
         backing_entity.transform.scale = Vec3::new(
             ALPHA_CUTOUT_HALF_EXTENTS[0],
@@ -1622,7 +3430,8 @@ impl ShowcaseApp {
             1.0,
         );
         world.spawn(backing_entity);
-        let mut cutout_entity = Entity::new("AlphaCutoutMaskedChecker").with_mesh(mesh_name, cutout_name);
+        let mut cutout_entity =
+            Entity::new("AlphaCutoutMaskedChecker").with_mesh(mesh_name, cutout_name);
         cutout_entity.transform.position = Vec3::new(0.0, 0.0, 0.18);
         cutout_entity.transform.scale = Vec3::new(
             ALPHA_CUTOUT_HALF_EXTENTS[0],
@@ -1655,13 +3464,17 @@ impl ShowcaseApp {
             "Alpha-cutout validation needs VK_KHR_ray_query + acceleration structures; detected GPU: {}",
             renderer.gpu_name
         );
-        DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut world, &mut renderer.settings);
+        DirectionalLightingPreset::GoldenAfternoon
+            .apply_to_world(&mut world, &mut renderer.settings);
         *self.ctx.world.write() = world;
         renderer.settings.tone_mapper = ToneMapperKind::AgX;
-        renderer.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        renderer
+            .settings
+            .apply_graphics_profile(GraphicsProfileKind::High);
 
         let batch = material_pbr_batch(self.ctx.materials.read().get(cutout_name));
-        let upload = renderer.load_material_pbr_maps_batch_detailed_with_project_root(&batch, None)?;
+        let upload =
+            renderer.load_material_pbr_maps_batch_detailed_with_project_root(&batch, None)?;
         anyhow::ensure!(
             upload.uploaded_materials == 1 && upload.fallback_maps.is_empty(),
             "Cutout texture did not bind in the normal PBR upload path"
@@ -1670,7 +3483,10 @@ impl ShowcaseApp {
         use engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode;
         anyhow::ensure!(
             renderer.gpu_driven_indirect_enabled
-                && renderer.gpu_driven_pass.as_ref().is_some_and(|pass| pass.enabled),
+                && renderer
+                    .gpu_driven_pass
+                    .as_ref()
+                    .is_some_and(|pass| pass.enabled),
             "Alpha-cutout validation needs GPU driven raster support"
         );
         renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
@@ -1678,14 +3494,20 @@ impl ShowcaseApp {
         let mut raster_results = Vec::new();
         for (mode, file) in [
             (RenderPathMode::TraditionalCpu, "alpha_cutout_raster.png"),
-            (RenderPathMode::GpuDrivenInstanced, "alpha_cutout_raster_instanced.png"),
+            (
+                RenderPathMode::GpuDrivenInstanced,
+                "alpha_cutout_raster_instanced.png",
+            ),
         ] {
             renderer.render_path_mode = mode;
             let path = out_dir.join(file);
             capture_raster_png(renderer, &self.ctx, &camera, &path)?;
             let mut pixels = alpha_cutout_capture_metrics(&path, &camera, Some(raster_extent))?;
             if mode == RenderPathMode::GpuDrivenInstanced {
-                let draws = renderer.gpu_driven_pass.as_ref().map_or(0, |pass| pass.last_vulkan_draw_calls);
+                let draws = renderer
+                    .gpu_driven_pass
+                    .as_ref()
+                    .map_or(0, |pass| pass.last_vulkan_draw_calls);
                 anyhow::ensure!(draws > 0, "Raster did not submit any instanced draws");
                 pixels["gpu_driven_draw_calls"] = json!(draws);
             }
@@ -1703,16 +3525,24 @@ impl ShowcaseApp {
         renderer.settings.view_mode = previous_view;
         let base_color_capture = image::open(&base_color_path)?.into_rgba8();
         let center = projected_uv_pixel(
-            &camera, ALPHA_CUTOUT_OPAQUE_UV, base_color_capture.width(), base_color_capture.height(),
+            &camera,
+            ALPHA_CUTOUT_OPAQUE_UV,
+            base_color_capture.width(),
+            base_color_capture.height(),
         )?;
         let observed_color = mean_rgb_patch(&base_color_capture, center);
         let reference_color: [f64; 3] = std::array::from_fn(|channel| {
             let encoded = [244.0, 30.0, 18.0][channel] / 255.0;
-            let texel = if encoded <= 0.04045 { encoded / 12.92 } else {
+            let texel = if encoded <= 0.04045 {
+                encoded / 12.92
+            } else {
                 f64::powf((encoded + 0.055) / 1.055, 2.4)
             };
-            let linear = texel * f64::from(color_factor[channel]) * f64::from(vertex_factor[channel]);
-            let encoded = if linear <= 0.0031308 { 12.92 * linear } else {
+            let linear =
+                texel * f64::from(color_factor[channel]) * f64::from(vertex_factor[channel]);
+            let encoded = if linear <= 0.0031308 {
+                12.92 * linear
+            } else {
                 1.055 * linear.powf(1.0 / 2.4) - 0.055
             };
             encoded * 255.0
@@ -1735,9 +3565,16 @@ impl ShowcaseApp {
             false,
             Some(&rtx_path),
         )?;
-        anyhow::ensure!(rtx_path.exists(), "Production RTX screenshot did not complete: {}", rtx_path.display());
+        anyhow::ensure!(
+            rtx_path.exists(),
+            "Production RTX screenshot did not complete: {}",
+            rtx_path.display()
+        );
         let rtx_pixels = alpha_cutout_capture_metrics(&rtx_path, &camera, Some((1280, 720)))?;
-        anyhow::ensure!(rtx_pixels["passed"].as_bool() == Some(true), "Production RTX alpha-cutout pixels did not differ measurably: {rtx_pixels}");
+        anyhow::ensure!(
+            rtx_pixels["passed"].as_bool() == Some(true),
+            "Production RTX alpha-cutout pixels did not differ measurably: {rtx_pixels}"
+        );
         anyhow::ensure!(
             rtx_metrics.gpu_rejected_alpha_candidates > 0,
             "Production RTX did not reject any alpha-masked candidate intersections"
@@ -1747,9 +3584,13 @@ impl ShowcaseApp {
         // Capture the same receiver twice, changing only the cutoff for the control.
         // Keep checker cells wider than the shadow filter footprint in the atlas.
         let shadow_scale = 4.0;
-        let shadow_camera = Camera { position: camera.position * shadow_scale, ..camera.clone() };
+        let shadow_camera = Camera {
+            position: camera.position * shadow_scale,
+            ..camera.clone()
+        };
         let mut shadow_world = World::default();
-        let mut receiver = Entity::new("AlphaCutoutShadowReceiver").with_mesh(mesh_name, backing_name);
+        let mut receiver =
+            Entity::new("AlphaCutoutShadowReceiver").with_mesh(mesh_name, backing_name);
         receiver.transform.scale = Vec3::new(5.5 * shadow_scale, 3.0 * shadow_scale, 1.0);
         shadow_world.spawn(receiver);
         let mut caster = Entity::new("AlphaCutoutShadowCaster").with_mesh(mesh_name, cutout_name);
@@ -1781,7 +3622,10 @@ impl ShowcaseApp {
         capture_raster_png(renderer, &self.ctx, &shadow_camera, &masked_shadow_path)?;
         {
             let mut materials = self.ctx.materials.write();
-            materials.get_mut(cutout_name).expect("fixture material").alpha_cutoff = 0.0;
+            materials
+                .get_mut(cutout_name)
+                .expect("fixture material")
+                .alpha_cutoff = 0.0;
         }
         capture_raster_png(renderer, &self.ctx, &shadow_camera, &solid_shadow_path)?;
 
@@ -1790,7 +3634,8 @@ impl ShowcaseApp {
         let receiver_samples = |path: &std::path::Path| -> anyhow::Result<[f64; 2]> {
             let image = image::open(path)?.into_rgba8();
             let measure = |point| -> anyhow::Result<f64> {
-                let pixel = projected_world_pixel(&shadow_camera, point, image.width(), image.height())?;
+                let pixel =
+                    projected_world_pixel(&shadow_camera, point, image.width(), image.height())?;
                 let [r, g, b] = mean_rgb_patch(&image, pixel);
                 Ok(0.2126 * r + 0.7152 * g + 0.0722 * b)
             };
@@ -1867,7 +3712,8 @@ impl ShowcaseApp {
 
         // 1. Generate & register 20 Official Textured PBR Materials (Albedo + Normal + ORM PNGs + DragonVault Manifest!)
         let vault_dir = PathBuf::from("Saved/DragonVault/OfficialPBR20");
-        let pbr20_records = generate_and_register_official_20_pbr_materials(&self.ctx, &vault_dir, 256)?;
+        let pbr20_records =
+            generate_and_register_official_20_pbr_materials(&self.ctx, &vault_dir, 256)?;
 
         // 2. COHERENT DEVICE_LOCAL RESOLUTION SCALING BENCHMARK (720p, 1080p, 1440p, 4K) — §3, §4, §5, §8, §22
         // Warm up GPU clocks first (20 frames) so 1080p is NEVER cold-clocked!
@@ -1883,7 +3729,16 @@ impl ShowcaseApp {
         r.settings.rtx_temporal_denoise = true;
 
         for _ in 0..20 {
-            let _ = r.render_production_rtx_frame(&self.ctx, &pal_cam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &pal_cam,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
         }
 
         let mut res_scaling = Vec::new();
@@ -1895,10 +3750,20 @@ impl ShowcaseApp {
         ] {
             // 10 warmup frames at target resolution (stabilizes temporal history & GPU P-state!)
             for _ in 0..10 {
-                let _ = r.render_production_rtx_frame(&self.ctx, &pal_cam, w, h, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let _ = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &pal_cam,
+                    w,
+                    h,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
             }
             let n_frames = 30usize;
-            let (mut s_build, mut s_rq, mut s_temp, mut s_res, mut s_tot) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            let (mut s_build, mut s_rq, mut s_temp, mut s_res, mut s_tot) =
+                (0.0, 0.0, 0.0, 0.0, 0.0);
             let mut last_m = None;
             for i in 0..n_frames {
                 let save = if label == "1080p" && i + 1 == n_frames {
@@ -1906,7 +3771,16 @@ impl ShowcaseApp {
                 } else {
                     None
                 };
-                let m = r.render_production_rtx_frame(&self.ctx, &pal_cam, w, h, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+                let m = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &pal_cam,
+                    w,
+                    h,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    save.as_deref(),
+                )?;
                 s_build += m.gpu_blas_tlas_ms;
                 s_rq += m.gpu_rayquery_ms;
                 s_temp += m.gpu_temporal_denoise_ms;
@@ -1944,11 +3818,33 @@ impl ShowcaseApp {
         r.settings.sun_intensity = 0.0;
         r.settings.exposure = 1.10;
         r.reset_rtx_temporal_history();
-        let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, false, false, Some(&out_dir.join("prod_02_cornell_1spp_temporal_off.png")))?;
+        let _ = r.render_production_rtx_frame(
+            &self.ctx,
+            &cb_cam,
+            1920,
+            1080,
+            RayBudgetPreset::Performance1Spp,
+            false,
+            false,
+            Some(&out_dir.join("prod_02_cornell_1spp_temporal_off.png")),
+        )?;
         r.reset_rtx_temporal_history();
         for i in 0..16 {
-            let save = if i == 15 { Some(out_dir.join("prod_03_cornell_1spp_temporal_on_16f.png")) } else { None };
-            let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+            let save = if i == 15 {
+                Some(out_dir.join("prod_03_cornell_1spp_temporal_on_16f.png"))
+            } else {
+                None
+            };
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &cb_cam,
+                1920,
+                1080,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                save.as_deref(),
+            )?;
         }
 
         // 4. MOTION STABILITY SEQUENCE (30 orbiting frames on Palermo Street — zero ghosting verification!) — §9, §23
@@ -1969,29 +3865,92 @@ impl ShowcaseApp {
                 29 => Some(out_dir.join("motion_29_end.png")),
                 _ => None,
             };
-            let _ = r.render_production_rtx_frame(&self.ctx, &mcam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &mcam,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                save.as_deref(),
+            )?;
         }
 
         // 5. SCALABLE GEOMETRY BENCHMARK: 10k, 100k, 500k, 1M TRIANGLES (initial build vs steady-state vs TLAS refit!) — §7, §20
         let mut geom_scaling = Vec::new();
         // Each sphere(0.5, 16, 24) has ~768 triangles -> 14 (~10.7k), 132 (~101k), 652 (~501k), 1304 (~1.00M)
-        for &(label, sphere_count) in &[("10K_tris", 14usize), ("100K_tris", 132), ("500K_tris", 652), ("1M_tris", 1304)] {
+        for &(label, sphere_count) in &[
+            ("10K_tris", 14usize),
+            ("100K_tris", 132),
+            ("500K_tris", 652),
+            ("1M_tris", 1304),
+        ] {
             {
                 let mut w = self.ctx.world.write();
                 *w = World::new(label);
-                add_box(&mut w, "Ground", Vec3::new(0.0, -0.1, 0.0), Vec3::new(80.0, 0.2, 80.0), "pbr_basolato");
+                add_box(
+                    &mut w,
+                    "Ground",
+                    Vec3::new(0.0, -0.1, 0.0),
+                    Vec3::new(80.0, 0.2, 80.0),
+                    "pbr_basolato",
+                );
                 let side = (sphere_count as f32).sqrt().ceil() as usize;
                 for i in 0..sphere_count {
                     let gx = (i % side) as f32 - (side as f32 * 0.5);
                     let gz = (i / side) as f32 - (side as f32 * 0.5);
-                    let mat = if i % 3 == 0 { "pbr_oro" } else if i % 3 == 1 { "pbr_alluminio" } else { "pbr_vernice_auto" };
-                    add_sphere(&mut w, &format!("S_{i}"), Vec3::new(gx * 1.4, 0.5, gz * 1.4), 0.5, mat);
+                    let mat = if i % 3 == 0 {
+                        "pbr_oro"
+                    } else if i % 3 == 1 {
+                        "pbr_alluminio"
+                    } else {
+                        "pbr_vernice_auto"
+                    };
+                    add_sphere(
+                        &mut w,
+                        &format!("S_{i}"),
+                        Vec3::new(gx * 1.4, 0.5, gz * 1.4),
+                        0.5,
+                        mat,
+                    );
                 }
             }
-            let gcam = Camera { position: Vec3::new(0.0, 6.5, 16.0), target: Vec3::new(0.0, 0.5, 0.0), ..Default::default() };
-            let m_init = r.render_production_rtx_frame(&self.ctx, &gcam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?;
-            let m_steady = r.render_production_rtx_frame(&self.ctx, &gcam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?;
-            let m_refit = r.render_production_rtx_frame(&self.ctx, &gcam, 1280, 720, RayBudgetPreset::Performance1Spp, true, true, None)?;
+            let gcam = Camera {
+                position: Vec3::new(0.0, 6.5, 16.0),
+                target: Vec3::new(0.0, 0.5, 0.0),
+                ..Default::default()
+            };
+            let m_init = r.render_production_rtx_frame(
+                &self.ctx,
+                &gcam,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
+            let m_steady = r.render_production_rtx_frame(
+                &self.ctx,
+                &gcam,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
+            let m_refit = r.render_production_rtx_frame(
+                &self.ctx,
+                &gcam,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                true,
+                None,
+            )?;
             geom_scaling.push(json!({
                 "tier": label,
                 "scene_entities": m_init.scene_entities,
@@ -2010,12 +3969,29 @@ impl ShowcaseApp {
         let mut stress_vram_end = 0u64;
         for step in 0..20 {
             let env = if step % 2 == 0 { 3 } else { 13 };
-            let (sw, sh) = if step % 3 == 0 { (1920, 1080) } else { (1280, 720) };
+            let (sw, sh) = if step % 3 == 0 {
+                (1920, 1080)
+            } else {
+                (1280, 720)
+            };
             build_environment(&self.ctx, env, &mut self.camera);
             let scam = self.camera.clone();
-            let sm = r.render_production_rtx_frame(&self.ctx, &scam, sw, sh, RayBudgetPreset::Performance1Spp, true, false, None)?;
-            if step == 0 { stress_vram_start = sm.device_local_vram_bytes; }
-            if step == 19 { stress_vram_end = sm.device_local_vram_bytes; }
+            let sm = r.render_production_rtx_frame(
+                &self.ctx,
+                &scam,
+                sw,
+                sh,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
+            if step == 0 {
+                stress_vram_start = sm.device_local_vram_bytes;
+            }
+            if step == 19 {
+                stress_vram_end = sm.device_local_vram_bytes;
+            }
         }
 
         // 7. REAL GAMEPLAY BENCHMARK: MetallariVsTruzzi (Saved/main.scene.json — 300 warmup + 2000 Raster frames + Live Hybrid RTX 1080p!) — §21
@@ -2040,30 +4016,52 @@ impl ShowcaseApp {
                     }
                     let ent_n = loaded_world.entities.len();
                     *self.ctx.world.write() = loaded_world;
-                    let mvt_cam = Camera { position: Vec3::new(0.0, 3.8, 14.0), target: Vec3::new(0.0, 1.8, -2.0), ..Default::default() };
+                    let mvt_cam = Camera {
+                        position: Vec3::new(0.0, 3.8, 14.0),
+                        target: Vec3::new(0.0, 1.8, -2.0),
+                        ..Default::default()
+                    };
                     {
                         let mut w = self.ctx.world.write();
-                        DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
+                        DirectionalLightingPreset::GoldenAfternoon
+                            .apply_to_world(&mut w, &mut r.settings);
                     }
                     // 7a. Live Hybrid RTX 1080p on real MetallariVsTruzzi level!
                     for _ in 0..8 {
-                        let _ = r.render_production_rtx_frame(&self.ctx, &mvt_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                        let _ = r.render_production_rtx_frame(
+                            &self.ctx,
+                            &mvt_cam,
+                            1920,
+                            1080,
+                            RayBudgetPreset::Performance1Spp,
+                            true,
+                            false,
+                            None,
+                        )?;
                     }
                     let mvt_rtx = r.render_production_rtx_frame(
-                        &self.ctx, &mvt_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false,
+                        &self.ctx,
+                        &mvt_cam,
+                        1920,
+                        1080,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
                         Some(&out_dir.join("prod_04_metallari_palermo_1080p_hybrid_rtx.png")),
                     )?;
                     // 7b. 300 warmup + 2000 measured Raster High frames on real MetallariVsTruzzi level!
                     r.settings.rtx_production_mode = RtxProductionMode::Raster;
                     r.settings.apply_graphics_profile(GraphicsProfileKind::High);
                     for _ in 0..300 {
-                        let _ = r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                        let _ =
+                            r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
                     }
                     let mut mvt_ms = Vec::with_capacity(2000);
                     let mut mvt_gpu_acc = 0.0f64;
                     for _ in 0..2000 {
                         let t = Instant::now();
-                        let _ = r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
+                        let _ =
+                            r.render_frame(&self.ctx, &mvt_cam, None, None, &[], 1.0, 1.0 / 60.0);
                         mvt_ms.push(t.elapsed().as_secs_f64() * 1000.0);
                         mvt_gpu_acc += r.last_gpu_frame_ms;
                     }
@@ -2109,7 +4107,10 @@ impl ShowcaseApp {
             "metallari_vs_truzzi_gameplay_benchmark": mvt_json,
             "status": "MANDATO_21_PART5_PRODUCTION_VERIFIED"
         });
-        std::fs::write(out_dir.join("rtx3060_part5_production_benchmark.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out_dir.join("rtx3060_part5_production_benchmark.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         Ok(())
     }
@@ -2139,7 +4140,8 @@ impl ShowcaseApp {
         build_environment(&self.ctx, 3, &mut self.camera);
         let street_cam = self.camera.clone();
         r.settings.rtx_production_mode = RtxProductionMode::Raster;
-        r.settings.apply_graphics_profile(GraphicsProfileKind::RtxHybrid);
+        r.settings
+            .apply_graphics_profile(GraphicsProfileKind::RtxHybrid);
         for _ in 0..4 {
             r.render_frame(&self.ctx, &street_cam, None, None, &[], 1.0, 1.0 / 60.0)?;
         }
@@ -2156,14 +4158,23 @@ impl ShowcaseApp {
         csv_rows.push("mode,profile,resolution_label,req_w,req_h,actual_w,actual_h,swapchain_clamped,pixels,triangles,draw_calls_or_rays,avg_gpu_ms,p50_gpu_ms,p95_gpu_ms,p99_gpu_ms,effective_fps,low_1pct_fps,vram_mb".to_string());
 
         let mut raster_offscreen_results = Vec::new();
-        r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+        r.settings
+            .apply_graphics_profile(GraphicsProfileKind::Ultra);
         for &(res_label, rw, rh) in resolutions {
             let shot = match res_label {
                 "1080p" => Some(shots_dir.join("01_mediterranean_street_1080p.png")),
                 "4K" => Some(shots_dir.join("02_mediterranean_street_4k_native.png")),
                 _ => None,
             };
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &street_cam, rw, rh, 12, 48, shot.as_deref())?;
+            let m = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &street_cam,
+                rw,
+                rh,
+                12,
+                48,
+                shot.as_deref(),
+            )?;
             anyhow::ensure!(
                 m.actual_width == rw && m.actual_height == rh && !m.swapchain_clamped,
                 "Offscreen Raster benchmark resolution mismatch at {res_label}"
@@ -2188,7 +4199,15 @@ impl ShowcaseApp {
             GraphicsProfileKind::Cinematic,
         ] {
             r.settings.apply_graphics_profile(prof);
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &street_cam, 1920, 1080, 8, 32, None)?;
+            let m = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &street_cam,
+                1920,
+                1080,
+                8,
+                32,
+                None,
+            )?;
             csv_rows.push(format!(
                 "RasterProfile,{:?},1080p,1920,1080,{},{},false,{},{},{},{:.4},{:.4},{:.4},{:.4},{:.2},{:.2},{:.2}",
                 prof, m.actual_width, m.actual_height, m.pixels_rendered, m.triangles_submitted, m.draw_calls,
@@ -2206,13 +4225,34 @@ impl ShowcaseApp {
             for &(res_label, rw, rh) in resolutions {
                 r.reset_rtx_temporal_history();
                 for _ in 0..6 {
-                    let _ = r.render_production_rtx_frame(&self.ctx, &street_cam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                    let _ = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &street_cam,
+                        rw,
+                        rh,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
+                        None,
+                    )?;
                 }
                 let mut samples = Vec::with_capacity(24);
                 let mut last_m = None;
                 for _ in 0..24 {
-                    let m = r.render_production_rtx_frame(&self.ctx, &street_cam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, None)?;
-                    anyhow::ensure!(m.width == rw && m.height == rh, "RTX offscreen extent mismatch");
+                    let m = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &street_cam,
+                        rw,
+                        rh,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
+                        None,
+                    )?;
+                    anyhow::ensure!(
+                        m.width == rw && m.height == rh,
+                        "RTX offscreen extent mismatch"
+                    );
                     samples.push(m.gpu_total_ms);
                     last_m = Some(m);
                 }
@@ -2253,7 +4293,8 @@ impl ShowcaseApp {
         }
 
         // 5. Real Showcase Environment Screenshots + Visual Regression Difference Heatmaps (WS17 / WS18)
-        r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+        r.settings
+            .apply_graphics_profile(GraphicsProfileKind::Ultra);
         for &(env_i, fname) in &[
             (5usize, "03_automotive_clearcoat_1080p.png"),
             (9usize, "04_mediterranean_ocean_gerstner_1080p.png"),
@@ -2265,7 +4306,15 @@ impl ShowcaseApp {
         ] {
             build_environment(&self.ctx, env_i, &mut self.camera);
             let cam = self.camera.clone();
-            let _ = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 4, 4, Some(&shots_dir.join(fname)))?;
+            let _ = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam,
+                1920,
+                1080,
+                4,
+                4,
+                Some(&shots_dir.join(fname)),
+            )?;
         }
 
         if rt_hw {
@@ -2278,7 +4327,16 @@ impl ShowcaseApp {
                 } else {
                     None
                 };
-                let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 1920, 1080, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+                let _ = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cb_cam,
+                    1920,
+                    1080,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    save.as_deref(),
+                )?;
             }
         }
 
@@ -2335,7 +4393,13 @@ impl ShowcaseApp {
             {
                 let mut w = self.ctx.world.write();
                 *w = World::new(tier_label);
-                add_box(&mut w, "Ground", Vec3::new(0.0, -0.1, 0.0), Vec3::new(140.0, 0.2, 140.0), "pbr_basolato");
+                add_box(
+                    &mut w,
+                    "Ground",
+                    Vec3::new(0.0, -0.1, 0.0),
+                    Vec3::new(140.0, 0.2, 140.0),
+                    "pbr_basolato",
+                );
                 let side = (sphere_count as f32).sqrt().ceil() as usize;
                 for i in 0..sphere_count {
                     let gx = (i % side) as f32 - (side as f32 * 0.5);
@@ -2345,16 +4409,31 @@ impl ShowcaseApp {
                         1 => "pbr_alluminio",
                         _ => "pbr_vernice_auto",
                     };
-                    add_sphere(&mut w, &format!("GS_{i}"), Vec3::new(gx * 1.25, 0.5, gz * 1.25), 0.48, mat);
+                    add_sphere(
+                        &mut w,
+                        &format!("GS_{i}"),
+                        Vec3::new(gx * 1.25, 0.5, gz * 1.25),
+                        0.48,
+                        mat,
+                    );
                 }
-                add_light(&mut w, "GeomSun", Vec3::new(20.0, 35.0, 20.0), LightKind::Directional, [1.0, 0.95, 0.88], 2.8, 200.0);
+                add_light(
+                    &mut w,
+                    "GeomSun",
+                    Vec3::new(20.0, 35.0, 20.0),
+                    LightKind::Directional,
+                    [1.0, 0.95, 0.88],
+                    2.8,
+                    200.0,
+                );
             }
             let gcam = Camera {
                 position: Vec3::new(0.0, 22.0, 46.0),
                 target: Vec3::new(0.0, 0.0, 0.0),
                 ..Default::default()
             };
-            let rm = r.benchmark_offscreen_raster_native(&self.ctx, &gcam, 1920, 1080, 4, 16, None)?;
+            let rm =
+                r.benchmark_offscreen_raster_native(&self.ctx, &gcam, 1920, 1080, 4, 16, None)?;
             gpu_geometry_scaling.push(json!({
                 "tier": tier_label,
                 "entities": sphere_count + 2,
@@ -2385,7 +4464,12 @@ impl ShowcaseApp {
             },
         ];
         let mut virtual_dag_tiers = Vec::new();
-        for &(label, inst_n) in &[("1M_source", 20usize), ("10M_source", 200), ("50M_source", 1000), ("100M_source", 2000)] {
+        for &(label, inst_n) in &[
+            ("1M_source", 20usize),
+            ("10M_source", 200),
+            ("50M_source", 1000),
+            ("100M_source", 2000),
+        ] {
             let inst_pos: Vec<Vec3> = (0..inst_n)
                 .map(|i| Vec3::new((i % 50) as f32 * 4.0, 0.0, -5.0 - (i / 50) as f32 * 18.0))
                 .collect();
@@ -2463,13 +4547,21 @@ impl ShowcaseApp {
         build_environment(&self.ctx, 3, &mut self.camera);
         let init_cam = self.camera.clone();
         let (gpu_name, rt_hw, live_sig) = {
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
             r.settings.tone_mapper = ToneMapperKind::AgX;
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             for _ in 0..3 {
                 r.render_frame(&self.ctx, &init_cam, None, None, &[], 1.0, 1.0 / 60.0)?;
             }
-            (r.gpu_name.clone(), r.rt_hw_enabled, r.last_frame_signature.clone())
+            (
+                r.gpu_name.clone(),
+                r.rt_hw_enabled,
+                r.last_frame_signature.clone(),
+            )
         };
 
         let mut csv_rows = vec![
@@ -2477,60 +4569,120 @@ impl ShowcaseApp {
         ];
 
         // Helper to build the 4 integral workload tiers (Light, Medium, Heavy, Stress)
-        let setup_workload_tier = |ctx: &EngineContext, tier: &str, cam: &mut Camera| -> (usize, usize, usize) {
-            match tier {
-                "Light_Interior" => build_environment(ctx, 1, cam),   // Photoreal Apartment Interior
-                "Medium_UrbanStreet" => build_environment(ctx, 3, cam), // 60m Palermo Mediterranean Street
-                "Heavy_AlpineVillage" => build_environment(ctx, 17, cam), // 3-Ring Clipmap Mountain + Village
-                _ => {
-                    // Stress_1M_MultiSystemArena: ~1,320 entities, ~1,000,000+ triangles, multi-material PBR, foliage, water & lights!
-                    let mut w = ctx.world.write();
-                    *w = World::new("Stress_1M_MultiSystemArena");
-                    add_box(&mut w, "ArenaBasaltFloor", Vec3::new(0.0, -0.15, 0.0), Vec3::new(140.0, 0.3, 140.0), "pbr_basolato");
-                    add_box(&mut w, "ArenaReflectiveCanal", Vec3::new(0.0, -0.02, 0.0), Vec3::new(18.0, 0.08, 130.0), "lab_water");
-                    let side = 36usize; // 36 * 36 = 1,296 sphere statues (~995K tris) + palms + pillars + lights > 1.02M tris!
-                    let mats = ["pbr_oro", "pbr_alluminio", "pbr_vernice_auto", "pbr_marmo", "pbr_rame", "pbr_ceramica"];
-                    for i in 0..(side * side) {
-                        let gx = (i % side) as f32 - (side as f32 * 0.5);
-                        let gz = (i / side) as f32 - (side as f32 * 0.5);
-                        add_sphere(&mut w, &format!("StressStatue_{i}"), Vec3::new(gx * 1.35, 0.52, gz * 1.35), 0.48, mats[i % mats.len()]);
+        let setup_workload_tier =
+            |ctx: &EngineContext, tier: &str, cam: &mut Camera| -> (usize, usize, usize) {
+                match tier {
+                    "Light_Interior" => build_environment(ctx, 1, cam), // Photoreal Apartment Interior
+                    "Medium_UrbanStreet" => build_environment(ctx, 3, cam), // 60m Palermo Mediterranean Street
+                    "Heavy_AlpineVillage" => build_environment(ctx, 17, cam), // 3-Ring Clipmap Mountain + Village
+                    _ => {
+                        // Stress_1M_MultiSystemArena: ~1,320 entities, ~1,000,000+ triangles, multi-material PBR, foliage, water & lights!
+                        let mut w = ctx.world.write();
+                        *w = World::new("Stress_1M_MultiSystemArena");
+                        add_box(
+                            &mut w,
+                            "ArenaBasaltFloor",
+                            Vec3::new(0.0, -0.15, 0.0),
+                            Vec3::new(140.0, 0.3, 140.0),
+                            "pbr_basolato",
+                        );
+                        add_box(
+                            &mut w,
+                            "ArenaReflectiveCanal",
+                            Vec3::new(0.0, -0.02, 0.0),
+                            Vec3::new(18.0, 0.08, 130.0),
+                            "lab_water",
+                        );
+                        let side = 36usize; // 36 * 36 = 1,296 sphere statues (~995K tris) + palms + pillars + lights > 1.02M tris!
+                        let mats = [
+                            "pbr_oro",
+                            "pbr_alluminio",
+                            "pbr_vernice_auto",
+                            "pbr_marmo",
+                            "pbr_rame",
+                            "pbr_ceramica",
+                        ];
+                        for i in 0..(side * side) {
+                            let gx = (i % side) as f32 - (side as f32 * 0.5);
+                            let gz = (i / side) as f32 - (side as f32 * 0.5);
+                            add_sphere(
+                                &mut w,
+                                &format!("StressStatue_{i}"),
+                                Vec3::new(gx * 1.35, 0.52, gz * 1.35),
+                                0.48,
+                                mats[i % mats.len()],
+                            );
+                        }
+                        for p in 0..16 {
+                            let ang = (p as f32 / 16.0) * std::f32::consts::TAU;
+                            let mut palm = Entity::new(format!("StressPalm_{p}"))
+                                .with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
+                            palm.transform.position =
+                                Vec3::new(ang.cos() * 18.0, 0.0, ang.sin() * 18.0);
+                            w.spawn(palm);
+                        }
+                        add_light(
+                            &mut w,
+                            "StressSun",
+                            Vec3::new(22.0, 34.0, 18.0),
+                            LightKind::Directional,
+                            [1.0, 0.94, 0.86],
+                            3.0,
+                            220.0,
+                        );
+                        for l in 0..6 {
+                            let lx = (l as f32 - 2.5) * 7.0;
+                            add_light(
+                                &mut w,
+                                &format!("StressLocal_{l}"),
+                                Vec3::new(lx, 4.0, -4.0),
+                                LightKind::Point,
+                                [0.4, 0.85, 1.0],
+                                5.5,
+                                22.0,
+                            );
+                        }
+                        cam.position = Vec3::new(0.0, 22.0, 44.0);
+                        cam.target = Vec3::new(0.0, 0.5, 0.0);
                     }
-                    for p in 0..16 {
-                        let ang = (p as f32 / 16.0) * std::f32::consts::TAU;
-                        let mut palm = Entity::new(format!("StressPalm_{p}")).with_mesh("mesh_sicilian_palm", "pbr_vegetazione");
-                        palm.transform.position = Vec3::new(ang.cos() * 18.0, 0.0, ang.sin() * 18.0);
-                        w.spawn(palm);
-                    }
-                    add_light(&mut w, "StressSun", Vec3::new(22.0, 34.0, 18.0), LightKind::Directional, [1.0, 0.94, 0.86], 3.0, 220.0);
-                    for l in 0..6 {
-                        let lx = (l as f32 - 2.5) * 7.0;
-                        add_light(&mut w, &format!("StressLocal_{l}"), Vec3::new(lx, 4.0, -4.0), LightKind::Point, [0.4, 0.85, 1.0], 5.5, 22.0);
-                    }
-                    cam.position = Vec3::new(0.0, 22.0, 44.0);
-                    cam.target = Vec3::new(0.0, 0.5, 0.0);
                 }
-            }
-            let w = ctx.world.read();
-            let ents = w.entities.len();
-            let lights = w.entities.values().filter(|e| e.active && e.light.is_some()).count();
-            let mut u_mats = std::collections::HashSet::new();
-            for e in w.entities.values() {
-                if let Some(ref m) = e.material {
-                    u_mats.insert(m.clone());
+                let w = ctx.world.read();
+                let ents = w.entities.len();
+                let lights = w
+                    .entities
+                    .values()
+                    .filter(|e| e.active && e.light.is_some())
+                    .count();
+                let mut u_mats = std::collections::HashSet::new();
+                for e in w.entities.values() {
+                    if let Some(ref m) = e.material {
+                        u_mats.insert(m.clone());
+                    }
                 }
-            }
-            (ents, u_mats.len(), lights)
-        };
+                (ents, u_mats.len(), lights)
+            };
 
         // 1. INTEGRAL FULL-FRAME MULTI-TIER RASTER BENCHMARKS (Light / Medium / Heavy / Stress x 720p..4K)
         let mut raster_tier_benchmarks = Vec::new();
-        for tier in ["Light_Interior", "Medium_UrbanStreet", "Heavy_AlpineVillage", "Stress_1M_Arena"] {
+        for tier in [
+            "Light_Interior",
+            "Medium_UrbanStreet",
+            "Heavy_AlpineVillage",
+            "Stress_1M_Arena",
+        ] {
             let mut tcam = Camera::default();
             let (ents, mat_cnt, light_cnt) = setup_workload_tier(&self.ctx, tier, &mut tcam);
             let r = self.renderer.as_mut().unwrap();
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
-            for &(res_lbl, rw, rh) in &[("720p", 1280u32, 720u32), ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
-                let m = r.benchmark_offscreen_raster_native(&self.ctx, &tcam, rw, rh, 4, 16, None)?;
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
+            for &(res_lbl, rw, rh) in &[
+                ("720p", 1280u32, 720u32),
+                ("1080p", 1920, 1080),
+                ("1440p", 2560, 1440),
+                ("4K", 3840, 2160),
+            ] {
+                let m =
+                    r.benchmark_offscreen_raster_native(&self.ctx, &tcam, rw, rh, 4, 16, None)?;
                 csv_rows.push(format!(
                     "{tier},RasterNative,Ultra,{res_lbl},{rw},{rh},{rw},{rh},false,{},{ents},{},{},0,{:.4},{:.4},{:.4},{:.4},{:.4},{:.2},{:.2},{:.2}",
                     m.pixels_rendered, m.triangles_submitted, m.draw_calls,
@@ -2559,7 +4711,8 @@ impl ShowcaseApp {
         let mut rtx_tsr_reconstructed_scaling = Vec::new();
         if rt_hw {
             let mut ucam = Camera::default();
-            let (ents, mat_cnt, light_cnt) = setup_workload_tier(&self.ctx, "Medium_UrbanStreet", &mut ucam);
+            let (ents, mat_cnt, light_cnt) =
+                setup_workload_tier(&self.ctx, "Medium_UrbanStreet", &mut ucam);
             let r = self.renderer.as_mut().unwrap();
             {
                 let mut w = self.ctx.world.write();
@@ -2567,11 +4720,25 @@ impl ShowcaseApp {
             }
             r.settings.tone_mapper = ToneMapperKind::AgX;
 
-            for &(res_lbl, rw, rh) in &[("720p", 1280u32, 720u32), ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K_Native", 3840, 2160)] {
+            for &(res_lbl, rw, rh) in &[
+                ("720p", 1280u32, 720u32),
+                ("1080p", 1920, 1080),
+                ("1440p", 2560, 1440),
+                ("4K_Native", 3840, 2160),
+            ] {
                 r.reset_rtx_temporal_history();
                 // Warmup 8 frames so temporal SVGF history reaches steady-state (`hist_len >= 8`)!
                 for _ in 0..8 {
-                    let _ = r.render_production_rtx_frame(&self.ctx, &ucam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                    let _ = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &ucam,
+                        rw,
+                        rh,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
+                        None,
+                    )?;
                 }
                 let iters = if rw >= 3840 { 12usize } else { 20usize };
                 let mut tot_samples = Vec::with_capacity(iters);
@@ -2587,7 +4754,16 @@ impl ShowcaseApp {
                         None
                     };
                     let t_cpu = Instant::now();
-                    let m = r.render_production_rtx_frame(&self.ctx, &ucam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, save.as_deref())?;
+                    let m = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &ucam,
+                        rw,
+                        rh,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
+                        save.as_deref(),
+                    )?;
                     cpu_sum += t_cpu.elapsed().as_secs_f64() * 1000.0;
                     tot_samples.push(m.gpu_total_ms);
                     svgf_sum += m.gpu_temporal_denoise_ms;
@@ -2645,7 +4821,16 @@ impl ShowcaseApp {
             ] {
                 r.reset_rtx_temporal_history();
                 for _ in 0..8 {
-                    let _ = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &ucam, out_w, out_h, scale, 0.24, RayBudgetPreset::Performance1Spp, None)?;
+                    let _ = r.render_production_rtx_tsr_reconstructed_frame(
+                        &self.ctx,
+                        &ucam,
+                        out_w,
+                        out_h,
+                        scale,
+                        0.24,
+                        RayBudgetPreset::Performance1Spp,
+                        None,
+                    )?;
                 }
                 let iters = 16usize;
                 let mut tot_samples = Vec::with_capacity(iters);
@@ -2660,7 +4845,16 @@ impl ShowcaseApp {
                         None
                     };
                     let t_cpu = Instant::now();
-                    let tm = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &ucam, out_w, out_h, scale, 0.24, RayBudgetPreset::Performance1Spp, save.as_deref())?;
+                    let tm = r.render_production_rtx_tsr_reconstructed_frame(
+                        &self.ctx,
+                        &ucam,
+                        out_w,
+                        out_h,
+                        scale,
+                        0.24,
+                        RayBudgetPreset::Performance1Spp,
+                        save.as_deref(),
+                    )?;
                     cpu_sum += t_cpu.elapsed().as_secs_f64() * 1000.0;
                     tot_samples.push(tm.gpu_total_ms);
                     int_sum += tm.gpu_rtx_internal_ms;
@@ -2676,7 +4870,8 @@ impl ShowcaseApp {
                 let p99 = tot_samples[((n * 99) / 100).min(n - 1)];
                 let fps = 1000.0 / avg.max(0.01);
                 let low1 = 1000.0 / p99.max(0.01);
-                let vram_mb = ltm.internal_metrics.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
+                let vram_mb = ltm.internal_metrics.device_local_vram_bytes as f64
+                    / (1024.0 * 1024.0)
                     + ((out_w as u64 * out_h as u64 * 4) as f64 / (1024.0 * 1024.0));
                 let avg_cpu = cpu_sum / n as f64;
                 csv_rows.push(format!(
@@ -2711,13 +4906,18 @@ impl ShowcaseApp {
         // 3. CURATED AAA SHOWCASE GALLERY CAPTURES (WS25 — 12 Deterministic Captures!)
         {
             let r = self.renderer.as_mut().unwrap();
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             r.settings.tone_mapper = ToneMapperKind::AgX;
             for &(env_i, fname, use_rtx) in &[
                 (1usize, "01_photoreal_apartment_interior_1080p.png", true),
                 (2usize, "02_industrial_hangar_skylights_1080p.png", true),
                 (4usize, "04_rainy_neon_night_city_rtx_1080p.png", true),
-                (5usize, "05_automotive_showroom_clearcoat_rtx_1080p.png", true),
+                (
+                    5usize,
+                    "05_automotive_showroom_clearcoat_rtx_1080p.png",
+                    true,
+                ),
                 (6usize, "06_character_portrait_studio_1080p.png", true),
                 (7usize, "07_anime_torii_courtyard_1080p.png", false),
                 (8usize, "08_forest_river_sandstone_arch_1080p.png", false),
@@ -2730,11 +4930,32 @@ impl ShowcaseApp {
                 if use_rtx && rt_hw {
                     r.reset_rtx_temporal_history();
                     for f in 0..16 {
-                        let save = if f == 15 { Some(shots_dir.join(fname)) } else { None };
-                        let _ = r.render_production_rtx_frame(&self.ctx, &cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save.as_deref())?;
+                        let save = if f == 15 {
+                            Some(shots_dir.join(fname))
+                        } else {
+                            None
+                        };
+                        let _ = r.render_production_rtx_frame(
+                            &self.ctx,
+                            &cam,
+                            1920,
+                            1080,
+                            RayBudgetPreset::Balanced,
+                            true,
+                            false,
+                            save.as_deref(),
+                        )?;
                     }
                 } else {
-                    let _ = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 4, 4, Some(&shots_dir.join(fname)))?;
+                    let _ = r.benchmark_offscreen_raster_native(
+                        &self.ctx,
+                        &cam,
+                        1920,
+                        1080,
+                        4,
+                        4,
+                        Some(&shots_dir.join(fname)),
+                    )?;
                 }
             }
         }
@@ -2749,20 +4970,53 @@ impl ShowcaseApp {
             let r = self.renderer.as_mut().unwrap();
             r.settings.sun_intensity = 0.0;
             r.settings.exposure = 1.05;
-            let _ = r.benchmark_offscreen_raster_native(&self.ctx, &cb_cam, 512, 512, 3, 3, Some(&p_cb_raster))?;
+            let _ = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cb_cam,
+                512,
+                512,
+                3,
+                3,
+                Some(&p_cb_raster),
+            )?;
             if rt_hw {
                 r.reset_rtx_temporal_history();
                 for f in 0..16 {
-                    let save = if f == 15 { Some(p_cb_rtx.as_path()) } else { None };
-                    let _ = r.render_production_rtx_frame(&self.ctx, &cb_cam, 512, 512, RayBudgetPreset::HighQuality, true, false, save)?;
+                    let save = if f == 15 {
+                        Some(p_cb_rtx.as_path())
+                    } else {
+                        None
+                    };
+                    let _ = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &cb_cam,
+                        512,
+                        512,
+                        RayBudgetPreset::HighQuality,
+                        true,
+                        false,
+                        save,
+                    )?;
                 }
             }
         }
         let pt_scene = build_cornell_box_scene();
         let mut pt_acc = engine_render::path_tracer::PtProgressiveAccumulator::new(512, 512);
-        pt_acc.accumulate_step(&pt_scene, engine_render::path_tracer::PtCameraMediumConfig::default(), 64, 5);
+        pt_acc.accumulate_step(
+            &pt_scene,
+            engine_render::path_tracer::PtCameraMediumConfig::default(),
+            64,
+            5,
+        );
         let pt_rgba = pt_acc.resolve_rgba8(1.05, ToneMapperKind::AgX, true);
-        image::save_buffer_with_format(&p_cb_pt, &pt_rgba, 512, 512, image::ColorType::Rgba8, image::ImageFormat::Png)?;
+        image::save_buffer_with_format(
+            &p_cb_pt,
+            &pt_rgba,
+            512,
+            512,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )?;
 
         let rtx_rgba = image::open(&p_cb_rtx)?.to_rgba8();
         let ras_rgba = image::open(&p_cb_raster)?.to_rgba8();
@@ -2801,20 +5055,46 @@ impl ShowcaseApp {
                 let mut mcam = base_orbit_cam.clone();
                 mcam.position.x += step as f32 * 0.025;
                 mcam.position.z -= step as f32 * 0.018;
-                let _ = r.benchmark_offscreen_raster_native(&self.ctx, &mcam, 640, 360, 1, 1, Some(&tmp_m))?;
+                let _ = r.benchmark_offscreen_raster_native(
+                    &self.ctx,
+                    &mcam,
+                    640,
+                    360,
+                    1,
+                    1,
+                    Some(&tmp_m),
+                )?;
                 raster_motion_frames.push(image::open(&tmp_m)?.to_rgba8().into_raw());
             }
             // Hardware RTX + Temporal SVGF 16-frame continuous camera glide after 8-frame spawn warmup
             if rt_hw {
                 r.reset_rtx_temporal_history();
                 for _ in 0..8 {
-                    let _ = r.render_production_rtx_frame(&self.ctx, &base_orbit_cam, 640, 360, RayBudgetPreset::Balanced, true, false, None)?;
+                    let _ = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &base_orbit_cam,
+                        640,
+                        360,
+                        RayBudgetPreset::Balanced,
+                        true,
+                        false,
+                        None,
+                    )?;
                 }
                 for step in 0..16u32 {
                     let mut mcam = base_orbit_cam.clone();
                     mcam.position.x += step as f32 * 0.025;
                     mcam.position.z -= step as f32 * 0.018;
-                    let _ = r.render_production_rtx_frame(&self.ctx, &mcam, 640, 360, RayBudgetPreset::Balanced, true, false, Some(&tmp_m))?;
+                    let _ = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &mcam,
+                        640,
+                        360,
+                        RayBudgetPreset::Balanced,
+                        true,
+                        false,
+                        Some(&tmp_m),
+                    )?;
                     rtx_motion_frames.push(image::open(&tmp_m)?.to_rgba8().into_raw());
                 }
             } else {
@@ -2822,8 +5102,18 @@ impl ShowcaseApp {
             }
             let _ = std::fs::remove_file(&tmp_m);
         }
-        let raster_temporal_motion_report = engine_render::visual_regression::analyze_temporal_motion_sequence(&raster_motion_frames, 640, 360)?;
-        let temporal_motion_report = engine_render::visual_regression::analyze_temporal_motion_sequence(&rtx_motion_frames, 640, 360)?;
+        let raster_temporal_motion_report =
+            engine_render::visual_regression::analyze_temporal_motion_sequence(
+                &raster_motion_frames,
+                640,
+                360,
+            )?;
+        let temporal_motion_report =
+            engine_render::visual_regression::analyze_temporal_motion_sequence(
+                &rtx_motion_frames,
+                640,
+                360,
+            )?;
 
         // 5. VIRTUAL GEOMETRY 250M SOURCE TRIANGLES & 128-TEXTURE 2K/4K/8K VIRTUALIZATION BENCHMARKS (WS02 / WS09)
         let dag = [
@@ -2844,13 +5134,25 @@ impl ShowcaseApp {
             },
         ];
         let mut virtual_geometry_250m = Vec::new();
-        for &(lbl, inst_n) in &[("10M_source", 200usize), ("50M_source", 1000), ("100M_source", 2000), ("250M_source", 5000)] {
+        for &(lbl, inst_n) in &[
+            ("10M_source", 200usize),
+            ("50M_source", 1000),
+            ("100M_source", 2000),
+            ("250M_source", 5000),
+        ] {
             let pos: Vec<Vec3> = (0..inst_n)
                 .map(|i| Vec3::new((i % 100) as f32 * 4.5, 0.0, -6.0 - (i / 100) as f32 * 16.0))
                 .collect();
             let t0 = Instant::now();
             let acc = engine_render::meshlets::evaluate_virtual_geometry_dag_cut(
-                &dag, &pos, 50_000, 5_920, Vec3::new(0.0, 3.0, 10.0), 60.0f32.to_radians(), 1080.0, 1.5,
+                &dag,
+                &pos,
+                50_000,
+                5_920,
+                Vec3::new(0.0, 3.0, 10.0),
+                60.0f32.to_radians(),
+                1080.0,
+                1.5,
             );
             virtual_geometry_250m.push(json!({
                 "tier": lbl,
@@ -2858,7 +5160,8 @@ impl ShowcaseApp {
                 "traversal_ms": t0.elapsed().as_secs_f64() * 1000.0,
             }));
         }
-        let vt_8k_summary = engine_render::virtual_texture::benchmark_massive_2k_4k_8k_virtual_texturing(128);
+        let vt_8k_summary =
+            engine_render::virtual_texture::benchmark_massive_2k_4k_8k_virtual_texturing(128);
 
         // 6. 1,564-ASSET DRAGONVAULT QUALITY AUDIT & VISUAL CONTACT SHEET (WS23)
         let vault = engine_assets::dragonvault::open_expanded_dragonvault(None)?;
@@ -2867,7 +5170,11 @@ impl ShowcaseApp {
         let contact_sheet = out_dir.join("dragonvault_1564_contact_sheet.png");
         let vault_visual = engine_assets::dragonvault::bake_contact_sheet_and_audit(
             &vault,
-            &engine_assets::dragonvault::ThumbnailBakeSpec { width: 40, height: 40, ..Default::default() },
+            &engine_assets::dragonvault::ThumbnailBakeSpec {
+                width: 40,
+                height: 40,
+                ..Default::default()
+            },
             &thumb_tmp,
             &contact_sheet,
         )?;
@@ -2885,7 +5192,10 @@ impl ShowcaseApp {
         let mut nan_inf_detected = 0usize;
         let mut weather_front = engine_render::volumetric::DynamicWeatherFront::default();
         let mut surf_dyn = engine_render::character_shading::SurfaceDynamicsState::default();
-        let mut dedup_pool = engine_render::vulkan_renderer::async_upload::DeduplicatedStreamingPool::new(64 * 1024 * 1024);
+        let mut dedup_pool =
+            engine_render::vulkan_renderer::async_upload::DeduplicatedStreamingPool::new(
+                64 * 1024 * 1024,
+            );
 
         for step in 0..240u32 {
             // Switch environment every 12 steps (cycles all 20 showcase scenes!)
@@ -2901,9 +5211,20 @@ impl ShowcaseApp {
             weather_front.tick(0.5);
             let (_, rain, snow, _) = weather_front.evaluate_local_conditions([0.0, 0.0]);
             if rain > 0.1 {
-                surf_dyn.apply_event(engine_render::character_shading::GameplaySurfaceEvent::RainExposure { intensity: rain, dt_s: 0.5 });
+                surf_dyn.apply_event(
+                    engine_render::character_shading::GameplaySurfaceEvent::RainExposure {
+                        intensity: rain,
+                        dt_s: 0.5,
+                    },
+                );
             } else if snow > 0.1 {
-                surf_dyn.apply_event(engine_render::character_shading::GameplaySurfaceEvent::Snowfall { rate: snow, normal_up_dot: 1.0, dt_s: 0.5 });
+                surf_dyn.apply_event(
+                    engine_render::character_shading::GameplaySurfaceEvent::Snowfall {
+                        rate: snow,
+                        normal_up_dot: 1.0,
+                        dt_s: 0.5,
+                    },
+                );
             } else {
                 surf_dyn.tick_drying_and_aging(0.5, 22.0, 0.8);
             }
@@ -2913,13 +5234,18 @@ impl ShowcaseApp {
             let unique_key = ((step % 48) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5;
             let _ = dedup_pool.acquire_or_deduplicate(unique_key, 2 * 1024 * 1024, step as u64);
             if step >= 8 {
-                let old_key = (((step - 8) % 48) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5;
+                let old_key =
+                    (((step - 8) % 48) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5;
                 dedup_pool.release(old_key);
             }
             // Live MaterialGraph Custom-WGSL recompile & hot-swap every 20 steps
             if step % 20 == 0 {
                 let mut mg = engine_render::material_graph::MaterialGraph::new("MG_SoakHotReload");
-                let c = mg.add_node("Base", [0.0, 0.0], engine_render::material_graph::MaterialNodeKind::ColorConstant([0.6, 0.3, 0.2]));
+                let c = mg.add_node(
+                    "Base",
+                    [0.0, 0.0],
+                    engine_render::material_graph::MaterialNodeKind::ColorConstant([0.6, 0.3, 0.2]),
+                );
                 let cw = mg.add_node(
                     "Custom",
                     [100.0, 0.0],
@@ -2931,9 +5257,17 @@ impl ShowcaseApp {
                 );
                 mg.base_color_input = Some(cw);
                 let wgsl = mg.generate_wgsl()?;
-                let spv = engine_render::shaders::compile_wgsl_to_spirv(&wgsl, "eval_material_graph", engine_render::shaders::ShaderStage::Compute)?;
+                let spv = engine_render::shaders::compile_wgsl_to_spirv(
+                    &wgsl,
+                    "eval_material_graph",
+                    engine_render::shaders::ShaderStage::Compute,
+                )?;
                 anyhow::ensure!(!spv.is_empty(), "Soak MaterialGraph SPIR-V empty");
-                let mat = mg.evaluate_to_material(step as f32 * 0.1, &std::collections::HashMap::new(), &std::collections::HashMap::new())?;
+                let mat = mg.evaluate_to_material(
+                    step as f32 * 0.1,
+                    &std::collections::HashMap::new(),
+                    &std::collections::HashMap::new(),
+                )?;
                 self.ctx.materials.write().insert(mat);
                 live_shader_recompiles += 1;
             }
@@ -2954,16 +5288,35 @@ impl ShowcaseApp {
             }
 
             let r = self.renderer.as_mut().unwrap();
-            let prof = GraphicsProfileKind::ALL[(step as usize / 15) % GraphicsProfileKind::ALL.len()];
+            let prof =
+                GraphicsProfileKind::ALL[(step as usize / 15) % GraphicsProfileKind::ALL.len()];
             r.settings.apply_graphics_profile(prof);
 
             let cur_vram_mb = if rt_hw && (step % 3 != 0) {
                 rtx_mode_switches += 1;
                 if step % 6 == 1 {
-                    let tm = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &scam, sw, sh, 0.667, 0.22, RayBudgetPreset::Performance1Spp, None)?;
+                    let tm = r.render_production_rtx_tsr_reconstructed_frame(
+                        &self.ctx,
+                        &scam,
+                        sw,
+                        sh,
+                        0.667,
+                        0.22,
+                        RayBudgetPreset::Performance1Spp,
+                        None,
+                    )?;
                     tm.internal_metrics.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
                 } else {
-                    let m = r.render_production_rtx_frame(&self.ctx, &scam, sw, sh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                    let m = r.render_production_rtx_frame(
+                        &self.ctx,
+                        &scam,
+                        sw,
+                        sh,
+                        RayBudgetPreset::Performance1Spp,
+                        true,
+                        false,
+                        None,
+                    )?;
                     if step % 60 == 0 {
                         let (_, _, bad) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 4)?;
                         nan_inf_detected += bad;
@@ -2971,7 +5324,8 @@ impl ShowcaseApp {
                     m.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
                 }
             } else {
-                let rm = r.benchmark_offscreen_raster_native(&self.ctx, &scam, sw, sh, 0, 1, None)?;
+                let rm =
+                    r.benchmark_offscreen_raster_native(&self.ctx, &scam, sw, sh, 0, 1, None)?;
                 rm.vram_allocated_mb
             };
 
@@ -2984,7 +5338,10 @@ impl ShowcaseApp {
             }
         }
         let soak_elapsed_s = soak_t0.elapsed().as_secs_f64();
-        anyhow::ensure!(nan_inf_detected == 0, "Detected {nan_inf_detected} NaN/Inf HDR pixels during 240-step stress soak!");
+        anyhow::ensure!(
+            nan_inf_detected == 0,
+            "Detected {nan_inf_detected} NaN/Inf HDR pixels during 240-step stress soak!"
+        );
 
         let soak_report = json!({
             "mandato": "MANDATO_31_WS30_STRESS_AND_SOAK_CERTIFICATION",
@@ -3004,7 +5361,10 @@ impl ShowcaseApp {
             "crashes_or_device_lost": 0,
             "passed": true,
         });
-        std::fs::write(out_dir.join("mandato31_stress_soak_report.json"), serde_json::to_string_pretty(&soak_report)?)?;
+        std::fs::write(
+            out_dir.join("mandato31_stress_soak_report.json"),
+            serde_json::to_string_pretty(&soak_report)?,
+        )?;
 
         let visual_report = json!({
             "cornell_rtx_vs_mis_pathtracer_64spp": {
@@ -3019,13 +5379,19 @@ impl ShowcaseApp {
             "raster_temporal_motion_16f_orbit_audit": raster_temporal_motion_report,
             "temporal_motion_16f_orbit_audit": temporal_motion_report,
         });
-        std::fs::write(out_dir.join("mandato31_visual_quality.json"), serde_json::to_string_pretty(&visual_report)?)?;
+        std::fs::write(
+            out_dir.join("mandato31_visual_quality.json"),
+            serde_json::to_string_pretty(&visual_report)?,
+        )?;
 
         let asset_report = json!({
             "catalog_quality_audit": vault_quality,
             "thumbnail_contact_sheet_audit": vault_visual,
         });
-        std::fs::write(out_dir.join("mandato31_asset_audit.json"), serde_json::to_string_pretty(&asset_report)?)?;
+        std::fs::write(
+            out_dir.join("mandato31_asset_audit.json"),
+            serde_json::to_string_pretty(&asset_report)?,
+        )?;
 
         let master = json!({
             "mandato": "MANDATO_31_AAA_GRAPHICS_DEEP_ENGINEERING",
@@ -3043,8 +5409,14 @@ impl ShowcaseApp {
             "dragonvault_1564_audit": asset_report,
             "stress_soak_240_steps": soak_report,
         });
-        std::fs::write(out_dir.join("mandato31_full_benchmarks.json"), serde_json::to_string_pretty(&master)?)?;
-        std::fs::write(out_dir.join("mandato31_full_benchmarks.csv"), csv_rows.join("\n"))?;
+        std::fs::write(
+            out_dir.join("mandato31_full_benchmarks.json"),
+            serde_json::to_string_pretty(&master)?,
+        )?;
+        std::fs::write(
+            out_dir.join("mandato31_full_benchmarks.csv"),
+            csv_rows.join("\n"),
+        )?;
         println!("{}", serde_json::to_string_pretty(&master)?);
         Ok(())
     }
@@ -3061,17 +5433,38 @@ impl ShowcaseApp {
         for slice_idx in 0..3usize {
             let mut cam = Camera::default();
             let (slug, manifest) = match slice_idx {
-                0 => ("01_apartment", production_slices::build_vertical_slice_apartment(&self.ctx, &mut cam)),
-                1 => ("02_automotive", production_slices::build_vertical_slice_automotive(&self.ctx, &mut cam)),
-                _ => ("03_character_portrait", production_slices::build_vertical_slice_character_studio(&self.ctx, &mut cam)),
+                0 => (
+                    "01_apartment",
+                    production_slices::build_vertical_slice_apartment(&self.ctx, &mut cam),
+                ),
+                1 => (
+                    "02_automotive",
+                    production_slices::build_vertical_slice_automotive(&self.ctx, &mut cam),
+                ),
+                _ => (
+                    "03_character_portrait",
+                    production_slices::build_vertical_slice_character_studio(&self.ctx, &mut cam),
+                ),
             };
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             r.settings.tone_mapper = ToneMapperKind::AgX;
             r.settings.exposure = 1.05;
 
             let p_raster = shots_dir.join(format!("{slug}_{tag}_raster_1080p.png"));
-            let m_ras = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 4, 8, Some(&p_raster))?;
+            let m_ras = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam,
+                1920,
+                1080,
+                4,
+                8,
+                Some(&p_raster),
+            )?;
 
             let mut rtx_gpu_ms = 0.0f64;
             if r.rt_hw_enabled {
@@ -3080,7 +5473,16 @@ impl ShowcaseApp {
                 let mut last = None;
                 for f in 0..24 {
                     let save = if f == 23 { Some(p_rtx.as_path()) } else { None };
-                    last = Some(r.render_production_rtx_frame(&self.ctx, &cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+                    last = Some(r.render_production_rtx_frame(
+                        &self.ctx,
+                        &cam,
+                        1920,
+                        1080,
+                        RayBudgetPreset::Balanced,
+                        true,
+                        false,
+                        save,
+                    )?);
                 }
                 if let Some(lm) = last {
                     rtx_gpu_ms = lm.gpu_total_ms;
@@ -3102,7 +5504,10 @@ impl ShowcaseApp {
             "tag": tag,
             "slices": manifests,
         });
-        std::fs::write(out_dir.join(format!("vertical_slices_{tag}_manifest.json")), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out_dir.join(format!("vertical_slices_{tag}_manifest.json")),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         Ok(())
     }
@@ -3110,10 +5515,9 @@ impl ShowcaseApp {
     /// Mandato 33 Fase C (WS21): Build, render & audit the 5 Curated Real-Asset Vertical Slices
     /// combining user GLB assets (`--user-assets-dir`, strictly read-only) with CC0 Poly Haven/Khronos pack.
     fn run_mandato33_vertical_slices(&mut self) -> anyhow::Result<()> {
-        let user_dir = self
-            .user_assets_dir
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-slices"))?;
+        let user_dir = self.user_assets_dir.clone().ok_or_else(|| {
+            anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-slices")
+        })?;
         let out_dir = PathBuf::from("docs/benchmarks/mandato33");
         let shots_dir = out_dir.join("slices");
         std::fs::create_dir_all(&shots_dir)?;
@@ -3128,20 +5532,57 @@ impl ShowcaseApp {
 
             let mut cam = Camera::default();
             let (slug, manifest) = match slice_idx {
-                0 => ("01_urban_realistic", mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut cam)),
-                1 => ("02_furnished_apartment", mandato33_slices::build_slice_02_furnished_apartment(&self.ctx, &user_dir, &mut cam)),
-                2 => ("03_automotive_scifi_showroom", mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut cam)),
-                3 => ("04_forest_cottage_nature", mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam)),
-                _ => ("05_character_hero_studio", mandato33_slices::build_slice_05_character_hero_studio(&self.ctx, &user_dir, &mut cam)),
+                0 => (
+                    "01_urban_realistic",
+                    mandato33_slices::build_slice_01_urban_realistic(
+                        &self.ctx, &user_dir, &mut cam,
+                    ),
+                ),
+                1 => (
+                    "02_furnished_apartment",
+                    mandato33_slices::build_slice_02_furnished_apartment(
+                        &self.ctx, &user_dir, &mut cam,
+                    ),
+                ),
+                2 => (
+                    "03_automotive_scifi_showroom",
+                    mandato33_slices::build_slice_03_automotive_scifi_showroom(
+                        &self.ctx, &user_dir, &mut cam,
+                    ),
+                ),
+                3 => (
+                    "04_forest_cottage_nature",
+                    mandato33_slices::build_slice_04_forest_cottage_nature(
+                        &self.ctx, &user_dir, &mut cam,
+                    ),
+                ),
+                _ => (
+                    "05_character_hero_studio",
+                    mandato33_slices::build_slice_05_character_hero_studio(
+                        &self.ctx, &user_dir, &mut cam,
+                    ),
+                ),
             };
 
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             r.settings.tone_mapper = ToneMapperKind::AgX;
             r.settings.exposure = 1.05;
 
             let p_raster = shots_dir.join(format!("{slug}_raster_1080p.png"));
-            let m_ras = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1920, 1080, 3, 6, Some(&p_raster))?;
+            let m_ras = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam,
+                1920,
+                1080,
+                3,
+                6,
+                Some(&p_raster),
+            )?;
 
             let mut rtx_gpu_ms = 0.0f64;
             let mut rtx_rays = 0u64;
@@ -3209,12 +5650,13 @@ impl ShowcaseApp {
     /// Mandato 33 WS05: Renders genuine 256x256 GPU thumbnails of every user 3D model into
     /// `Saved/DDC/thumbnails/<slug>_<hash12>.png` so DragonVault displays real models instead of spheres.
     fn run_mandato33_real_thumbnails(&mut self) -> anyhow::Result<()> {
-        let user_dir = self
-            .user_assets_dir
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-thumbnails"))?;
-        let inv_raw = std::fs::read_to_string("docs/benchmarks/mandato33/user_asset_inventory.json")?;
-        let inv: engine_assets::import_manager::AssetDirectoryInventory = serde_json::from_str(&inv_raw)?;
+        let user_dir = self.user_assets_dir.clone().ok_or_else(|| {
+            anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-thumbnails")
+        })?;
+        let inv_raw =
+            std::fs::read_to_string("docs/benchmarks/mandato33/user_asset_inventory.json")?;
+        let inv: engine_assets::import_manager::AssetDirectoryInventory =
+            serde_json::from_str(&inv_raw)?;
         let targets = mandato33_slices::collect_thumbnail_targets(&user_dir, &inv);
         let thumb_dir = PathBuf::from("Saved/DDC/thumbnails");
         std::fs::create_dir_all(&thumb_dir)?;
@@ -3234,18 +5676,34 @@ impl ShowcaseApp {
                 &glb_path,
                 &mut cam,
             )?;
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
             r.settings.apply_graphics_profile(GraphicsProfileKind::High);
             r.settings.tone_mapper = ToneMapperKind::AgX;
             r.settings.exposure = 1.05;
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 256, 256, 2, 2, Some(&out_png))?;
+            let m = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam,
+                256,
+                256,
+                2,
+                2,
+                Some(&out_png),
+            )?;
             generated.push(json!({
                 "slug": slug,
                 "thumbnail_png": out_png.to_string_lossy().replace('\\', "/"),
                 "source_tris": stats.triangles,
                 "gpu_ms": m.avg_gpu_ms,
             }));
-            eprintln!("[Mandato33][Thumb] {} -> {} ({} tris)", slug, out_png.display(), stats.triangles);
+            eprintln!(
+                "[Mandato33][Thumb] {} -> {} ({} tris)",
+                slug,
+                out_png.display(),
+                stats.triangles
+            );
         }
 
         let report = json!({
@@ -3268,10 +5726,9 @@ impl ShowcaseApp {
     /// Large-Scale Real-World Benchmarks (100K..5M+ tris) with `nvidia-smi` contamination audit,
     /// and genuine timed GPU Soak Test (`soak_minutes`).
     fn run_mandato33_full_suite(&mut self, soak_minutes: f64) -> anyhow::Result<()> {
-        let user_dir = self
-            .user_assets_dir
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-full-suite"))?;
+        let user_dir = self.user_assets_dir.clone().ok_or_else(|| {
+            anyhow::anyhow!("--user-assets-dir <PATH> is required for --mandato33-full-suite")
+        })?;
         let out_dir = PathBuf::from("docs/benchmarks/mandato33");
         let hdri_dir = out_dir.join("hdri_lab");
         let rtx_opt_dir = out_dir.join("rtx_opt");
@@ -3297,7 +5754,9 @@ impl ShowcaseApp {
 
         // 1. WS09 — Native `.hdr` Equirectangular IBL Verification (5 real Poly Haven HDRIs + rotation proof)
         let mut cam = Camera::default();
-        let _m_show = mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut cam);
+        let _m_show = mandato33_slices::build_slice_03_automotive_scifi_showroom(
+            &self.ctx, &user_dir, &mut cam,
+        );
         let hdri_cases: &[(&str, &str, f32, f32)] = &[
             ("01_studio_rot0", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr", 0.0, 1.0),
             ("02_studio_rot120", "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr", 120.0, 1.0),
@@ -3311,7 +5770,8 @@ impl ShowcaseApp {
         let mut night_path = None;
         for &(tag, hdr_path, rot_deg, intensity) in hdri_cases {
             let r = self.renderer.as_mut().unwrap();
-            let (hw, hh) = r.load_rtx_hdri_environment(std::path::Path::new(hdr_path), rot_deg, intensity)?;
+            let (hw, hh) =
+                r.load_rtx_hdri_environment(std::path::Path::new(hdr_path), rot_deg, intensity)?;
             r.settings.tone_mapper = ToneMapperKind::AgX;
             r.settings.exposure = 1.05;
             r.settings.rtx_half_res_gi = false;
@@ -3319,12 +5779,27 @@ impl ShowcaseApp {
             let mut last = None;
             for f in 0..16 {
                 let save = if f == 15 { Some(p_out.as_path()) } else { None };
-                last = Some(r.render_production_rtx_frame(&self.ctx, &cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+                last = Some(r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    1920,
+                    1080,
+                    RayBudgetPreset::Balanced,
+                    true,
+                    false,
+                    save,
+                )?);
             }
             let gpu_ms = last.as_ref().map(|m| m.gpu_total_ms).unwrap_or(0.0);
-            if tag == "01_studio_rot0" { studio_rot0_path = Some(p_out.clone()); }
-            if tag == "02_studio_rot120" { studio_rot120_path = Some(p_out.clone()); }
-            if tag == "05_night" { night_path = Some(p_out.clone()); }
+            if tag == "01_studio_rot0" {
+                studio_rot0_path = Some(p_out.clone());
+            }
+            if tag == "02_studio_rot120" {
+                studio_rot120_path = Some(p_out.clone());
+            }
+            if tag == "05_night" {
+                night_path = Some(p_out.clone());
+            }
             hdri_results.push(json!({
                 "tag": tag,
                 "hdr_file": hdr_path,
@@ -3334,7 +5809,10 @@ impl ShowcaseApp {
                 "gpu_total_ms": gpu_ms,
                 "png": p_out.to_string_lossy().replace('\\', "/"),
             }));
-            eprintln!("[Mandato33][HDRI] {} ({}x{}, rot={}deg) -> {:.2} ms", tag, hw, hh, rot_deg, gpu_ms);
+            eprintln!(
+                "[Mandato33][HDRI] {} ({}x{}, rot={}deg) -> {:.2} ms",
+                tag, hw, hh, rot_deg, gpu_ms
+            );
         }
         let mut rot_diff_psnr = 0.0;
         let mut studio_vs_night_psnr = 0.0;
@@ -3364,7 +5842,15 @@ impl ShowcaseApp {
             let r = self.renderer.as_mut().unwrap();
             r.settings.view_mode = mode;
             let p_dbg = debug_dir.join(format!("debug_{name}_720p.png"));
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam, 1280, 720, 2, 2, Some(&p_dbg))?;
+            let m = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam,
+                1280,
+                720,
+                2,
+                2,
+                Some(&p_dbg),
+            )?;
             debug_view_results.push(json!({
                 "mode": name,
                 "gpu_ms": m.avg_gpu_ms,
@@ -3379,10 +5865,16 @@ impl ShowcaseApp {
             r.reset_rtx_temporal_history();
         }
         let mut cam_forest = Camera::default();
-        let forest_manifest = mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam_forest);
+        let forest_manifest = mandato33_slices::build_slice_04_forest_cottage_nature(
+            &self.ctx,
+            &user_dir,
+            &mut cam_forest,
+        );
         let r = self.renderer.as_mut().unwrap();
         let _ = r.load_rtx_hdri_environment(
-            std::path::Path::new("Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/spruit_sunrise_2k.hdr"),
+            std::path::Path::new(
+                "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/spruit_sunrise_2k.hdr",
+            ),
             15.0,
             1.1,
         );
@@ -3392,8 +5884,21 @@ impl ShowcaseApp {
         let p_full = rtx_opt_dir.join("forest_rtx_fullres_gi_1080p.png");
         let mut m_full = None;
         for f in 0..16 {
-            let save = if f == 15 { Some(p_full.as_path()) } else { None };
-            m_full = Some(r.render_production_rtx_frame(&self.ctx, &cam_forest, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+            let save = if f == 15 {
+                Some(p_full.as_path())
+            } else {
+                None
+            };
+            m_full = Some(r.render_production_rtx_frame(
+                &self.ctx,
+                &cam_forest,
+                1920,
+                1080,
+                RayBudgetPreset::Balanced,
+                true,
+                false,
+                save,
+            )?);
         }
         // Checkerboard Half-Res GI
         r.settings.rtx_half_res_gi = true;
@@ -3401,8 +5906,21 @@ impl ShowcaseApp {
         let p_half = rtx_opt_dir.join("forest_rtx_checkerboard_halfres_gi_1080p.png");
         let mut m_half = None;
         for f in 0..16 {
-            let save = if f == 15 { Some(p_half.as_path()) } else { None };
-            m_half = Some(r.render_production_rtx_frame(&self.ctx, &cam_forest, 1920, 1080, RayBudgetPreset::Balanced, true, false, save)?);
+            let save = if f == 15 {
+                Some(p_half.as_path())
+            } else {
+                None
+            };
+            m_half = Some(r.render_production_rtx_frame(
+                &self.ctx,
+                &cam_forest,
+                1920,
+                1080,
+                RayBudgetPreset::Balanced,
+                true,
+                false,
+                save,
+            )?);
         }
         let img_full = image::open(&p_full)?.into_rgba8();
         let img_half = image::open(&p_half)?.into_rgba8();
@@ -3411,7 +5929,9 @@ impl ShowcaseApp {
         let m_full = m_full.unwrap();
         let m_half = m_half.unwrap();
         let ray_reduction_pct = if m_full.gpu_actual_rays_traced > 0 {
-            100.0 * (1.0 - (m_half.gpu_actual_rays_traced as f64 / m_full.gpu_actual_rays_traced as f64))
+            100.0
+                * (1.0
+                    - (m_half.gpu_actual_rays_traced as f64 / m_full.gpu_actual_rays_traced as f64))
         } else {
             0.0
         };
@@ -3425,9 +5945,20 @@ impl ShowcaseApp {
         let p_tsr_1440 = rtx_opt_dir.join("forest_1676k_tsr_1440p_quality.png");
         let mut tsr_1440_ms = 0.0;
         for f in 0..12 {
-            let save = if f == 11 { Some(p_tsr_1440.as_path()) } else { None };
+            let save = if f == 11 {
+                Some(p_tsr_1440.as_path())
+            } else {
+                None
+            };
             let tm = r.render_production_rtx_tsr_reconstructed_frame(
-                &self.ctx, &cam_forest, 2560, 1440, 0.667, 0.22, RayBudgetPreset::Performance1Spp, save,
+                &self.ctx,
+                &cam_forest,
+                2560,
+                1440,
+                0.667,
+                0.22,
+                RayBudgetPreset::Performance1Spp,
+                save,
             )?;
             tsr_1440_ms = tm.gpu_total_ms;
         }
@@ -3435,9 +5966,20 @@ impl ShowcaseApp {
         let p_tsr_4k = rtx_opt_dir.join("forest_1676k_tsr_4k_perf.png");
         let mut tsr_4k_ms = 0.0;
         for f in 0..12 {
-            let save = if f == 11 { Some(p_tsr_4k.as_path()) } else { None };
+            let save = if f == 11 {
+                Some(p_tsr_4k.as_path())
+            } else {
+                None
+            };
             let tm = r.render_production_rtx_tsr_reconstructed_frame(
-                &self.ctx, &cam_forest, 3840, 2160, 0.50, 0.25, RayBudgetPreset::Performance1Spp, save,
+                &self.ctx,
+                &cam_forest,
+                3840,
+                2160,
+                0.50,
+                0.25,
+                RayBudgetPreset::Performance1Spp,
+                save,
             )?;
             tsr_4k_ms = tm.gpu_total_ms;
         }
@@ -3484,22 +6026,46 @@ impl ShowcaseApp {
             cam_shared.position = Vec3::new(0.0, 1.25, 3.4);
             cam_shared.target = Vec3::new(0.0, 0.58, 0.0);
         }
-        let shared_hdri = std::path::Path::new("Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr");
+        let shared_hdri = std::path::Path::new(
+            "Saved/ContentPacks/mandato32_cc0/polyhaven_hdris/studio_small_09_2k.hdr",
+        );
         let p_sh_ras = pt_dir.join("shared_scene_raster_512.png");
         let p_sh_rtx = pt_dir.join("shared_scene_rtx_512.png");
         let p_sh_pt = pt_dir.join("shared_scene_pathtracer_64spp_512.png");
         {
             let r = self.renderer.as_mut().unwrap();
             let _ = r.load_rtx_hdri_environment(shared_hdri, 0.0, 1.0);
-            let _ = r.benchmark_offscreen_raster_native(&self.ctx, &cam_shared, 512, 512, 2, 2, Some(&p_sh_ras))?;
+            let _ = r.benchmark_offscreen_raster_native(
+                &self.ctx,
+                &cam_shared,
+                512,
+                512,
+                2,
+                2,
+                Some(&p_sh_ras),
+            )?;
             r.reset_rtx_temporal_history();
             for f in 0..24 {
-                let save = if f == 23 { Some(p_sh_rtx.as_path()) } else { None };
-                let _ = r.render_production_rtx_frame(&self.ctx, &cam_shared, 512, 512, RayBudgetPreset::HighQuality, true, false, save)?;
+                let save = if f == 23 {
+                    Some(p_sh_rtx.as_path())
+                } else {
+                    None
+                };
+                let _ = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam_shared,
+                    512,
+                    512,
+                    RayBudgetPreset::HighQuality,
+                    true,
+                    false,
+                    save,
+                )?;
             }
             r.clear_rtx_hdri_environment();
         }
-        let mut pt_scene = engine_render::path_tracer::build_pt_scene_from_world(&self.ctx, &cam_shared, 16_384);
+        let mut pt_scene =
+            engine_render::path_tracer::build_pt_scene_from_world(&self.ctx, &cam_shared, 16_384);
         let _ = pt_scene.load_hdri(shared_hdri, 0.0, 1.0);
         let pt_t0 = Instant::now();
         pt_scene.render_to_png(&p_sh_pt, 512, 512, 64, 5, 1.05, ToneMapperKind::AgX)?;
@@ -3517,14 +6083,24 @@ impl ShowcaseApp {
             r.reset_rtx_temporal_history();
         }
         let mut cam_bench = Camera::default();
-        let _ = mandato33_slices::build_slice_04_forest_cottage_nature(&self.ctx, &user_dir, &mut cam_bench);
+        let _ = mandato33_slices::build_slice_04_forest_cottage_nature(
+            &self.ctx,
+            &user_dir,
+            &mut cam_bench,
+        );
         let mut scale_benchmarks = Vec::new();
         let mut csv_rows = vec![
-            "tier,source_triangles,resolution,mode,avg_gpu_ms,fps,draw_calls,vram_mb,contaminated".to_string(),
+            "tier,source_triangles,resolution,mode,avg_gpu_ms,fps,draw_calls,vram_mb,contaminated"
+                .to_string(),
         ];
-        for (res_label, rw, rh) in [("1080p", 1920u32, 1080u32), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
+        for (res_label, rw, rh) in [
+            ("1080p", 1920u32, 1080u32),
+            ("1440p", 2560, 1440),
+            ("4K", 3840, 2160),
+        ] {
             let r = self.renderer.as_mut().unwrap();
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 3, 6, None)?;
+            let m =
+                r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 3, 6, None)?;
             scale_benchmarks.push(json!({
                 "tier": "1.67M_real_forest_cottage",
                 "source_triangles": forest_manifest.total_source_triangles,
@@ -3538,13 +6114,24 @@ impl ShowcaseApp {
             }));
             csv_rows.push(format!(
                 "1.67M_real_forest_cottage,{},{},Raster_Native,{:.3},{:.1},{},{:.2},{}",
-                forest_manifest.total_source_triangles, res_label, m.avg_gpu_ms, m.effective_gpu_fps, m.draw_calls, m.vram_allocated_mb, contaminated
+                forest_manifest.total_source_triangles,
+                res_label,
+                m.avg_gpu_ms,
+                m.effective_gpu_fps,
+                m.draw_calls,
+                m.vram_allocated_mb,
+                contaminated
             ));
         }
         // Duplicate the 1.67M real cottage+tree scene x3 into a 5.02M-triangle instanced village!
         {
             let mut w = self.ctx.world.write();
-            let existing: Vec<Entity> = w.entities.values().filter(|e| e.mesh.is_some()).cloned().collect();
+            let existing: Vec<Entity> = w
+                .entities
+                .values()
+                .filter(|e| e.mesh.is_some())
+                .cloned()
+                .collect();
             for offset_x in [-18.0f32, 18.0f32] {
                 for e in &existing {
                     let mut dup = Entity::new(format!("{}_inst_{}", e.name, offset_x as i32));
@@ -3559,7 +6146,8 @@ impl ShowcaseApp {
         let tris_5m = forest_manifest.total_source_triangles * 3;
         for (res_label, rw, rh) in [("1080p", 1920u32, 1080u32), ("1440p", 2560, 1440)] {
             let r = self.renderer.as_mut().unwrap();
-            let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 2, 4, None)?;
+            let m =
+                r.benchmark_offscreen_raster_native(&self.ctx, &cam_bench, rw, rh, 2, 4, None)?;
             scale_benchmarks.push(json!({
                 "tier": "5.02M_real_instanced_village",
                 "source_triangles": tris_5m,
@@ -3573,9 +6161,18 @@ impl ShowcaseApp {
             }));
             csv_rows.push(format!(
                 "5.02M_real_instanced_village,{},{},Raster_Native,{:.3},{:.1},{},{:.2},{}",
-                tris_5m, res_label, m.avg_gpu_ms, m.effective_gpu_fps, m.draw_calls, m.vram_allocated_mb, contaminated
+                tris_5m,
+                res_label,
+                m.avg_gpu_ms,
+                m.effective_gpu_fps,
+                m.draw_calls,
+                m.vram_allocated_mb,
+                contaminated
             ));
-            eprintln!("[Mandato33][Bench] 5.02M {} -> {:.2} ms ({:.1} FPS)", res_label, m.avg_gpu_ms, m.effective_gpu_fps);
+            eprintln!(
+                "[Mandato33][Bench] 5.02M {} -> {:.2} ms ({:.1} FPS)",
+                res_label, m.avg_gpu_ms, m.effective_gpu_fps
+            );
         }
 
         // 6. WS27 — Genuine Timed Long-Running GPU Soak Test (`soak_minutes`)
@@ -3591,7 +6188,8 @@ impl ShowcaseApp {
         let mut nan_inf_pixels = 0u64;
         let mut vram_samples = Vec::new();
         let mut soak_cam = Camera::default();
-        let _ = mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut soak_cam);
+        let _ =
+            mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut soak_cam);
         let mut active_slice = 0usize;
         while soak_t0.elapsed().as_secs_f64() < target_secs {
             if soak_frames > 0 && soak_frames % 120 == 0 {
@@ -3602,23 +6200,52 @@ impl ShowcaseApp {
                     r.reset_rtx_temporal_history();
                 }
                 match active_slice {
-                    0 => { let _ = mandato33_slices::build_slice_01_urban_realistic(&self.ctx, &user_dir, &mut soak_cam); }
-                    1 => { let _ = mandato33_slices::build_slice_02_furnished_apartment(&self.ctx, &user_dir, &mut soak_cam); }
-                    _ => { let _ = mandato33_slices::build_slice_03_automotive_scifi_showroom(&self.ctx, &user_dir, &mut soak_cam); }
+                    0 => {
+                        let _ = mandato33_slices::build_slice_01_urban_realistic(
+                            &self.ctx,
+                            &user_dir,
+                            &mut soak_cam,
+                        );
+                    }
+                    1 => {
+                        let _ = mandato33_slices::build_slice_02_furnished_apartment(
+                            &self.ctx,
+                            &user_dir,
+                            &mut soak_cam,
+                        );
+                    }
+                    _ => {
+                        let _ = mandato33_slices::build_slice_03_automotive_scifi_showroom(
+                            &self.ctx,
+                            &user_dir,
+                            &mut soak_cam,
+                        );
+                    }
                 }
             }
             let r = self.renderer.as_mut().unwrap();
             let angle = (soak_frames as f32) * 0.03;
             soak_cam.position.x += angle.cos() * 0.002;
             let cur_vram = if r.rt_hw_enabled && (soak_frames % 4 == 0) {
-                let m = r.render_production_rtx_frame(&self.ctx, &soak_cam, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &soak_cam,
+                    1280,
+                    720,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
                 if soak_frames % 60 == 0 {
                     let (_, _, bad) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 4)?;
                     nan_inf_pixels += bad as u64;
                 }
                 m.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
             } else {
-                let rm = r.benchmark_offscreen_raster_native(&self.ctx, &soak_cam, 1280, 720, 0, 1, None)?;
+                let rm = r.benchmark_offscreen_raster_native(
+                    &self.ctx, &soak_cam, 1280, 720, 0, 1, None,
+                )?;
                 rm.vram_allocated_mb
             };
             if soak_frames % 30 == 0 {
@@ -3638,9 +6265,18 @@ impl ShowcaseApp {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_else(|| "nvidia-smi unavailable".to_string());
 
-        let vram_start = vram_samples.first().and_then(|v| v["vram_mb"].as_f64()).unwrap_or(0.0);
-        let vram_end = vram_samples.last().and_then(|v| v["vram_mb"].as_f64()).unwrap_or(0.0);
-        let vram_peak = vram_samples.iter().filter_map(|v| v["vram_mb"].as_f64()).fold(0.0f64, f64::max);
+        let vram_start = vram_samples
+            .first()
+            .and_then(|v| v["vram_mb"].as_f64())
+            .unwrap_or(0.0);
+        let vram_end = vram_samples
+            .last()
+            .and_then(|v| v["vram_mb"].as_f64())
+            .unwrap_or(0.0);
+        let vram_peak = vram_samples
+            .iter()
+            .filter_map(|v| v["vram_mb"].as_f64())
+            .fold(0.0f64, f64::max);
 
         let master = json!({
             "mandato": "MANDATO_33_FULL_GPU_VALIDATION_AND_BENCHMARK_SUITE",
@@ -3692,8 +6328,14 @@ impl ShowcaseApp {
                 "unexecuted_long_tiers": ["30m", "60m", "4h", "8h — NOT EXECUTED IN THIS SESSION"],
             }
         });
-        std::fs::write(out_dir.join("mandato33_full_suite_report.json"), serde_json::to_string_pretty(&master)?)?;
-        std::fs::write(out_dir.join("mandato33_large_scale_benchmarks.csv"), csv_rows.join("\n"))?;
+        std::fs::write(
+            out_dir.join("mandato33_full_suite_report.json"),
+            serde_json::to_string_pretty(&master)?,
+        )?;
+        std::fs::write(
+            out_dir.join("mandato33_large_scale_benchmarks.csv"),
+            csv_rows.join("\n"),
+        )?;
         println!("{}", serde_json::to_string_pretty(&master)?);
         Ok(())
     }
@@ -3709,9 +6351,14 @@ impl ShowcaseApp {
         for idx in 0..production_slices::PRODUCTION_SHOWCASES.len() {
             let (slug, title) = production_slices::PRODUCTION_SHOWCASES[idx];
             let mut base_cam = Camera::default();
-            let manifest = production_slices::build_production_showcase(&self.ctx, idx, &mut base_cam);
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            let manifest =
+                production_slices::build_production_showcase(&self.ctx, idx, &mut base_cam);
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             r.settings.tone_mapper = ToneMapperKind::AgX;
             r.settings.exposure = 1.05;
 
@@ -3719,7 +6366,15 @@ impl ShowcaseApp {
             let angles = production_slices::showcase_three_angles(&base_cam);
             for (ang_idx, (ang_lbl, cam)) in angles.iter().enumerate() {
                 let ras_name = format!("{slug}_{ang_lbl}_raster_1080p.png");
-                let m_ras = r.benchmark_offscreen_raster_native(&self.ctx, cam, 1920, 1080, 2, 4, Some(&shots_dir.join(&ras_name)))?;
+                let m_ras = r.benchmark_offscreen_raster_native(
+                    &self.ctx,
+                    cam,
+                    1920,
+                    1080,
+                    2,
+                    4,
+                    Some(&shots_dir.join(&ras_name)),
+                )?;
                 let mut rtx_ms = 0.0f64;
                 let mut rtx_name = None;
                 // Capture full 1080p RTX on the hero angle of all 12 showcases (and all 3 angles on core slices)
@@ -3728,8 +6383,21 @@ impl ShowcaseApp {
                     r.reset_rtx_temporal_history();
                     let mut last = None;
                     for f in 0..20 {
-                        let save = if f == 19 { Some(shots_dir.join(&rn)) } else { None };
-                        last = Some(r.render_production_rtx_frame(&self.ctx, cam, 1920, 1080, RayBudgetPreset::Balanced, true, false, save.as_deref())?);
+                        let save = if f == 19 {
+                            Some(shots_dir.join(&rn))
+                        } else {
+                            None
+                        };
+                        last = Some(r.render_production_rtx_frame(
+                            &self.ctx,
+                            cam,
+                            1920,
+                            1080,
+                            RayBudgetPreset::Balanced,
+                            true,
+                            false,
+                            save.as_deref(),
+                        )?);
                     }
                     rtx_ms = last.map_or(0.0, |lm| lm.gpu_total_ms);
                     rtx_name = Some(rn);
@@ -3756,7 +6424,10 @@ impl ShowcaseApp {
             "total_showcases": showcase_reports.len(),
             "showcases": showcase_reports,
         });
-        std::fs::write(out_dir.join("mandato32_production_showcases.json"), serde_json::to_string_pretty(&out)?)?;
+        std::fs::write(
+            out_dir.join("mandato32_production_showcases.json"),
+            serde_json::to_string_pretty(&out)?,
+        )?;
         println!("{}", serde_json::to_string_pretty(&out)?);
         Ok(())
     }
@@ -3785,15 +6456,29 @@ impl ShowcaseApp {
         let mut tsr_rows = Vec::new();
 
         // 2. Benchmark 3 Real-World Asset Workloads across 1080p, 1440p, 4K
-        for &(scene_idx, label) in &[(0usize, "Apartment_Real3D"), (8, "Automotive_115K_Real3D"), (9, "Character_102K_Real3D")] {
+        for &(scene_idx, label) in &[
+            (0usize, "Apartment_Real3D"),
+            (8, "Automotive_115K_Real3D"),
+            (9, "Character_102K_Real3D"),
+        ] {
             let mut cam = Camera::default();
-            let manifest = production_slices::build_production_showcase(&self.ctx, scene_idx, &mut cam);
-            let r = self.renderer.as_mut().ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
-            r.settings.apply_graphics_profile(GraphicsProfileKind::Ultra);
+            let manifest =
+                production_slices::build_production_showcase(&self.ctx, scene_idx, &mut cam);
+            let r = self
+                .renderer
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("renderer missing"))?;
+            r.settings
+                .apply_graphics_profile(GraphicsProfileKind::Ultra);
             r.settings.tone_mapper = ToneMapperKind::AgX;
 
-            for &(res_lbl, rw, rh) in &[("1080p", 1920u32, 1080u32), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
-                let m = r.benchmark_offscreen_raster_native(&self.ctx, &cam, rw, rh, 3, 12, None)?;
+            for &(res_lbl, rw, rh) in &[
+                ("1080p", 1920u32, 1080u32),
+                ("1440p", 2560, 1440),
+                ("4K", 3840, 2160),
+            ] {
+                let m =
+                    r.benchmark_offscreen_raster_native(&self.ctx, &cam, rw, rh, 3, 12, None)?;
                 csv_rows.push(format!(
                     "{label},RasterNative,{res_lbl},{rw},{rh},{rw},{rh},false,{},{},{},0,{:.4},{:.4},{:.4},{:.4},{:.2},{:.2},{:.2}",
                     manifest.total_entities, m.triangles_submitted, m.draw_calls,
@@ -3807,15 +6492,36 @@ impl ShowcaseApp {
 
             // Benchmark Native RTX & True Temporal DragonTSR on the 115K Automotive Real3D scene
             if r.rt_hw_enabled && scene_idx == 8 {
-                for &(res_lbl, rw, rh) in &[("1080p_Native", 1920u32, 1080u32), ("1440p_Native", 2560, 1440)] {
+                for &(res_lbl, rw, rh) in &[
+                    ("1080p_Native", 1920u32, 1080u32),
+                    ("1440p_Native", 2560, 1440),
+                ] {
                     r.reset_rtx_temporal_history();
                     for _ in 0..6 {
-                        let _ = r.render_production_rtx_frame(&self.ctx, &cam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                        let _ = r.render_production_rtx_frame(
+                            &self.ctx,
+                            &cam,
+                            rw,
+                            rh,
+                            RayBudgetPreset::Performance1Spp,
+                            true,
+                            false,
+                            None,
+                        )?;
                     }
                     let mut samples = Vec::new();
                     let mut last_m = None;
                     for _ in 0..10 {
-                        let m = r.render_production_rtx_frame(&self.ctx, &cam, rw, rh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                        let m = r.render_production_rtx_frame(
+                            &self.ctx,
+                            &cam,
+                            rw,
+                            rh,
+                            RayBudgetPreset::Performance1Spp,
+                            true,
+                            false,
+                            None,
+                        )?;
                         samples.push(m.gpu_total_ms);
                         last_m = Some(m);
                     }
@@ -3839,19 +6545,46 @@ impl ShowcaseApp {
                 }
 
                 for &(lbl, ow, oh, scale) in &[
-                    ("1440p_TemporalTSR_Quality_67pct", 2560u32, 1440u32, 0.667f32),
+                    (
+                        "1440p_TemporalTSR_Quality_67pct",
+                        2560u32,
+                        1440u32,
+                        0.667f32,
+                    ),
                     ("4K_TemporalTSR_Perf_50pct", 3840, 2160, 0.50),
                 ] {
                     r.reset_rtx_temporal_history();
                     for _ in 0..6 {
-                        let _ = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &cam, ow, oh, scale, 0.22, RayBudgetPreset::Performance1Spp, None)?;
+                        let _ = r.render_production_rtx_tsr_reconstructed_frame(
+                            &self.ctx,
+                            &cam,
+                            ow,
+                            oh,
+                            scale,
+                            0.22,
+                            RayBudgetPreset::Performance1Spp,
+                            None,
+                        )?;
                     }
                     let mut samples = Vec::new();
                     let mut tsr_pass_sum = 0.0f64;
                     let mut last_tm = None;
                     for i in 0..10 {
-                        let save = if i == 9 { Some(shots_dir.join(format!("auto_{lbl}.png"))) } else { None };
-                        let tm = r.render_production_rtx_tsr_reconstructed_frame(&self.ctx, &cam, ow, oh, scale, 0.22, RayBudgetPreset::Performance1Spp, save.as_deref())?;
+                        let save = if i == 9 {
+                            Some(shots_dir.join(format!("auto_{lbl}.png")))
+                        } else {
+                            None
+                        };
+                        let tm = r.render_production_rtx_tsr_reconstructed_frame(
+                            &self.ctx,
+                            &cam,
+                            ow,
+                            oh,
+                            scale,
+                            0.22,
+                            RayBudgetPreset::Performance1Spp,
+                            save.as_deref(),
+                        )?;
                         samples.push(tm.gpu_total_ms);
                         tsr_pass_sum += tm.gpu_tsr_reconstruct_ms;
                         last_tm = Some(tm);
@@ -3862,7 +6595,8 @@ impl ShowcaseApp {
                     let p50 = samples[samples.len() / 2];
                     let p95 = samples[(samples.len() * 95 / 100).min(samples.len() - 1)];
                     let p99 = samples[samples.len() - 1];
-                    let vram_mb = ltm.internal_metrics.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
+                    let vram_mb = ltm.internal_metrics.device_local_vram_bytes as f64
+                        / (1024.0 * 1024.0)
                         + ((ow as u64 * oh as u64 * 8) as f64 / (1024.0 * 1024.0)); // out + persistent history
                     csv_rows.push(format!(
                         "{label},TemporalDragonTSR,{lbl},{},{},{ow},{oh},true,{},{},2,{},{:.4},{:.4},{:.4},{:.4},{:.2},{:.2},{:.2}",
@@ -3888,19 +6622,61 @@ impl ShowcaseApp {
         // 3. Path Tracer Reference: 64 SPP Raw vs 64 SPP Denoised vs 256 SPP Raw vs 256 SPP Denoised (`WS10`)
         let pt_scene = build_cornell_box_scene();
         let mut pt_acc = engine_render::path_tracer::PtProgressiveAccumulator::new(256, 256);
-        pt_acc.accumulate_step(&pt_scene, engine_render::path_tracer::PtCameraMediumConfig::default(), 64, 5);
+        pt_acc.accumulate_step(
+            &pt_scene,
+            engine_render::path_tracer::PtCameraMediumConfig::default(),
+            64,
+            5,
+        );
         let pt64_raw = pt_acc.resolve_rgba8(1.05, ToneMapperKind::AgX, false);
         let pt64_den = pt_acc.resolve_rgba8(1.05, ToneMapperKind::AgX, true);
-        image::save_buffer_with_format(shots_dir.join("pt_cornell_64spp_raw.png"), &pt64_raw, 256, 256, image::ColorType::Rgba8, image::ImageFormat::Png)?;
-        image::save_buffer_with_format(shots_dir.join("pt_cornell_64spp_denoised.png"), &pt64_den, 256, 256, image::ColorType::Rgba8, image::ImageFormat::Png)?;
-        pt_acc.accumulate_step(&pt_scene, engine_render::path_tracer::PtCameraMediumConfig::default(), 192, 5); // total = 256 SPP!
+        image::save_buffer_with_format(
+            shots_dir.join("pt_cornell_64spp_raw.png"),
+            &pt64_raw,
+            256,
+            256,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )?;
+        image::save_buffer_with_format(
+            shots_dir.join("pt_cornell_64spp_denoised.png"),
+            &pt64_den,
+            256,
+            256,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )?;
+        pt_acc.accumulate_step(
+            &pt_scene,
+            engine_render::path_tracer::PtCameraMediumConfig::default(),
+            192,
+            5,
+        ); // total = 256 SPP!
         let pt256_raw = pt_acc.resolve_rgba8(1.05, ToneMapperKind::AgX, false);
         let pt256_den = pt_acc.resolve_rgba8(1.05, ToneMapperKind::AgX, true);
-        image::save_buffer_with_format(shots_dir.join("pt_cornell_256spp_raw.png"), &pt256_raw, 256, 256, image::ColorType::Rgba8, image::ImageFormat::Png)?;
-        image::save_buffer_with_format(shots_dir.join("pt_cornell_256spp_denoised.png"), &pt256_den, 256, 256, image::ColorType::Rgba8, image::ImageFormat::Png)?;
+        image::save_buffer_with_format(
+            shots_dir.join("pt_cornell_256spp_raw.png"),
+            &pt256_raw,
+            256,
+            256,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )?;
+        image::save_buffer_with_format(
+            shots_dir.join("pt_cornell_256spp_denoised.png"),
+            &pt256_den,
+            256,
+            256,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )?;
         let pt_cmp = engine_render::visual_regression::compare_rgba8_images(
-            &pt256_den, &pt64_den, 256, 256,
-            engine_render::visual_regression::VisualRegressionTolerance::default(), None,
+            &pt256_den,
+            &pt64_den,
+            256,
+            256,
+            engine_render::visual_regression::VisualRegressionTolerance::default(),
+            None,
         )?;
         let pt_ssim = compute_ssim_rgba8(&pt256_den, &pt64_den);
 
@@ -3909,24 +6685,64 @@ impl ShowcaseApp {
         let _ = production_slices::build_production_showcase(&self.ctx, 0, &mut cam_a);
         let r = self.renderer.as_mut().unwrap();
         let vram_init = if r.rt_hw_enabled {
-            r.render_production_rtx_frame(&self.ctx, &cam_a, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
-        } else { 0.0 };
+            r.render_production_rtx_frame(
+                &self.ctx,
+                &cam_a,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?
+            .device_local_vram_bytes as f64
+                / (1024.0 * 1024.0)
+        } else {
+            0.0
+        };
         let mut cam_heavy = Camera::default();
         let _ = production_slices::build_production_showcase(&self.ctx, 8, &mut cam_heavy);
         let vram_peak = if r.rt_hw_enabled {
-            r.render_production_rtx_frame(&self.ctx, &cam_heavy, 2560, 1440, RayBudgetPreset::Performance1Spp, true, false, None)?.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
-        } else { 0.0 };
+            r.render_production_rtx_frame(
+                &self.ctx,
+                &cam_heavy,
+                2560,
+                1440,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?
+            .device_local_vram_bytes as f64
+                / (1024.0 * 1024.0)
+        } else {
+            0.0
+        };
         let _ = production_slices::build_production_showcase(&self.ctx, 0, &mut cam_a);
         let vram_return = if r.rt_hw_enabled {
-            r.render_production_rtx_frame(&self.ctx, &cam_a, 1280, 720, RayBudgetPreset::Performance1Spp, true, false, None)?.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
-        } else { 0.0 };
+            r.render_production_rtx_frame(
+                &self.ctx,
+                &cam_a,
+                1280,
+                720,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?
+            .device_local_vram_bytes as f64
+                / (1024.0 * 1024.0)
+        } else {
+            0.0
+        };
 
         // 5. DragonVault Real-World Production Manifest Indexing Audit (`WS22`)
         let mut vault = engine_assets::dragonvault::open_expanded_dragonvault(None)?;
         let prod_indexed = engine_assets::dragonvault::index_production_manifest_into_vault(
             &mut vault,
             std::path::Path::new("assets/manifests/mandato32_production_assets.json"),
-        ).unwrap_or(0);
+        )
+        .unwrap_or(0);
         let vault_audit = engine_assets::dragonvault::audit_dragonvault_catalog_quality(&vault);
 
         let master = json!({
@@ -3954,8 +6770,14 @@ impl ShowcaseApp {
             },
             "vulkan_validation_layers": "BLOCKED_HOST_WINDOWS_UAC (Khronos SDK installer requires interactive admin elevation)",
         });
-        std::fs::write(out_dir.join("mandato32_realworld_benchmarks.json"), serde_json::to_string_pretty(&master)?)?;
-        std::fs::write(out_dir.join("mandato32_realworld_benchmarks.csv"), csv_rows.join("\n"))?;
+        std::fs::write(
+            out_dir.join("mandato32_realworld_benchmarks.json"),
+            serde_json::to_string_pretty(&master)?,
+        )?;
+        std::fs::write(
+            out_dir.join("mandato32_realworld_benchmarks.csv"),
+            csv_rows.join("\n"),
+        )?;
         println!("{}", serde_json::to_string_pretty(&master)?);
         Ok(())
     }
@@ -3982,15 +6804,26 @@ impl ShowcaseApp {
         while start.elapsed().as_secs_f64() < target_secs {
             if iter % 30 == 0 {
                 let s_idx = ((iter / 30) as usize) % production_slices::PRODUCTION_SHOWCASES.len();
-                let _ = production_slices::build_production_showcase(&self.ctx, s_idx, &mut cur_cam);
+                let _ =
+                    production_slices::build_production_showcase(&self.ctx, s_idx, &mut cur_cam);
                 scene_switches += 1;
             }
             if iter % 45 == 0 {
                 let mut mg = engine_render::material_graph::MaterialGraph::new("MG_M32TimedSoak");
-                let c = mg.add_node("Base", [0.0, 0.0], engine_render::material_graph::MaterialNodeKind::ColorConstant([0.55, 0.42, 0.35]));
+                let c = mg.add_node(
+                    "Base",
+                    [0.0, 0.0],
+                    engine_render::material_graph::MaterialNodeKind::ColorConstant([
+                        0.55, 0.42, 0.35,
+                    ]),
+                );
                 mg.base_color_input = Some(c);
                 let wgsl = mg.generate_wgsl()?;
-                let spv = engine_render::shaders::compile_wgsl_to_spirv(&wgsl, "eval_material_graph", engine_render::shaders::ShaderStage::Compute)?;
+                let spv = engine_render::shaders::compile_wgsl_to_spirv(
+                    &wgsl,
+                    "eval_material_graph",
+                    engine_render::shaders::ShaderStage::Compute,
+                )?;
                 anyhow::ensure!(!spv.is_empty(), "Timed soak SPIR-V empty");
                 shader_recompiles += 1;
             }
@@ -4009,14 +6842,24 @@ impl ShowcaseApp {
 
             let r = self.renderer.as_mut().unwrap();
             let cur_vram_mb = if r.rt_hw_enabled && (iter % 2 == 0) {
-                let m = r.render_production_rtx_frame(&self.ctx, &cam, sw, sh, RayBudgetPreset::Performance1Spp, true, false, None)?;
+                let m = r.render_production_rtx_frame(
+                    &self.ctx,
+                    &cam,
+                    sw,
+                    sh,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
+                )?;
                 if iter % 40 == 0 {
                     let (_, _, bad) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 4)?;
                     nan_inf_total += bad;
                 }
                 m.device_local_vram_bytes as f64 / (1024.0 * 1024.0)
             } else {
-                let rm = r.benchmark_offscreen_raster_native(&self.ctx, &cam, sw, sh, 0, 1, None)?;
+                let rm =
+                    r.benchmark_offscreen_raster_native(&self.ctx, &cam, sw, sh, 0, 1, None)?;
                 rm.vram_allocated_mb
             };
 
@@ -4038,7 +6881,10 @@ impl ShowcaseApp {
             }
             iter += 1;
         }
-        anyhow::ensure!(nan_inf_total == 0, "Detected {nan_inf_total} NaN/Inf pixels in timed soak!");
+        anyhow::ensure!(
+            nan_inf_total == 0,
+            "Detected {nan_inf_total} NaN/Inf pixels in timed soak!"
+        );
 
         let report = json!({
             "mandato": "MANDATO_32_WS27_TIMED_SOAK_REPORT",
@@ -4056,7 +6902,10 @@ impl ShowcaseApp {
             "checkpoints": checkpoints,
             "passed": true,
         });
-        std::fs::write(out_dir.join("mandato32_timed_soak_report.json"), serde_json::to_string_pretty(&report)?)?;
+        std::fs::write(
+            out_dir.join("mandato32_timed_soak_report.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         Ok(())
     }
@@ -4083,32 +6932,164 @@ impl ShowcaseApp {
         r.settings.color_grading = ColorGradingPreset::Cinematic.to_settings();
 
         let cb_full_stats = r.render_scene_hardware_rtx(
-            &self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 6, 4,
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            6,
+            4,
             Some(&out_dir.join("scene_01_cornell_box_rtx.png")),
         )?;
         // §8 Hardware RT Debug Views
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitMiss, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_01_hit_miss.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitDistance, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_02_hit_distance.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::HitNormal, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_03_hit_normal.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::InstanceId, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("rt_debug_04_instance_id.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::HitMiss,
+            RT_FLAGS_ALL,
+            1,
+            1,
+            Some(&out_dir.join("rt_debug_01_hit_miss.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::HitDistance,
+            RT_FLAGS_ALL,
+            1,
+            1,
+            Some(&out_dir.join("rt_debug_02_hit_distance.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::HitNormal,
+            RT_FLAGS_ALL,
+            1,
+            1,
+            Some(&out_dir.join("rt_debug_03_hit_normal.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::InstanceId,
+            RT_FLAGS_ALL,
+            1,
+            1,
+            Some(&out_dir.join("rt_debug_04_instance_id.png")),
+        )?;
 
         // §4 Lighting Contribution Audit Buffers
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::DirectOnly, RT_FLAGS_ALL, 1, 4, Some(&out_dir.join("audit_01_direct_only.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::IndirectDiffuseOnly, RT_FLAGS_ALL, 6, 2, Some(&out_dir.join("audit_02_indirect_diffuse_gi.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::IndirectSpecularOnly, RT_FLAGS_ALL, 2, 2, Some(&out_dir.join("audit_03_indirect_specular_rt.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::ShadowVisibilityOnly, RT_FLAGS_ALL, 1, 4, Some(&out_dir.join("audit_04_shadow_visibility.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::ContactAoOnly, RT_FLAGS_ALL, 1, 1, Some(&out_dir.join("audit_05_contact_ao.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::DirectOnly,
+            RT_FLAGS_ALL,
+            1,
+            4,
+            Some(&out_dir.join("audit_01_direct_only.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::IndirectDiffuseOnly,
+            RT_FLAGS_ALL,
+            6,
+            2,
+            Some(&out_dir.join("audit_02_indirect_diffuse_gi.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::IndirectSpecularOnly,
+            RT_FLAGS_ALL,
+            2,
+            2,
+            Some(&out_dir.join("audit_03_indirect_specular_rt.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::ShadowVisibilityOnly,
+            RT_FLAGS_ALL,
+            1,
+            4,
+            Some(&out_dir.join("audit_04_shadow_visibility.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::ContactAoOnly,
+            RT_FLAGS_ALL,
+            1,
+            1,
+            Some(&out_dir.join("audit_05_contact_ao.png")),
+        )?;
 
         // §23 Same-camera Scientific Ablations on Cornell Box
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_GI, 1, 4, Some(&out_dir.join("ab_01_cornell_gi_off.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &cb_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_CONTACT_AO, 6, 4, Some(&out_dir.join("ab_02_cornell_contact_ao_off.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL & !RT_FLAG_GI,
+            1,
+            4,
+            Some(&out_dir.join("ab_01_cornell_gi_off.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &cb_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL & !RT_FLAG_CONTACT_AO,
+            6,
+            4,
+            Some(&out_dir.join("ab_02_cornell_contact_ao_off.png")),
+        )?;
         // Same-camera Raster (with fixed AgX Outset + ray-AABB GI!)
         r.settings.apply_graphics_profile(GraphicsProfileKind::High);
-        for _ in 0..3 { let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0); }
-        r.request_screenshot_png(&self.ctx, &out_dir.join("ab_03_cornell_raster_agx_fixed.png"))?;
-        for _ in 0..3 { let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0); }
+        for _ in 0..3 {
+            let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0);
+        }
+        r.request_screenshot_png(
+            &self.ctx,
+            &out_dir.join("ab_03_cornell_raster_agx_fixed.png"),
+        )?;
+        for _ in 0..3 {
+            let _ = r.render_frame(&self.ctx, &cb_cam, None, None, &[], 1.0, 1.0 / 60.0);
+        }
         // Same-scene DragonPath CPU Reference (48 SPP)
-        build_cornell_box_scene().render_to_png(&out_dir.join("ab_04_cornell_dragonpath_cpu_ref.png"), 512, 512, 48, 5, 1.0, ToneMapperKind::AgX)?;
+        build_cornell_box_scene().render_to_png(
+            &out_dir.join("ab_04_cornell_dragonpath_cpu_ref.png"),
+            512,
+            512,
+            48,
+            5,
+            1.0,
+            ToneMapperKind::AgX,
+        )?;
 
         // 2. MATERIAL STUDIO — 20 Official Reference PBR Materials (§15)
         build_environment(&self.ctx, 10, &mut self.camera);
@@ -4118,7 +7099,17 @@ impl ShowcaseApp {
             DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
         }
         r.settings.tone_mapper = ToneMapperKind::AgX;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &mat_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_02_material_studio_20pbr_rtx.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &mat_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_02_material_studio_20pbr_rtx.png")),
+        )?;
 
         // 3. REFLECTION ROOM WITH OFF-SCREEN OBJECTS BEHIND THE CAMERA (§9 Proof of Real RT!)
         build_environment(&self.ctx, 11, &mut self.camera);
@@ -4129,18 +7120,49 @@ impl ShowcaseApp {
         }
         r.settings.tone_mapper = ToneMapperKind::AgX;
         r.settings.sun_intensity = 0.25;
-        let refl_on_stats = r.render_scene_hardware_rtx(&self.ctx, &refl_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_03_reflection_room_rt_on_offscreen.png")))?;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &refl_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL & !RT_FLAG_REFLECTIONS, 4, 3, Some(&out_dir.join("ab_05_reflection_room_rt_off.png")))?;
+        let refl_on_stats = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &refl_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_03_reflection_room_rt_on_offscreen.png")),
+        )?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &refl_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL & !RT_FLAG_REFLECTIONS,
+            4,
+            3,
+            Some(&out_dir.join("ab_05_reflection_room_rt_off.png")),
+        )?;
 
         // 4. SURVIVAL HORROR CORRIDOR (§22)
         build_environment(&self.ctx, 0, &mut self.camera);
         let hor_cam = self.camera.clone();
         {
             let mut w = self.ctx.world.write();
-            DirectionalLightingPreset::SurvivalHorrorInterior.apply_to_world(&mut w, &mut r.settings);
+            DirectionalLightingPreset::SurvivalHorrorInterior
+                .apply_to_world(&mut w, &mut r.settings);
         }
         r.settings.sun_intensity = 0.0;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &hor_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_04_survival_horror_corridor_rtx.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &hor_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_04_survival_horror_corridor_rtx.png")),
+        )?;
 
         // 5. AUTOMOTIVE SHOWROOM WITH DETAILED SPORT COUPE (§16, §22)
         build_environment(&self.ctx, 5, &mut self.camera);
@@ -4151,7 +7173,17 @@ impl ShowcaseApp {
         }
         r.settings.sun_intensity = 0.35;
         r.settings.tone_mapper = ToneMapperKind::AgX;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &car_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_05_automotive_showroom_rtx.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &car_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_05_automotive_showroom_rtx.png")),
+        )?;
 
         // 6. PALERMO MEDITERRANEAN ANIME STREET 60m (§16, §19, §22)
         build_environment(&self.ctx, 3, &mut self.camera);
@@ -4161,7 +7193,17 @@ impl ShowcaseApp {
             DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
         }
         r.settings.tone_mapper = ToneMapperKind::AgX;
-        let pal_stats = r.render_scene_hardware_rtx(&self.ctx, &pal_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_06_palermo_mediterranean_street_rtx.png")))?;
+        let pal_stats = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &pal_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_06_palermo_mediterranean_street_rtx.png")),
+        )?;
 
         // 7. CHARACTER STUDIO (§22)
         build_environment(&self.ctx, 6, &mut self.camera);
@@ -4171,7 +7213,17 @@ impl ShowcaseApp {
             DirectionalLightingPreset::WarmInterior.apply_to_world(&mut w, &mut r.settings);
         }
         r.settings.sun_intensity = 0.30;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &char_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_07_character_studio_rtx.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &char_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_07_character_studio_rtx.png")),
+        )?;
 
         // 8. NIGHT & RAIN LABORATORY (§22)
         build_environment(&self.ctx, 4, &mut self.camera);
@@ -4181,7 +7233,17 @@ impl ShowcaseApp {
             DirectionalLightingPreset::RainyNight.apply_to_world(&mut w, &mut r.settings);
         }
         r.settings.sun_intensity = 0.08;
-        let _ = r.render_scene_hardware_rtx(&self.ctx, &rain_cam, capture_w, capture_h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 4, 3, Some(&out_dir.join("scene_08_night_rain_lab_rtx.png")))?;
+        let _ = r.render_scene_hardware_rtx(
+            &self.ctx,
+            &rain_cam,
+            capture_w,
+            capture_h,
+            RtxDebugMode::FullPbrRt,
+            RT_FLAGS_ALL,
+            4,
+            3,
+            Some(&out_dir.join("scene_08_night_rain_lab_rtx.png")),
+        )?;
 
         // 9. VERIFIED PIXEL-BOUND RESOLUTION SCALING BENCHMARK: TRUE 1080p vs 1440p vs 4K HARDWARE RT (§20, §21)
         build_environment(&self.ctx, 3, &mut self.camera);
@@ -4191,14 +7253,38 @@ impl ShowcaseApp {
             DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
         }
         let mut rtx_res_bench = Vec::new();
-        for &(label, w, h) in &[("1080p", 1920u32, 1080u32), ("1440p", 2560u32, 1440u32), ("4K", 3840u32, 2160u32)] {
+        for &(label, w, h) in &[
+            ("1080p", 1920u32, 1080u32),
+            ("1440p", 2560u32, 1440u32),
+            ("4K", 3840u32, 2160u32),
+        ] {
             // Warmup 1 dispatch + 3 measured dispatches (real GPU hardware timestamps!)
-            let _ = r.render_scene_hardware_rtx(&self.ctx, &bench_cam, w, h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 2, 2, None)?;
+            let _ = r.render_scene_hardware_rtx(
+                &self.ctx,
+                &bench_cam,
+                w,
+                h,
+                RtxDebugMode::FullPbrRt,
+                RT_FLAGS_ALL,
+                2,
+                2,
+                None,
+            )?;
             let mut total_ms = Vec::new();
             let mut rq_ms = Vec::new();
             let mut last_st = None;
             for _ in 0..3 {
-                let st = r.render_scene_hardware_rtx(&self.ctx, &bench_cam, w, h, RtxDebugMode::FullPbrRt, RT_FLAGS_ALL, 2, 2, None)?;
+                let st = r.render_scene_hardware_rtx(
+                    &self.ctx,
+                    &bench_cam,
+                    w,
+                    h,
+                    RtxDebugMode::FullPbrRt,
+                    RT_FLAGS_ALL,
+                    2,
+                    2,
+                    None,
+                )?;
                 total_ms.push(st.gpu_total_ms);
                 rq_ms.push(st.gpu_rt_rayquery_ms);
                 last_st = Some(st);
@@ -4228,7 +7314,11 @@ impl ShowcaseApp {
 
         // 10. RELIABLE 300-WARMUP + 2000-FRAME RASTER BENCHMARK WITH VERIFIED SWAPCHAIN EXTENT (§21)
         let (sc_w, sc_h) = r.swapchain_extent();
-        let win_sz = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
+        let win_sz = self
+            .window
+            .as_ref()
+            .map(|w| w.inner_size())
+            .unwrap_or_default();
         r.settings.apply_graphics_profile(GraphicsProfileKind::High);
         for _ in 0..300 {
             let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
@@ -4296,7 +7386,11 @@ impl ShowcaseApp {
         // Build Cornell Box / Multi-Bounce GI scene with fixed deterministic camera
         build_environment(&self.ctx, 13, &mut self.camera);
         let fixed_cam = self.camera.clone();
-        let render_and_capture = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<()> {
+        let render_and_capture = |r: &mut VulkanRenderer,
+                                  ctx: &EngineContext,
+                                  cam: &Camera,
+                                  fname: &str|
+         -> anyhow::Result<()> {
             let path = out_dir.join(fname);
             // Warm up 2 frames so GI probes & shadows settle
             for _ in 0..2 {
@@ -4314,7 +7408,12 @@ impl ShowcaseApp {
         r.settings.apply_graphics_profile(GraphicsProfileKind::High);
         r.settings.ab_comparison.enabled = true;
         r.settings.ab_comparison.divider_01 = 0.5;
-        render_and_capture(r, &self.ctx, &fixed_cam, "01_ab_split_legacy_vs_ultimate.png")?;
+        render_and_capture(
+            r,
+            &self.ctx,
+            &fixed_cam,
+            "01_ab_split_legacy_vs_ultimate.png",
+        )?;
         r.settings.ab_comparison.enabled = false;
 
         // 2b. GI OFF vs GI ON (exact same camera!)
@@ -4336,7 +7435,8 @@ impl ShowcaseApp {
         let car_cam = self.camera.clone();
         r.settings.apply_graphics_profile(GraphicsProfileKind::High);
         render_and_capture(r, &self.ctx, &car_cam, "06_raster_high.png")?;
-        r.settings.apply_graphics_profile(GraphicsProfileKind::RtxHybrid);
+        r.settings
+            .apply_graphics_profile(GraphicsProfileKind::RtxHybrid);
         render_and_capture(r, &self.ctx, &car_cam, "07_rtx_hybrid.png")?;
 
         // 2e. Directional Art Lighting: Golden Afternoon vs Survival Horror Interior!
@@ -4346,10 +7446,16 @@ impl ShowcaseApp {
             let mut w = self.ctx.world.write();
             DirectionalLightingPreset::GoldenAfternoon.apply_to_world(&mut w, &mut r.settings);
         }
-        render_and_capture(r, &self.ctx, &street_cam, "08_lighting_golden_afternoon.png")?;
+        render_and_capture(
+            r,
+            &self.ctx,
+            &street_cam,
+            "08_lighting_golden_afternoon.png",
+        )?;
         {
             let mut w = self.ctx.world.write();
-            DirectionalLightingPreset::SurvivalHorrorInterior.apply_to_world(&mut w, &mut r.settings);
+            DirectionalLightingPreset::SurvivalHorrorInterior
+                .apply_to_world(&mut w, &mut r.settings);
         }
         render_and_capture(r, &self.ctx, &street_cam, "09_lighting_horror_interior.png")?;
 
@@ -4357,9 +7463,18 @@ impl ShowcaseApp {
         build_environment(&self.ctx, 3, &mut self.camera);
         let bench_cam = self.camera.clone();
         let mut res_benchmarks = Vec::new();
-        for &(label, w, h) in &[("1080p", 1920u32, 1080u32), ("1440p", 2560u32, 1440u32), ("4K", 3840u32, 2160u32)] {
+        for &(label, w, h) in &[
+            ("1080p", 1920u32, 1080u32),
+            ("1440p", 2560u32, 1440u32),
+            ("4K", 3840u32, 2160u32),
+        ] {
             let _ = r.resize(w, h);
-            for prof in [GraphicsProfileKind::Low, GraphicsProfileKind::High, GraphicsProfileKind::RtxHybrid, GraphicsProfileKind::Ultra] {
+            for prof in [
+                GraphicsProfileKind::Low,
+                GraphicsProfileKind::High,
+                GraphicsProfileKind::RtxHybrid,
+                GraphicsProfileKind::Ultra,
+            ] {
                 r.settings.apply_graphics_profile(prof);
                 // Warmup 6 frames
                 for _ in 0..6 {
@@ -4419,7 +7534,8 @@ impl ShowcaseApp {
             "full_frame_benchmarks": res_benchmarks,
             "status": "REAL_GPU_BENCHMARK_AND_ABLATIONS_COMPLETE"
         });
-        let rpath = PathBuf::from("docs/benchmarks/mandato21/rtx3060_full_frame_gpu_benchmark.json");
+        let rpath =
+            PathBuf::from("docs/benchmarks/mandato21/rtx3060_full_frame_gpu_benchmark.json");
         std::fs::write(&rpath, serde_json::to_string_pretty(&full_report)?)?;
         println!("{}", serde_json::to_string_pretty(&full_report)?);
         Ok(())
@@ -4445,7 +7561,11 @@ impl ShowcaseApp {
         std::fs::create_dir_all(&out_dir)?;
 
         // Helper: render Raster frame & save PNG
-        let capture_raster = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<PathBuf> {
+        let capture_raster = |r: &mut VulkanRenderer,
+                              ctx: &EngineContext,
+                              cam: &Camera,
+                              fname: &str|
+         -> anyhow::Result<PathBuf> {
             let path = out_dir.join(fname);
             r.settings.rtx_production_mode = RtxProductionMode::Raster;
             for _ in 0..3 {
@@ -4459,7 +7579,11 @@ impl ShowcaseApp {
         };
 
         // Helper: render Hardware RTX frame & save PNG
-        let capture_rtx = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<PathBuf> {
+        let capture_rtx = |r: &mut VulkanRenderer,
+                           ctx: &EngineContext,
+                           cam: &Camera,
+                           fname: &str|
+         -> anyhow::Result<PathBuf> {
             let path = out_dir.join(fname);
             // Flush 3 temporal frames for clean noise-free convergence
             for f in 0..4 {
@@ -4479,32 +7603,33 @@ impl ShowcaseApp {
         };
 
         // Helper: sample mean linear RGB & luminance in a 24x24 patch around (cx_frac, cy_frac) of a saved PNG
-        let sample_patch_linear = |path: &PathBuf, cx_frac: f32, cy_frac: f32| -> anyhow::Result<([f32; 3], f32)> {
-            let img = image::open(path)?.to_rgb8();
-            let (w, h) = img.dimensions();
-            let cx = ((w as f32) * cx_frac) as i32;
-            let cy = ((h as f32) * cy_frac) as i32;
-            let mut sum = [0.0f64; 3];
-            let mut n = 0u64;
-            for dy in -12..=12 {
-                for dx in -12..=12 {
-                    let x = (cx + dx).clamp(0, w as i32 - 1) as u32;
-                    let y = (cy + dy).clamp(0, h as i32 - 1) as u32;
-                    let p = img.get_pixel(x, y);
-                    sum[0] += srgb_to_linear_f32(p[0] as f32 / 255.0) as f64;
-                    sum[1] += srgb_to_linear_f32(p[1] as f32 / 255.0) as f64;
-                    sum[2] += srgb_to_linear_f32(p[2] as f32 / 255.0) as f64;
-                    n += 1;
+        let sample_patch_linear =
+            |path: &PathBuf, cx_frac: f32, cy_frac: f32| -> anyhow::Result<([f32; 3], f32)> {
+                let img = image::open(path)?.to_rgb8();
+                let (w, h) = img.dimensions();
+                let cx = ((w as f32) * cx_frac) as i32;
+                let cy = ((h as f32) * cy_frac) as i32;
+                let mut sum = [0.0f64; 3];
+                let mut n = 0u64;
+                for dy in -12..=12 {
+                    for dx in -12..=12 {
+                        let x = (cx + dx).clamp(0, w as i32 - 1) as u32;
+                        let y = (cy + dy).clamp(0, h as i32 - 1) as u32;
+                        let p = img.get_pixel(x, y);
+                        sum[0] += srgb_to_linear_f32(p[0] as f32 / 255.0) as f64;
+                        sum[1] += srgb_to_linear_f32(p[1] as f32 / 255.0) as f64;
+                        sum[2] += srgb_to_linear_f32(p[2] as f32 / 255.0) as f64;
+                        n += 1;
+                    }
                 }
-            }
-            let lin = [
-                (sum[0] / n as f64) as f32,
-                (sum[1] / n as f64) as f32,
-                (sum[2] / n as f64) as f32,
-            ];
-            let lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-            Ok((lin, lum))
-        };
+                let lin = [
+                    (sum[0] / n as f64) as f32,
+                    (sum[1] / n as f64) as f32,
+                    (sum[2] / n as f64) as f32,
+                ];
+                let lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+                Ok((lin, lum))
+            };
 
         // Baseline renderer setup (NO grading/bloom/saturation tricks!)
         r.settings.apply_graphics_profile(GraphicsProfileKind::High);
@@ -4518,21 +7643,63 @@ impl ShowcaseApp {
         // ═══════════════════════════════════════════════════════════════════════════
         // 1. DIAGNOSTIC SCENE: WALL + FLOOR + PBR SPHERES + POINT LIGHT AT 1, 2, 4, 8 m
         // ═══════════════════════════════════════════════════════════════════════════
-        let build_diag_world = |point_dist_z: f32, include_spot: bool, kelvin: Option<f32>, physical: bool, radius: f32| -> (World, Camera) {
+        let build_diag_world = |point_dist_z: f32,
+                                include_spot: bool,
+                                kelvin: Option<f32>,
+                                physical: bool,
+                                radius: f32|
+         -> (World, Camera) {
             let mut w = World::new("Mandato22_01B");
             // Matte white test wall at z = 0.0 (front face at z = +0.10)
-            add_box(&mut w, "DiagWall", Vec3::new(0.0, 2.5, -0.10), Vec3::new(14.0, 5.2, 0.20), "lab_white");
+            add_box(
+                &mut w,
+                "DiagWall",
+                Vec3::new(0.0, 2.5, -0.10),
+                Vec3::new(14.0, 5.2, 0.20),
+                "lab_white",
+            );
             // Flat floor at y = 0.0
-            add_box(&mut w, "DiagFloor", Vec3::new(0.0, -0.10, 5.0), Vec3::new(14.0, 0.20, 12.0), "pbr_cemento");
+            add_box(
+                &mut w,
+                "DiagFloor",
+                Vec3::new(0.0, -0.10, 5.0),
+                Vec3::new(14.0, 0.20, 12.0),
+                "pbr_cemento",
+            );
             // PBR spheres positioned to the sides so the center of the wall (0, 1.8, 0) is completely unobstructed for exact measurement
-            add_sphere(&mut w, "SphereMatte", Vec3::new(-2.8, 0.55, 1.4), 0.55, "lab_white");
-            add_sphere(&mut w, "SphereGold", Vec3::new(-1.6, 0.55, 1.4), 0.55, "pbr_oro");
-            add_sphere(&mut w, "SphereSteel", Vec3::new(1.6, 0.55, 1.4), 0.55, "pbr_acciaio");
-            add_sphere(&mut w, "SphereStone", Vec3::new(2.8, 0.55, 1.4), 0.55, "pbr_pietra");
+            add_sphere(
+                &mut w,
+                "SphereMatte",
+                Vec3::new(-2.8, 0.55, 1.4),
+                0.55,
+                "lab_white",
+            );
+            add_sphere(
+                &mut w,
+                "SphereGold",
+                Vec3::new(-1.6, 0.55, 1.4),
+                0.55,
+                "pbr_oro",
+            );
+            add_sphere(
+                &mut w,
+                "SphereSteel",
+                Vec3::new(1.6, 0.55, 1.4),
+                0.55,
+                "pbr_acciaio",
+            );
+            add_sphere(
+                &mut w,
+                "SphereStone",
+                Vec3::new(2.8, 0.55, 1.4),
+                0.55,
+                "pbr_pietra",
+            );
 
             // Turn off sun & sky so ONLY the calibrated local light(s) illuminate the wall
             let mut sun = Entity::new("DiagSunOff");
-            sun.light = Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
+            sun.light =
+                Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
             w.spawn(sun);
             let mut sky = Entity::new("DiagSkyOff");
             sky.light = Some(LightComponent::sky_light([0.0, 0.0, 0.0], 0.0));
@@ -4543,7 +7710,9 @@ impl ShowcaseApp {
             pt.transform.position = Vec3::new(0.0, 1.8, point_dist_z);
             let mut lc = LightComponent::point([1.0, 1.0, 1.0], 600.0, radius);
             if physical {
-                lc = lc.with_physical(LightPhotometricUnit::Candela, 600.0).with_source_radius(0.05);
+                lc = lc
+                    .with_physical(LightPhotometricUnit::Candela, 600.0)
+                    .with_source_radius(0.05);
             } else {
                 lc.intensity = 4.0;
             }
@@ -4602,7 +7771,11 @@ impl ShowcaseApp {
                 "raster_png": rf,
             });
             if d == 1.0 || d == 4.0 {
-                let xf = format!("{:02}_point_dist_{}m_rtx.png", if d == 1.0 { 5 } else { 6 }, d as u32);
+                let xf = format!(
+                    "{:02}_point_dist_{}m_rtx.png",
+                    if d == 1.0 { 5 } else { 6 },
+                    d as u32
+                );
                 let x_path = capture_rtx(r, &self.ctx, &cam, &xf)?;
                 let (x_lin, x_lum) = sample_patch_linear(&x_path, 0.5, 0.5)?;
                 rtx_lums.push((d, x_lum));
@@ -4646,7 +7819,12 @@ impl ShowcaseApp {
                 }
             }
             *self.ctx.world.write() = w;
-            capture_raster(r, &self.ctx, &cam, "07_diagnostic_point_and_spot_raster.png")?;
+            capture_raster(
+                r,
+                &self.ctx,
+                &cam,
+                "07_diagnostic_point_and_spot_raster.png",
+            )?;
             capture_rtx(r, &self.ctx, &cam, "08_diagnostic_point_and_spot_rtx.png")?;
         }
 
@@ -4765,16 +7943,36 @@ impl ShowcaseApp {
         // ═══════════════════════════════════════════════════════════════════════════
         let build_bench_world = |physical: bool| -> (World, Camera) {
             let mut w = World::new("Mandato22_01B");
-            add_box(&mut w, "BenchFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(24.0, 0.20, 24.0), "pbr_cemento");
-            add_box(&mut w, "BenchWall", Vec3::new(0.0, 3.0, -6.0), Vec3::new(24.0, 6.2, 0.30), "pbr_intonaco");
+            add_box(
+                &mut w,
+                "BenchFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(24.0, 0.20, 24.0),
+                "pbr_cemento",
+            );
+            add_box(
+                &mut w,
+                "BenchWall",
+                Vec3::new(0.0, 3.0, -6.0),
+                Vec3::new(24.0, 6.2, 0.30),
+                "pbr_intonaco",
+            );
             for i in 0..8 {
                 let x = (i as f32 - 3.5) * 2.2;
-                add_sphere(&mut w, &format!("BenchSphere_{i}"), Vec3::new(x, 0.65, -1.5), 0.65, if i % 2 == 0 { "pbr_oro" } else { "pbr_acciaio" });
+                add_sphere(
+                    &mut w,
+                    &format!("BenchSphere_{i}"),
+                    Vec3::new(x, 0.65, -1.5),
+                    0.65,
+                    if i % 2 == 0 { "pbr_oro" } else { "pbr_acciaio" },
+                );
             }
             let mut sun = Entity::new("BenchSun");
             sun.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, 0.5, -0.7, 0.0);
             sun.light = Some(if physical {
-                LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 65_000.0).with_temperature(5600.0)
+                LightComponent::directional()
+                    .with_physical(LightPhotometricUnit::Lux, 65_000.0)
+                    .with_temperature(5600.0)
             } else {
                 LightComponent::directional()
             });
@@ -4872,7 +8070,8 @@ impl ShowcaseApp {
         use engine_core::world::LightPhotometricUnit;
         use engine_render::ibl::materialize_hdri_library;
         use engine_render::lighting_library::{
-            cluster_vfx_particle_lights, LightPresetKind, LightingEnvironmentPreset, ParticleLightSample,
+            cluster_vfx_particle_lights, LightPresetKind, LightingEnvironmentPreset,
+            ParticleLightSample,
         };
         use engine_render::physical_lighting::smooth_inverse_square_attenuation;
 
@@ -4885,7 +8084,11 @@ impl ShowcaseApp {
         // 0. Materialize all 8 HDRI environments (.hdr RGBE + manifest.json) in assets/hdri/ (§20)
         let hdri_manifest = materialize_hdri_library(std::path::Path::new("assets/hdri"))?;
 
-        let capture_raster = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, fname: &str| -> anyhow::Result<PathBuf> {
+        let capture_raster = |r: &mut VulkanRenderer,
+                              ctx: &EngineContext,
+                              cam: &Camera,
+                              fname: &str|
+         -> anyhow::Result<PathBuf> {
             let path = out_dir.join(fname);
             r.settings.rtx_production_mode = RtxProductionMode::Raster;
             for _ in 0..3 {
@@ -4898,7 +8101,14 @@ impl ShowcaseApp {
             Ok(path)
         };
 
-        let capture_rtx = |r: &mut VulkanRenderer, ctx: &EngineContext, cam: &Camera, w: u32, h: u32, budget: RayBudgetPreset, fname: &str| -> anyhow::Result<PathBuf> {
+        let capture_rtx = |r: &mut VulkanRenderer,
+                           ctx: &EngineContext,
+                           cam: &Camera,
+                           w: u32,
+                           h: u32,
+                           budget: RayBudgetPreset,
+                           fname: &str|
+         -> anyhow::Result<PathBuf> {
             let path = out_dir.join(fname);
             for f in 0..5 {
                 let save = if f == 4 { Some(path.as_path()) } else { None };
@@ -4924,9 +8134,16 @@ impl ShowcaseApp {
 
         let build_hdr_wall = |dist_z: f32, kelvin: Option<f32>| -> (World, Camera) {
             let mut w = World::new("LinearHdrVerify");
-            add_box(&mut w, "HdrWall", Vec3::new(0.0, 2.0, -0.10), Vec3::new(14.0, 5.0, 0.20), "lab_white");
+            add_box(
+                &mut w,
+                "HdrWall",
+                Vec3::new(0.0, 2.0, -0.10),
+                Vec3::new(14.0, 5.0, 0.20),
+                "lab_white",
+            );
             let mut sun = Entity::new("SunOff");
-            sun.light = Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
+            sun.light =
+                Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
             w.spawn(sun);
             let mut pt = Entity::new("HdrPoint");
             pt.transform.position = Vec3::new(0.0, 2.0, dist_z);
@@ -4951,9 +8168,21 @@ impl ShowcaseApp {
         for &d in &[1.0f32, 2.0, 4.0, 8.0] {
             let (w, cam) = build_hdr_wall(d, None);
             *self.ctx.world.write() = w;
-            let _ = r.render_production_rtx_frame(&self.ctx, &cam, 640, 360, RayBudgetPreset::Performance1Spp, false, false, None)?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &cam,
+                640,
+                360,
+                RayBudgetPreset::Performance1Spp,
+                false,
+                false,
+                None,
+            )?;
             let (rgb, lum, nans) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 8)?;
-            anyhow::ensure!(nans == 0, "Linear HDR buffer contained {nans} NaN/Inf at d={d}m");
+            anyhow::ensure!(
+                nans == 0,
+                "Linear HDR buffer contained {nans} NaN/Inf at d={d}m"
+            );
             hdr_lums.push(lum);
             hdr_dist_rows.push(json!({
                 "distance_m": d,
@@ -4977,7 +8206,16 @@ impl ShowcaseApp {
         for &k in &[2800.0f32, 6500.0, 10000.0] {
             let (w, cam) = build_hdr_wall(2.0, Some(k));
             *self.ctx.world.write() = w;
-            let _ = r.render_production_rtx_frame(&self.ctx, &cam, 640, 360, RayBudgetPreset::Performance1Spp, false, false, None)?;
+            let _ = r.render_production_rtx_frame(
+                &self.ctx,
+                &cam,
+                640,
+                360,
+                RayBudgetPreset::Performance1Spp,
+                false,
+                false,
+                None,
+            )?;
             let (rgb, lum, nans) = r.readback_rtx_hdr_linear_patch(0.5, 0.5, 8)?;
             anyhow::ensure!(nans == 0);
             k_lums.push(lum);
@@ -4988,8 +8226,14 @@ impl ShowcaseApp {
                 "gpu_rb_ratio": rgb[0] / rgb[2].max(1e-4),
             }));
         }
-        let k_spread = (k_lums[0].max(k_lums[1]).max(k_lums[2]) - k_lums[0].min(k_lums[1]).min(k_lums[2])) / k_lums[1].max(1e-4);
-        anyhow::ensure!(k_spread < 0.12, "Normalized Kelvin HDR luminance spread must be <12%, got {:.2}%", k_spread * 100.0);
+        let k_spread = (k_lums[0].max(k_lums[1]).max(k_lums[2])
+            - k_lums[0].min(k_lums[1]).min(k_lums[2]))
+            / k_lums[1].max(1e-4);
+        anyhow::ensure!(
+            k_spread < 0.12,
+            "Normalized Kelvin HDR luminance spread must be <12%, got {:.2}%",
+            k_spread * 100.0
+        );
 
         // ═══════════════════════════════════════════════════════════════════════════
         // 2. ALL 10 MANDATORY VALIDATION SCENES + ABLATIONS (§78–§84)
@@ -5018,11 +8262,38 @@ impl ShowcaseApp {
         }
         r.settings.sun_intensity = 0.0;
         r.settings.exposure = 1.05;
-        let cb_1b = capture_rtx(r, &self.ctx, &cb_cam, 960, 540, RayBudgetPreset::Performance1Spp, "01_cornell_1bounce_rtx.png")?;
-        let cb_2b = capture_rtx(r, &self.ctx, &cb_cam, 960, 540, RayBudgetPreset::Balanced, "02_cornell_multibounce_rtx.png")?;
+        let cb_1b = capture_rtx(
+            r,
+            &self.ctx,
+            &cb_cam,
+            960,
+            540,
+            RayBudgetPreset::Performance1Spp,
+            "01_cornell_1bounce_rtx.png",
+        )?;
+        let cb_2b = capture_rtx(
+            r,
+            &self.ctx,
+            &cb_cam,
+            960,
+            540,
+            RayBudgetPreset::Balanced,
+            "02_cornell_multibounce_rtx.png",
+        )?;
         let cb_ref_path = out_dir.join("03_cornell_dragonpath_ref.png");
-        let _ = build_cornell_box_scene().render_to_png(&cb_ref_path, 512, 512, 64, 5, 1.0, ToneMapperKind::AgX);
-        let (cb_1b_img, cb_2b_img) = (image::open(&cb_1b)?.to_rgba8(), image::open(&cb_2b)?.to_rgba8());
+        let _ = build_cornell_box_scene().render_to_png(
+            &cb_ref_path,
+            512,
+            512,
+            64,
+            5,
+            1.0,
+            ToneMapperKind::AgX,
+        );
+        let (cb_1b_img, cb_2b_img) = (
+            image::open(&cb_1b)?.to_rgba8(),
+            image::open(&cb_2b)?.to_rgba8(),
+        );
         let cb_psnr_1v2 = compute_psnr_rgba8(cb_1b_img.as_raw(), cb_2b_img.as_raw());
         let cb_ssim_1v2 = compute_ssim_rgba8(cb_1b_img.as_raw(), cb_2b_img.as_raw());
 
@@ -5036,14 +8307,51 @@ impl ShowcaseApp {
         // Scene 3: Area Light Laboratory (Rect, Disk, Sphere & Tube Area Lights side-by-side, §8–§11)
         {
             let mut w = World::new("AreaLightLab");
-            add_box(&mut w, "AreaFloor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(18.0, 0.20, 12.0), "pbr_cemento");
-            add_box(&mut w, "AreaWall", Vec3::new(0.0, 2.5, -3.0), Vec3::new(18.0, 5.2, 0.25), "pbr_intonaco");
-            add_sphere(&mut w, "S_Rect", Vec3::new(-4.5, 0.65, -0.4), 0.65, "pbr_acciaio");
-            add_sphere(&mut w, "S_Disk", Vec3::new(-1.5, 0.65, -0.4), 0.65, "pbr_oro");
-            add_sphere(&mut w, "S_Sphere", Vec3::new(1.5, 0.65, -0.4), 0.65, "pbr_vernice_auto");
-            add_sphere(&mut w, "S_Tube", Vec3::new(4.5, 0.65, -0.4), 0.65, "pbr_alluminio");
+            add_box(
+                &mut w,
+                "AreaFloor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(18.0, 0.20, 12.0),
+                "pbr_cemento",
+            );
+            add_box(
+                &mut w,
+                "AreaWall",
+                Vec3::new(0.0, 2.5, -3.0),
+                Vec3::new(18.0, 5.2, 0.25),
+                "pbr_intonaco",
+            );
+            add_sphere(
+                &mut w,
+                "S_Rect",
+                Vec3::new(-4.5, 0.65, -0.4),
+                0.65,
+                "pbr_acciaio",
+            );
+            add_sphere(
+                &mut w,
+                "S_Disk",
+                Vec3::new(-1.5, 0.65, -0.4),
+                0.65,
+                "pbr_oro",
+            );
+            add_sphere(
+                &mut w,
+                "S_Sphere",
+                Vec3::new(1.5, 0.65, -0.4),
+                0.65,
+                "pbr_vernice_auto",
+            );
+            add_sphere(
+                &mut w,
+                "S_Tube",
+                Vec3::new(4.5, 0.65, -0.4),
+                0.65,
+                "pbr_alluminio",
+            );
             let mut sun = Entity::new("SunOff");
-            sun.light = Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
+            sun.light =
+                Some(LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 0.0));
             w.spawn(sun);
             let mut l1 = Entity::new("AreaRect");
             l1.transform.position = Vec3::new(-4.5, 2.8, 0.2);
@@ -5069,17 +8377,42 @@ impl ShowcaseApp {
             acam.target = Vec3::new(0.0, 1.0, -0.8);
             r.settings.sun_intensity = 0.0;
             r.settings.gi_enabled = false;
-            capture_raster(r, &self.ctx, &acam, "05_area_lab_rect_disk_sphere_tube_raster.png")?;
-            capture_rtx(r, &self.ctx, &acam, 960, 540, RayBudgetPreset::Balanced, "06_area_lab_rtx.png")?;
+            capture_raster(
+                r,
+                &self.ctx,
+                &acam,
+                "05_area_lab_rect_disk_sphere_tube_raster.png",
+            )?;
+            capture_rtx(
+                r,
+                &self.ctx,
+                &acam,
+                960,
+                540,
+                RayBudgetPreset::Balanced,
+                "06_area_lab_rtx.png",
+            )?;
         }
 
         // Scene 4: Multi-Light Laboratory (1, 8, 32, 128, 512, 1024, 4096 lights benchmark, §15)
         let mut multilight_bench = Vec::new();
         for &count in &[1usize, 8, 32, 128, 512, 1024, 4096] {
             let mut w = World::new("MultiLightLab");
-            add_box(&mut w, "ML_Floor", Vec3::new(0.0, -0.10, 0.0), Vec3::new(48.0, 0.20, 48.0), "pbr_cemento");
+            add_box(
+                &mut w,
+                "ML_Floor",
+                Vec3::new(0.0, -0.10, 0.0),
+                Vec3::new(48.0, 0.20, 48.0),
+                "pbr_cemento",
+            );
             for s in 0..6 {
-                add_sphere(&mut w, &format!("ML_S{s}"), Vec3::new((s as f32 - 2.5) * 2.2, 0.65, -2.0), 0.65, if s % 2 == 0 { "pbr_oro" } else { "pbr_acciaio" });
+                add_sphere(
+                    &mut w,
+                    &format!("ML_S{s}"),
+                    Vec3::new((s as f32 - 2.5) * 2.2, 0.65, -2.0),
+                    0.65,
+                    if s % 2 == 0 { "pbr_oro" } else { "pbr_acciaio" },
+                );
             }
             let side = (count as f32).sqrt().ceil().max(1.0) as usize;
             for i in 0..count {
@@ -5129,11 +8462,35 @@ impl ShowcaseApp {
         build_environment(&self.ctx, 11, &mut self.camera);
         let refl_cam = self.camera.clone();
         r.settings.gi_enabled = false;
-        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "08_gi_off.png")?;
+        capture_rtx(
+            r,
+            &self.ctx,
+            &refl_cam,
+            960,
+            540,
+            RayBudgetPreset::Balanced,
+            "08_gi_off.png",
+        )?;
         r.settings.gi_enabled = true;
         // Scene 6: Reflection Room (also doubles as GI ON + Off-Screen Emissive Reflections!)
-        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "09_gi_on_emissive_multibounce.png")?;
-        capture_rtx(r, &self.ctx, &refl_cam, 960, 540, RayBudgetPreset::Balanced, "10_reflection_room_rtx.png")?;
+        capture_rtx(
+            r,
+            &self.ctx,
+            &refl_cam,
+            960,
+            540,
+            RayBudgetPreset::Balanced,
+            "09_gi_on_emissive_multibounce.png",
+        )?;
+        capture_rtx(
+            r,
+            &self.ctx,
+            &refl_cam,
+            960,
+            540,
+            RayBudgetPreset::Balanced,
+            "10_reflection_room_rtx.png",
+        )?;
 
         // Scene 7: Volumetric Lighting Laboratory (Volumetric OFF vs ON + Volumetric View Mode, §43–§45)
         build_environment(&self.ctx, 3, &mut self.camera);
@@ -5162,7 +8519,12 @@ impl ShowcaseApp {
         LightingEnvironmentPreset::SurvivalHorrorInterior.apply_to(&mut r.settings);
         r.settings.bloom_intensity = 0.0;
         r.settings.vignette = 0.0;
-        capture_raster(r, &self.ctx, &sh_cam, "17_survival_horror_physical_nobloom.png")?;
+        capture_raster(
+            r,
+            &self.ctx,
+            &sh_cam,
+            "17_survival_horror_physical_nobloom.png",
+        )?;
 
         // Scene 10: Character Lighting Studio + VFX Clustered Lighting + False Color Exposure (§57, §83)
         build_environment(&self.ctx, 6, &mut self.camera);
@@ -5172,7 +8534,11 @@ impl ShowcaseApp {
         // Inject clustered VFX particle burst lighting (250 particles -> 4 lights)
         let vfx_samples: Vec<ParticleLightSample> = (0..250)
             .map(|i| ParticleLightSample {
-                position: Vec3::new(((i % 15) as f32 - 7.0) * 0.25, 1.4 + (i % 5) as f32 * 0.15, 0.8),
+                position: Vec3::new(
+                    ((i % 15) as f32 - 7.0) * 0.25,
+                    1.4 + (i % 5) as f32 * 0.15,
+                    0.8,
+                ),
                 color: [0.18, 0.78, 1.0],
                 intensity: 0.18,
                 radius: 6.0,
@@ -5229,7 +8595,12 @@ impl ShowcaseApp {
 
         // Resolution Scalability: 720p, 1080p, 1440p, 4K (§89)
         let mut res_scalability = Vec::new();
-        for &(lbl, sw, sh) in &[("720p", 1280u32, 720u32), ("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)] {
+        for &(lbl, sw, sh) in &[
+            ("720p", 1280u32, 720u32),
+            ("1080p", 1920, 1080),
+            ("1440p", 2560, 1440),
+            ("4K", 3840, 2160),
+        ] {
             let _ = r.resize(sw, sh);
             for _ in 0..10 {
                 let _ = r.render_frame(&self.ctx, &bench_cam, None, None, &[], 1.0, 1.0 / 60.0);
@@ -5242,7 +8613,16 @@ impl ShowcaseApp {
                 fsum += t0.elapsed().as_secs_f64() * 1000.0;
                 gsum += r.last_gpu_frame_ms;
             }
-            let rtx_m = r.render_production_rtx_frame(&self.ctx, &bench_cam, sw.min(1920), sh.min(1080), RayBudgetPreset::Performance1Spp, true, false, None)?;
+            let rtx_m = r.render_production_rtx_frame(
+                &self.ctx,
+                &bench_cam,
+                sw.min(1920),
+                sh.min(1080),
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
+            )?;
             res_scalability.push(json!({
                 "label": lbl,
                 "requested_resolution": format!("{sw}x{sh}"),
@@ -5279,7 +8659,9 @@ impl ShowcaseApp {
 
     fn run_mandato22_03_fog_fixture(&mut self) -> anyhow::Result<()> {
         const FOG_DENSITY: f32 = 0.022;
-        let renderer = self.renderer.as_mut()
+        let renderer = self
+            .renderer
+            .as_mut()
             .ok_or_else(|| anyhow::anyhow!("Vulkan renderer is not initialized"))?;
         let out_dir = PathBuf::from("docs/benchmarks/mandato22_03");
         std::fs::create_dir_all(&out_dir)?;
@@ -5291,10 +8673,34 @@ impl ShowcaseApp {
         }
 
         let mut world = World::new("Raster Height Fog");
-        add_box(&mut world, "Ground", Vec3::new(0.0, -0.3, -48.0), Vec3::new(84.0, 0.6, 116.0), "lab_asphalt");
-        add_box(&mut world, "Near Block", Vec3::new(-5.0, 2.5, -9.0), Vec3::new(4.0, 5.0, 4.0), "lab_red");
-        add_box(&mut world, "Mid Block", Vec3::new(10.0, 4.0, -30.0), Vec3::new(7.0, 8.0, 4.0), "lab_red");
-        add_box(&mut world, "Far Tower", Vec3::new(0.0, 11.0, -48.0), Vec3::new(14.0, 22.0, 2.0), "lab_red");
+        add_box(
+            &mut world,
+            "Ground",
+            Vec3::new(0.0, -0.3, -48.0),
+            Vec3::new(84.0, 0.6, 116.0),
+            "lab_asphalt",
+        );
+        add_box(
+            &mut world,
+            "Near Block",
+            Vec3::new(-5.0, 2.5, -9.0),
+            Vec3::new(4.0, 5.0, 4.0),
+            "lab_red",
+        );
+        add_box(
+            &mut world,
+            "Mid Block",
+            Vec3::new(10.0, 4.0, -30.0),
+            Vec3::new(7.0, 8.0, 4.0),
+            "lab_red",
+        );
+        add_box(
+            &mut world,
+            "Far Tower",
+            Vec3::new(0.0, 11.0, -48.0),
+            Vec3::new(14.0, 22.0, 2.0),
+            "lab_red",
+        );
         *self.ctx.world.write() = world;
         let camera = Camera {
             position: Vec3::new(0.0, 5.0, 6.0),
@@ -5303,8 +8709,11 @@ impl ShowcaseApp {
             ..Default::default()
         };
 
-        renderer.render_path_mode = engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::TraditionalCpu;
-        renderer.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        renderer.render_path_mode =
+            engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::TraditionalCpu;
+        renderer
+            .settings
+            .apply_graphics_profile(GraphicsProfileKind::High);
         renderer.settings.rtx_production_mode = RtxProductionMode::Raster;
         renderer.settings.rt_enabled = false;
         renderer.settings.ssr_enabled = false;
@@ -5324,7 +8733,10 @@ impl ShowcaseApp {
         }
 
         let extent = renderer.swapchain_extent();
-        anyhow::ensure!(extent.0 > 8 && extent.1 > 8, "Fog capture is too small: {extent:?}");
+        anyhow::ensure!(
+            extent.0 > 8 && extent.1 > 8,
+            "Fog capture is too small: {extent:?}"
+        );
         // The center 5x5 pixels hit the far red tower, not the animated sky.
         let mut capture = |mode, density, file| -> anyhow::Result<image::RgbaImage> {
             renderer.settings.view_mode = mode;
@@ -5332,37 +8744,72 @@ impl ShowcaseApp {
             let path = out_dir.join(file);
             capture_raster_png(renderer, &self.ctx, &camera, &path)?;
             let rgba = image::open(&path)?.into_rgba8();
-            anyhow::ensure!(rgba.dimensions() == extent, "Fog capture extent changed: {}", path.display());
-            Ok(image::imageops::crop_imm(&rgba, extent.0 / 2 - 2, extent.1 / 2 - 2, 5, 5).to_image())
+            anyhow::ensure!(
+                rgba.dimensions() == extent,
+                "Fog capture extent changed: {}",
+                path.display()
+            );
+            Ok(
+                image::imageops::crop_imm(&rgba, extent.0 / 2 - 2, extent.1 / 2 - 2, 5, 5)
+                    .to_image(),
+            )
         };
         let lit_off = mean_rgb_patch(&capture(ViewportMode::Lit, 0.0, "fog_lit_off.png")?, (2, 2));
-        let lit_on = mean_rgb_patch(&capture(ViewportMode::Lit, FOG_DENSITY, "fog_lit_on.png")?, (2, 2));
-        let debug_off = mean_rgb_patch(&capture(ViewportMode::VolumetricLighting, 0.0, "fog_debug_off.png")?, (2, 2));
-        let debug_on = capture(ViewportMode::VolumetricLighting, FOG_DENSITY, "fog_debug_on.png")?;
-        let debug_repeat = capture(ViewportMode::VolumetricLighting, FOG_DENSITY, "fog_debug_on_repeat.png")?;
+        let lit_on = mean_rgb_patch(
+            &capture(ViewportMode::Lit, FOG_DENSITY, "fog_lit_on.png")?,
+            (2, 2),
+        );
+        let debug_off = mean_rgb_patch(
+            &capture(ViewportMode::VolumetricLighting, 0.0, "fog_debug_off.png")?,
+            (2, 2),
+        );
+        let debug_on = capture(
+            ViewportMode::VolumetricLighting,
+            FOG_DENSITY,
+            "fog_debug_on.png",
+        )?;
+        let debug_repeat = capture(
+            ViewportMode::VolumetricLighting,
+            FOG_DENSITY,
+            "fog_debug_on_repeat.png",
+        )?;
         let debug_rgb = mean_rgb_patch(&debug_on, (2, 2));
-        anyhow::ensure!(lit_off[0] > lit_off[2] + 8.0, "Fog probe missed the far red tower: {lit_off:?}");
-        anyhow::ensure!(lit_off.iter().zip(lit_on).any(|(a, b)| (a - b).abs() >= 3.0),
-            "Fog did not change the Lit geometry patch: off={lit_off:?}, on={lit_on:?}");
+        anyhow::ensure!(
+            lit_off[0] > lit_off[2] + 8.0,
+            "Fog probe missed the far red tower: {lit_off:?}"
+        );
+        anyhow::ensure!(
+            lit_off
+                .iter()
+                .zip(lit_on)
+                .any(|(a, b)| (a - b).abs() >= 3.0),
+            "Fog did not change the Lit geometry patch: off={lit_off:?}, on={lit_on:?}"
+        );
         anyhow::ensure!(debug_off.iter().all(|&c| c <= 1.0) && debug_rgb.iter().any(|&c| c >= 8.0),
             "Expected nonzero scattering only with fog enabled: off={debug_off:?}, on={debug_rgb:?}");
-        anyhow::ensure!(debug_on == debug_repeat, "Fog debug geometry patch was not pixel-identical on repeat");
+        anyhow::ensure!(
+            debug_on == debug_repeat,
+            "Fog debug geometry patch was not pixel-identical on repeat"
+        );
 
-        std::fs::write(report_path, serde_json::to_vec_pretty(&json!({
-            "gpu": renderer.gpu_name,
-            "profile": "High",
-            "render_mode": "Raster",
-            "extent": [extent.0, extent.1],
-            "exposure": 1.0,
-            "density_off": 0.0,
-            "density_on": FOG_DENSITY,
-            "geometry_probe_distance_m": 53.0,
-            "lit_off_rgb_mean": lit_off,
-            "lit_on_rgb_mean": lit_on,
-            "debug_off_rgb_mean": debug_off,
-            "debug_on_rgb_mean": debug_rgb,
-            "debug_repeat_patch_pixel_identical": true,
-        }))?)?;
+        std::fs::write(
+            report_path,
+            serde_json::to_vec_pretty(&json!({
+                "gpu": renderer.gpu_name,
+                "profile": "High",
+                "render_mode": "Raster",
+                "extent": [extent.0, extent.1],
+                "exposure": 1.0,
+                "density_off": 0.0,
+                "density_on": FOG_DENSITY,
+                "geometry_probe_distance_m": 53.0,
+                "lit_off_rgb_mean": lit_off,
+                "lit_on_rgb_mean": lit_on,
+                "debug_off_rgb_mean": debug_off,
+                "debug_on_rgb_mean": debug_rgb,
+                "debug_repeat_patch_pixel_identical": true,
+            }))?,
+        )?;
         Ok(())
     }
 
@@ -5371,12 +8818,19 @@ impl ShowcaseApp {
         const OFF: &str = "rtx_fog_off.png";
         const ZERO: &str = "rtx_fog_zero.png";
         const ON: &str = "rtx_fog_on.png";
-        let renderer = self.renderer.as_mut()
+        let renderer = self
+            .renderer
+            .as_mut()
             .ok_or_else(|| anyhow::anyhow!("Vulkan renderer is not initialized"))?;
         let out_dir = PathBuf::from("docs/benchmarks/mandato22_03/rtx");
         std::fs::create_dir_all(&out_dir)?;
         let report_path = out_dir.join("rtx_fog_metrics.json");
-        for path in [&report_path, &out_dir.join(OFF), &out_dir.join(ZERO), &out_dir.join(ON)] {
+        for path in [
+            &report_path,
+            &out_dir.join(OFF),
+            &out_dir.join(ZERO),
+            &out_dir.join(ON),
+        ] {
             match std::fs::remove_file(path) {
                 Ok(()) => (),
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
@@ -5385,10 +8839,34 @@ impl ShowcaseApp {
         }
 
         let mut world = World::new("RTX Height Fog");
-        add_box(&mut world, "Ground", Vec3::new(0.0, -0.3, -48.0), Vec3::new(84.0, 0.6, 116.0), "lab_asphalt");
-        add_box(&mut world, "Near Block", Vec3::new(-5.0, 2.5, -9.0), Vec3::new(4.0, 5.0, 4.0), "lab_red");
-        add_box(&mut world, "Mid Block", Vec3::new(10.0, 4.0, -30.0), Vec3::new(7.0, 8.0, 4.0), "lab_red");
-        add_box(&mut world, "Far Tower", Vec3::new(0.0, 11.0, -48.0), Vec3::new(14.0, 22.0, 2.0), "lab_red");
+        add_box(
+            &mut world,
+            "Ground",
+            Vec3::new(0.0, -0.3, -48.0),
+            Vec3::new(84.0, 0.6, 116.0),
+            "lab_asphalt",
+        );
+        add_box(
+            &mut world,
+            "Near Block",
+            Vec3::new(-5.0, 2.5, -9.0),
+            Vec3::new(4.0, 5.0, 4.0),
+            "lab_red",
+        );
+        add_box(
+            &mut world,
+            "Mid Block",
+            Vec3::new(10.0, 4.0, -30.0),
+            Vec3::new(7.0, 8.0, 4.0),
+            "lab_red",
+        );
+        add_box(
+            &mut world,
+            "Far Tower",
+            Vec3::new(0.0, 11.0, -48.0),
+            Vec3::new(14.0, 22.0, 2.0),
+            "lab_red",
+        );
         *self.ctx.world.write() = world;
         let camera = Camera {
             position: Vec3::new(0.0, 5.0, 6.0),
@@ -5397,7 +8875,9 @@ impl ShowcaseApp {
             ..Default::default()
         };
 
-        renderer.settings.apply_graphics_profile(GraphicsProfileKind::High);
+        renderer
+            .settings
+            .apply_graphics_profile(GraphicsProfileKind::High);
         renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
         renderer.settings.view_mode = ViewportMode::Lit;
         renderer.settings.rt_enabled = false; // The direct production call still uses hardware ray queries.
@@ -5413,7 +8893,10 @@ impl ShowcaseApp {
         renderer.settings.vignette = 0.0;
 
         let (width, height) = renderer.swapchain_extent();
-        anyhow::ensure!(width >= 64 && height >= 64, "RTX fog capture is too small: {width}x{height}");
+        anyhow::ensure!(
+            width >= 64 && height >= 64,
+            "RTX fog capture is too small: {width}x{height}"
+        );
         // Center rays hit the far red tower; the upper patch clears its top edge.
         let geometry_center = (width / 2, height / 2);
         let sky_center = (width / 2, height / 12);
@@ -5427,11 +8910,21 @@ impl ShowcaseApp {
             renderer.reset_rtx_temporal_history();
             let path = out_dir.join(file);
             renderer.render_production_rtx_frame(
-                &self.ctx, &camera, width, height, RayBudgetPreset::Performance1Spp,
-                false, false, Some(&path),
+                &self.ctx,
+                &camera,
+                width,
+                height,
+                RayBudgetPreset::Performance1Spp,
+                false,
+                false,
+                Some(&path),
             )?;
             let rgba = image::open(&path)?.into_rgba8();
-            anyhow::ensure!(rgba.dimensions() == (width, height), "RTX fog capture extent changed: {}", path.display());
+            anyhow::ensure!(
+                rgba.dimensions() == (width, height),
+                "RTX fog capture extent changed: {}",
+                path.display()
+            );
             Ok((patch(&rgba, geometry_center), patch(&rgba, sky_center)))
         };
         // Keep density positive in the off control to exercise the opt-in separately.
@@ -5441,35 +8934,50 @@ impl ShowcaseApp {
         let off_rgb = mean_rgb_patch(&geometry_off, (2, 2));
         let zero_rgb = mean_rgb_patch(&geometry_zero, (2, 2));
         let on_rgb = mean_rgb_patch(&geometry_on, (2, 2));
-        let max_mean_rgb_delta = off_rgb.iter().zip(on_rgb)
-            .map(|(off, on)| (off - on).abs()).fold(0.0_f64, f64::max);
-        anyhow::ensure!(off_rgb[0] > off_rgb[2] + 8.0, "RTX fog probe missed the far red tower: {off_rgb:?}");
-        anyhow::ensure!(geometry_off == geometry_zero, "Zero-density RTX fog changed geometry pixels");
+        let max_mean_rgb_delta = off_rgb
+            .iter()
+            .zip(on_rgb)
+            .map(|(off, on)| (off - on).abs())
+            .fold(0.0_f64, f64::max);
+        anyhow::ensure!(
+            off_rgb[0] > off_rgb[2] + 8.0,
+            "RTX fog probe missed the far red tower: {off_rgb:?}"
+        );
+        anyhow::ensure!(
+            geometry_off == geometry_zero,
+            "Zero-density RTX fog changed geometry pixels"
+        );
         anyhow::ensure!(max_mean_rgb_delta >= 3.0, "Positive-density RTX fog did not visibly change geometry: off={off_rgb:?}, on={on_rgb:?}");
-        anyhow::ensure!(sky_off == sky_zero && sky_off == sky_on, "RTX fog changed sky pixels");
+        anyhow::ensure!(
+            sky_off == sky_zero && sky_off == sky_on,
+            "RTX fog changed sky pixels"
+        );
 
-        std::fs::write(report_path, serde_json::to_vec_pretty(&json!({
-            "gpu": renderer.gpu_name,
-            "render_mode": RtxProductionMode::HybridRtxRealtime,
-            "extent": [width, height],
-            "exposure": 1.0,
-            "temporal_enabled": false,
-            "gi_enabled": false,
-            "reflections_enabled": false,
-            "captures": {
-                "off": { "png": OFF, "rtx_height_fog_enabled": false, "fog_density": FOG_DENSITY, "geometry_rgb_mean": off_rgb },
-                "zero": { "png": ZERO, "rtx_height_fog_enabled": true, "fog_density": 0.0, "geometry_rgb_mean": zero_rgb },
-                "on": { "png": ON, "rtx_height_fog_enabled": true, "fog_density": FOG_DENSITY, "geometry_rgb_mean": on_rgb },
-            },
-            "probe_patch_size": [5, 5],
-            "geometry_probe_center": geometry_center,
-            "geometry_probe_distance_m": 53.0,
-            "geometry_off_vs_zero_pixel_identical": true,
-            "geometry_off_vs_on_max_mean_rgb_delta": max_mean_rgb_delta,
-            "sky_probe_center": sky_center,
-            "sky_rgb_mean": mean_rgb_patch(&sky_off, (2, 2)),
-            "sky_pixel_identical_across_captures": true,
-        }))?)?;
+        std::fs::write(
+            report_path,
+            serde_json::to_vec_pretty(&json!({
+                "gpu": renderer.gpu_name,
+                "render_mode": RtxProductionMode::HybridRtxRealtime,
+                "extent": [width, height],
+                "exposure": 1.0,
+                "temporal_enabled": false,
+                "gi_enabled": false,
+                "reflections_enabled": false,
+                "captures": {
+                    "off": { "png": OFF, "rtx_height_fog_enabled": false, "fog_density": FOG_DENSITY, "geometry_rgb_mean": off_rgb },
+                    "zero": { "png": ZERO, "rtx_height_fog_enabled": true, "fog_density": 0.0, "geometry_rgb_mean": zero_rgb },
+                    "on": { "png": ON, "rtx_height_fog_enabled": true, "fog_density": FOG_DENSITY, "geometry_rgb_mean": on_rgb },
+                },
+                "probe_patch_size": [5, 5],
+                "geometry_probe_center": geometry_center,
+                "geometry_probe_distance_m": 53.0,
+                "geometry_off_vs_zero_pixel_identical": true,
+                "geometry_off_vs_on_max_mean_rgb_delta": max_mean_rgb_delta,
+                "sky_probe_center": sky_center,
+                "sky_rgb_mean": mean_rgb_patch(&sky_off, (2, 2)),
+                "sky_pixel_identical_across_captures": true,
+            }))?,
+        )?;
         Ok(())
     }
 
@@ -5491,7 +8999,9 @@ impl ShowcaseApp {
             std::fs::remove_file(&report_path)?;
         }
 
-        let renderer = self.renderer.as_mut()
+        let renderer = self
+            .renderer
+            .as_mut()
             .ok_or_else(|| anyhow::anyhow!("Vulkan renderer is not initialized"))?;
         renderer.settings.exposure = 1.0;
         renderer.settings.auto_exposure = false;
@@ -5540,12 +9050,24 @@ impl ShowcaseApp {
                     std::fs::remove_file(&path)?;
                 }
                 let metrics = renderer.render_production_rtx_frame(
-                    &self.ctx, &camera, width, height, RayBudgetPreset::Performance1Spp,
-                    temporal, false, capture.then_some(path.as_path()),
+                    &self.ctx,
+                    &camera,
+                    width,
+                    height,
+                    RayBudgetPreset::Performance1Spp,
+                    temporal,
+                    false,
+                    capture.then_some(path.as_path()),
                 )?;
-                anyhow::ensure!(metrics.frame_index == expected_frame_index, "Unexpected RTX seed index at {mode} frame {frame}");
+                anyhow::ensure!(
+                    metrics.frame_index == expected_frame_index,
+                    "Unexpected RTX seed index at {mode} frame {frame}"
+                );
                 let temporal_ms = metrics.gpu_temporal_denoise_ms;
-                anyhow::ensure!(temporal_ms.is_finite() && metrics.gpu_total_ms.is_finite(), "Non-finite GPU timing at {mode} frame {frame}");
+                anyhow::ensure!(
+                    temporal_ms.is_finite() && metrics.gpu_total_ms.is_finite(),
+                    "Non-finite GPU timing at {mode} frame {frame}"
+                );
                 timestamps_observed |= metrics.gpu_total_ms > 0.0;
                 temporal_dispatch_timed |= temporal && temporal_ms > 0.0;
                 if !capture {
@@ -5553,12 +9075,23 @@ impl ShowcaseApp {
                 }
 
                 let rgb = image::open(&path)?.into_rgb8();
-                anyhow::ensure!(rgb.dimensions() == (width, height), "Unexpected capture extent: {}", path.display());
+                anyhow::ensure!(
+                    rgb.dimensions() == (width, height),
+                    "Unexpected capture extent: {}",
+                    path.display()
+                );
                 let rgb = rgb.into_raw();
                 let residual = previous.as_ref().map(|(_, prev)| {
-                    rgb.iter().zip(prev).map(|(&a, &b)| u64::from(a.abs_diff(b))).sum::<u64>() as f64 / rgb.len() as f64
+                    rgb.iter()
+                        .zip(prev)
+                        .map(|(&a, &b)| u64::from(a.abs_diff(b)))
+                        .sum::<u64>() as f64
+                        / rgb.len() as f64
                 });
-                anyhow::ensure!(residual.is_none_or(f64::is_finite), "Non-finite RGB residual at {mode} frame {frame}");
+                anyhow::ensure!(
+                    residual.is_none_or(f64::is_finite),
+                    "Non-finite RGB residual at {mode} frame {frame}"
+                );
                 let mut capture_metrics = json!({
                     "frame": frame,
                     "png": file,
@@ -5578,8 +9111,12 @@ impl ShowcaseApp {
             report[mode] = json!(captures);
         }
         // The pass also dispatches in raw bypass mode; timing does not prove history reuse.
-        anyhow::ensure!(!timestamps_observed || temporal_dispatch_timed, "No GPU timing for the enabled temporal dispatch");
-        report["enabled_temporal_dispatch_timed"] = json!(timestamps_observed.then_some(temporal_dispatch_timed));
+        anyhow::ensure!(
+            !timestamps_observed || temporal_dispatch_timed,
+            "No GPU timing for the enabled temporal dispatch"
+        );
+        report["enabled_temporal_dispatch_timed"] =
+            json!(timestamps_observed.then_some(temporal_dispatch_timed));
         std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
         println!("Temporal validation results: {}", report_path.display());
         Ok(())
@@ -5608,27 +9145,29 @@ impl ApplicationHandler for ShowcaseApp {
             return;
         }
         let mut attrs = Window::default_attributes()
-            .with_title("DragonGraphics Ultimate — RedDragonEngine Vulkan 1.3 Showcase (Mandato 21)")
+            .with_title(
+                "DragonGraphics Ultimate — RedDragonEngine Vulkan 1.3 Showcase (Mandato 21)",
+            )
             .with_inner_size(LogicalSize::new(1440.0, 860.0));
         if let Some(run) = &self.visual_fidelity {
             attrs = attrs.with_inner_size(run.size);
         }
         let win = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let sz = win.inner_size();
-        let r = VulkanRenderer::new_with_pacing(
-            win.as_ref(),
-            sz.width,
-            sz.height,
-            Default::default(),
-        )
-        .expect("Vulkan 1.3 init");
+        let r =
+            VulkanRenderer::new_with_pacing(win.as_ref(), sz.width, sz.height, Default::default())
+                .expect("Vulkan 1.3 init");
         self.renderer = Some(r);
         self.window = Some(win);
         self.apply_settings();
         if let Some(run) = self.visual_fidelity.take() {
             self.mandato21_fixture_result = Some(run.execute(self));
             event_loop.exit();
-        } else if let Some(cmd) = self.mandato32_command.clone().filter(|_| !self.benchmark_gpu_done) {
+        } else if let Some(cmd) = self
+            .mandato32_command
+            .clone()
+            .filter(|_| !self.benchmark_gpu_done)
+        {
             self.benchmark_gpu_done = true;
             let res = if let Some(mins_str) = cmd.strip_prefix("soak_minutes:") {
                 let mins = mins_str.parse::<f64>().unwrap_or(5.0);
@@ -5650,7 +9189,11 @@ impl ApplicationHandler for ShowcaseApp {
                         self.run_mandato34(&sub)
                     }
                     _ if cmd.starts_with("mandato33_full_suite:") => {
-                        let mins = cmd.strip_prefix("mandato33_full_suite:").unwrap_or("5").parse::<f64>().unwrap_or(5.0);
+                        let mins = cmd
+                            .strip_prefix("mandato33_full_suite:")
+                            .unwrap_or("5")
+                            .parse::<f64>()
+                            .unwrap_or(5.0);
                         self.run_mandato33_full_suite(mins)
                     }
                     _ => self.run_mandato32_vertical_slices("baseline"),
@@ -5666,7 +9209,10 @@ impl ApplicationHandler for ShowcaseApp {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato30_native_offscreen_suite());
             event_loop.exit();
-        } else if let Some(motion) = self.mandato22_04_denoise_motion.filter(|_| !self.benchmark_gpu_done) {
+        } else if let Some(motion) = self
+            .mandato22_04_denoise_motion
+            .filter(|_| !self.benchmark_gpu_done)
+        {
             self.benchmark_gpu_done = true;
             self.mandato21_fixture_result = Some(self.run_mandato22_04_denoise_fixture(motion));
             event_loop.exit();
@@ -5680,7 +9226,8 @@ impl ApplicationHandler for ShowcaseApp {
             event_loop.exit();
         } else if self.mandato22_01_final_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
-            self.mandato21_fixture_result = Some(self.run_mandato22_01_final_dragonlighting_suite());
+            self.mandato21_fixture_result =
+                Some(self.run_mandato22_01_final_dragonlighting_suite());
             event_loop.exit();
         } else if self.mandato22_01b_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
@@ -5692,7 +9239,8 @@ impl ApplicationHandler for ShowcaseApp {
             event_loop.exit();
         } else if self.mandato21_alpha_cutout_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
-            self.mandato21_fixture_result = Some(self.run_mandato21_alpha_cutout_visibility_suite());
+            self.mandato21_fixture_result =
+                Some(self.run_mandato21_alpha_cutout_visibility_suite());
             event_loop.exit();
         } else if self.mandato21_part6_mode && !self.benchmark_gpu_done {
             self.benchmark_gpu_done = true;
@@ -5740,7 +9288,12 @@ impl ApplicationHandler for ShowcaseApp {
             } => match code {
                 KeyCode::Escape => event_loop.exit(),
                 KeyCode::Space => self.auto_orbit = !self.auto_orbit,
-                KeyCode::KeyW | KeyCode::KeyS | KeyCode::KeyA | KeyCode::KeyD | KeyCode::KeyQ | KeyCode::KeyE => {
+                KeyCode::KeyW
+                | KeyCode::KeyS
+                | KeyCode::KeyA
+                | KeyCode::KeyD
+                | KeyCode::KeyQ
+                | KeyCode::KeyE => {
                     self.auto_orbit = false;
                     let fwd = (self.camera.target - self.camera.position).normalize_or_zero();
                     let right = fwd.cross(Vec3::Y).normalize_or_zero();
@@ -5775,8 +9328,35 @@ impl ApplicationHandler for ShowcaseApp {
                 KeyCode::F12 => {
                     if let Some(r) = self.renderer.as_mut() {
                         let p = PathBuf::from("Saved/Showcase20/interactive_lossless.png");
-                        if let Ok(_) = r.benchmark_offscreen_raster_native(&self.ctx, &self.camera, 1920, 1080, 1, 1, Some(&p)) {
-                            self.status_msg = format!("Screenshot Lossless salvato: {}", p.display());
+                        let res = if r.settings.rtx_production_mode != RtxProductionMode::Raster
+                            && r.rt_hw_enabled
+                        {
+                            r.render_production_rtx_frame(
+                                &self.ctx,
+                                &self.camera,
+                                1920,
+                                1080,
+                                r.settings.rtx_ray_budget,
+                                true,
+                                false,
+                                Some(&p),
+                            )
+                            .map(|_| ())
+                        } else {
+                            r.benchmark_offscreen_raster_native(
+                                &self.ctx,
+                                &self.camera,
+                                1920,
+                                1080,
+                                1,
+                                1,
+                                Some(&p),
+                            )
+                            .map(|_| ())
+                        };
+                        if res.is_ok() {
+                            self.status_msg =
+                                format!("Screenshot Lossless salvato: {}", p.display());
                         }
                     }
                 }
@@ -5803,8 +9383,16 @@ impl ApplicationHandler for ShowcaseApp {
                     self.camera.position.z = self.camera.target.z + self.orbit_angle.cos() * radius;
                 }
 
-                let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
-                let sz = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
+                let ppp = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.scale_factor() as f32)
+                    .unwrap_or(1.0);
+                let sz = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.inner_size())
+                    .unwrap_or_default();
                 let raw_input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -5817,12 +9405,34 @@ impl ApplicationHandler for ShowcaseApp {
                 let mut load_m35_curated: Option<u8> = None;
                 let mut cycle_hdri = false;
                 let mut take_lossless = false;
-                let mut cur_exp = self.renderer.as_ref().map(|r| r.settings.exposure).unwrap_or(1.05);
-                let mut cur_rtx_mode = self.renderer.as_ref().map(|r| r.settings.rtx_production_mode).unwrap_or(RtxProductionMode::Raster);
-                let mut cur_ab = self.renderer.as_ref().map(|r| r.settings.ab_comparison.enabled).unwrap_or(false);
-                let mut cur_ab_div = self.renderer.as_ref().map(|r| r.settings.ab_comparison.divider_01).unwrap_or(0.5);
-                let vram_live = self.renderer.as_ref().and_then(|r| r.device_local_usage_mib());
-                let rtx_prof = self.renderer.as_ref().and_then(|r| r.rtx_profiler_telemetry());
+                let mut cur_exp = self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.settings.exposure)
+                    .unwrap_or(1.05);
+                let mut cur_rtx_mode = self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.settings.rtx_production_mode)
+                    .unwrap_or(RtxProductionMode::Raster);
+                let mut cur_ab = self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.settings.ab_comparison.enabled)
+                    .unwrap_or(false);
+                let mut cur_ab_div = self
+                    .renderer
+                    .as_ref()
+                    .map(|r| r.settings.ab_comparison.divider_01)
+                    .unwrap_or(0.5);
+                let vram_live = self
+                    .renderer
+                    .as_ref()
+                    .and_then(|r| r.device_local_usage_mib());
+                let rtx_prof = self
+                    .renderer
+                    .as_ref()
+                    .and_then(|r| r.rtx_profiler_telemetry());
 
                 let full_out = self.egui_ctx.run(raw_input, |ctx| {
                     egui::Window::new("Dragon Photorealistic Showcase 2.0 (Mandato 35 WS48)")
@@ -5932,13 +9542,42 @@ impl ApplicationHandler for ShowcaseApp {
                     r.settings.ab_comparison.divider_01 = cur_ab_div;
                 }
                 if let Some(which) = load_m35_curated {
-                    let udir = self.user_assets_dir.clone().unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
+                    let udir = self
+                        .user_assets_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
                     if udir.is_dir() {
                         match which {
-                            0 => { let _ = mandato35::build_m35_architecture_interior(&self.ctx, &udir, &mut self.camera, true); }
-                            1 => { let _ = mandato35::build_m35_characters(&self.ctx, &udir, &mut self.camera); }
-                            2 => { let _ = mandato35::build_m35_industrial_product_studio(&self.ctx, &udir, &mut self.camera, false); }
-                            _ => { let _ = mandato35::build_m35_village(&self.ctx, &udir, &mut self.camera); }
+                            0 => {
+                                let _ = mandato35::build_m35_architecture_interior(
+                                    &self.ctx,
+                                    &udir,
+                                    &mut self.camera,
+                                    true,
+                                );
+                            }
+                            1 => {
+                                let _ = mandato35::build_m35_characters(
+                                    &self.ctx,
+                                    &udir,
+                                    &mut self.camera,
+                                );
+                            }
+                            2 => {
+                                let _ = mandato35::build_m35_industrial_product_studio(
+                                    &self.ctx,
+                                    &udir,
+                                    &mut self.camera,
+                                    false,
+                                );
+                            }
+                            _ => {
+                                let _ = mandato35::build_m35_village(
+                                    &self.ctx,
+                                    &udir,
+                                    &mut self.camera,
+                                );
+                            }
                         }
                         if let Some(r) = self.renderer.as_mut() {
                             let _ = r.release_scene_gpu_resources(&self.ctx);
@@ -5947,7 +9586,10 @@ impl ApplicationHandler for ShowcaseApp {
                     }
                 }
                 if cycle_hdri {
-                    let udir = self.user_assets_dir.clone().unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
+                    let udir = self
+                        .user_assets_dir
+                        .clone()
+                        .unwrap_or_else(|| PathBuf::from("D:\\materiale-per-engine"));
                     let hdris = engine_assets::semantic_classifier::find_verified_hdri_files(&udir);
                     if !hdris.is_empty() {
                         let pick = &hdris[(self.env_idx) % hdris.len()];
@@ -5963,7 +9605,33 @@ impl ApplicationHandler for ShowcaseApp {
                 if take_lossless {
                     if let Some(r) = self.renderer.as_mut() {
                         let p = PathBuf::from("Saved/Showcase20/interactive_lossless.png");
-                        if r.benchmark_offscreen_raster_native(&self.ctx, &self.camera, 1920, 1080, 1, 1, Some(&p)).is_ok() {
+                        let res = if r.settings.rtx_production_mode != RtxProductionMode::Raster
+                            && r.rt_hw_enabled
+                        {
+                            r.render_production_rtx_frame(
+                                &self.ctx,
+                                &self.camera,
+                                1920,
+                                1080,
+                                r.settings.rtx_ray_budget,
+                                true,
+                                false,
+                                Some(&p),
+                            )
+                            .map(|_| ())
+                        } else {
+                            r.benchmark_offscreen_raster_native(
+                                &self.ctx,
+                                &self.camera,
+                                1920,
+                                1080,
+                                1,
+                                1,
+                                Some(&p),
+                            )
+                            .map(|_| ())
+                        };
+                        if res.is_ok() {
                             self.status_msg = format!("Salvato PNG Lossless: {}", p.display());
                         }
                     }
@@ -5973,9 +9641,19 @@ impl ApplicationHandler for ShowcaseApp {
                     build_environment(&self.ctx, self.env_idx, &mut self.camera);
                 }
                 if trigger_pt {
-                    let out = PathBuf::from("docs/benchmarks/mandato21/interactive_pathtrace.png");
-                    let _ = build_cornell_box_scene().render_to_png(&out, 512, 512, 32, 5, 1.0, self.tone_mapper);
-                    self.status_msg = format!("Salvato Path-Trace: {}", out.display());
+                    let out = PathBuf::from("Saved/Showcase20/interactive_pathtrace_m35.png");
+                    let exp = self
+                        .renderer
+                        .as_ref()
+                        .map(|r| r.settings.exposure)
+                        .unwrap_or(1.0);
+                    let pt = engine_render::path_tracer::build_pt_scene_from_world(
+                        &self.ctx,
+                        &self.camera,
+                        120_000,
+                    );
+                    let _ = pt.render_to_png(&out, 512, 512, 64, 5, exp, self.tone_mapper);
+                    self.status_msg = format!("Salvato Path-Trace scena attiva: {}", out.display());
                 }
                 let prims = self.egui_ctx.tessellate(full_out.shapes, ppp);
                 if let Some(r) = self.renderer.as_mut() {
@@ -5993,7 +9671,10 @@ impl ApplicationHandler for ShowcaseApp {
 fn main() -> anyhow::Result<()> {
     let startup = Instant::now();
     let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == "--benchmark" || a == "--render-labs") {
+    if args
+        .iter()
+        .any(|a| a == "--benchmark" || a == "--render-labs")
+    {
         return run_headless_benchmark_and_labs();
     }
     let benchmark_gpu = args.iter().any(|a| a == "--benchmark-gpu");
@@ -6013,8 +9694,12 @@ fn main() -> anyhow::Result<()> {
     } else {
         None
     };
-    let mandato30_offscreen = args.iter().any(|a| a == "--benchmark-offscreen" || a == "--mandato30");
-    let mandato31 = args.iter().any(|a| a == "--benchmark-mandato31" || a == "--mandato31");
+    let mandato30_offscreen = args
+        .iter()
+        .any(|a| a == "--benchmark-offscreen" || a == "--mandato30");
+    let mandato31 = args
+        .iter()
+        .any(|a| a == "--benchmark-mandato31" || a == "--mandato31");
     let user_assets_dir = args
         .iter()
         .position(|a| a == "--user-assets-dir")
@@ -6022,18 +9707,42 @@ fn main() -> anyhow::Result<()> {
         .map(PathBuf::from);
     let mandato32_cmd = if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
         // --mandato35 <cmd> [--tag T] [--minutes N]  ->  "mandato35:<cmd>:<tag>[:<minutes>]"
-        let sub = args.get(pos + 1).cloned().unwrap_or_else(|| "postopt".to_string());
-        let tag = args.iter().position(|a| a == "--tag").and_then(|p| args.get(p + 1)).cloned().unwrap_or_else(|| "PostOpt".to_string());
-        let mins = args.iter().position(|a| a == "--minutes").and_then(|p| args.get(p + 1)).cloned();
+        let sub = args
+            .get(pos + 1)
+            .cloned()
+            .unwrap_or_else(|| "postopt".to_string());
+        let tag = args
+            .iter()
+            .position(|a| a == "--tag")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_else(|| "PostOpt".to_string());
+        let mins = args
+            .iter()
+            .position(|a| a == "--minutes")
+            .and_then(|p| args.get(p + 1))
+            .cloned();
         Some(match mins {
             Some(m) => format!("mandato35:{sub}:{tag}:{m}"),
             None => format!("mandato35:{sub}:{tag}"),
         })
     } else if let Some(pos) = args.iter().position(|a| a == "--mandato34") {
         // --mandato34 <cmd> [--tag T] [--minutes N]  ->  "mandato34:<cmd>:<tag>[:<minutes>]"
-        let sub = args.get(pos + 1).cloned().unwrap_or_else(|| "baseline".to_string());
-        let tag = args.iter().position(|a| a == "--tag").and_then(|p| args.get(p + 1)).cloned().unwrap_or_else(|| "run".to_string());
-        let mins = args.iter().position(|a| a == "--minutes").and_then(|p| args.get(p + 1)).cloned();
+        let sub = args
+            .get(pos + 1)
+            .cloned()
+            .unwrap_or_else(|| "baseline".to_string());
+        let tag = args
+            .iter()
+            .position(|a| a == "--tag")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_else(|| "run".to_string());
+        let mins = args
+            .iter()
+            .position(|a| a == "--minutes")
+            .and_then(|p| args.get(p + 1))
+            .cloned();
         Some(match mins {
             Some(m) => format!("mandato34:{sub}:{tag}:{m}"),
             None => format!("mandato34:{sub}:{tag}"),
@@ -6052,21 +9761,41 @@ fn main() -> anyhow::Result<()> {
         Some("mandato33_thumbnails".to_string())
     } else if args.iter().any(|a| a == "--vertical-slices-mandato32") {
         Some("vertical_slices_baseline".to_string())
-    } else if args.iter().any(|a| a == "--vertical-slices-mandato32-improved") {
+    } else if args
+        .iter()
+        .any(|a| a == "--vertical-slices-mandato32-improved")
+    {
         Some("vertical_slices_improved".to_string())
     } else if args.iter().any(|a| a == "--showcase-mandato32") {
         Some("showcase_mandato32".to_string())
     } else if args.iter().any(|a| a == "--benchmark-mandato32") {
         Some("benchmark_mandato32".to_string())
     } else if let Some(pos) = args.iter().position(|a| a == "--soak-minutes") {
-        let mins = args.get(pos + 1).cloned().unwrap_or_else(|| "5".to_string());
+        let mins = args
+            .get(pos + 1)
+            .cloned()
+            .unwrap_or_else(|| "5".to_string());
         Some(format!("soak_minutes:{mins}"))
     } else {
         None
     };
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = ShowcaseApp::new(benchmark_gpu, part4, part5, part6, alpha_cutout, gpu_lod, mandato22_01b, mandato22_01_final, mandato22_03_fog, mandato22_03_rtx_fog, mandato22_04_denoise_motion, mandato30_offscreen, mandato31);
+    let mut app = ShowcaseApp::new(
+        benchmark_gpu,
+        part4,
+        part5,
+        part6,
+        alpha_cutout,
+        gpu_lod,
+        mandato22_01b,
+        mandato22_01_final,
+        mandato22_03_fog,
+        mandato22_03_rtx_fog,
+        mandato22_04_denoise_motion,
+        mandato30_offscreen,
+        mandato31,
+    );
     app.mandato32_command = mandato32_cmd.clone();
     app.user_assets_dir = user_assets_dir;
     let visual_fidelity = args.iter().position(|arg| arg == "--mandato23");
@@ -6074,7 +9803,18 @@ fn main() -> anyhow::Result<()> {
         app.visual_fidelity = Some(visual_fidelity::Run::parse(&args[index + 1..], startup)?);
     }
     event_loop.run_app(&mut app)?;
-    if mandato32_cmd.is_some() || mandato31 || mandato30_offscreen || alpha_cutout || gpu_lod || mandato22_01b || mandato22_01_final || mandato22_03_fog || mandato22_03_rtx_fog || mandato22_04_denoise_motion.is_some() || visual_fidelity.is_some() {
+    if mandato32_cmd.is_some()
+        || mandato31
+        || mandato30_offscreen
+        || alpha_cutout
+        || gpu_lod
+        || mandato22_01b
+        || mandato22_01_final
+        || mandato22_03_fog
+        || mandato22_03_rtx_fog
+        || mandato22_04_denoise_motion.is_some()
+        || visual_fidelity.is_some()
+    {
         app.mandato21_fixture_result
             .ok_or_else(|| anyhow::anyhow!("Mandato fixture did not run"))??;
     }

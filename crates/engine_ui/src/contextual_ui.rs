@@ -238,10 +238,34 @@ mod tests {
         rm.open_with(
             "Azioni",
             vec![
-                RadialMenuItem { id: "a".into(), label: "Parla".into(), description: "".into(), enabled: true, badge: "1".into() },
-                RadialMenuItem { id: "b".into(), label: "Ispeziona".into(), description: "".into(), enabled: true, badge: "2".into() },
-                RadialMenuItem { id: "c".into(), label: "Usa".into(), description: "".into(), enabled: true, badge: "3".into() },
-                RadialMenuItem { id: "d".into(), label: "Chiudi".into(), description: "".into(), enabled: true, badge: "4".into() },
+                RadialMenuItem {
+                    id: "a".into(),
+                    label: "Parla".into(),
+                    description: "".into(),
+                    enabled: true,
+                    badge: "1".into(),
+                },
+                RadialMenuItem {
+                    id: "b".into(),
+                    label: "Ispeziona".into(),
+                    description: "".into(),
+                    enabled: true,
+                    badge: "2".into(),
+                },
+                RadialMenuItem {
+                    id: "c".into(),
+                    label: "Usa".into(),
+                    description: "".into(),
+                    enabled: true,
+                    badge: "3".into(),
+                },
+                RadialMenuItem {
+                    id: "d".into(),
+                    label: "Chiudi".into(),
+                    description: "".into(),
+                    enabled: true,
+                    badge: "4".into(),
+                },
             ],
         );
         assert_eq!(rm.update_pointer(5.0, 5.0), None); // inside deadzone
@@ -249,8 +273,22 @@ mod tests {
         assert_eq!(rm.update_pointer(60.0, 0.0), Some(1)); // right
 
         let mut nq = NotificationQueue::default();
-        nq.push("pickup_item", NotificationKind::Item, "Oggetto raccolto", "+1", 5, 3.0);
-        nq.push("pickup_item", NotificationKind::Item, "Oggetto raccolto", "+1", 5, 3.0);
+        nq.push(
+            "pickup_item",
+            NotificationKind::Item,
+            "Oggetto raccolto",
+            "+1",
+            5,
+            3.0,
+        );
+        nq.push(
+            "pickup_item",
+            NotificationKind::Item,
+            "Oggetto raccolto",
+            "+1",
+            5,
+            3.0,
+        );
         assert_eq!(nq.active.len(), 1);
         assert_eq!(nq.active[0].count, 2);
         nq.tick(3.5);

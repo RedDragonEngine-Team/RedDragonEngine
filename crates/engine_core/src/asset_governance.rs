@@ -17,7 +17,9 @@ pub fn blake3_hex(bytes: &[u8]) -> String {
 }
 
 /// Stable 128-bit asset identifier (deterministic from namespace + canonical path or random seed).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub struct AssetGuid(pub [u8; 16]);
 
 impl AssetGuid {
@@ -116,15 +118,65 @@ impl AssetTypeRegistry {
     pub fn with_builtins() -> Self {
         let mut reg = Self::default();
         let builtins = [
-            (AssetTypeId::StaticMesh, "Static Mesh", &["emesh", "glb", "gltf", "obj", "fbx", "stl"][..], true, true),
-            (AssetTypeId::SkeletalMesh, "Skeletal Mesh", &["eskelmesh"][..], true, true),
-            (AssetTypeId::Texture, "Texture", &["etex", "png", "jpg", "jpeg", "tga", "hdr", "webp", "ktx2", "dds"][..], true, true),
-            (AssetTypeId::Material, "Material", &["emat"][..], false, true),
-            (AssetTypeId::AnimationClip, "Animation Clip", &["eanim"][..], true, true),
-            (AssetTypeId::AudioClip, "Audio Clip", &["wav", "ogg", "flac", "mp3"][..], true, true),
+            (
+                AssetTypeId::StaticMesh,
+                "Static Mesh",
+                &["emesh", "glb", "gltf", "obj", "fbx", "stl"][..],
+                true,
+                true,
+            ),
+            (
+                AssetTypeId::SkeletalMesh,
+                "Skeletal Mesh",
+                &["eskelmesh"][..],
+                true,
+                true,
+            ),
+            (
+                AssetTypeId::Texture,
+                "Texture",
+                &[
+                    "etex", "png", "jpg", "jpeg", "tga", "hdr", "webp", "ktx2", "dds",
+                ][..],
+                true,
+                true,
+            ),
+            (
+                AssetTypeId::Material,
+                "Material",
+                &["emat"][..],
+                false,
+                true,
+            ),
+            (
+                AssetTypeId::AnimationClip,
+                "Animation Clip",
+                &["eanim"][..],
+                true,
+                true,
+            ),
+            (
+                AssetTypeId::AudioClip,
+                "Audio Clip",
+                &["wav", "ogg", "flac", "mp3"][..],
+                true,
+                true,
+            ),
             (AssetTypeId::Prefab, "Prefab", &["eprefab"][..], false, true),
-            (AssetTypeId::Scene, "Scene", &["scene.json", "escene"][..], false, true),
-            (AssetTypeId::ContentPack, "Content Pack", &["epak", "pack.json"][..], false, false),
+            (
+                AssetTypeId::Scene,
+                "Scene",
+                &["scene.json", "escene"][..],
+                false,
+                true,
+            ),
+            (
+                AssetTypeId::ContentPack,
+                "Content Pack",
+                &["epak", "pack.json"][..],
+                false,
+                false,
+            ),
         ];
         for (id, name, exts, stream, cook) in builtins {
             reg.register(AssetTypeDescriptor {
@@ -313,7 +365,11 @@ pub struct RedirectorTable {
 }
 
 impl RedirectorTable {
-    pub fn add_redirect(&mut self, old_path: impl Into<String>, new_path: impl Into<String>) -> Result<(), String> {
+    pub fn add_redirect(
+        &mut self,
+        old_path: impl Into<String>,
+        new_path: impl Into<String>,
+    ) -> Result<(), String> {
         let old = old_path.into();
         let new = new_path.into();
         if old == new {
@@ -324,7 +380,10 @@ impl RedirectorTable {
         let mut steps = 0usize;
         while let Some(next) = self.redirects.get(cur) {
             if next == &old {
-                return Err(format!("Redirector cycle detected: '{}' <-> '{}'", old, new));
+                return Err(format!(
+                    "Redirector cycle detected: '{}' <-> '{}'",
+                    old, new
+                ));
             }
             cur = next.as_str();
             steps += 1;
@@ -432,7 +491,10 @@ impl AssetCatalog {
         self.path_to_guid.insert(path, guid);
         self.type_index.entry(type_key).or_default().push(guid);
         for tag in &record.tags {
-            self.tag_index.entry(tag.to_lowercase()).or_default().push(guid);
+            self.tag_index
+                .entry(tag.to_lowercase())
+                .or_default()
+                .push(guid);
         }
         for dep in &record.dependencies {
             self.reverse_deps.entry(*dep).or_default().insert(guid);
@@ -463,14 +525,18 @@ impl AssetCatalog {
     pub fn rename_asset(&mut self, old_path: &str, new_path: &str) -> Result<AssetGuid, String> {
         let canonical_old = self.redirectors.resolve(old_path).to_string();
         if self.path_to_guid.contains_key(new_path) {
-            return Err(format!("Destination asset path '{}' already exists", new_path));
+            return Err(format!(
+                "Destination asset path '{}' already exists",
+                new_path
+            ));
         }
         let guid = self
             .path_to_guid
             .remove(&canonical_old)
             .ok_or_else(|| format!("Asset '{}' not found", old_path))?;
 
-        self.redirectors.add_redirect(canonical_old, new_path.to_string())?;
+        self.redirectors
+            .add_redirect(canonical_old, new_path.to_string())?;
         self.path_to_guid.insert(new_path.to_string(), guid);
         if let Some(rec) = self.records.get_mut(&guid) {
             rec.logical_path = new_path.to_string();
@@ -523,7 +589,12 @@ impl AssetCatalog {
 
         // Pick narrowest candidate set from inverted indices
         let candidates: Option<&[AssetGuid]> = if let Some(first_tag) = req_tags.first() {
-            Some(self.tag_index.get(first_tag).map(Vec::as_slice).unwrap_or(&[]))
+            Some(
+                self.tag_index
+                    .get(first_tag)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+            )
         } else if let Some(ty) = &q.asset_type {
             Some(self.type_index.get(ty).map(Vec::as_slice).unwrap_or(&[]))
         } else {
@@ -602,21 +673,39 @@ impl AssetCatalog {
             match policy {
                 LicensePolicy::CommercialStrict => {
                     if lic.status == LicenseStatus::Unknown {
-                        issue = Some(("Unknown/unverified license is forbidden in CommercialStrict builds".into(), true));
+                        issue = Some((
+                            "Unknown/unverified license is forbidden in CommercialStrict builds"
+                                .into(),
+                            true,
+                        ));
                     } else if lic.status == LicenseStatus::Incompatible || !lic.commercial_allowed {
-                        issue = Some((format!("License '{}' does not permit commercial distribution", lic.spdx_id), true));
+                        issue = Some((
+                            format!(
+                                "License '{}' does not permit commercial distribution",
+                                lic.spdx_id
+                            ),
+                            true,
+                        ));
                     } else if lic.share_alike {
                         issue = Some((format!("Share-Alike license '{}' requires review/exclusion in closed commercial builds", lic.spdx_id), true));
                     }
                 }
                 LicensePolicy::OpenSourceRelease => {
-                    if lic.status == LicenseStatus::Unknown || lic.status == LicenseStatus::Incompatible {
-                        issue = Some((format!("License '{}' is unknown or incompatible", lic.spdx_id), true));
+                    if lic.status == LicenseStatus::Unknown
+                        || lic.status == LicenseStatus::Incompatible
+                    {
+                        issue = Some((
+                            format!("License '{}' is unknown or incompatible", lic.spdx_id),
+                            true,
+                        ));
                     }
                 }
                 LicensePolicy::PrototypePermissive => {
                     if lic.status == LicenseStatus::Unknown {
-                        issue = Some(("Missing license metadata (non-blocking in prototype mode)".into(), false));
+                        issue = Some((
+                            "Missing license metadata (non-blocking in prototype mode)".into(),
+                            false,
+                        ));
                     }
                 }
             }
@@ -637,7 +726,11 @@ impl AssetCatalog {
                 attribution_entries.push(format!(
                     "{} — {} ({}) [{}]",
                     rec.logical_path,
-                    if lic.author.is_empty() { "Unknown Author" } else { &lic.author },
+                    if lic.author.is_empty() {
+                        "Unknown Author"
+                    } else {
+                        &lic.author
+                    },
                     lic.spdx_id,
                     lic.source_uri
                 ));
@@ -663,7 +756,10 @@ impl AssetCatalog {
         let mut by_hash: HashMap<&str, Vec<AssetGuid>> = HashMap::new();
         for rec in self.records.values() {
             if !rec.content_hash_hex.is_empty() {
-                by_hash.entry(rec.content_hash_hex.as_str()).or_default().push(rec.guid);
+                by_hash
+                    .entry(rec.content_hash_hex.as_str())
+                    .or_default()
+                    .push(rec.guid);
             }
         }
         let mut dups: Vec<(String, Vec<AssetGuid>)> = by_hash
@@ -795,7 +891,10 @@ impl AssetCatalog {
                 .or_default()
                 .push(guid);
             for tag in &rec.tags {
-                self.tag_index.entry(tag.to_lowercase()).or_default().push(guid);
+                self.tag_index
+                    .entry(tag.to_lowercase())
+                    .or_default()
+                    .push(guid);
             }
             for &dep in &rec.dependencies {
                 self.reverse_deps.entry(dep).or_default().insert(guid);
@@ -813,12 +912,18 @@ pub struct AssetHotReloadWatcher {
 impl AssetHotReloadWatcher {
     pub fn sync_from_catalog(&mut self, catalog: &AssetCatalog, project_root: &std::path::Path) {
         for rec in catalog.records_iter() {
-            let Some(ref src) = rec.source_path else { continue };
+            let Some(ref src) = rec.source_path else {
+                continue;
+            };
             if src.starts_with("builtin://") || src.starts_with("procedural://") {
                 continue;
             }
             let p = std::path::Path::new(src);
-            let full = if p.is_absolute() { p.to_path_buf() } else { project_root.join(p) };
+            let full = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                project_root.join(p)
+            };
             if !self.tracked.contains_key(&rec.guid) {
                 let mtime = file_mtime_ns(&full);
                 self.tracked
@@ -879,16 +984,25 @@ mod tests {
             package_id: None,
         });
 
-        catalog.rename_asset("/Game/Meshes/OldCrate", "/Game/Props/CrateV2").unwrap();
-        catalog.rename_asset("/Game/Props/CrateV2", "/Game/Props/Wood/CrateFinal").unwrap();
+        catalog
+            .rename_asset("/Game/Meshes/OldCrate", "/Game/Props/CrateV2")
+            .unwrap();
+        catalog
+            .rename_asset("/Game/Props/CrateV2", "/Game/Props/Wood/CrateFinal")
+            .unwrap();
 
         // Both historical paths must resolve transparently to the moved asset
-        let resolved = catalog.resolve_path("/Game/Meshes/OldCrate").expect("legacy path resolved");
+        let resolved = catalog
+            .resolve_path("/Game/Meshes/OldCrate")
+            .expect("legacy path resolved");
         assert_eq!(resolved.guid, guid);
         assert_eq!(resolved.logical_path, "/Game/Props/Wood/CrateFinal");
 
         assert_eq!(catalog.redirectors.compact(), 1);
-        assert_eq!(catalog.resolve_path("/Game/Meshes/OldCrate").unwrap().guid, guid);
+        assert_eq!(
+            catalog.resolve_path("/Game/Meshes/OldCrate").unwrap().guid,
+            guid
+        );
     }
 
     #[test]
@@ -941,7 +1055,9 @@ mod tests {
             supports_streaming: true,
             supports_cooking: true,
         });
-        let found = reg.lookup_by_extension("LAZ").expect("custom plugin type found");
+        let found = reg
+            .lookup_by_extension("LAZ")
+            .expect("custom plugin type found");
         assert_eq!(found.provider_plugin, "plugin.lidar_geo");
     }
 }

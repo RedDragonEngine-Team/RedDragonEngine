@@ -59,17 +59,22 @@ pub fn read_packaged_meshes(root: &Path) -> Result<Option<BTreeMap<String, MeshD
     };
     let manifest: PackagedMeshManifest = serde_json::from_slice(&bytes)?;
     if manifest.version != PACKAGED_MESH_MANIFEST_VERSION {
-        bail!("Unsupported packaged mesh manifest version {}", manifest.version);
+        bail!(
+            "Unsupported packaged mesh manifest version {}",
+            manifest.version
+        );
     }
     let mut meshes = BTreeMap::new();
     for (name, hash) in manifest.meshes {
-        let digest = blake3::Hash::from_hex(&hash).with_context(|| format!("Invalid mesh digest for {name}"))?;
+        let digest = blake3::Hash::from_hex(&hash)
+            .with_context(|| format!("Invalid mesh digest for {name}"))?;
         let bytes = fs::read(dir.join(format!("{digest}.emesh")))
             .with_context(|| format!("Read cooked mesh {name}"))?;
         if blake3::hash(&bytes) != digest {
             bail!("Cooked mesh {name} did not match its package digest");
         }
-        let mesh = load_cooked_mesh_from_bytes(&bytes).with_context(|| format!("Decode cooked mesh {name}"))?;
+        let mesh = load_cooked_mesh_from_bytes(&bytes)
+            .with_context(|| format!("Decode cooked mesh {name}"))?;
         meshes.insert(name, mesh);
     }
     Ok(Some(meshes))
@@ -134,7 +139,8 @@ fn align16(n: usize) -> usize {
 /// Computes a deterministic `blake3` source fingerprint using actual file byte content + `COOKED_FORMAT_VERSION` + salt
 /// so unchanged assets are NEVER recompiled even across git checkouts or timestamp changes (`§3`).
 pub fn source_file_fingerprint(path: &Path, extra_salt: &str) -> Result<[u8; 32]> {
-    let bytes = fs::read(path).with_context(|| format!("read source asset '{}'", path.display()))?;
+    let bytes =
+        fs::read(path).with_context(|| format!("read source asset '{}'", path.display()))?;
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"DDC_SRC_V2");
     hasher.update(&COOKED_FORMAT_VERSION.to_le_bytes());
@@ -152,7 +158,11 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
         name: mesh.name.clone(),
         material_name: mesh.material_name.clone(),
         lod_distances: mesh.lod_meshes.iter().map(|(d, _)| *d).collect(),
-        lod_index_counts: mesh.lod_meshes.iter().map(|(_, idx)| idx.len() as u32).collect(),
+        lod_index_counts: mesh
+            .lod_meshes
+            .iter()
+            .map(|(_, idx)| idx.len() as u32)
+            .collect(),
     };
     let meta_bytes = serde_json::to_vec(&meta)?;
     let vert_bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
@@ -160,10 +170,17 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
     let skin_pods: Vec<SkinWeightPod> = mesh
         .skin_weights
         .iter()
-        .map(|sw| SkinWeightPod { joints: sw.joints, weights: sw.weights })
+        .map(|sw| SkinWeightPod {
+            joints: sw.joints,
+            weights: sw.weights,
+        })
         .collect();
     let skin_bytes: &[u8] = bytemuck::cast_slice(&skin_pods);
-    let lod_flat: Vec<u32> = mesh.lod_meshes.iter().flat_map(|(_, idx)| idx.iter().copied()).collect();
+    let lod_flat: Vec<u32> = mesh
+        .lod_meshes
+        .iter()
+        .flat_map(|(_, idx)| idx.iter().copied())
+        .collect();
     let lod_bytes: &[u8] = bytemuck::cast_slice(&lod_flat);
 
     let mut raw_chunks: Vec<(ChunkKind, Vec<u8>, bool)> = vec![
@@ -253,7 +270,9 @@ pub fn read_cooked_mesh_bounds(bytes: &[u8]) -> Result<Aabb> {
 
 fn decode_pod_chunk<T: bytemuck::Pod>(raw: &[u8]) -> Result<Vec<T>> {
     let size = std::mem::size_of::<T>();
-    if !raw.len().is_multiple_of(size) { bail!("Incomplete cooked mesh element"); }
+    if !raw.len().is_multiple_of(size) {
+        bail!("Incomplete cooked mesh element");
+    }
     let mut values = vec![T::zeroed(); raw.len() / size];
     bytemuck::cast_slice_mut(&mut values).copy_from_slice(raw);
     Ok(values)
@@ -328,7 +347,10 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
             k if k == ChunkKind::SkinWeights as u32 => {
                 skin_weights = decode_pod_chunk::<SkinWeightPod>(&raw)?
                     .into_iter()
-                    .map(|p| SkinWeight { joints: p.joints, weights: p.weights })
+                    .map(|p| SkinWeight {
+                        joints: p.joints,
+                        weights: p.weights,
+                    })
                     .collect();
             }
             k if k == ChunkKind::LodTable as u32 => {
@@ -346,7 +368,8 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     for (dist, count) in meta.lod_distances.into_iter().zip(meta.lod_index_counts) {
         let c = count as usize;
         if lod_cursor + c <= lod_flat.len() {
-            mesh.lod_meshes.push((dist, lod_flat[lod_cursor..lod_cursor + c].to_vec()));
+            mesh.lod_meshes
+                .push((dist, lod_flat[lod_cursor..lod_cursor + c].to_vec()));
             lod_cursor += c;
         }
     }
@@ -360,7 +383,9 @@ pub struct DerivedDataCache {
 
 impl DerivedDataCache {
     pub fn new(root_dir: impl Into<PathBuf>) -> Self {
-        Self { root_dir: root_dir.into() }
+        Self {
+            root_dir: root_dir.into(),
+        }
     }
 
     /// Default workspace/runtime DDC path (`Saved/DDC`).
@@ -395,7 +420,9 @@ impl DerivedDataCache {
             cooked_meshes.push(cook_mesh_to_bytes(m)?);
         }
 
-        let mut out = Vec::with_capacity(64 + mat_comp.len() + cooked_meshes.iter().map(|v| v.len() + 4).sum::<usize>());
+        let mut out = Vec::with_capacity(
+            64 + mat_comp.len() + cooked_meshes.iter().map(|v| v.len() + 4).sum::<usize>(),
+        );
         out.extend_from_slice(&EPAK_MAGIC);
         out.extend_from_slice(&COOKED_FORMAT_VERSION.to_le_bytes());
         out.extend_from_slice(source_hash);
@@ -525,7 +552,10 @@ mod tests {
         ]);
         write_packaged_meshes(&root, &meshes).unwrap();
         let loaded = read_packaged_meshes(&root).unwrap().unwrap();
-        assert_eq!(loaded.keys().collect::<Vec<_>>(), meshes.keys().collect::<Vec<_>>());
+        assert_eq!(
+            loaded.keys().collect::<Vec<_>>(),
+            meshes.keys().collect::<Vec<_>>()
+        );
         assert_eq!(loaded["my/mesh"].name, mesh.name);
         assert_eq!(loaded["my_mesh"].indices, mesh.indices);
         let dir = root.join("Content").join("Cooked").join("Meshes");
@@ -555,7 +585,8 @@ mod tests {
     fn test_cooked_emesh_roundtrip_and_selective_bounds() {
         let mut mesh = MeshData::sphere(2.5, 16, 24);
         mesh.material_name = "stone_pbr".into();
-        mesh.lod_meshes.push((20.0, mesh.indices[..mesh.indices.len() / 2].to_vec()));
+        mesh.lod_meshes
+            .push((20.0, mesh.indices[..mesh.indices.len() / 2].to_vec()));
 
         let bytes = cook_mesh_to_bytes(&mesh).expect("cook .emesh");
         let bounds = read_cooked_mesh_bounds(&bytes).expect("selective bounds read");

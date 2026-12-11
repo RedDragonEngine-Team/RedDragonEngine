@@ -7,13 +7,13 @@
 use engine_assets::ddc::BinaryPackage;
 use engine_core::mesh::MeshData;
 use engine_core::surface_material::{AutomotiveFinishKind, AutomotivePaintProfile};
-use engine_gameplay::vehicle::{step_vehicle_physics, DrivingProfile, SeatKind, VehicleInput, VehicleKind, VehicleState};
+use engine_gameplay::vehicle::{
+    step_vehicle_physics, DrivingProfile, SeatKind, VehicleInput, VehicleKind, VehicleState,
+};
 use engine_gameplay::vehicle_hierarchy::{
     HighFidelityVehiclePrefab, IndicatorLightMode, InteriorStreamingLod, VehiclePartCategory,
 };
-use engine_physics::material_physics::{
-    DestructionBudgetManager, LayeredCompositeMaterial,
-};
+use engine_physics::material_physics::{DestructionBudgetManager, LayeredCompositeMaterial};
 use engine_physics::materials::{MaterialInteractionMatrix, MaterialKind, PhysicalMaterial};
 use engine_world::geometry_kernel::LoftStation;
 use engine_world::vehicle_mesh_builder::{
@@ -115,7 +115,9 @@ pub fn build_prefab_chassis_mesh(prefab: &HighFidelityVehiclePrefab) -> MeshData
 /// Computes a local-space box around attached prefab parts for the runtime
 /// solver collider. Dimensions are derived from the same data as the render
 /// assembly, so buses and two-wheel vehicles do not inherit sedan bounds.
-pub fn vehicle_local_bounds(prefab: &HighFidelityVehiclePrefab) -> Option<(glam::Vec3, glam::Vec3)> {
+pub fn vehicle_local_bounds(
+    prefab: &HighFidelityVehiclePrefab,
+) -> Option<(glam::Vec3, glam::Vec3)> {
     let mut min = glam::Vec3::splat(f32::INFINITY);
     let mut max = glam::Vec3::splat(f32::NEG_INFINITY);
     let mut found = false;
@@ -143,7 +145,9 @@ fn part_display_color(category: VehiclePartCategory, body_color: [f32; 4]) -> [f
         | VehiclePartCategory::Handrail
         | VehiclePartCategory::Handlebar => [0.82, 0.85, 0.90, 1.0],
         VehiclePartCategory::WindowGlass => [0.10, 0.11, 0.14, 1.0],
-        VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => [0.98, 0.95, 0.80, 1.0],
+        VehiclePartCategory::Headlight | VehiclePartCategory::DestinationDisplay => {
+            [0.98, 0.95, 0.80, 1.0]
+        }
         VehiclePartCategory::Taillight => [0.95, 0.12, 0.15, 1.0],
         VehiclePartCategory::SteeringWheel => [0.58, 0.34, 0.17, 1.0],
         VehiclePartCategory::Dashboard => [0.07, 0.44, 0.92, 1.0],
@@ -223,7 +227,10 @@ fn build_prefab_mesh_with_options(
                 local_offset: p.local_offset,
                 dimensions: p.dimensions,
                 color,
-                bevel: !matches!(p.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
+                bevel: !matches!(
+                    p.category,
+                    VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass
+                ),
                 is_wheel: p.category == VehiclePartCategory::WheelTire,
                 is_ring: p.category == VehiclePartCategory::BrakeDisc,
                 shape: part_shape_for_category(p.category),
@@ -238,7 +245,12 @@ fn build_prefab_mesh_with_options(
 
     // Generate cabin seats from the bus passenger seat anchors.
     if prefab.base.spec.kind == VehicleKind::UrbanBus && lod <= 2 {
-        for seat in prefab.base.seats.iter().filter(|seat| seat.kind == SeatKind::Passenger) {
+        for seat in prefab
+            .base
+            .seats
+            .iter()
+            .filter(|seat| seat.kind == SeatKind::Passenger)
+        {
             subparts.push(SubPartMeshDesc {
                 local_offset: seat.local_pos,
                 dimensions: [0.48, 0.64, 0.44],
@@ -274,7 +286,10 @@ pub fn build_articulated_vehicle_part_mesh(
         local_offset: [0.0; 3],
         dimensions: part.dimensions,
         color,
-        bevel: !matches!(part.category, VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass),
+        bevel: !matches!(
+            part.category,
+            VehiclePartCategory::WheelTire | VehiclePartCategory::WindowGlass
+        ),
         is_wheel: part.category == VehiclePartCategory::WheelTire,
         is_ring: part.category == VehiclePartCategory::BrakeDisc,
         shape: part_shape_for_category(part.category),
@@ -290,7 +305,9 @@ pub fn build_articulated_vehicle_part_mesh(
     )
 }
 
-pub(crate) fn articulation_pivot(part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode) -> [f32; 3] {
+pub(crate) fn articulation_pivot(
+    part: &engine_gameplay::vehicle_hierarchy::VehiclePartNode,
+) -> [f32; 3] {
     engine_gameplay::vehicle_hierarchy::articulation_pivot(part)
 }
 
@@ -304,10 +321,14 @@ pub fn cook_vehicle_asset_library(assets_dir: &Path) -> Result<usize, String> {
         HighFidelityVehiclePrefab::build_reference_electric_scooter(),
     ];
     for p in &prefabs {
-        let lod0 = serde_json::to_vec(&build_prefab_mesh(p, 0, false)).map_err(|e| e.to_string())?;
-        let lod1 = serde_json::to_vec(&build_prefab_mesh(p, 1, false)).map_err(|e| e.to_string())?;
-        let lod2 = serde_json::to_vec(&build_prefab_mesh(p, 2, false)).map_err(|e| e.to_string())?;
-        let lod3 = serde_json::to_vec(&build_prefab_mesh(p, 3, false)).map_err(|e| e.to_string())?;
+        let lod0 =
+            serde_json::to_vec(&build_prefab_mesh(p, 0, false)).map_err(|e| e.to_string())?;
+        let lod1 =
+            serde_json::to_vec(&build_prefab_mesh(p, 1, false)).map_err(|e| e.to_string())?;
+        let lod2 =
+            serde_json::to_vec(&build_prefab_mesh(p, 2, false)).map_err(|e| e.to_string())?;
+        let lod3 =
+            serde_json::to_vec(&build_prefab_mesh(p, 3, false)).map_err(|e| e.to_string())?;
         let rpak_path = assets_dir.join(format!("{}.rpak", p.base.id));
         BinaryPackage::write(
             &rpak_path,
@@ -350,8 +371,10 @@ impl VehicleEditorState {
             let inter = matrix.resolve(MaterialKind::TireRubber, self.test_surface);
             let penalties = self.prefab.evaluate_functional_damage();
             let mut effective_spec = self.prefab.base.spec.clone();
-            effective_spec.acceleration *= penalties.engine_torque_mult * inter.dynamic_friction.clamp(0.08, 1.2);
-            effective_spec.brake_force *= penalties.tire_grip_mult * inter.static_friction.clamp(0.08, 1.2);
+            effective_spec.acceleration *=
+                penalties.engine_torque_mult * inter.dynamic_friction.clamp(0.08, 1.2);
+            effective_spec.brake_force *=
+                penalties.tire_grip_mult * inter.static_friction.clamp(0.08, 1.2);
 
             let input = VehicleInput {
                 throttle: self.test_throttle,
@@ -363,10 +386,14 @@ impl VehicleEditorState {
             step_vehicle_physics(&effective_spec, &mut self.test_state, &input, dt);
 
             // Electric regenerative braking vs fuel consumption
-            if self.prefab.base.powertrain.is_electric && self.test_brake > 0.1 && self.test_state.speed_kmh() > 3.0 {
+            if self.prefab.base.powertrain.is_electric
+                && self.test_brake > 0.1
+                && self.test_state.speed_kmh() > 3.0
+            {
                 self.battery_or_fuel_pct = (self.battery_or_fuel_pct + 0.02 * dt).min(100.0);
             } else if self.test_throttle > 0.05 {
-                self.battery_or_fuel_pct = (self.battery_or_fuel_pct - 0.08 * self.test_throttle * dt).max(0.0);
+                self.battery_or_fuel_pct =
+                    (self.battery_or_fuel_pct - 0.08 * self.test_throttle * dt).max(0.0);
             }
 
             let rpm = if self.prefab.base.powertrain.is_electric {
@@ -427,7 +454,10 @@ impl VehicleEditorState {
                     }
                     if ui.button("Save & Cook .rpak").clicked() {
                         match cook_vehicle_asset_library(Path::new("assets/vehicles")) {
-                            Ok(n) => self.status_line = format!("Saved & cooked {n} assets to assets/vehicles/"),
+                            Ok(n) => {
+                                self.status_line =
+                                    format!("Saved & cooked {n} assets to assets/vehicles/")
+                            }
                             Err(e) => self.status_line = format!("Cook error: {e}"),
                         }
                     }
@@ -435,10 +465,26 @@ impl VehicleEditorState {
 
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.active_tab, VehicleEditorTab::HierarchyAndPaint, "Hierarchy, Paint & Interior");
-                    ui.selectable_value(&mut self.active_tab, VehicleEditorTab::DrivingAndSurfaceBench, "Driving & Surface Bench");
-                    ui.selectable_value(&mut self.active_tab, VehicleEditorTab::MaterialLab, "Material Lab");
-                    ui.selectable_value(&mut self.active_tab, VehicleEditorTab::CrashTestLab, "Crash Test Lab");
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        VehicleEditorTab::HierarchyAndPaint,
+                        "Hierarchy, Paint & Interior",
+                    );
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        VehicleEditorTab::DrivingAndSurfaceBench,
+                        "Driving & Surface Bench",
+                    );
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        VehicleEditorTab::MaterialLab,
+                        "Material Lab",
+                    );
+                    ui.selectable_value(
+                        &mut self.active_tab,
+                        VehicleEditorTab::CrashTestLab,
+                        "Crash Test Lab",
+                    );
                 });
                 ui.separator();
 
@@ -468,12 +514,17 @@ impl VehicleEditorState {
                         InteriorStreamingLod::GlassSilhouette2,
                         InteriorStreamingLod::Minimal3,
                     ] {
-                        ui.selectable_value(&mut self.prefab.interior_lod, ilod, format!("{ilod:?}"));
+                        ui.selectable_value(
+                            &mut self.prefab.interior_lod,
+                            ilod,
+                            format!("{ilod:?}"),
+                        );
                     }
                 });
         });
 
-        let preview_mesh = build_prefab_mesh(&self.prefab, self.selected_lod, self.xray_hide_coachwork);
+        let preview_mesh =
+            build_prefab_mesh(&self.prefab, self.selected_lod, self.xray_hide_coachwork);
         ui.label(format!(
             "Asset '{}' | Mass: {:.1} kg | Modular Parts: {} (Visible at InteriorLOD: {}) | Triangles: {}",
             self.prefab.base.id,
@@ -528,7 +579,10 @@ impl VehicleEditorState {
                     ui.selectable_value(&mut self.active_camera_idx, ci, &cam.id);
                 }
             });
-            ui.checkbox(&mut self.prefab.mirrors.enabled, "Planar / RTT Mirrors Enabled");
+            ui.checkbox(
+                &mut self.prefab.mirrors.enabled,
+                "Planar / RTT Mirrors Enabled",
+            );
             ui.label(format!(
                 "Mirror Budget: {}x{} @ {} Hz (Cull: {:.0}m)",
                 self.prefab.mirrors.resolution_px[0],
@@ -563,37 +617,46 @@ impl VehicleEditorState {
 
         ui.separator();
         ui.strong("Modular Parts, Physical Materials & Articulated Doors/Ramps/Stems:");
-        egui::ScrollArea::vertical().max_height(210.0).show(ui, |ui| {
-            for idx in 0..self.prefab.parts.len() {
-                let p = &self.prefab.parts[idx];
-                let status = if !p.attached {
-                    "DETACHED".to_string()
-                } else {
-                    format!("{:.0}% ({:.1}mm dent)", p.damage.integrity * 100.0, p.damage.plastic_dent_mm)
-                };
-                let row_label = format!(
-                    "{} [{:?} | {:?}] — {}",
-                    p.id, p.physical_material, p.collider_role, status
-                );
-                let art_state = p.articulation.as_ref().map(|a| (a.jammed, a.current_deg > 1.0));
-                let pid = p.id.clone();
-                ui.horizontal(|ui| {
-                    ui.label(row_label);
-                    if let Some((jammed, is_open)) = art_state {
-                        let btn = if jammed {
-                            "JAMMED"
-                        } else if is_open {
-                            "Close"
-                        } else {
-                            "Open"
-                        };
-                        if ui.small_button(btn).clicked() && !jammed {
-                            self.prefab.set_part_open(&pid, !is_open);
+        egui::ScrollArea::vertical()
+            .max_height(210.0)
+            .show(ui, |ui| {
+                for idx in 0..self.prefab.parts.len() {
+                    let p = &self.prefab.parts[idx];
+                    let status = if !p.attached {
+                        "DETACHED".to_string()
+                    } else {
+                        format!(
+                            "{:.0}% ({:.1}mm dent)",
+                            p.damage.integrity * 100.0,
+                            p.damage.plastic_dent_mm
+                        )
+                    };
+                    let row_label = format!(
+                        "{} [{:?} | {:?}] — {}",
+                        p.id, p.physical_material, p.collider_role, status
+                    );
+                    let art_state = p
+                        .articulation
+                        .as_ref()
+                        .map(|a| (a.jammed, a.current_deg > 1.0));
+                    let pid = p.id.clone();
+                    ui.horizontal(|ui| {
+                        ui.label(row_label);
+                        if let Some((jammed, is_open)) = art_state {
+                            let btn = if jammed {
+                                "JAMMED"
+                            } else if is_open {
+                                "Close"
+                            } else {
+                                "Open"
+                            };
+                            if ui.small_button(btn).clicked() && !jammed {
+                                self.prefab.set_part_open(&pid, !is_open);
+                            }
                         }
-                    }
-                });
-            }
-        });
+                    });
+                }
+            });
     }
 
     fn draw_driving_bench(&mut self, ui: &mut egui::Ui) {
@@ -612,7 +675,11 @@ impl VehicleEditorState {
         });
         ui.horizontal(|ui| {
             ui.label("Profile:");
-            for p in [DrivingProfile::Arcade, DrivingProfile::SemiRealistic, DrivingProfile::Simulation] {
+            for p in [
+                DrivingProfile::Arcade,
+                DrivingProfile::SemiRealistic,
+                DrivingProfile::Simulation,
+            ] {
                 ui.selectable_value(&mut self.prefab.base.profile, p, format!("{p:?}"));
             }
             ui.checkbox(&mut self.prefab.base.assists.abs, "ABS");
@@ -621,7 +688,14 @@ impl VehicleEditorState {
         });
 
         ui.horizontal(|ui| {
-            if ui.button(if self.test_running { "Pause" } else { "Start Simulation" }).clicked() {
+            if ui
+                .button(if self.test_running {
+                    "Pause"
+                } else {
+                    "Start Simulation"
+                })
+                .clicked()
+            {
                 self.test_running = !self.test_running;
             }
             if ui.button("Full Throttle").clicked() {
@@ -645,14 +719,19 @@ impl VehicleEditorState {
         let mat_info = PhysicalMaterial::preset(self.test_surface);
         ui.label(format!(
             "Surface '{}' -> Static Friction: {:.2}, Dynamic: {:.2}, Rolling Res: {:.3}",
-            mat_info.name, mat_info.static_friction, mat_info.dynamic_friction, mat_info.rolling_resistance
+            mat_info.name,
+            mat_info.static_friction,
+            mat_info.dynamic_friction,
+            mat_info.rolling_resistance
         ));
         ui.label(format!(
             "Speed: {:.1} km/h (Peak: {:.1}) | Energy: {:.1}% | 0-60 km/h: {}",
             self.test_state.speed_kmh(),
             self.peak_speed_kmh,
             self.battery_or_fuel_pct,
-            self.zero_to_60_sec.map(|s| format!("{s:.2}s")).unwrap_or_else(|| "--".into())
+            self.zero_to_60_sec
+                .map(|s| format!("{s:.2}s"))
+                .unwrap_or_else(|| "--".into())
         ));
     }
 
@@ -660,11 +739,23 @@ impl VehicleEditorState {
         ui.heading("Physical & Multilayer Composite Material Lab");
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.mat_lab_selected_stack, 0, "Car Body (4-Layer)");
-            ui.selectable_value(&mut self.mat_lab_selected_stack, 1, "Laminated Glass (3-Layer)");
-            ui.selectable_value(&mut self.mat_lab_selected_stack, 2, "Seat Upholstery (4-Layer)");
+            ui.selectable_value(
+                &mut self.mat_lab_selected_stack,
+                1,
+                "Laminated Glass (3-Layer)",
+            );
+            ui.selectable_value(
+                &mut self.mat_lab_selected_stack,
+                2,
+                "Seat Upholstery (4-Layer)",
+            );
             ui.selectable_value(&mut self.mat_lab_selected_stack, 3, "Radial Tire (4-Layer)");
         });
-        ui.add(egui::Slider::new(&mut self.mat_lab_energy_j, 10.0..=15000.0).logarithmic(true).text("Impact Energy (J)"));
+        ui.add(
+            egui::Slider::new(&mut self.mat_lab_energy_j, 10.0..=15000.0)
+                .logarithmic(true)
+                .text("Impact Energy (J)"),
+        );
         if ui.button("Simulate Multilayer Penetration").clicked() {
             let mut stack = match self.mat_lab_selected_stack {
                 0 => LayeredCompositeMaterial::car_body_panel(),
@@ -719,7 +810,9 @@ impl VehicleEditorState {
             ui.selectable_value(&mut self.crash_scenario, 2, "Rear Impact");
             ui.selectable_value(&mut self.crash_scenario, 3, "Rollover / Roof & Glass");
         });
-        ui.add(egui::Slider::new(&mut self.crash_speed_kmh, 10.0..=180.0).text("Impact Speed (km/h)"));
+        ui.add(
+            egui::Slider::new(&mut self.crash_speed_kmh, 10.0..=180.0).text("Impact Speed (km/h)"),
+        );
 
         let v_mps = self.crash_speed_kmh / 3.6;
         let kinetic_j = 0.5 * self.prefab.base.mass_kg * v_mps * v_mps;
@@ -781,14 +874,32 @@ mod runtime_articulation_tests {
         let prefab = HighFidelityVehiclePrefab::build_reference_automobile();
         let full = build_prefab_mesh(&prefab, 0, false);
         let chassis = build_prefab_chassis_mesh(&prefab);
-        let door = prefab.parts.iter().find(|part| part.id == "door_front_left").unwrap();
+        let door = prefab
+            .parts
+            .iter()
+            .find(|part| part.id == "door_front_left")
+            .unwrap();
         let door_mesh = build_articulated_vehicle_part_mesh(&prefab, door);
-        assert!(full.indices.len() > chassis.indices.len(), "the static runtime mesh must omit moving part geometry");
+        assert!(
+            full.indices.len() > chassis.indices.len(),
+            "the static runtime mesh must omit moving part geometry"
+        );
         assert!(!door_mesh.vertices.is_empty() && !door_mesh.indices.is_empty());
-        let max_x = door_mesh.vertices.iter().map(|vertex| vertex.position[0].abs()).fold(0.0_f32, f32::max);
-        assert!(max_x <= door.dimensions[0] * 0.6, "moving part mesh must be centered at its local pivot frame");
+        let max_x = door_mesh
+            .vertices
+            .iter()
+            .map(|vertex| vertex.position[0].abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_x <= door.dimensions[0] * 0.6,
+            "moving part mesh must be centered at its local pivot frame"
+        );
         assert_eq!(articulation_pivot(door), [0.0, 0.0, 0.53]);
-        let hood = prefab.parts.iter().find(|part| part.id == "hood_front").unwrap();
+        let hood = prefab
+            .parts
+            .iter()
+            .find(|part| part.id == "hood_front")
+            .unwrap();
         assert_eq!(articulation_pivot(hood), [0.0, 0.0, -0.625]);
     }
 
@@ -802,8 +913,13 @@ mod runtime_articulation_tests {
         ];
         let mut lengths = Vec::new();
         for prefab in &prefabs {
-            let (min, max) = vehicle_local_bounds(prefab).expect("reference prefab should have bounds");
-            assert!(min.cmplt(max).all(), "{} bounds must have positive extent", prefab.base.id);
+            let (min, max) =
+                vehicle_local_bounds(prefab).expect("reference prefab should have bounds");
+            assert!(
+                min.cmplt(max).all(),
+                "{} bounds must have positive extent",
+                prefab.base.id
+            );
             for part in prefab.parts.iter().filter(|part| part.attached) {
                 let center = glam::Vec3::from_array(part.local_offset);
                 let extent = glam::Vec3::from_array(part.dimensions).abs() * 0.5;
@@ -811,7 +927,13 @@ mod runtime_articulation_tests {
             }
             lengths.push((max.z - min.z).abs());
         }
-        assert!(lengths[1] > lengths[0] * 2.0, "bus bounds should reflect its longer body");
-        assert!(lengths[3] < lengths[0] * 0.5, "scooter bounds should reflect its compact frame");
+        assert!(
+            lengths[1] > lengths[0] * 2.0,
+            "bus bounds should reflect its longer body"
+        );
+        assert!(
+            lengths[3] < lengths[0] * 0.5,
+            "scooter bounds should reflect its compact frame"
+        );
     }
 }

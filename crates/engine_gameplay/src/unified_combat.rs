@@ -9,7 +9,7 @@
 use crate::action_combat::HitReaction;
 use crate::advanced_combat::{
     classify_directional_reaction, compute_material_combat_feedback, evaluate_swept_capsule_hits,
-    CharacterHurtbox, CharacterLifeState, ComboGraphAsset, ComboInputKind, CombatController,
+    CharacterHurtbox, CharacterLifeState, CombatController, ComboGraphAsset, ComboInputKind,
     DefenseOutcome, DirectionalHitReaction, HurtboxZone, MeleeWeaponAsset,
 };
 use crate::combat::{DamageContext, DamagePipeline};
@@ -831,8 +831,11 @@ pub fn resolve_unified_combat_hit(
     tag_reg: &GameplayTagRegistry,
     defender_ability_events: &mut Vec<AbilityExecutionEvent>,
 ) -> UnifiedHitOutcome {
-    let (hardness_scale, mat_tag) =
-        compute_material_combat_feedback(weapon_material, defender.surface_material, material_matrix);
+    let (hardness_scale, mat_tag) = compute_material_combat_feedback(
+        weapon_material,
+        defender.surface_material,
+        material_matrix,
+    );
 
     // 1. Evaluate Defender Block / Perfect Parry / Dodge i-frames
     let (def_outcome, post_defense_raw) = defender.melee.resolve_incoming_hit(raw_base_damage);
@@ -907,11 +910,15 @@ pub fn resolve_unified_combat_hit(
 
     // 2. Apply Attacker Strength/AttackPower scaling + Localized Zone multiplier + DamagePipeline mitigation
     let atk_power_bonus = 1.0 + (attacker.attributes.get_or("AttackPower", 20.0) - 20.0) * 0.015;
-    let scaled_raw = (post_defense_raw * atk_power_bonus.max(0.4) * hit_zone.damage_multiplier()).max(1.0);
+    let scaled_raw =
+        (post_defense_raw * atk_power_bonus.max(0.4) * hit_zone.damage_multiplier()).max(1.0);
 
     let is_crit = hit_zone == LocalizedHitZone::Head;
     let ctx = DamageContext {
-        correlation_id: attacker.actor_id.wrapping_mul(31).wrapping_add(defender.actor_id),
+        correlation_id: attacker
+            .actor_id
+            .wrapping_mul(31)
+            .wrapping_add(defender.actor_id),
         source_entity: attacker.actor_id,
         target_entity: defender.actor_id,
         base_damage: scaled_raw,
@@ -922,12 +929,8 @@ pub fn resolve_unified_combat_hit(
         is_critical: is_crit,
         crit_multiplier: 1.0, // Already multiplied by `hit_zone.damage_multiplier()`
     };
-    let dmg_res = damage_pipeline.evaluate_and_apply(
-        &ctx,
-        tag_reg,
-        &defender.tags,
-        &mut defender.attributes,
-    );
+    let dmg_res =
+        damage_pipeline.evaluate_and_apply(&ctx, tag_reg, &defender.tags, &mut defender.attributes);
     let final_damage = dmg_res.final_damage;
 
     // Resistance mitigation for Energy/Elemental damage types
@@ -999,7 +1002,10 @@ pub fn resolve_unified_combat_hit(
             impact_zone: hit_zone,
         };
     } else if !has_armor {
-        if launch_up >= 2.8 || knockback_force >= 14.0 || (hit_zone == LocalizedHitZone::Legs && effective_damage >= 28.0) {
+        if launch_up >= 2.8
+            || knockback_force >= 14.0
+            || (hit_zone == LocalizedHitZone::Legs && effective_damage >= 28.0)
+        {
             entered_knockdown = true;
             defender.knockdown_remaining_s = 1.25;
             defender.melee.life_state = CharacterLifeState::KnockedDown;
@@ -1020,7 +1026,10 @@ pub fn resolve_unified_combat_hit(
             };
         } else if def_outcome == DefenseOutcome::GuardBroken
             || effective_damage >= 22.0
-            || matches!(hit_zone, LocalizedHitZone::LeftArm | LocalizedHitZone::RightArm | LocalizedHitZone::Head)
+            || matches!(
+                hit_zone,
+                LocalizedHitZone::LeftArm | LocalizedHitZone::RightArm | LocalizedHitZone::Head
+            )
         {
             entered_stagger = true;
             defender.stagger_remaining_s = 0.45;
@@ -1141,11 +1150,15 @@ pub fn evaluate_combatant_melee_sweep(
 mod tests {
     use super::*;
     use crate::advanced_combat::DefenseActionState;
-    use crate::universal_gas::{AbilityActivationMode, AbilityPhaseDef, AbilityTargetingMode, AoeShape, AbilityTimelineCue, AbilityCuePayload};
     use crate::foundation::TagQuerySpec;
+    use crate::universal_gas::{
+        AbilityActivationMode, AbilityCuePayload, AbilityPhaseDef, AbilityTargetingMode,
+        AbilityTimelineCue, AoeShape,
+    };
 
     #[test]
-    fn test_player_and_npc_share_identical_combat_abilities_projectiles_parry_hitstop_and_ragdoll() {
+    fn test_player_and_npc_share_identical_combat_abilities_projectiles_parry_hitstop_and_ragdoll()
+    {
         let mut reg = GameplayTagRegistry::preset_common_gameplay_tags();
         let unarmed_graph = ComboGraphAsset::preset_unarmed_brawler();
         let weapon_graph = ComboGraphAsset::preset_heavy_weapon();
@@ -1214,7 +1227,9 @@ mod tests {
         npc.grant_ability(energy_wave, &mut reg);
 
         // 1. Bare-handed punch & kick combo on Player -> Perfect Parry by NPC -> Counterattack by NPC!
-        assert!(player.request_melee_input(ComboInputKind::KickOrSpecial, &unarmed_graph).is_some());
+        assert!(player
+            .request_melee_input(ComboInputKind::KickOrSpecial, &unarmed_graph)
+            .is_some());
         npc.melee.defense = DefenseActionState::PerfectParryWindow;
         let mut def_events = Vec::new();
         let parry_res = resolve_unified_combat_hit(
@@ -1232,10 +1247,19 @@ mod tests {
             &reg,
             &mut def_events,
         );
-        assert_eq!(parry_res.defense_outcome, DefenseOutcome::PerfectParryCounter);
+        assert_eq!(
+            parry_res.defense_outcome,
+            DefenseOutcome::PerfectParryCounter
+        );
         assert!(parry_res.counterattack_unlocked_on_defender);
-        assert!(player.stagger_remaining_s > 0.0, "Parried attacker must be staggered");
-        assert!(player.hitstop_remaining_s > 0.0, "Hitstop freeze must be active");
+        assert!(
+            player.stagger_remaining_s > 0.0,
+            "Parried attacker must be staggered"
+        );
+        assert!(
+            player.hitstop_remaining_s > 0.0,
+            "Hitstop freeze must be active"
+        );
 
         // Clear NPC's own parry hitstop and execute NPC Counterattack!
         npc.hitstop_remaining_s = 0.0;
@@ -1244,10 +1268,24 @@ mod tests {
         // 2. NPC casts the shared GAS Energy Ability (`ability.sonic_energy_wave`) against Player!
         let mut attr_ev = Vec::new();
         let mut ab_ev = Vec::new();
-        npc.try_cast_ability("ability.sonic_energy_wave", &reg, &mut ab_ev).unwrap();
-        npc.tick_into(0.08, false, &unarmed_graph, &reg, &mut proj_pool, &mut attr_ev, &mut ab_ev);
-        let npc_delivered = ab_ev.iter().any(|e| matches!(e, AbilityExecutionEvent::DeliverPayload { .. }));
-        assert!(npc_delivered, "NPC must execute the exact same GAS ability timeline as Player");
+        npc.try_cast_ability("ability.sonic_energy_wave", &reg, &mut ab_ev)
+            .unwrap();
+        npc.tick_into(
+            0.08,
+            false,
+            &unarmed_graph,
+            &reg,
+            &mut proj_pool,
+            &mut attr_ev,
+            &mut ab_ev,
+        );
+        let npc_delivered = ab_ev
+            .iter()
+            .any(|e| matches!(e, AbilityExecutionEvent::DeliverPayload { .. }));
+        assert!(
+            npc_delivered,
+            "NPC must execute the exact same GAS ability timeline as Player"
+        );
 
         // 3. Ranged Weapon + Pooled Projectiles (zero heap alloc slot recycling)
         player.hitstop_remaining_s = 0.0;
@@ -1264,7 +1302,10 @@ mod tests {
             reload_duration_s: 1.2,
             stamina_or_energy_cost: None,
         });
-        assert_eq!(player.try_fire_ranged_weapon(&mut proj_pool, Vec3::Z, None), 1);
+        assert_eq!(
+            player.try_fire_ranged_weapon(&mut proj_pool, Vec3::Z, None),
+            1
+        );
         assert_eq!(proj_pool.active_count(), 1);
 
         let npc_hbs = npc.humanoid_hurtboxes();
@@ -1272,11 +1313,17 @@ mod tests {
         let mut impacts = Vec::new();
         proj_pool.step_into(0.08, &teams, &npc_hbs, Some(0.0), &mut impacts);
         assert_eq!(impacts.len(), 1);
-        assert_eq!(proj_pool.active_count(), 0, "Impacted projectile must return to free-list pool");
+        assert_eq!(
+            proj_pool.active_count(),
+            0,
+            "Impacted projectile must return to free-list pool"
+        );
 
         // 4. Localized Headshot + Lethal Melee Weapon Blow -> Death & FullRagdoll Handoff!
         player.equip_melee_weapon(MeleeWeaponAsset::preset_wooden_club_or_bat());
-        assert!(player.request_melee_input(ComboInputKind::HeavyAttack, &weapon_graph).is_some());
+        assert!(player
+            .request_melee_input(ComboInputKind::HeavyAttack, &weapon_graph)
+            .is_some());
         npc.melee.defense = DefenseActionState::None;
         let lethal = resolve_unified_combat_hit(
             &mut player,
@@ -1295,6 +1342,9 @@ mod tests {
         );
         assert!(lethal.defender_defeated);
         assert!(!npc.is_alive());
-        assert!(matches!(lethal.ragdoll_handoff, RagdollHandoffState::FullRagdoll { .. }));
+        assert!(matches!(
+            lethal.ragdoll_handoff,
+            RagdollHandoffState::FullRagdoll { .. }
+        ));
     }
 }

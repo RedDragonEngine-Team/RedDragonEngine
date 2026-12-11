@@ -20,8 +20,8 @@ mod tests {
         VehicleState,
     };
     use crate::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
-    use engine_core::mesh::MeshData;
     use engine_core::material::{Material, PhysicalSurfaceType};
+    use engine_core::mesh::MeshData;
     use engine_core::world::Entity;
     use engine_core::EngineContext;
     use glam::{Quat, Vec3};
@@ -54,21 +54,34 @@ mod tests {
         );
         assert_eq!(report.missing_colliders_repaired, 2);
         assert!(physics.dynamic_body_mass_and_velocity(prop).is_none());
-        ctx.world.write().get_mut(prop).unwrap().tags.insert("PhysicsDynamic".into());
+        ctx.world
+            .write()
+            .get_mut(prop)
+            .unwrap()
+            .tags
+            .insert("PhysicsDynamic".into());
         let conversion = physics.sync_world_static_colliders_with_materials(
             &ctx.world.read(),
             &ctx.asset_registry.read(),
             &ctx.materials.read(),
         );
         assert_eq!(conversion.missing_colliders_repaired, 1);
-        let (mass, _) = physics.dynamic_body_mass_and_velocity(prop).expect("PhysicsDynamic tag must create a dynamic body");
-        assert!((mass - 700.0).abs() < 5.0, "unit wood cube should use material density, mass was {mass}");
+        let (mass, _) = physics
+            .dynamic_body_mass_and_velocity(prop)
+            .expect("PhysicsDynamic tag must create a dynamic body");
+        assert!(
+            (mass - 700.0).abs() < 5.0,
+            "unit wood cube should use material density, mass was {mass}"
+        );
 
         for _ in 0..30 {
             physics.step(&ctx, 1.0 / 60.0);
         }
         let y = ctx.world.read().get(prop).unwrap().transform.position.y;
-        assert!(y < 1.0, "dynamic scene prop did not fall under gravity: y={y}");
+        assert!(
+            y < 1.0,
+            "dynamic scene prop did not fall under gravity: y={y}"
+        );
         assert!(physics.has_body(floor));
     }
 

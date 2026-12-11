@@ -207,9 +207,15 @@ impl CharacterShadingProfile {
                 outline_color_rgb: [0.08, 0.06, 0.10],
                 material2: DragonMaterial2Params::default(),
             },
-            CharacterShadingModel::Anime | CharacterShadingModel::Cel | CharacterShadingModel::Toon => Self {
+            CharacterShadingModel::Anime
+            | CharacterShadingModel::Cel
+            | CharacterShadingModel::Toon => Self {
                 model,
-                ramp_bands: if model == CharacterShadingModel::Toon { 2 } else { 3 },
+                ramp_bands: if model == CharacterShadingModel::Toon {
+                    2
+                } else {
+                    3
+                },
                 ramp_softness: 0.05,
                 shadow_tint_rgb: [0.58, 0.46, 0.68],
                 rim_color_rgb: [1.0, 0.92, 0.85],
@@ -339,7 +345,8 @@ impl CharacterShadingProfile {
         let mut spec = Vec3::ZERO;
         if self.model == CharacterShadingModel::Hair || self.material2.anisotropy.abs() > 0.05 {
             let h = (l + v).normalize_or_zero();
-            let t_shifted = (tangent.normalize_or_zero() + n * self.hair_aniso_shift).normalize_or_zero();
+            let t_shifted =
+                (tangent.normalize_or_zero() + n * self.hair_aniso_shift).normalize_or_zero();
             let t_dot_h = t_shifted.dot(h).clamp(-1.0, 1.0);
             let sin_th = (1.0 - t_dot_h * t_dot_h).max(0.0).sqrt();
             let kk = sin_th.powf(48.0) * ndl.sqrt();
@@ -348,7 +355,8 @@ impl CharacterShadingProfile {
 
         // Fresnel rim light (gated toward lit side for natural separation)
         let ndv = n.dot(v).clamp(0.0, 1.0);
-        let rim = (1.0 - ndv).powf(self.rim_power.max(0.5)) * self.rim_strength * (0.35 + 0.65 * ndl);
+        let rim =
+            (1.0 - ndv).powf(self.rim_power.max(0.5)) * self.rim_strength * (0.35 + 0.65 * ndl);
         let rim_rgb = Vec3::from(self.rim_color_rgb) * rim;
 
         albedo * lit_color * light_color + spec + rim_rgb
@@ -412,12 +420,27 @@ fn shade_character_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 /// Gameplay / weather / physics event modifying persistent `SurfaceDynamicsState` (`WS16`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum GameplaySurfaceEvent {
-    RainExposure { intensity: f32, dt_s: f32 },
-    Snowfall { rate: f32, normal_up_dot: f32, dt_s: f32 },
-    ThermalBurn { heat_01: f32 },
-    ImpactDamage { force_01: f32 },
-    MudSplash { amount_01: f32 },
-    DustDeposition { amount_01: f32 },
+    RainExposure {
+        intensity: f32,
+        dt_s: f32,
+    },
+    Snowfall {
+        rate: f32,
+        normal_up_dot: f32,
+        dt_s: f32,
+    },
+    ThermalBurn {
+        heat_01: f32,
+    },
+    ImpactDamage {
+        force_01: f32,
+    },
+    MudSplash {
+        amount_01: f32,
+    },
+    DustDeposition {
+        amount_01: f32,
+    },
 }
 
 /// Persistent per-surface / per-region dynamic physical weathering state (`WS16`).
@@ -472,10 +495,15 @@ impl SurfaceDynamicsState {
                 }
                 self.dust = (self.dust - i * 0.40 * dt).clamp(0.0, 1.0);
             }
-            GameplaySurfaceEvent::Snowfall { rate, normal_up_dot, dt_s } => {
+            GameplaySurfaceEvent::Snowfall {
+                rate,
+                normal_up_dot,
+                dt_s,
+            } => {
                 let up = normal_up_dot.clamp(0.0, 1.0);
-                self.snow_accumulation = (self.snow_accumulation + rate.clamp(0.0, 1.0) * up * 0.25 * dt_s.max(0.0))
-                    .clamp(0.0, 1.0);
+                self.snow_accumulation = (self.snow_accumulation
+                    + rate.clamp(0.0, 1.0) * up * 0.25 * dt_s.max(0.0))
+                .clamp(0.0, 1.0);
             }
             GameplaySurfaceEvent::ThermalBurn { heat_01 } => {
                 let h = heat_01.clamp(0.0, 1.0);
@@ -484,7 +512,8 @@ impl SurfaceDynamicsState {
                 self.snow_accumulation = (self.snow_accumulation - h).clamp(0.0, 1.0);
             }
             GameplaySurfaceEvent::ImpactDamage { force_01 } => {
-                self.structural_cracks = (self.structural_cracks + force_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+                self.structural_cracks =
+                    (self.structural_cracks + force_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
             }
             GameplaySurfaceEvent::MudSplash { amount_01 } => {
                 self.mud = (self.mud + amount_01.clamp(0.0, 1.0)).clamp(0.0, 1.0);
@@ -496,7 +525,12 @@ impl SurfaceDynamicsState {
     }
 
     /// Resolves physically-conserving material parameters after layered surface dynamics (`WS07`, `WS16`).
-    pub fn resolve_material(&self, base_albedo: Vec3, base_roughness: f32, base_metallic: f32) -> ResolvedSurfaceMaterial {
+    pub fn resolve_material(
+        &self,
+        base_albedo: Vec3,
+        base_roughness: f32,
+        base_metallic: f32,
+    ) -> ResolvedSurfaceMaterial {
         let mut albedo = base_albedo.clamp(Vec3::ZERO, Vec3::ONE);
         let mut rough = base_roughness.clamp(0.045, 1.0);
         let mut met = base_metallic.clamp(0.0, 1.0);
@@ -536,7 +570,9 @@ impl SurfaceDynamicsState {
         met *= 1.0 - snow * 0.95;
 
         let clear_coat = (wet * 0.82).max(puddle * 0.98).max(0.0) * (1.0 - snow * 0.9);
-        let f0 = Vec3::splat(0.04).lerp(albedo, met).lerp(Vec3::splat(0.02), puddle * (1.0 - snow));
+        let f0 = Vec3::splat(0.04)
+            .lerp(albedo, met)
+            .lerp(Vec3::splat(0.02), puddle * (1.0 - snow));
         ResolvedSurfaceMaterial {
             albedo: albedo.clamp(Vec3::ZERO, Vec3::ONE),
             roughness: rough.clamp(0.025, 1.0),
@@ -573,7 +609,8 @@ pub fn evaluate_eye_cornea_iris_parallax(
     let limbus_dark = 1.0 - 0.62 * ((iris_r - 0.34) / 0.14).clamp(0.0, 1.0);
     // Caustic focus on opposite side of iris concavities
     let caustic = (1.0 + 0.55 * (-shifted_u * l.x - shifted_v * l.y).max(0.0)).min(1.65);
-    let iris_shaded = iris_color * pupil_mask * limbus_dark * caustic * (0.35 + 0.65 * n.dot(l).max(0.0));
+    let iris_shaded =
+        iris_color * pupil_mask * limbus_dark * caustic * (0.35 + 0.65 * n.dot(l).max(0.0));
     let iris_blend = (1.0 - ((r - 0.44) / 0.04).clamp(0.0, 1.0)).clamp(0.0, 1.0);
     let base = sclera.lerp(iris_shaded, iris_blend);
 
@@ -585,8 +622,15 @@ pub fn evaluate_eye_cornea_iris_parallax(
 }
 
 /// Mandato 31 WS12: Pre-Integrated Dual-Lobe Skin Subsurface Scattering (Penner / Jiménez curvature profile).
-pub fn evaluate_preintegrated_skin_sss(normal: Vec3, light_dir: Vec3, curvature_01: f32, skin_albedo: Vec3) -> Vec3 {
-    let ndl = normal.normalize_or_zero().dot(light_dir.normalize_or_zero());
+pub fn evaluate_preintegrated_skin_sss(
+    normal: Vec3,
+    light_dir: Vec3,
+    curvature_01: f32,
+    skin_albedo: Vec3,
+) -> Vec3 {
+    let ndl = normal
+        .normalize_or_zero()
+        .dot(light_dir.normalize_or_zero());
     let c = curvature_01.clamp(0.02, 1.0);
     // Red scatters widest across the terminator, Green medium, Blue tightest (epidermal)
     let widths = Vec3::new(0.48 * c + 0.12, 0.22 * c + 0.06, 0.10 * c + 0.03);
@@ -615,7 +659,9 @@ pub fn evaluate_hair_scattering(
     let t_r = (t - n * 0.08).normalize_or_zero();
     let t_trt = (t + n * 0.14).normalize_or_zero();
     let sin_r = (1.0 - t_r.dot(h).clamp(-1.0, 1.0).powi(2)).max(0.0).sqrt();
-    let sin_trt = (1.0 - t_trt.dot(h).clamp(-1.0, 1.0).powi(2)).max(0.0).sqrt();
+    let sin_trt = (1.0 - t_trt.dot(h).clamp(-1.0, 1.0).powi(2))
+        .max(0.0)
+        .sqrt();
 
     let lobe_r = Vec3::splat(0.28 * sin_r.powf(72.0));
     let lobe_trt = hair_pigment * (0.52 * sin_trt.powf(24.0));
@@ -756,11 +802,19 @@ mod tests {
 
         let mut dyn_state = SurfaceDynamicsState::default();
         let dry = dyn_state.resolve_material(Vec3::splat(0.6), 0.75, 0.0);
-        dyn_state.apply_event(GameplaySurfaceEvent::RainExposure { intensity: 1.0, dt_s: 3.0 });
+        dyn_state.apply_event(GameplaySurfaceEvent::RainExposure {
+            intensity: 1.0,
+            dt_s: 3.0,
+        });
         let wet = dyn_state.resolve_material(Vec3::splat(0.6), 0.75, 0.0);
-        assert!(wet.albedo.x < dry.albedo.x && wet.roughness < dry.roughness && wet.clear_coat > 0.7);
+        assert!(
+            wet.albedo.x < dry.albedo.x && wet.roughness < dry.roughness && wet.clear_coat > 0.7
+        );
         dyn_state.tick_drying_and_aging(15.0, 28.0, 1.0);
-        assert!(dyn_state.wetness < 0.75, "sun exposure must progressively dry wet surfaces");
+        assert!(
+            dyn_state.wetness < 0.75,
+            "sun exposure must progressively dry wet surfaces"
+        );
 
         let eye = evaluate_eye_cornea_iris_parallax(
             [0.12, 0.08],
@@ -770,8 +824,16 @@ mod tests {
             Vec3::new(0.22, 0.52, 0.78),
             0.14,
         );
-        let skin = evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.65, Vec3::new(0.85, 0.68, 0.58));
-        let hair = evaluate_hair_scattering(Vec3::Y, Vec3::Z, Vec3::Z, Vec3::new(0.0, 0.4, 0.91).normalize(), Vec3::new(0.35, 0.18, 0.08), 0.5);
+        let skin =
+            evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.65, Vec3::new(0.85, 0.68, 0.58));
+        let hair = evaluate_hair_scattering(
+            Vec3::Y,
+            Vec3::Z,
+            Vec3::Z,
+            Vec3::new(0.0, 0.4, 0.91).normalize(),
+            Vec3::new(0.35, 0.18, 0.08),
+            0.5,
+        );
         assert!(eye.is_finite() && skin.x > skin.z && hair.is_finite());
     }
 }

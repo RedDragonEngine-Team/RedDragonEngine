@@ -15,7 +15,11 @@ pub struct BusEq {
 
 impl Default for BusEq {
     fn default() -> Self {
-        Self { low_db: 0.0, mid_db: 0.0, high_db: 0.0 }
+        Self {
+            low_db: 0.0,
+            mid_db: 0.0,
+            high_db: 0.0,
+        }
     }
 }
 

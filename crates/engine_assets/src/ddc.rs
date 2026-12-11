@@ -446,7 +446,8 @@ mod tests {
         let tmp = std::env::temp_dir().join("test_city_chunk.rpak");
         let data_a = vec![42u8; 4096];
         let data_b = b"hello_urban_world".to_vec();
-        let metas = BinaryPackage::write(&tmp, &[("tile_0_0", &data_a), ("meta", &data_b)]).unwrap();
+        let metas =
+            BinaryPackage::write(&tmp, &[("tile_0_0", &data_a), ("meta", &data_b)]).unwrap();
         assert!(metas[0].compressed_len < metas[0].uncompressed_len);
         let read_b = BinaryPackage::read_chunk(&tmp, "meta").unwrap();
         assert_eq!(read_b, data_b);

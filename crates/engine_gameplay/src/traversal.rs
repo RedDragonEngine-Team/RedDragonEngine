@@ -73,19 +73,43 @@ pub fn evaluate_traversal(
 
     if probe.obstacle_height_m <= cfg.max_step_up_m {
         let land = char_pos + fwd * 0.45 + Vec3::Y * probe.obstacle_height_m;
-        TraversalPlan { action: TraversalAction::StepUp, duration_s: 0.18, apex_pos: land, landing_pos: land }
-    } else if probe.obstacle_height_m <= cfg.max_vault_height_m && probe.obstacle_depth_m <= cfg.max_vault_depth_m {
-        let apex = char_pos + fwd * (probe.obstacle_depth_m * 0.5 + 0.35) + Vec3::Y * (probe.obstacle_height_m + 0.25);
+        TraversalPlan {
+            action: TraversalAction::StepUp,
+            duration_s: 0.18,
+            apex_pos: land,
+            landing_pos: land,
+        }
+    } else if probe.obstacle_height_m <= cfg.max_vault_height_m
+        && probe.obstacle_depth_m <= cfg.max_vault_depth_m
+    {
+        let apex = char_pos
+            + fwd * (probe.obstacle_depth_m * 0.5 + 0.35)
+            + Vec3::Y * (probe.obstacle_height_m + 0.25);
         let land = char_pos + fwd * (probe.obstacle_depth_m + 0.85);
-        TraversalPlan { action: TraversalAction::Vault, duration_s: 0.42, apex_pos: apex, landing_pos: land }
+        TraversalPlan {
+            action: TraversalAction::Vault,
+            duration_s: 0.42,
+            apex_pos: apex,
+            landing_pos: land,
+        }
     } else if probe.obstacle_height_m <= cfg.max_mantle_height_m && probe.has_landing_surface {
         let apex = char_pos + fwd * 0.35 + Vec3::Y * (probe.obstacle_height_m + 0.15);
         let land = char_pos + fwd * 0.70 + Vec3::Y * probe.obstacle_height_m;
-        TraversalPlan { action: TraversalAction::Mantle, duration_s: 0.55, apex_pos: apex, landing_pos: land }
+        TraversalPlan {
+            action: TraversalAction::Mantle,
+            duration_s: 0.55,
+            apex_pos: apex,
+            landing_pos: land,
+        }
     } else if probe.obstacle_height_m <= cfg.max_ledge_grab_height_m && probe.has_landing_surface {
         let hang = char_pos + fwd * 0.25 + Vec3::Y * (probe.obstacle_height_m - 0.35);
         let land = char_pos + fwd * 0.65 + Vec3::Y * probe.obstacle_height_m;
-        TraversalPlan { action: TraversalAction::LedgeGrab, duration_s: 0.72, apex_pos: hang, landing_pos: land }
+        TraversalPlan {
+            action: TraversalAction::LedgeGrab,
+            duration_s: 0.72,
+            apex_pos: hang,
+            landing_pos: land,
+        }
     } else {
         TraversalPlan {
             action: TraversalAction::None,
@@ -107,24 +131,79 @@ mod tests {
         let f = Vec3::Z;
 
         assert_eq!(
-            evaluate_traversal(p, f, TraversalProbe { obstacle_height_m: 0.35, obstacle_depth_m: 0.5, ceiling_clearance_m: 2.5, has_landing_surface: true }, &cfg).action,
+            evaluate_traversal(
+                p,
+                f,
+                TraversalProbe {
+                    obstacle_height_m: 0.35,
+                    obstacle_depth_m: 0.5,
+                    ceiling_clearance_m: 2.5,
+                    has_landing_surface: true
+                },
+                &cfg
+            )
+            .action,
             TraversalAction::StepUp
         );
         assert_eq!(
-            evaluate_traversal(p, f, TraversalProbe { obstacle_height_m: 1.0, obstacle_depth_m: 0.6, ceiling_clearance_m: 2.5, has_landing_surface: true }, &cfg).action,
+            evaluate_traversal(
+                p,
+                f,
+                TraversalProbe {
+                    obstacle_height_m: 1.0,
+                    obstacle_depth_m: 0.6,
+                    ceiling_clearance_m: 2.5,
+                    has_landing_surface: true
+                },
+                &cfg
+            )
+            .action,
             TraversalAction::Vault
         );
         assert_eq!(
-            evaluate_traversal(p, f, TraversalProbe { obstacle_height_m: 1.6, obstacle_depth_m: 2.0, ceiling_clearance_m: 2.5, has_landing_surface: true }, &cfg).action,
+            evaluate_traversal(
+                p,
+                f,
+                TraversalProbe {
+                    obstacle_height_m: 1.6,
+                    obstacle_depth_m: 2.0,
+                    ceiling_clearance_m: 2.5,
+                    has_landing_surface: true
+                },
+                &cfg
+            )
+            .action,
             TraversalAction::Mantle
         );
         assert_eq!(
-            evaluate_traversal(p, f, TraversalProbe { obstacle_height_m: 2.3, obstacle_depth_m: 2.0, ceiling_clearance_m: 2.5, has_landing_surface: true }, &cfg).action,
+            evaluate_traversal(
+                p,
+                f,
+                TraversalProbe {
+                    obstacle_height_m: 2.3,
+                    obstacle_depth_m: 2.0,
+                    ceiling_clearance_m: 2.5,
+                    has_landing_surface: true
+                },
+                &cfg
+            )
+            .action,
             TraversalAction::LedgeGrab
         );
         // Low ceiling blocks traversal
         assert_eq!(
-            evaluate_traversal(p, f, TraversalProbe { obstacle_height_m: 1.0, obstacle_depth_m: 0.6, ceiling_clearance_m: 1.0, has_landing_surface: true }, &cfg).action,
+            evaluate_traversal(
+                p,
+                f,
+                TraversalProbe {
+                    obstacle_height_m: 1.0,
+                    obstacle_depth_m: 0.6,
+                    ceiling_clearance_m: 1.0,
+                    has_landing_surface: true
+                },
+                &cfg
+            )
+            .action,
             TraversalAction::None
         );
     }

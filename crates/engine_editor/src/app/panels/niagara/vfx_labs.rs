@@ -132,7 +132,11 @@ impl EditorApp {
                     ("NS_Fire_Campfire", "rock", Vec3::new(-10.5, 0.65, -3.0)),
                     ("NS_Water_Fountain", "marble", Vec3::new(-7.5, 0.65, -3.0)),
                     ("NS_Elec_TeslaCoil", "metal", Vec3::new(-4.5, 0.65, -3.0)),
-                    ("NS_Smoke_VolumetricFog", "concrete", Vec3::new(-1.5, 0.65, -3.0)),
+                    (
+                        "NS_Smoke_VolumetricFog",
+                        "concrete",
+                        Vec3::new(-1.5, 0.65, -3.0),
+                    ),
                     ("NS_Hit_Shockwave", "iron", Vec3::new(1.5, 0.65, -3.0)),
                     ("NS_Anime_Aura", "gold", Vec3::new(4.5, 0.65, -3.0)),
                     ("NS_Env_Fireflies", "wood", Vec3::new(7.5, 0.65, -3.0)),
@@ -166,10 +170,18 @@ impl EditorApp {
                 // Anime & Stylized Combat Showcase + Multi-Phase Synchronized Energy Blast!
                 let anime_stations = [
                     ("NS_Anime_Aura", "gold", Vec3::new(-8.0, 0.65, -2.5)),
-                    ("NS_Anime_ElectricAura", "metal", Vec3::new(-4.0, 0.65, -2.5)),
+                    (
+                        "NS_Anime_ElectricAura",
+                        "metal",
+                        Vec3::new(-4.0, 0.65, -2.5),
+                    ),
                     ("NS_Anime_MagicCircle", "marble", Vec3::new(0.0, 0.65, -2.5)),
                     ("NS_Anime_EnergyBeam", "iron", Vec3::new(4.0, 0.65, -2.5)),
-                    ("NS_Anime_DimensionSlash", "metal", Vec3::new(8.0, 0.65, -2.5)),
+                    (
+                        "NS_Anime_DimensionSlash",
+                        "metal",
+                        Vec3::new(8.0, 0.65, -2.5),
+                    ),
                 ];
                 for (sys_id, mat, pos) in anime_stations {
                     self.spawn_pedestal_with_vfx(sys_id, mat, pos);
@@ -185,11 +197,36 @@ impl EditorApp {
             VfxLabKind::PhysicsVfxLaboratory => {
                 // Inclined Ramps, Spheres & 5 Physical Surface Targets (Metal, Wood, Rock, Glass, Water)
                 let surfaces = [
-                    ("Target_Metal", "metal", PhysicalSurfaceType::Metal, Vec3::new(-6.0, 0.3, -1.5)),
-                    ("Target_Wood", "wood", PhysicalSurfaceType::Wood, Vec3::new(-3.0, 0.3, -1.5)),
-                    ("Target_Rock", "rock", PhysicalSurfaceType::Rock, Vec3::new(0.0, 0.3, -1.5)),
-                    ("Target_Glass", "glass", PhysicalSurfaceType::Glass, Vec3::new(3.0, 0.3, -1.5)),
-                    ("Target_Water", "water", PhysicalSurfaceType::Water, Vec3::new(6.0, 0.3, -1.5)),
+                    (
+                        "Target_Metal",
+                        "metal",
+                        PhysicalSurfaceType::Metal,
+                        Vec3::new(-6.0, 0.3, -1.5),
+                    ),
+                    (
+                        "Target_Wood",
+                        "wood",
+                        PhysicalSurfaceType::Wood,
+                        Vec3::new(-3.0, 0.3, -1.5),
+                    ),
+                    (
+                        "Target_Rock",
+                        "rock",
+                        PhysicalSurfaceType::Rock,
+                        Vec3::new(0.0, 0.3, -1.5),
+                    ),
+                    (
+                        "Target_Glass",
+                        "glass",
+                        PhysicalSurfaceType::Glass,
+                        Vec3::new(3.0, 0.3, -1.5),
+                    ),
+                    (
+                        "Target_Water",
+                        "water",
+                        PhysicalSurfaceType::Water,
+                        Vec3::new(6.0, 0.3, -1.5),
+                    ),
                 ];
                 {
                     let mut w = self.ctx.world.write();
@@ -224,8 +261,16 @@ impl EditorApp {
                         intensity: 1.6,
                     });
                 }
-                self.spawn_niagara_actor("Lab_RainSheet", Vec3::new(0.0, 5.0, -1.5), Some("NS_Water_Rain"));
-                self.spawn_niagara_actor("Lab_BouncingSparks", Vec3::new(-6.0, 1.8, -1.5), Some("NS_Debris_MetalSparks"));
+                self.spawn_niagara_actor(
+                    "Lab_RainSheet",
+                    Vec3::new(0.0, 5.0, -1.5),
+                    Some("NS_Water_Rain"),
+                );
+                self.spawn_niagara_actor(
+                    "Lab_BouncingSparks",
+                    Vec3::new(-6.0, 1.8, -1.5),
+                    Some("NS_Debris_MetalSparks"),
+                );
                 self.camera.position = Vec3::new(0.0, 4.8, 7.8);
                 self.camera.target = Vec3::new(0.0, 1.0, -1.2);
             }

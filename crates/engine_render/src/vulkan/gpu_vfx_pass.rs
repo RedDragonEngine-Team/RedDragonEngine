@@ -28,10 +28,10 @@ pub struct GpuVfxParticle {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct GpuVfxSimUniforms {
-    pub dt_time_count_spawn: [f32; 4],   // x=dt, y=time, z=particle_count_f32, w=emitter_radius
+    pub dt_time_count_spawn: [f32; 4], // x=dt, y=time, z=particle_count_f32, w=emitter_radius
     pub emitter_origin_height: [f32; 4], // xyz=origin, w=emitter_height
-    pub gravity_drag: [f32; 4],          // xyz=gravity, w=drag
-    pub vortex_turb_bounce: [f32; 4],    // x=vortex_strength, y=turb_strength, z=floor_y, w=restitution
+    pub gravity_drag: [f32; 4],        // xyz=gravity, w=drag
+    pub vortex_turb_bounce: [f32; 4], // x=vortex_strength, y=turb_strength, z=floor_y, w=restitution
     pub color_start_hdr: [f32; 4],
     pub color_end_hdr: [f32; 4],
 }
@@ -331,31 +331,76 @@ impl GpuVfxComputePass {
 
         // Compute Descriptor Layout (4 bindings: UBO, particles, indirect_cmd, alive_indices)
         let c_bindings = [
-            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let desc_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&c_bindings), None)?
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&c_bindings),
+                None,
+            )?
         };
 
         // Graphics Descriptor Layout (3 bindings: particles, alive_indices, draw_ubo)
         let g_bindings = [
-            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
-            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
-            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
         ];
         let gfx_desc_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&g_bindings), None)?
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&g_bindings),
+                None,
+            )?
         };
 
         let pool_sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 2 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::UNIFORM_BUFFER,
+                descriptor_count: 2,
+            },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::STORAGE_BUFFER,
+                descriptor_count: 5,
+            },
         ];
         let desc_pool = unsafe {
-            device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(2).pool_sizes(&pool_sizes), None)?
+            device.create_descriptor_pool(
+                &vk::DescriptorPoolCreateInfo::default()
+                    .max_sets(2)
+                    .pool_sizes(&pool_sizes),
+                None,
+            )?
         };
         let sets = unsafe {
             device.allocate_descriptor_sets(
@@ -367,28 +412,75 @@ impl GpuVfxComputePass {
         let desc_set = sets[0];
         let gfx_desc_set = sets[1];
 
-        let ubo_info = [vk::DescriptorBufferInfo::default().buffer(uniform_buf.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let part_info = [vk::DescriptorBufferInfo::default().buffer(particle_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let ind_info = [vk::DescriptorBufferInfo::default().buffer(indirect_cmd_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let alive_info = [vk::DescriptorBufferInfo::default().buffer(alive_indices_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let draw_ubo_info = [vk::DescriptorBufferInfo::default().buffer(draw_ubo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let ubo_info = [vk::DescriptorBufferInfo::default()
+            .buffer(uniform_buf.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let part_info = [vk::DescriptorBufferInfo::default()
+            .buffer(particle_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let ind_info = [vk::DescriptorBufferInfo::default()
+            .buffer(indirect_cmd_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let alive_info = [vk::DescriptorBufferInfo::default()
+            .buffer(alive_indices_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let draw_ubo_info = [vk::DescriptorBufferInfo::default()
+            .buffer(draw_ubo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
         let writes = [
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&ind_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&draw_ubo_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&ubo_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&part_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&ind_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&part_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&draw_ubo_info),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
         // Compute Pipeline
         let pipeline_layout = unsafe {
-            device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]), None)?
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]),
+                None,
+            )?
         };
         let shader_mod = unsafe {
-            device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spirv), None)?
+            device
+                .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spirv), None)?
         };
         let stage = vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::COMPUTE)
@@ -396,7 +488,13 @@ impl GpuVfxComputePass {
             .name(c"cs_vfx_simulate");
         let pipeline = unsafe {
             device
-                .create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(pipeline_layout)], None)
+                .create_compute_pipelines(
+                    vk::PipelineCache::null(),
+                    &[vk::ComputePipelineCreateInfo::default()
+                        .stage(stage)
+                        .layout(pipeline_layout)],
+                    None,
+                )
                 .map_err(|(_, e)| e)?[0]
         };
         unsafe { device.destroy_shader_module(shader_mod, None) };
@@ -411,22 +509,36 @@ impl GpuVfxComputePass {
         let gfx_pipeline = if let Some(rp) = render_pass {
             let gfx_spv = compile_gpu_vfx_billboard_spirv()?;
             let gmod = unsafe {
-                device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&gfx_spv), None)?
+                device.create_shader_module(
+                    &vk::ShaderModuleCreateInfo::default().code(&gfx_spv),
+                    None,
+                )?
             };
             let stages = [
-                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(gmod).name(c"vs_vfx_billboard"),
-                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(gmod).name(c"fs_vfx_billboard"),
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::VERTEX)
+                    .module(gmod)
+                    .name(c"vs_vfx_billboard"),
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::FRAGMENT)
+                    .module(gmod)
+                    .name(c"fs_vfx_billboard"),
             ];
             let vi = vk::PipelineVertexInputStateCreateInfo::default();
-            let ia = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-            let vp_state = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
+            let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+                .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+            let vp_state = vk::PipelineViewportStateCreateInfo::default()
+                .viewport_count(1)
+                .scissor_count(1);
             let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
-            let dyn_state = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+            let dyn_state =
+                vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
             let rast = vk::PipelineRasterizationStateCreateInfo::default()
                 .polygon_mode(vk::PolygonMode::FILL)
                 .cull_mode(vk::CullModeFlags::NONE)
                 .line_width(1.0);
-            let ms = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            let ms = vk::PipelineMultisampleStateCreateInfo::default()
+                .rasterization_samples(vk::SampleCountFlags::TYPE_1);
             let ds = vk::PipelineDepthStencilStateCreateInfo::default()
                 .depth_test_enable(true)
                 .depth_write_enable(false)
@@ -501,21 +613,39 @@ impl GpuVfxComputePass {
         active_count: usize,
     ) -> Result<()> {
         let count = active_count.min(self.capacity) as u32;
-        let reset_ind = GpuVfxIndirectCmd { vertex_count: 6, instance_count: 0, first_vertex: 0, first_instance: 0 };
+        let reset_ind = GpuVfxIndirectCmd {
+            vertex_count: 6,
+            instance_count: 0,
+            first_vertex: 0,
+            first_instance: 0,
+        };
         unsafe {
             upload_to_buffer(device, &self.uniform_buf, bytemuck::bytes_of(uniforms))?;
-            upload_to_buffer(device, &self.indirect_cmd_ssbo, bytemuck::bytes_of(&reset_ind))?;
+            upload_to_buffer(
+                device,
+                &self.indirect_cmd_ssbo,
+                bytemuck::bytes_of(&reset_ind),
+            )?;
         }
 
         let groups = count.div_ceil(64).max(1);
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline_layout, 0, &[self.desc_set], &[]);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.pipeline_layout,
+                0,
+                &[self.desc_set],
+                &[],
+            );
             device.cmd_dispatch(cmd, groups, 1, 1);
 
             let barrier = vk::MemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                .dst_access_mask(vk::AccessFlags::INDIRECT_COMMAND_READ | vk::AccessFlags::SHADER_READ);
+                .dst_access_mask(
+                    vk::AccessFlags::INDIRECT_COMMAND_READ | vk::AccessFlags::SHADER_READ,
+                );
             device.cmd_pipeline_barrier(
                 cmd,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
@@ -528,7 +658,8 @@ impl GpuVfxComputePass {
         }
         self.last_dispatched_particles = count;
         self.last_workgroups = groups;
-        self.last_upload_bytes = std::mem::size_of::<GpuVfxSimUniforms>() + std::mem::size_of::<GpuVfxIndirectCmd>();
+        self.last_upload_bytes =
+            std::mem::size_of::<GpuVfxSimUniforms>() + std::mem::size_of::<GpuVfxIndirectCmd>();
         Ok(())
     }
 
@@ -544,8 +675,21 @@ impl GpuVfxComputePass {
         unsafe {
             let _ = upload_to_buffer(device, &self.draw_ubo, bytemuck::bytes_of(push));
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, gp);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.gfx_pipeline_layout, 0, &[self.gfx_desc_set], &[]);
-            device.cmd_draw_indirect(cmd, self.indirect_cmd_ssbo.buffer, 0, 1, std::mem::size_of::<GpuVfxIndirectCmd>() as u32);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.gfx_pipeline_layout,
+                0,
+                &[self.gfx_desc_set],
+                &[],
+            );
+            device.cmd_draw_indirect(
+                cmd,
+                self.indirect_cmd_ssbo.buffer,
+                0,
+                1,
+                std::mem::size_of::<GpuVfxIndirectCmd>() as u32,
+            );
         }
     }
 
@@ -580,7 +724,8 @@ impl GpuVfxComputePass {
             self.active_graph_hash = hash;
             return Ok((true, Vec::new()));
         }
-        let (compiled, diagnostics) = graph.compile_to_gpu_vfx_pass_spirv_with_mode(quality_mode)?;
+        let (compiled, diagnostics) =
+            graph.compile_to_gpu_vfx_pass_spirv_with_mode(quality_mode)?;
         let shader_mod = unsafe {
             device.create_shader_module(
                 &vk::ShaderModuleCreateInfo::default().code(&compiled.spirv_words),
@@ -867,94 +1012,280 @@ impl GpuVfxCompactPass {
         capacity: usize,
     ) -> Result<Self> {
         let cap = capacity.max(64);
-        let comp_spv = compile_wgsl_to_spirv(GPU_VFX_COMPACT_COMPUTE_WGSL, "GPU VFX Compact 32B Compute")?;
+        let comp_spv =
+            compile_wgsl_to_spirv(GPU_VFX_COMPACT_COMPUTE_WGSL, "GPU VFX Compact 32B Compute")?;
 
-        let particle_bytes = (cap * std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>()) as vk::DeviceSize;
+        let particle_bytes = (cap
+            * std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>())
+            as vk::DeviceSize;
         let alive_bytes = (cap * std::mem::size_of::<u32>()) as vk::DeviceSize;
         let particle_ssbo = unsafe {
-            create_buffer(instance, pdevice, device, particle_bytes, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                particle_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+            )?
         };
         // Zero-initialize particle SSBO so uninitialized VRAM never leaves garbage life/flags (Mandato 18 §4 audit fix!)
         unsafe {
-            let ptr = device.map_memory(particle_ssbo.memory, 0, particle_bytes, vk::MemoryMapFlags::empty())?;
+            let ptr = device.map_memory(
+                particle_ssbo.memory,
+                0,
+                particle_bytes,
+                vk::MemoryMapFlags::empty(),
+            )?;
             std::ptr::write_bytes(ptr as *mut u8, 0, particle_bytes as usize);
             device.unmap_memory(particle_ssbo.memory);
         }
         let uniform_buf = unsafe {
-            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxCompactUniforms>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                std::mem::size_of::<GpuVfxCompactUniforms>() as vk::DeviceSize,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?
         };
         let indirect_cmd_ssbo = unsafe {
-            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxIndirectCmd>() as vk::DeviceSize, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                std::mem::size_of::<GpuVfxIndirectCmd>() as vk::DeviceSize,
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER,
+            )?
         };
         let alive_indices_ssbo = unsafe {
-            create_buffer(instance, pdevice, device, alive_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                alive_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
         };
         let draw_ubo = unsafe {
-            create_buffer(instance, pdevice, device, std::mem::size_of::<GpuVfxDrawPush>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                std::mem::size_of::<GpuVfxDrawPush>() as vk::DeviceSize,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?
         };
 
         let c_bindings = [
-            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
-        let desc_layout = unsafe { device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&c_bindings), None)? };
+        let desc_layout = unsafe {
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&c_bindings),
+                None,
+            )?
+        };
         let g_bindings = [
-            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
-            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
-            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::VERTEX),
         ];
-        let gfx_desc_layout = unsafe { device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&g_bindings), None)? };
+        let gfx_desc_layout = unsafe {
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&g_bindings),
+                None,
+            )?
+        };
 
         let pool_sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 2 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 5 },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::UNIFORM_BUFFER,
+                descriptor_count: 2,
+            },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::STORAGE_BUFFER,
+                descriptor_count: 5,
+            },
         ];
-        let desc_pool = unsafe { device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(2).pool_sizes(&pool_sizes), None)? };
+        let desc_pool = unsafe {
+            device.create_descriptor_pool(
+                &vk::DescriptorPoolCreateInfo::default()
+                    .max_sets(2)
+                    .pool_sizes(&pool_sizes),
+                None,
+            )?
+        };
         let sets = unsafe {
-            device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(desc_pool).set_layouts(&[desc_layout, gfx_desc_layout]))?
+            device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(desc_pool)
+                    .set_layouts(&[desc_layout, gfx_desc_layout]),
+            )?
         };
         let (desc_set, gfx_desc_set) = (sets[0], sets[1]);
 
-        let ubo_info = [vk::DescriptorBufferInfo::default().buffer(uniform_buf.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let part_info = [vk::DescriptorBufferInfo::default().buffer(particle_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let ind_info = [vk::DescriptorBufferInfo::default().buffer(indirect_cmd_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let alive_info = [vk::DescriptorBufferInfo::default().buffer(alive_indices_ssbo.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let draw_ubo_info = [vk::DescriptorBufferInfo::default().buffer(draw_ubo.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let ubo_info = [vk::DescriptorBufferInfo::default()
+            .buffer(uniform_buf.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let part_info = [vk::DescriptorBufferInfo::default()
+            .buffer(particle_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let ind_info = [vk::DescriptorBufferInfo::default()
+            .buffer(indirect_cmd_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let alive_info = [vk::DescriptorBufferInfo::default()
+            .buffer(alive_indices_ssbo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let draw_ubo_info = [vk::DescriptorBufferInfo::default()
+            .buffer(draw_ubo.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
         let writes = [
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&ubo_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&ind_info),
-            vk::WriteDescriptorSet::default().dst_set(desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&part_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&alive_info),
-            vk::WriteDescriptorSet::default().dst_set(gfx_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&draw_ubo_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&ubo_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&part_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&ind_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(desc_set)
+                .dst_binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&part_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&alive_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(gfx_desc_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&draw_ubo_info),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
-        let pipeline_layout = unsafe { device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]), None)? };
-        let sm = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&comp_spv), None)? };
-        let st = vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(sm).name(c"cs_vfx_compact_simulate");
+        let pipeline_layout = unsafe {
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]),
+                None,
+            )?
+        };
+        let sm = unsafe {
+            device.create_shader_module(
+                &vk::ShaderModuleCreateInfo::default().code(&comp_spv),
+                None,
+            )?
+        };
+        let st = vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::COMPUTE)
+            .module(sm)
+            .name(c"cs_vfx_compact_simulate");
         let pipeline = unsafe {
-            device.create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().stage(st).layout(pipeline_layout)], None).map_err(|(_, e)| e)?[0]
+            device
+                .create_compute_pipelines(
+                    vk::PipelineCache::null(),
+                    &[vk::ComputePipelineCreateInfo::default()
+                        .stage(st)
+                        .layout(pipeline_layout)],
+                    None,
+                )
+                .map_err(|(_, e)| e)?[0]
         };
         unsafe { device.destroy_shader_module(sm, None) };
 
-        let gfx_pipeline_layout = unsafe { device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[gfx_desc_layout]), None)? };
+        let gfx_pipeline_layout = unsafe {
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&[gfx_desc_layout]),
+                None,
+            )?
+        };
         let gfx_pipeline = if let Some(rp) = render_pass {
-            let gfx_spv = compile_wgsl_to_spirv(GPU_VFX_COMPACT_BILLBOARD_WGSL, "GPU VFX Compact 32B Billboard")?;
-            let gmod = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&gfx_spv), None)? };
+            let gfx_spv = compile_wgsl_to_spirv(
+                GPU_VFX_COMPACT_BILLBOARD_WGSL,
+                "GPU VFX Compact 32B Billboard",
+            )?;
+            let gmod = unsafe {
+                device.create_shader_module(
+                    &vk::ShaderModuleCreateInfo::default().code(&gfx_spv),
+                    None,
+                )?
+            };
             let stages = [
-                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::VERTEX).module(gmod).name(c"vs_vfx_compact_billboard"),
-                vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::FRAGMENT).module(gmod).name(c"fs_vfx_compact_billboard"),
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::VERTEX)
+                    .module(gmod)
+                    .name(c"vs_vfx_compact_billboard"),
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::FRAGMENT)
+                    .module(gmod)
+                    .name(c"fs_vfx_compact_billboard"),
             ];
             let vi = vk::PipelineVertexInputStateCreateInfo::default();
-            let ia = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-            let vp_state = vk::PipelineViewportStateCreateInfo::default().viewport_count(1).scissor_count(1);
-            let rast = vk::PipelineRasterizationStateCreateInfo::default().polygon_mode(vk::PolygonMode::FILL).cull_mode(vk::CullModeFlags::NONE).line_width(1.0);
-            let ms = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(vk::SampleCountFlags::TYPE_1);
-            let ds = vk::PipelineDepthStencilStateCreateInfo::default().depth_test_enable(true).depth_write_enable(false).depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+            let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+                .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+            let vp_state = vk::PipelineViewportStateCreateInfo::default()
+                .viewport_count(1)
+                .scissor_count(1);
+            let rast = vk::PipelineRasterizationStateCreateInfo::default()
+                .polygon_mode(vk::PolygonMode::FILL)
+                .cull_mode(vk::CullModeFlags::NONE)
+                .line_width(1.0);
+            let ms = vk::PipelineMultisampleStateCreateInfo::default()
+                .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            let ds = vk::PipelineDepthStencilStateCreateInfo::default()
+                .depth_test_enable(true)
+                .depth_write_enable(false)
+                .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
             let att = [vk::PipelineColorBlendAttachmentState::default()
                 .blend_enable(true)
                 .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
@@ -980,7 +1311,11 @@ impl GpuVfxCompactPass {
                 .layout(gfx_pipeline_layout)
                 .render_pass(rp)
                 .subpass(0);
-            let gp = unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &[gp_ci], None).map_err(|(_, e)| e)?[0] };
+            let gp = unsafe {
+                device
+                    .create_graphics_pipelines(vk::PipelineCache::null(), &[gp_ci], None)
+                    .map_err(|(_, e)| e)?[0]
+            };
             unsafe { device.destroy_shader_module(gmod, None) };
             Some(gp)
         } else {
@@ -1006,43 +1341,95 @@ impl GpuVfxCompactPass {
         })
     }
 
-    pub fn record_dispatch(&self, device: &ash::Device, cmd: vk::CommandBuffer, uniforms: &GpuVfxCompactUniforms, active_particles: usize) -> Result<u32> {
+    pub fn record_dispatch(
+        &self,
+        device: &ash::Device,
+        cmd: vk::CommandBuffer,
+        uniforms: &GpuVfxCompactUniforms,
+        active_particles: usize,
+    ) -> Result<u32> {
         let count = active_particles.min(self.capacity) as u32;
         if count == 0 {
             return Ok(0);
         }
         // 12 vertices per tight regular hexagon cutout (4 triangles)
-        let reset_cmd = GpuVfxIndirectCmd { vertex_count: 12, instance_count: 0, first_vertex: 0, first_instance: 0 };
+        let reset_cmd = GpuVfxIndirectCmd {
+            vertex_count: 12,
+            instance_count: 0,
+            first_vertex: 0,
+            first_instance: 0,
+        };
         unsafe {
             upload_to_buffer(device, &self.uniform_buf, bytemuck::bytes_of(uniforms))?;
-            upload_to_buffer(device, &self.indirect_cmd_ssbo, bytemuck::bytes_of(&reset_cmd))?;
+            upload_to_buffer(
+                device,
+                &self.indirect_cmd_ssbo,
+                bytemuck::bytes_of(&reset_cmd),
+            )?;
         }
         let groups = count.div_ceil(64);
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline_layout, 0, &[self.desc_set], &[]);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.pipeline_layout,
+                0,
+                &[self.desc_set],
+                &[],
+            );
             device.cmd_dispatch(cmd, groups, 1, 1);
             let barrier = vk::MemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                .dst_access_mask(vk::AccessFlags::INDIRECT_COMMAND_READ | vk::AccessFlags::SHADER_READ);
-            device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::DRAW_INDIRECT | vk::PipelineStageFlags::VERTEX_SHADER, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+                .dst_access_mask(
+                    vk::AccessFlags::INDIRECT_COMMAND_READ | vk::AccessFlags::SHADER_READ,
+                );
+            device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::DRAW_INDIRECT | vk::PipelineStageFlags::VERTEX_SHADER,
+                vk::DependencyFlags::empty(),
+                &[barrier],
+                &[],
+                &[],
+            );
         }
         Ok(groups)
     }
 
-    pub fn record_indirect_draw(&self, device: &ash::Device, cmd: vk::CommandBuffer, push: &GpuVfxDrawPush) {
+    pub fn record_indirect_draw(
+        &self,
+        device: &ash::Device,
+        cmd: vk::CommandBuffer,
+        push: &GpuVfxDrawPush,
+    ) {
         let Some(gp) = self.gfx_pipeline else { return };
         unsafe {
             let _ = upload_to_buffer(device, &self.draw_ubo, bytemuck::bytes_of(push));
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, gp);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, self.gfx_pipeline_layout, 0, &[self.gfx_desc_set], &[]);
-            device.cmd_draw_indirect(cmd, self.indirect_cmd_ssbo.buffer, 0, 1, std::mem::size_of::<GpuVfxIndirectCmd>() as u32);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::GRAPHICS,
+                self.gfx_pipeline_layout,
+                0,
+                &[self.gfx_desc_set],
+                &[],
+            );
+            device.cmd_draw_indirect(
+                cmd,
+                self.indirect_cmd_ssbo.buffer,
+                0,
+                1,
+                std::mem::size_of::<GpuVfxIndirectCmd>() as u32,
+            );
         }
     }
 
     /// Real allocated Vulkan VRAM bytes (32B particle SSBO + 4B alive index SSBO + UBOs).
     pub fn real_vram_bytes(&self) -> usize {
-        self.capacity * (std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>() + std::mem::size_of::<u32>())
+        self.capacity
+            * (std::mem::size_of::<crate::niagara::dragonfx_ultra::CompactGpuVfxParticle>()
+                + std::mem::size_of::<u32>())
             + std::mem::size_of::<GpuVfxCompactUniforms>()
             + std::mem::size_of::<GpuVfxIndirectCmd>()
             + std::mem::size_of::<GpuVfxDrawPush>()
@@ -1053,7 +1440,12 @@ impl GpuVfxCompactPass {
         let mut cmd_out = GpuVfxIndirectCmd::default();
         let sz = std::mem::size_of::<GpuVfxIndirectCmd>() as vk::DeviceSize;
         unsafe {
-            let ptr = device.map_memory(self.indirect_cmd_ssbo.memory, 0, sz, vk::MemoryMapFlags::empty())?;
+            let ptr = device.map_memory(
+                self.indirect_cmd_ssbo.memory,
+                0,
+                sz,
+                vk::MemoryMapFlags::empty(),
+            )?;
             std::ptr::copy_nonoverlapping(ptr as *const GpuVfxIndirectCmd, &mut cmd_out, 1);
             device.unmap_memory(self.indirect_cmd_ssbo.memory);
         }

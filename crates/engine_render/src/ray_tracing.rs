@@ -124,8 +124,8 @@ pub fn probe_vulkan_hardware() -> GpuCapabilitiesReport {
                 }
             }
 
-            let exts = unsafe { instance.enumerate_device_extension_properties(pd) }
-                .unwrap_or_default();
+            let exts =
+                unsafe { instance.enumerate_device_extension_properties(pd) }.unwrap_or_default();
             let has_ext = |target: &str| {
                 exts.iter().any(|e| {
                     let s = unsafe { CStr::from_ptr(e.extension_name.as_ptr()) }.to_string_lossy();
@@ -335,14 +335,24 @@ mod tests {
         mgr.register_blas("dynamic_character", 8_500, true);
         let (refit1, rebuild1) = mgr.sync_tlas(vec![
             (1, "static_palermo_block".into(), Mat4::IDENTITY, 0xFF, true),
-            (2, "dynamic_character".into(), Mat4::from_translation(Vec3::X * 2.0), 0xFF, true),
+            (
+                2,
+                "dynamic_character".into(),
+                Mat4::from_translation(Vec3::X * 2.0),
+                0xFF,
+                true,
+            ),
         ]);
         assert_eq!(refit1, 1);
         assert_eq!(rebuild1, 1);
         // Second frame with no dirty static BLAS: zero rebuilds!
-        let (refit2, rebuild2) = mgr.sync_tlas(vec![
-            (1, "static_palermo_block".into(), Mat4::IDENTITY, 0xFF, true),
-        ]);
+        let (refit2, rebuild2) = mgr.sync_tlas(vec![(
+            1,
+            "static_palermo_block".into(),
+            Mat4::IDENTITY,
+            0xFF,
+            true,
+        )]);
         assert_eq!(refit2, 0);
         assert_eq!(rebuild2, 0);
         assert!(mgr.total_blas_vram_bytes() > 0);

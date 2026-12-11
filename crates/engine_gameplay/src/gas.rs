@@ -195,22 +195,118 @@ impl AttributeSchemaAsset {
             schema_version: 1,
             schema_id: "universal.character.default".into(),
             attributes: vec![
-                AttributeDef { id: "MaxHealth".into(), base_value: 100.0, min_value: 1.0, max_value: 100_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Health".into(), base_value: 100.0, min_value: 0.0, max_value: 100_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "MaxStamina".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Stamina".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 14.0 },
-                AttributeDef { id: "MaxMana".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Mana".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 3.0 },
-                AttributeDef { id: "MaxEnergy".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Energy".into(), base_value: 100.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 4.0 },
-                AttributeDef { id: "Strength".into(), base_value: 15.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Defense".into(), base_value: 10.0, min_value: 0.0, max_value: 10_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "Speed".into(), base_value: 5.5, min_value: 0.0, max_value: 100.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "PhysicalResistance".into(), base_value: 0.0, min_value: -1.0, max_value: 0.95, regen_per_sec: 0.0 },
-                AttributeDef { id: "EnergyResistance".into(), base_value: 0.0, min_value: -1.0, max_value: 0.95, regen_per_sec: 0.0 },
-                AttributeDef { id: "ElementalResistance".into(), base_value: 0.0, min_value: -1.0, max_value: 0.95, regen_per_sec: 0.0 },
-                AttributeDef { id: "Experience".into(), base_value: 0.0, min_value: 0.0, max_value: 1_000_000_000.0, regen_per_sec: 0.0 },
-                AttributeDef { id: "AttackPower".into(), base_value: 0.0, min_value: 0.0, max_value: 100_000.0, regen_per_sec: 0.0 },
+                AttributeDef {
+                    id: "MaxHealth".into(),
+                    base_value: 100.0,
+                    min_value: 1.0,
+                    max_value: 100_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Health".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 100_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "MaxStamina".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Stamina".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 14.0,
+                },
+                AttributeDef {
+                    id: "MaxMana".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Mana".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 3.0,
+                },
+                AttributeDef {
+                    id: "MaxEnergy".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Energy".into(),
+                    base_value: 100.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 4.0,
+                },
+                AttributeDef {
+                    id: "Strength".into(),
+                    base_value: 15.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Defense".into(),
+                    base_value: 10.0,
+                    min_value: 0.0,
+                    max_value: 10_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Speed".into(),
+                    base_value: 5.5,
+                    min_value: 0.0,
+                    max_value: 100.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "PhysicalResistance".into(),
+                    base_value: 0.0,
+                    min_value: -1.0,
+                    max_value: 0.95,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "EnergyResistance".into(),
+                    base_value: 0.0,
+                    min_value: -1.0,
+                    max_value: 0.95,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "ElementalResistance".into(),
+                    base_value: 0.0,
+                    min_value: -1.0,
+                    max_value: 0.95,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "Experience".into(),
+                    base_value: 0.0,
+                    min_value: 0.0,
+                    max_value: 1_000_000_000.0,
+                    regen_per_sec: 0.0,
+                },
+                AttributeDef {
+                    id: "AttackPower".into(),
+                    base_value: 0.0,
+                    min_value: 0.0,
+                    max_value: 100_000.0,
+                    regen_per_sec: 0.0,
+                },
             ],
             dynamic_max_bindings: vec![
                 ("Health".into(), "MaxHealth".into()),
@@ -323,10 +419,7 @@ impl AttributeSet {
     fn rebuild_topological_order(&mut self) -> Result<(), String> {
         let mut all_targets: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (t, f) in &self.derived_formulas {
-            all_targets.insert(
-                t.clone(),
-                f.terms.iter().map(|(d, _)| d.clone()).collect(),
-            );
+            all_targets.insert(t.clone(), f.terms.iter().map(|(d, _)| d.clone()).collect());
         }
         for (t, expr) in &self.expression_formulas {
             all_targets.insert(
@@ -598,8 +691,7 @@ impl AttributeSet {
         }
 
         // 2. Single topological pass over derived formulas (fallback rebuild if deserialized without cached order)
-        if self.derived_order.len()
-            != self.derived_formulas.len() + self.expression_formulas.len()
+        if self.derived_order.len() != self.derived_formulas.len() + self.expression_formulas.len()
         {
             let _ = self.rebuild_topological_order();
         }
@@ -819,7 +911,10 @@ pub struct GameplayEffectAsset {
 }
 
 impl GameplayEffectAsset {
-    pub fn compile(&self, reg: &mut GameplayTagRegistry) -> (GameplayEffectDef, EffectAdvancedRules) {
+    pub fn compile(
+        &self,
+        reg: &mut GameplayTagRegistry,
+    ) -> (GameplayEffectDef, EffectAdvancedRules) {
         let def = GameplayEffectDef {
             id: self.id.clone(),
             duration: self.duration,
@@ -870,7 +965,11 @@ pub struct EffectContainer {
 
 impl EffectContainer {
     #[inline]
-    fn compute_resistance_factor(rules: &EffectAdvancedRules, target_attrs: &AttributeSet, delta: f32) -> f32 {
+    fn compute_resistance_factor(
+        rules: &EffectAdvancedRules,
+        target_attrs: &AttributeSet,
+        delta: f32,
+    ) -> f32 {
         if delta >= 0.0 {
             return 1.0;
         }
@@ -887,7 +986,10 @@ impl EffectContainer {
         let stack_scale = (eff.stacks.max(1) as f32) * eff.source_multiplier;
         for (i, (attr, op, mag)) in eff.def.ongoing_modifiers.iter().enumerate() {
             let scaled_mag = match op {
-                ModifierOp::Override | ModifierOp::Min | ModifierOp::Max | ModifierOp::Clamp { .. } => *mag,
+                ModifierOp::Override
+                | ModifierOp::Min
+                | ModifierOp::Max
+                | ModifierOp::Clamp { .. } => *mag,
                 ModifierOp::Multiply => mag.powi(eff.stacks.max(1) as i32),
                 _ => *mag * stack_scale,
             };
@@ -924,10 +1026,7 @@ impl EffectContainer {
         }
 
         let source_mult = if let Some((ref s_attr, coeff)) = rules.source_scale {
-            let sv = source_attrs
-                .unwrap_or(&*attrs)
-                .get(s_attr)
-                .unwrap_or(0.0);
+            let sv = source_attrs.unwrap_or(&*attrs).get(s_attr).unwrap_or(0.0);
             (1.0 + sv * coeff).max(0.0)
         } else {
             1.0
@@ -964,7 +1063,9 @@ impl EffectContainer {
                             if existing.stacks < max_stacks.max(1) {
                                 existing.stacks += 1;
                             }
-                            if existing.stacks != prev_stacks && !existing.def.ongoing_modifiers.is_empty() {
+                            if existing.stacks != prev_stacks
+                                && !existing.def.ongoing_modifiers.is_empty()
+                            {
                                 let snap = existing.clone();
                                 Self::sync_ongoing_modifiers_for_effect(&snap, attrs);
                             }
@@ -979,7 +1080,9 @@ impl EffectContainer {
                             if existing.stacks < max_stacks.max(1) {
                                 existing.stacks += 1;
                             }
-                            if existing.stacks != prev_stacks && !existing.def.ongoing_modifiers.is_empty() {
+                            if existing.stacks != prev_stacks
+                                && !existing.def.ongoing_modifiers.is_empty()
+                            {
                                 let snap = existing.clone();
                                 Self::sync_ongoing_modifiers_for_effect(&snap, attrs);
                             }
@@ -1010,7 +1113,8 @@ impl EffectContainer {
                 self.active.push(active_eff);
                 // Keep active effects sorted descending by priority
                 if self.active.len() > 1 {
-                    self.active.sort_by(|a, b| b.rules.priority.cmp(&a.rules.priority));
+                    self.active
+                        .sort_by(|a, b| b.rules.priority.cmp(&a.rules.priority));
                 }
                 true
             }
@@ -1273,7 +1377,11 @@ impl AbilitySystemComponent {
         actor_tags: &mut GameplayTagContainer,
         actor_attrs: &mut AttributeSet,
         actor_effects: &mut EffectContainer,
-        mut target: Option<(&mut GameplayTagContainer, &mut AttributeSet, &mut EffectContainer)>,
+        mut target: Option<(
+            &mut GameplayTagContainer,
+            &mut AttributeSet,
+            &mut EffectContainer,
+        )>,
     ) -> AbilityActivationResult {
         let mut phases = Vec::with_capacity(10);
         phases.push(AbilityLifecyclePhase::Request);
@@ -1439,7 +1547,10 @@ mod tests {
         assert_eq!(attrs.get("Health"), Some(100.0));
 
         // Buff MaxHealth by +50 -> now Health can reach 150!
-        attrs.add_modifier("MaxHealth", Modifier::additive("vitality_ring", "equip", 50.0));
+        attrs.add_modifier(
+            "MaxHealth",
+            Modifier::additive("vitality_ring", "equip", 50.0),
+        );
         assert_eq!(attrs.get("MaxHealth"), Some(150.0));
         attrs.set_base("Health", 140.0);
         assert_eq!(attrs.get("Health"), Some(140.0));
@@ -1511,7 +1622,14 @@ mod tests {
         };
 
         // Apply 2 stacks -> Speed should drop by -2.0 (stack-scaled ongoing modifier!)
-        assert!(effects.apply_with_rules(poison.clone(), rules.clone(), None, &reg, &mut tags, &mut attrs));
+        assert!(effects.apply_with_rules(
+            poison.clone(),
+            rules.clone(),
+            None,
+            &reg,
+            &mut tags,
+            &mut attrs
+        ));
         assert!(effects.apply_with_rules(poison, rules, None, &reg, &mut tags, &mut attrs));
         assert!((attrs.get("Speed").unwrap() - (base_speed - 2.0)).abs() < 1e-4);
 

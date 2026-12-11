@@ -27,7 +27,12 @@ pub struct SplineControlPoint {
 
 impl SplineControlPoint {
     pub fn new(position: Vec3, width: f32) -> Self {
-        Self { position, width: width.max(0.05), bank_deg: 0.0, handle_out: Vec3::ZERO }
+        Self {
+            position,
+            width: width.max(0.05),
+            bank_deg: 0.0,
+            handle_out: Vec3::ZERO,
+        }
     }
 }
 
@@ -51,11 +56,21 @@ pub struct Spline {
 
 impl Spline {
     pub fn new(name: impl Into<String>, kind: SplineKind, closed: bool) -> Self {
-        Self { name: name.into(), kind, closed, points: Vec::new() }
+        Self {
+            name: name.into(),
+            kind,
+            closed,
+            points: Vec::new(),
+        }
     }
 
     pub fn add_point(&mut self, pos: Vec3, width: f32, bank_deg: f32) {
-        self.points.push(SplineControlPoint { position: pos, width: width.max(0.05), bank_deg, handle_out: Vec3::ZERO });
+        self.points.push(SplineControlPoint {
+            position: pos,
+            width: width.max(0.05),
+            bank_deg,
+            handle_out: Vec3::ZERO,
+        });
     }
 
     fn segment_count(&self) -> usize {
@@ -81,10 +96,18 @@ impl Spline {
     pub fn evaluate_raw(&self, u: f32) -> (Vec3, f32, f32) {
         let segs = self.segment_count();
         if segs == 0 {
-            let p = self.points.first().copied().unwrap_or_else(|| SplineControlPoint::new(Vec3::ZERO, 1.0));
+            let p = self
+                .points
+                .first()
+                .copied()
+                .unwrap_or_else(|| SplineControlPoint::new(Vec3::ZERO, 1.0));
             return (p.position, p.width, p.bank_deg);
         }
-        let u = if u.is_finite() { u.clamp(0.0, 1.0) } else { 0.0 };
+        let u = if u.is_finite() {
+            u.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let scaled = u * segs as f32;
         let seg = (scaled.floor() as usize).min(segs - 1);
         let t = (scaled - seg as f32).clamp(0.0, 1.0);
@@ -147,8 +170,16 @@ impl Spline {
             let p_prev = self.evaluate_raw((u - eps).max(0.0)).0;
             let p_next = self.evaluate_raw((u + eps).min(1.0)).0;
             let tangent = (p_next - p_prev).normalize_or_zero();
-            let tangent = if tangent.length_squared() < 1e-6 { Vec3::Z } else { tangent };
-            let ref_up = if tangent.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+            let tangent = if tangent.length_squared() < 1e-6 {
+                Vec3::Z
+            } else {
+                tangent
+            };
+            let ref_up = if tangent.y.abs() > 0.95 {
+                Vec3::X
+            } else {
+                Vec3::Y
+            };
             let base_right = tangent.cross(ref_up).normalize_or_zero();
             let base_up = base_right.cross(tangent).normalize_or_zero();
             let safe_bank = if bank_deg.is_finite() { bank_deg } else { 0.0 };
@@ -167,7 +198,10 @@ impl Spline {
 
     /// Total approximate arc length in meters.
     pub fn arc_length(&self, steps: usize) -> f32 {
-        self.sample_frames(steps).last().map(|s| s.distance_m).unwrap_or(0.0)
+        self.sample_frames(steps)
+            .last()
+            .map(|s| s.distance_m)
+            .unwrap_or(0.0)
     }
 
     /// Scatters oriented transforms along the spline every `spacing_m` meters at `lateral_offset_m`.
@@ -231,13 +265,20 @@ mod tests {
         road.add_point(Vec3::new(10.0, 0.5, 12.0), 6.0, 4.0);
         road.add_point(Vec3::new(24.0, 0.0, 18.0), 6.5, 0.0);
         let len = road.arc_length(48);
-        assert!(len > 28.0 && len < 40.0, "Unexpected road arc length: {}", len);
+        assert!(
+            len > 28.0 && len < 40.0,
+            "Unexpected road arc length: {}",
+            len
+        );
 
         let mesh = road.extrude_ribbon_mesh(24, 0.05);
         assert_eq!(mesh.vertices.len(), 50);
         assert_eq!(mesh.indices.len(), 24 * 6);
 
         let lamps = road.scatter_instances(6.0, 3.4);
-        assert!(lamps.len() >= 4, "Should scatter street lamps uniformly along road");
+        assert!(
+            lamps.len() >= 4,
+            "Should scatter street lamps uniformly along road"
+        );
     }
 }

@@ -16,8 +16,8 @@
 
 use anyhow::{ensure, Result};
 use engine_animation::procedural_ik::{
-    apply_aim_offset_and_look_at, apply_hand_ik, compute_world_bone_matrices, create_quadruped_creature_skeleton,
-    FootGroundContact, FootPlacementIkSolver,
+    apply_aim_offset_and_look_at, apply_hand_ik, compute_world_bone_matrices,
+    create_quadruped_creature_skeleton, FootGroundContact, FootPlacementIkSolver,
 };
 use engine_animation::runtime_graph::{MontageLayerSlot, UnifiedAnimGraph};
 use engine_animation::{AnimStateMachine, BoneTransform, Skeleton};
@@ -46,7 +46,10 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
     let remy_dir = Path::new("assets/characters/remy");
     let zombie_dir = Path::new("assets/characters/zombie");
     let remy_bundle = engine_assets::import_gltf(&remy_dir.join("Remy.glb"))?;
-    ensure!(!remy_bundle.skeletons.is_empty(), "Remy.glb missing skeleton");
+    ensure!(
+        !remy_bundle.skeletons.is_empty(),
+        "Remy.glb missing skeleton"
+    );
     let mut remy_min_y = f32::INFINITY;
     let mut remy_max_y = f32::NEG_INFINITY;
     for m in &remy_bundle.meshes {
@@ -95,12 +98,17 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
     ensure!(remy_clips.contains_key("Idle"), "Missing Remy Idle clip");
 
     let zombie_bundle = engine_assets::import_gltf(&zombie_dir.join("Zombie.glb"))?;
-    ensure!(!zombie_bundle.skeletons.is_empty(), "Zombie.glb missing skeleton");
+    ensure!(
+        !zombie_bundle.skeletons.is_empty(),
+        "Zombie.glb missing skeleton"
+    );
     let zombie_skel: Skeleton = zombie_bundle.skeletons[0].clone();
 
     // Cross-skeleton retargeting verification: 67-bone `mixamorig:` FastRun.glb -> 65-bone `mixamorig5:` skeleton!
-    let retargeted_clips =
-        engine_assets::import_gltf_animations_for_skeleton(&remy_dir.join("FastRun.glb"), &zombie_skel)?;
+    let retargeted_clips = engine_assets::import_gltf_animations_for_skeleton(
+        &remy_dir.join("FastRun.glb"),
+        &zombie_skel,
+    )?;
     let retargeted_run = retargeted_clips
         .into_iter()
         .next()
@@ -270,8 +278,11 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
         "Expected 2 humanoid legs on mixamorig5: skeleton, found {}",
         zombie_foot_ik.legs.len()
     );
-    let mut z_poses: Vec<BoneTransform> =
-        zombie_skel.bones.iter().map(|b| b.local_bind_pose).collect();
+    let mut z_poses: Vec<BoneTransform> = zombie_skel
+        .bones
+        .iter()
+        .map(|b| b.local_bind_pose)
+        .collect();
     zombie_foot_ik.solve_onto_poses(
         &zombie_skel,
         &mut z_poses,
@@ -364,7 +375,15 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
     );
     let mut graph = UnifiedAnimGraph::default();
     graph.bind_skeleton(&remy_skel);
-    graph.play_montage("Idle", MontageLayerSlot::UpperBody, 0.5, 0.08, 0.08, 0.9, false);
+    graph.play_montage(
+        "Idle",
+        MontageLayerSlot::UpperBody,
+        0.5,
+        0.08,
+        0.08,
+        0.9,
+        false,
+    );
     let (mut hero_poses, _) = graph.evaluate(
         &mut sm,
         &remy_skel,
@@ -433,7 +452,11 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
                         Vec3::ZERO,
                         Quat::IDENTITY,
                         remy_scale,
-                        |bname| remy_skel.find_socket_bone(bname).and_then(|i| globals.get(i).copied()),
+                        |bname| {
+                            remy_skel
+                                .find_socket_bone(bname)
+                                .and_then(|i| globals.get(i).copied())
+                        },
                         None,
                         None,
                         0.04,
@@ -446,7 +469,11 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
                 Vec3::ZERO,
                 Quat::IDENTITY,
                 remy_scale,
-                |bname| remy_skel.find_socket_bone(bname).and_then(|i| globals.get(i).copied()),
+                |bname| {
+                    remy_skel
+                        .find_socket_bone(bname)
+                        .and_then(|i| globals.get(i).copied())
+                },
                 None,
                 None,
                 0.016,
@@ -507,7 +534,10 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
         v_pos,
         v_rot,
     );
-    ensure!(v_ctrl.is_interruptible(), "Approach phase must be interruptible");
+    ensure!(
+        v_ctrl.is_interruptible(),
+        "Approach phase must be interruptible"
+    );
     let mut saw_door_open_cmd = false;
     let mut seated_targets = None;
     for _ in 0..90 {
@@ -522,10 +552,17 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
             break;
         }
     }
-    ensure!(saw_door_open_cmd, "Vehicle entry never issued door_open=true!");
+    ensure!(
+        saw_door_open_cmd,
+        "Vehicle entry never issued door_open=true!"
+    );
     let vt = seated_targets.expect("Vehicle controller did not reach SeatedDriving");
-    let (lh_wheel, lh_rot, lh_w) = vt.left_hand_ik.expect("Missing Left Hand steering wheel IK");
-    let (rh_wheel, rh_rot, rh_w) = vt.right_hand_ik.expect("Missing Right Hand steering wheel IK");
+    let (lh_wheel, lh_rot, lh_w) = vt
+        .left_hand_ik
+        .expect("Missing Left Hand steering wheel IK");
+    let (rh_wheel, rh_rot, rh_w) = vt
+        .right_hand_ik
+        .expect("Missing Right Hand steering wheel IK");
     let mut drv_poses = hero_poses.clone();
     // Mirror PIE's seated body pose before measuring wheel IK. Solving against the
     // standing Idle pose makes the lower steering-wheel grip artificially unreachable.
@@ -545,8 +582,8 @@ pub fn run_locomotion_validation(out_path: Option<&Path>) -> Result<Value> {
     ] {
         if let Some(index) = remy_skel.find_socket_bone(name) {
             let (pitch, yaw, roll) = euler;
-            let seated = drv_poses[index].rotation
-                * Quat::from_euler(glam::EulerRot::XYZ, pitch, yaw, roll);
+            let seated =
+                drv_poses[index].rotation * Quat::from_euler(glam::EulerRot::XYZ, pitch, yaw, roll);
             drv_poses[index].rotation = drv_poses[index].rotation.slerp(seated.normalize(), 1.0);
         }
     }

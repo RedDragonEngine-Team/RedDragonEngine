@@ -1,4 +1,4 @@
-﻿use anyhow::{bail, Context, Result};
+use anyhow::{bail, Context, Result};
 use engine_scripting::{BlueprintGraph, CompileStatus};
 use serde_json::{json, Value};
 use std::io::BufReader;
@@ -68,4 +68,3 @@ mod tests {
         assert_eq!(reports[1]["report"]["status"], "Error");
     }
 }
-

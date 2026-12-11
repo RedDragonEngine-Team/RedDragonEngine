@@ -44,8 +44,14 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
     let pair = match kind {
         // ── Validation ──
         IsValid => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("object", "Input Object", ObjectRef)],
-            vec![PinDef::new("is_valid", "Is Valid", Exec), PinDef::new("is_not_valid", "Is Not Valid", Exec)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("object", "Input Object", ObjectRef),
+            ],
+            vec![
+                PinDef::new("is_valid", "Is Valid", Exec),
+                PinDef::new("is_not_valid", "Is Not Valid", Exec),
+            ],
         ),
         IsValidPure => (
             vec![PinDef::new("object", "Input Object", ObjectRef)],
@@ -59,10 +65,16 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
                 PinDef::new("n", "N", Int),
                 PinDef::new("reset", "Reset", Exec),
             ],
-            vec![PinDef::new("exec_out", "Exit", Exec), PinDef::new("counter", "Counter", Int)],
+            vec![
+                PinDef::new("exec_out", "Exit", Exec),
+                PinDef::new("counter", "Counter", Int),
+            ],
         ),
         MultiGate { .. } => (
-            vec![PinDef::new("exec_in", "Enter", Exec), PinDef::new("reset", "Reset", Exec)],
+            vec![
+                PinDef::new("exec_in", "Enter", Exec),
+                PinDef::new("reset", "Reset", Exec),
+            ],
             vec![
                 PinDef::new("out_0", "Out 0", Exec),
                 PinDef::new("out_1", "Out 1", Exec),
@@ -71,7 +83,10 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             ],
         ),
         RetriggerableDelay { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("duration", "Duration", Float)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("duration", "Duration", Float),
+            ],
             vec![PinDef::new("completed", "Completed", Exec)],
         ),
         ForEachLoop { .. } => (
@@ -98,7 +113,10 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             ],
         ),
         ActorHasTag { .. } => (
-            vec![PinDef::new("target", "Target", ObjectRef), PinDef::new("tag", "Tag", String)],
+            vec![
+                PinDef::new("target", "Target", ObjectRef),
+                PinDef::new("tag", "Tag", String),
+            ],
             vec![PinDef::new("out", "Return Value", Bool)],
         ),
         AddActorTag { .. } | RemoveActorTag { .. } => (
@@ -109,13 +127,21 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
-        GetWorldDeltaSeconds | GetTimeSeconds => (vec![], vec![PinDef::new("out", "Return Value", Float)]),
+        GetWorldDeltaSeconds | GetTimeSeconds => {
+            (vec![], vec![PinDef::new("out", "Return Value", Float)])
+        }
         SetGamePaused { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("paused", "Paused", Bool)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("paused", "Paused", Bool),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
         SetGlobalTimeDilation { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("dilation", "Time Dilation", Float)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("dilation", "Time Dilation", Float),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
 
@@ -128,7 +154,11 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
                 PinDef::new("looping", "Looping", Bool),
                 PinDef::new("max_once_per_frame", "Max Once Per Frame", Bool),
                 PinDef::new("initial_start_delay", "Initial Start Delay", Float),
-                PinDef::new("initial_start_delay_variance", "Initial Start Delay Variance", Float),
+                PinDef::new(
+                    "initial_start_delay_variance",
+                    "Initial Start Delay Variance",
+                    Float,
+                ),
             ],
             vec![
                 PinDef::new("exec_out", "", Exec),
@@ -143,16 +173,18 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
                 PinDef::new("looping", "Looping", Bool),
                 PinDef::new("max_once_per_frame", "Max Once Per Frame", Bool),
                 PinDef::new("initial_start_delay", "Initial Start Delay", Float),
-                PinDef::new("initial_start_delay_variance", "Initial Start Delay Variance", Float),
+                PinDef::new(
+                    "initial_start_delay_variance",
+                    "Initial Start Delay Variance",
+                    Float,
+                ),
             ],
             vec![
                 PinDef::new("exec_out", "", Exec),
                 PinDef::new("handle", "Return Value", String),
             ],
         ),
-        ClearTimer { .. }
-        | PauseTimerByHandle { .. }
-        | UnPauseTimerByHandle { .. } => (
+        ClearTimer { .. } | PauseTimerByHandle { .. } | UnPauseTimerByHandle { .. } => (
             vec![
                 PinDef::new("exec_in", "", Exec),
                 PinDef::new("handle", "Handle", String),
@@ -165,8 +197,7 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             vec![PinDef::new("handle", "Handle", String)],
             vec![PinDef::new("out", "Return Value", Bool)],
         ),
-        GetTimerElapsedTimeByHandle { .. }
-        | GetTimerRemainingTimeByHandle { .. } => (
+        GetTimerElapsedTimeByHandle { .. } | GetTimerRemainingTimeByHandle { .. } => (
             vec![PinDef::new("handle", "Handle", String)],
             vec![PinDef::new("out", "Return Value", Float)],
         ),
@@ -264,10 +295,7 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             vec![PinDef::new("exec_in", "", Exec)],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
-        GetActiveMappingContexts => (
-            vec![],
-            vec![PinDef::new("out", "Active Contexts", String)],
-        ),
+        GetActiveMappingContexts => (vec![], vec![PinDef::new("out", "Active Contexts", String)]),
 
         // ── Extended Array Utilities ──
         ArrayContains { .. } => (
@@ -279,7 +307,10 @@ pub(crate) fn ue5_core_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDef>, Ve
             vec![PinDef::new("out", "Index", Int)],
         ),
         ArrayRemoveIndex { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("index", "Index", Int)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("index", "Index", Int),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
         ArrayLastIndex { .. } => (vec![], vec![PinDef::new("out", "Last Index", Int)]),
@@ -334,18 +365,36 @@ pub(crate) fn eval_ue5_core_pure(
             Some(json!(is_reference_valid(bp.graph, &obj, ctx)))
         }
         DoN { .. } => {
-            let c = bp.graph.variables.get(&format!("__don_cnt_{}", node_id)).and_then(|v| v.as_i64()).unwrap_or(0);
+            let c = bp
+                .graph
+                .variables
+                .get(&format!("__don_cnt_{}", node_id))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             Some(json!(c))
         }
         ForEachLoop { .. } => match from_pin {
-            "index" => bp.graph.variables.get(&format!("__fe_idx_{}", node_id)).cloned().or_else(|| Some(json!(0))),
-            _ => bp.graph.variables.get(&format!("__fe_elem_{}", node_id)).cloned(),
+            "index" => bp
+                .graph
+                .variables
+                .get(&format!("__fe_idx_{}", node_id))
+                .cloned()
+                .or_else(|| Some(json!(0))),
+            _ => bp
+                .graph
+                .variables
+                .get(&format!("__fe_elem_{}", node_id))
+                .cloned(),
         },
         GetPlayerCharacter => {
             let w = ctx.world.read();
             let name = w
                 .find_by_name("Remy_Player")
-                .or_else(|| w.entities.values().find(|e| e.active && e.tags.contains("Player")))
+                .or_else(|| {
+                    w.entities
+                        .values()
+                        .find(|e| e.active && e.tags.contains("Player"))
+                })
                 .map(|e| e.name.clone())
                 .unwrap_or_else(|| "Remy_Player".into());
             Some(json!(name))
@@ -354,14 +403,32 @@ pub(crate) fn eval_ue5_core_pure(
         GetGameMode => Some(json!("BP_HorrorGameMode")),
         GetGameInstance => Some(json!("GameInstance")),
         GetAllActorsOfClass { .. } | GetAllActorsWithTag { .. } => match from_pin {
-            "first_actor" => bp.graph.variables.get(&format!("__q_first_{}", node_id)).cloned().or_else(|| Some(json!(""))),
-            _ => bp.graph.variables.get(&format!("__q_cnt_{}", node_id)).cloned().or_else(|| Some(json!(0))),
+            "first_actor" => bp
+                .graph
+                .variables
+                .get(&format!("__q_first_{}", node_id))
+                .cloned()
+                .or_else(|| Some(json!(""))),
+            _ => bp
+                .graph
+                .variables
+                .get(&format!("__q_cnt_{}", node_id))
+                .cloned()
+                .or_else(|| Some(json!(0))),
         },
         ActorHasTag { entity_name, tag } => {
             let t_in = bp.eval_string_input(node_id, "target", ctx);
-            let target = if t_in.is_empty() { entity_name.as_str() } else { t_in.as_str() };
+            let target = if t_in.is_empty() {
+                entity_name.as_str()
+            } else {
+                t_in.as_str()
+            };
             let tag_in = bp.eval_string_input(node_id, "tag", ctx);
-            let check_tag = if tag_in.is_empty() { tag.as_str() } else { tag_in.as_str() };
+            let check_tag = if tag_in.is_empty() {
+                tag.as_str()
+            } else {
+                tag_in.as_str()
+            };
             let has = ctx
                 .world
                 .read()
@@ -398,14 +465,26 @@ pub(crate) fn eval_ue5_core_pure(
                 return Some(json!(format!("EnhancedInput:{action_name}")));
             }
             let payload = |state: &engine_core::enhanced_input::ActionInstanceState| {
-                (state.value.as_vec3(), state.value.as_bool(), state.elapsed_seconds, state.triggered_seconds)
+                (
+                    state.value.as_vec3(),
+                    state.value.as_bool(),
+                    state.elapsed_seconds,
+                    state.triggered_seconds,
+                )
             };
-            let (v, pressed, elapsed, triggered) = if let Some(state) =
-                bp.graph.enhanced_input_event.as_ref().filter(|state| state.action_name == *action_name)
+            let (v, pressed, elapsed, triggered) = if let Some(state) = bp
+                .graph
+                .enhanced_input_event
+                .as_ref()
+                .filter(|state| state.action_name == *action_name)
             {
                 payload(state)
             } else {
-                ctx.enhanced_input.read().action_state(action_name).map(payload).unwrap_or_default()
+                ctx.enhanced_input
+                    .read()
+                    .action_state(action_name)
+                    .map(payload)
+                    .unwrap_or_default()
             };
             match from_pin {
                 "action_value" => Some(json!([v.x, v.y, v.z])),
@@ -419,12 +498,20 @@ pub(crate) fn eval_ue5_core_pure(
         }
         HasMappingContext { context_name } => {
             let c_in = bp.eval_string_input(node_id, "context", ctx);
-            let target = if c_in.is_empty() { context_name.as_str() } else { c_in.as_str() };
+            let target = if c_in.is_empty() {
+                context_name.as_str()
+            } else {
+                c_in.as_str()
+            };
             Some(json!(ctx.enhanced_input.read().has_mapping_context(target)))
         }
         GetInputActionValue { action_name } => {
             let a_in = bp.eval_string_input(node_id, "action", ctx);
-            let target = if a_in.is_empty() { action_name.as_str() } else { a_in.as_str() };
+            let target = if a_in.is_empty() {
+                action_name.as_str()
+            } else {
+                a_in.as_str()
+            };
             let ei = ctx.enhanced_input.read();
             let st = ei.action_state(target);
             let v = st.map(|s| s.value.as_vec3()).unwrap_or(glam::Vec3::ZERO);
@@ -448,7 +535,11 @@ pub(crate) fn eval_ue5_core_pure(
         }
         IsTimerActiveByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
-            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let key = if h_in.is_empty() {
+                event_name.as_str()
+            } else {
+                h_in.as_str()
+            };
             let active = find_timer_key(bp.graph, key)
                 .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| !t.paused)
@@ -457,7 +548,11 @@ pub(crate) fn eval_ue5_core_pure(
         }
         IsTimerPausedByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
-            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let key = if h_in.is_empty() {
+                event_name.as_str()
+            } else {
+                h_in.as_str()
+            };
             let paused = find_timer_key(bp.graph, key)
                 .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.paused)
@@ -466,13 +561,21 @@ pub(crate) fn eval_ue5_core_pure(
         }
         TimerExistsByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
-            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let key = if h_in.is_empty() {
+                event_name.as_str()
+            } else {
+                h_in.as_str()
+            };
             let exists = find_timer_key(bp.graph, key).is_some();
             Some(json!(exists))
         }
         GetTimerElapsedTimeByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
-            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let key = if h_in.is_empty() {
+                event_name.as_str()
+            } else {
+                h_in.as_str()
+            };
             let elapsed = find_timer_key(bp.graph, key)
                 .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.elapsed as f64)
@@ -481,7 +584,11 @@ pub(crate) fn eval_ue5_core_pure(
         }
         GetTimerRemainingTimeByHandle { event_name } => {
             let h_in = bp.eval_string_input(node_id, "handle", ctx);
-            let key = if h_in.is_empty() { event_name.as_str() } else { h_in.as_str() };
+            let key = if h_in.is_empty() {
+                event_name.as_str()
+            } else {
+                h_in.as_str()
+            };
             let rem = find_timer_key(bp.graph, key)
                 .and_then(|k| bp.graph.active_timers.get(&k))
                 .map(|t| t.remaining.max(0.0) as f64)
@@ -490,7 +597,8 @@ pub(crate) fn eval_ue5_core_pure(
         }
         ArrayContains { array_var } => {
             let item = bp.eval_data_input(node_id, "item", ctx)?;
-            let found = bp.graph
+            let found = bp
+                .graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
@@ -500,7 +608,8 @@ pub(crate) fn eval_ue5_core_pure(
         }
         ArrayFind { array_var } => {
             let item = bp.eval_data_input(node_id, "item", ctx)?;
-            let idx = bp.graph
+            let idx = bp
+                .graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
@@ -510,7 +619,8 @@ pub(crate) fn eval_ue5_core_pure(
             Some(json!(idx))
         }
         ArrayLastIndex { array_var } => {
-            let last = bp.graph
+            let last = bp
+                .graph
                 .variables
                 .get(array_var)
                 .and_then(|v| v.as_array())
@@ -535,12 +645,19 @@ pub(crate) fn eval_ue5_core_pure(
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.subsec_nanos())
                 .unwrap_or(0);
-            let r = ((nanos.wrapping_mul(1664525).wrapping_add(1013904223)) % 10_000) as f64 / 10_000.0;
+            let r =
+                ((nanos.wrapping_mul(1664525).wrapping_add(1013904223)) % 10_000) as f64 / 10_000.0;
             Some(json!(r < w))
         }
         NearlyEqualFloat { tolerance } => {
-            let a = bp.eval_data_input(node_id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let b = bp.eval_data_input(node_id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let a = bp
+                .eval_data_input(node_id, "a", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let b = bp
+                .eval_data_input(node_id, "b", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
             let tol = bp
                 .eval_data_input(node_id, "tolerance", ctx)
                 .and_then(|v| v.as_f64())
@@ -548,17 +665,43 @@ pub(crate) fn eval_ue5_core_pure(
                 .abs();
             Some(json!((a - b).abs() <= tol))
         }
-        InRangeFloat { min, max, inclusive } => {
-            let v = bp.eval_data_input(node_id, "value", ctx).and_then(|x| x.as_f64()).unwrap_or(0.0);
-            let mn = bp.eval_data_input(node_id, "min", ctx).and_then(|x| x.as_f64()).unwrap_or(*min);
-            let mx = bp.eval_data_input(node_id, "max", ctx).and_then(|x| x.as_f64()).unwrap_or(*max);
-            let ok = if *inclusive { v >= mn && v <= mx } else { v > mn && v < mx };
+        InRangeFloat {
+            min,
+            max,
+            inclusive,
+        } => {
+            let v = bp
+                .eval_data_input(node_id, "value", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(0.0);
+            let mn = bp
+                .eval_data_input(node_id, "min", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(*min);
+            let mx = bp
+                .eval_data_input(node_id, "max", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(*max);
+            let ok = if *inclusive {
+                v >= mn && v <= mx
+            } else {
+                v > mn && v < mx
+            };
             Some(json!(ok))
         }
         ClampInt { min, max } => {
-            let v = bp.eval_data_input(node_id, "value", ctx).and_then(|x| x.as_i64()).unwrap_or(0);
-            let mn = bp.eval_data_input(node_id, "min", ctx).and_then(|x| x.as_i64()).unwrap_or(*min);
-            let mx = bp.eval_data_input(node_id, "max", ctx).and_then(|x| x.as_i64()).unwrap_or(*max);
+            let v = bp
+                .eval_data_input(node_id, "value", ctx)
+                .and_then(|x| x.as_i64())
+                .unwrap_or(0);
+            let mn = bp
+                .eval_data_input(node_id, "min", ctx)
+                .and_then(|x| x.as_i64())
+                .unwrap_or(*min);
+            let mx = bp
+                .eval_data_input(node_id, "max", ctx)
+                .and_then(|x| x.as_i64())
+                .unwrap_or(*max);
             Some(json!(v.clamp(mn, mx.max(mn))))
         }
         _ => None,
@@ -586,7 +729,11 @@ pub(crate) fn exec_ue5_core_node(
             true
         }
         DoN { n } => {
-            let limit = bp.eval_data_input(id, "n", ctx).and_then(|v| v.as_i64()).unwrap_or(*n).max(0);
+            let limit = bp
+                .eval_data_input(id, "n", ctx)
+                .and_then(|v| v.as_i64())
+                .unwrap_or(*n)
+                .max(0);
             let key = format!("__don_cnt_{}", id);
             let cur = bp.variables.get(&key).and_then(|v| v.as_i64()).unwrap_or(0);
             if cur < limit {
@@ -595,12 +742,23 @@ pub(crate) fn exec_ue5_core_node(
             }
             true
         }
-        MultiGate { start_index, is_loop } => {
+        MultiGate {
+            start_index,
+            is_loop,
+        } => {
             let key = format!("__mg_idx_{}", id);
-            let cur = bp.variables.get(&key).and_then(|v| v.as_i64()).unwrap_or(*start_index);
+            let cur = bp
+                .variables
+                .get(&key)
+                .and_then(|v| v.as_i64())
+                .unwrap_or(*start_index);
             if cur >= 0 && cur < 4 {
                 let next = if cur + 1 >= 4 {
-                    if *is_loop { 0 } else { 4 }
+                    if *is_loop {
+                        0
+                    } else {
+                        4
+                    }
                 } else {
                     cur + 1
                 };
@@ -621,7 +779,12 @@ pub(crate) fn exec_ue5_core_node(
                 .and_then(|v| v.as_f64())
                 .unwrap_or(*seconds as f64) as f32;
             let key = format!("__rdelay_{}", id);
-            let rem = bp.variables.get(&key).and_then(|v| v.as_f64()).unwrap_or(dur as f64) as f32 - dt.max(0.0);
+            let rem = bp
+                .variables
+                .get(&key)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(dur as f64) as f32
+                - dt.max(0.0);
             if rem <= 0.0 {
                 bp.variables.insert(key, json!(dur));
                 bp.exec_from_pin(id, "completed", dt, ctx, steps);
@@ -638,14 +801,18 @@ pub(crate) fn exec_ue5_core_node(
                 .cloned()
                 .unwrap_or_default();
             for (idx, elem) in elems.into_iter().take(256).enumerate() {
-                bp.variables.insert(format!("__fe_idx_{}", id), json!(idx as i64));
+                bp.variables
+                    .insert(format!("__fe_idx_{}", id), json!(idx as i64));
                 bp.variables.insert(format!("__fe_elem_{}", id), elem);
                 bp.exec_from_pin(id, "loop_body", dt, ctx, steps);
             }
             bp.exec_from_pin(id, "completed", dt, ctx, steps);
             true
         }
-        GetAllActorsOfClass { actor_class, out_array_var } => {
+        GetAllActorsOfClass {
+            actor_class,
+            out_array_var,
+        } => {
             let found: Vec<Value> = {
                 let w = ctx.world.read();
                 let reg = ctx.classes.read();
@@ -659,13 +826,19 @@ pub(crate) fn exec_ue5_core_node(
                     .map(|e| json!(e.name))
                     .collect()
             };
-            let first = found.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let first = found
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let count = found.len() as i64;
             if !out_array_var.is_empty() {
-                bp.variables.insert(out_array_var.clone(), Value::Array(found));
+                bp.variables
+                    .insert(out_array_var.clone(), Value::Array(found));
             }
             bp.variables.insert(format!("__q_cnt_{}", id), json!(count));
-            bp.variables.insert(format!("__q_first_{}", id), json!(first));
+            bp.variables
+                .insert(format!("__q_first_{}", id), json!(first));
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -678,21 +851,35 @@ pub(crate) fn exec_ue5_core_node(
                     .map(|e| json!(e.name))
                     .collect()
             };
-            let first = found.first().and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let first = found
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let count = found.len() as i64;
             if !out_array_var.is_empty() {
-                bp.variables.insert(out_array_var.clone(), Value::Array(found));
+                bp.variables
+                    .insert(out_array_var.clone(), Value::Array(found));
             }
             bp.variables.insert(format!("__q_cnt_{}", id), json!(count));
-            bp.variables.insert(format!("__q_first_{}", id), json!(first));
+            bp.variables
+                .insert(format!("__q_first_{}", id), json!(first));
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
         AddActorTag { entity_name, tag } => {
             let t_in = bp.eval_string_input(id, "target", ctx);
-            let target = if t_in.is_empty() { entity_name.clone() } else { t_in };
+            let target = if t_in.is_empty() {
+                entity_name.clone()
+            } else {
+                t_in
+            };
             let tag_in = bp.eval_string_input(id, "tag", ctx);
-            let new_tag = if tag_in.is_empty() { tag.clone() } else { tag_in };
+            let new_tag = if tag_in.is_empty() {
+                tag.clone()
+            } else {
+                tag_in
+            };
             if !new_tag.is_empty() {
                 let mut w = ctx.world.write();
                 if let Some(eid) = w.find_by_name(&target).map(|e| e.id) {
@@ -706,9 +893,17 @@ pub(crate) fn exec_ue5_core_node(
         }
         RemoveActorTag { entity_name, tag } => {
             let t_in = bp.eval_string_input(id, "target", ctx);
-            let target = if t_in.is_empty() { entity_name.clone() } else { t_in };
+            let target = if t_in.is_empty() {
+                entity_name.clone()
+            } else {
+                t_in
+            };
             let tag_in = bp.eval_string_input(id, "tag", ctx);
-            let rem_tag = if tag_in.is_empty() { tag.clone() } else { tag_in };
+            let rem_tag = if tag_in.is_empty() {
+                tag.clone()
+            } else {
+                tag_in
+            };
             let mut w = ctx.world.write();
             if let Some(eid) = w.find_by_name(&target).map(|e| e.id) {
                 if let Some(e) = w.get_mut(eid) {
@@ -720,8 +915,12 @@ pub(crate) fn exec_ue5_core_node(
             true
         }
         SetGamePaused { paused } => {
-            let p = bp.eval_data_input(id, "paused", ctx).and_then(|v| v.as_bool()).unwrap_or(*paused);
-            ctx.hooks.do_action("game.set_paused", &bp.name, &json!({ "paused": p }));
+            let p = bp
+                .eval_data_input(id, "paused", ctx)
+                .and_then(|v| v.as_bool())
+                .unwrap_or(*paused);
+            ctx.hooks
+                .do_action("game.set_paused", &bp.name, &json!({ "paused": p }));
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -731,7 +930,11 @@ pub(crate) fn exec_ue5_core_node(
                 .and_then(|v| v.as_f64())
                 .unwrap_or(*dilation as f64)
                 .clamp(0.01, 20.0);
-            ctx.hooks.do_action("game.set_time_dilation", &bp.name, &json!({ "dilation": d }));
+            ctx.hooks.do_action(
+                "game.set_time_dilation",
+                &bp.name,
+                &json!({ "dilation": d }),
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -819,38 +1022,63 @@ pub(crate) fn exec_ue5_core_node(
         }
         ClearTimer { event_name } => {
             let h_in = bp.eval_string_input(id, "handle", ctx);
-            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            let target = if h_in.is_empty() {
+                event_name.clone()
+            } else {
+                h_in
+            };
             if let Some(key) = find_timer_key(bp, &target) {
                 if let Some(removed) = bp.active_timers.remove(&key) {
-                    bp.variables.remove(&format!("__timer_active_{}", removed.event_name));
+                    bp.variables
+                        .remove(&format!("__timer_active_{}", removed.event_name));
                 }
             }
-            ctx.hooks.do_action("blueprint.clear_timer", &bp.name, &json!({ "event_name": target }));
+            ctx.hooks.do_action(
+                "blueprint.clear_timer",
+                &bp.name,
+                &json!({ "event_name": target }),
+            );
             bp.variables.remove(&format!("__timer_active_{}", target));
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
         PauseTimerByHandle { event_name } => {
             let h_in = bp.eval_string_input(id, "handle", ctx);
-            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            let target = if h_in.is_empty() {
+                event_name.clone()
+            } else {
+                h_in
+            };
             if let Some(key) = find_timer_key(bp, &target) {
                 if let Some(t) = bp.active_timers.get_mut(&key) {
                     t.paused = true;
                 }
             }
-            ctx.hooks.do_action("blueprint.pause_timer", &bp.name, &json!({ "handle": target }));
+            ctx.hooks.do_action(
+                "blueprint.pause_timer",
+                &bp.name,
+                &json!({ "handle": target }),
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
         UnPauseTimerByHandle { event_name } => {
             let h_in = bp.eval_string_input(id, "handle", ctx);
-            let target = if h_in.is_empty() { event_name.clone() } else { h_in };
+            let target = if h_in.is_empty() {
+                event_name.clone()
+            } else {
+                h_in
+            };
             if let Some(key) = find_timer_key(bp, &target) {
                 if let Some(t) = bp.active_timers.get_mut(&key) {
                     t.paused = false;
                 }
             }
-            ctx.hooks.do_action("blueprint.unpause_timer", &bp.name, &json!({ "handle": target }));
+            ctx.hooks.do_action(
+                "blueprint.unpause_timer",
+                &bp.name,
+                &json!({ "handle": target }),
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -859,21 +1087,34 @@ pub(crate) fn exec_ue5_core_node(
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
-        AddMappingContext { context_name, priority } => {
+        AddMappingContext {
+            context_name,
+            priority,
+        } => {
             let c_in = bp.eval_string_input(id, "context", ctx);
-            let target = if c_in.is_empty() { context_name.clone() } else { c_in };
+            let target = if c_in.is_empty() {
+                context_name.clone()
+            } else {
+                c_in
+            };
             let prio = bp
                 .eval_data_input(id, "priority", ctx)
                 .and_then(|v| v.as_i64())
                 .map(|p| p as i32)
                 .unwrap_or(*priority);
-            ctx.enhanced_input.write().add_mapping_context(&target, prio);
+            ctx.enhanced_input
+                .write()
+                .add_mapping_context(&target, prio);
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
         RemoveMappingContext { context_name } => {
             let c_in = bp.eval_string_input(id, "context", ctx);
-            let target = if c_in.is_empty() { context_name.clone() } else { c_in };
+            let target = if c_in.is_empty() {
+                context_name.clone()
+            } else {
+                c_in
+            };
             ctx.enhanced_input.write().remove_mapping_context(&target);
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
@@ -883,13 +1124,25 @@ pub(crate) fn exec_ue5_core_node(
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
-        RebindInputAction { context_name, action_name, mapping_index, new_key } => {
+        RebindInputAction {
+            context_name,
+            action_name,
+            mapping_index,
+            new_key,
+        } => {
             let k_in = bp.eval_string_input(id, "new_key", ctx);
-            let key_str = if k_in.is_empty() { new_key.as_str() } else { k_in.as_str() };
+            let key_str = if k_in.is_empty() {
+                new_key.as_str()
+            } else {
+                k_in.as_str()
+            };
             let parsed = engine_core::enhanced_input::InputKey::parse(key_str);
-            ctx.enhanced_input
-                .write()
-                .rebind_action_key(context_name, action_name, *mapping_index, parsed);
+            ctx.enhanced_input.write().rebind_action_key(
+                context_name,
+                action_name,
+                *mapping_index,
+                parsed,
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -905,29 +1158,40 @@ pub(crate) fn exec_ue5_core_node(
                     )
                 })
                 .unwrap_or_else(|| glam::Vec3::from_array(*value));
-            ctx.enhanced_input
-                .write()
-                .inject_action_value(action_name.clone(), engine_core::enhanced_input::InputActionValue::Axis3D(v));
+            ctx.enhanced_input.write().inject_action_value(
+                action_name.clone(),
+                engine_core::enhanced_input::InputActionValue::Axis3D(v),
+            );
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
-        SetInputSensitivity { action_name, sensitivity } => {
+        SetInputSensitivity {
+            action_name,
+            sensitivity,
+        } => {
             let s = bp
                 .eval_data_input(id, "sensitivity", ctx)
                 .and_then(|v| v.as_f64())
                 .map(|x| x as f32)
                 .unwrap_or(*sensitivity);
-            ctx.enhanced_input.write().set_action_sensitivity(action_name, s);
+            ctx.enhanced_input
+                .write()
+                .set_action_sensitivity(action_name, s);
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
-        SetInputDeadzone { action_name, deadzone } => {
+        SetInputDeadzone {
+            action_name,
+            deadzone,
+        } => {
             let d = bp
                 .eval_data_input(id, "deadzone", ctx)
                 .and_then(|v| v.as_f64())
                 .map(|x| x as f32)
                 .unwrap_or(*deadzone);
-            ctx.enhanced_input.write().set_action_deadzone(action_name, d);
+            ctx.enhanced_input
+                .write()
+                .set_action_deadzone(action_name, d);
             bp.exec_from_pin(id, "exec_out", dt, ctx, steps);
             true
         }
@@ -937,7 +1201,10 @@ pub(crate) fn exec_ue5_core_node(
             true
         }
         ArrayRemoveIndex { array_var } => {
-            let idx = bp.eval_data_input(id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0);
+            let idx = bp
+                .eval_data_input(id, "index", ctx)
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0);
             if idx >= 0 {
                 if let Some(Value::Array(arr)) = bp.variables.get_mut(array_var) {
                     if (idx as usize) < arr.len() {
@@ -984,14 +1251,21 @@ fn schedule_ue5_timer(
         bp.last_timer_handles.insert(node_id, String::new());
         return;
     }
-    let handle = format!("TimerHandle::{}::{}", node_id.as_u128() & 0xFFFF_FFFF, target_name);
+    let handle = format!(
+        "TimerHandle::{}::{}",
+        node_id.as_u128() & 0xFFFF_FFFF,
+        target_name
+    );
 
     // UE5 semantics: setting Time <= 0.0 clears any existing timer for this delegate/handle.
     if time <= 0.0 {
-        if let Some(existing) = find_timer_key(bp, &handle).or_else(|| find_timer_key(bp, target_name)) {
+        if let Some(existing) =
+            find_timer_key(bp, &handle).or_else(|| find_timer_key(bp, target_name))
+        {
             bp.active_timers.remove(&existing);
         }
-        bp.variables.remove(&format!("__timer_active_{}", target_name));
+        bp.variables
+            .remove(&format!("__timer_active_{}", target_name));
         bp.last_timer_handles.insert(node_id, String::new());
         ctx.hooks.do_action(
             "blueprint.clear_timer",
@@ -1012,7 +1286,9 @@ fn schedule_ue5_timer(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos())
             .unwrap_or(0);
-        let hash = nanos.wrapping_mul(1664525).wrapping_add(node_id.as_u128() as u32);
+        let hash = nanos
+            .wrapping_mul(1664525)
+            .wrapping_add(node_id.as_u128() as u32);
         let unit = ((hash % 2001) as f32 / 1000.0) - 1.0; // [-1.0, +1.0]
         unit * initial_start_delay_variance.abs()
     } else {
@@ -1037,7 +1313,8 @@ fn schedule_ue5_timer(
         },
     );
     bp.last_timer_handles.insert(node_id, handle.clone());
-    bp.variables.insert(format!("__timer_active_{}", target_name), json!(true));
+    bp.variables
+        .insert(format!("__timer_active_{}", target_name), json!(true));
     ctx.hooks.do_action(
         "blueprint.set_timer",
         &bp.name,

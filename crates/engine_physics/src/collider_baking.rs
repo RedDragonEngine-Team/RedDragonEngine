@@ -20,7 +20,11 @@ pub enum AutoColliderStrategy {
 
 /// Automatically selects the most appropriate collider strategy based on `PrecisionTier`,
 /// mobility (`is_dynamic`), and triangle budget (never assigns raw high-poly TriMesh to dynamic bodies!).
-pub fn select_collider_strategy(mesh: &MeshData, is_dynamic: bool, tier: PrecisionTier) -> AutoColliderStrategy {
+pub fn select_collider_strategy(
+    mesh: &MeshData,
+    is_dynamic: bool,
+    tier: PrecisionTier,
+) -> AutoColliderStrategy {
     let tris = mesh.triangle_count();
     if is_dynamic {
         if tris <= 24 {
@@ -99,16 +103,30 @@ pub struct CollisionLodPolicy {
 
 impl Default for CollisionLodPolicy {
     fn default() -> Self {
-        Self { simplified_dist_m: 35.0, primitive_dist_m: 90.0, query_only_dist_m: 200.0 }
+        Self {
+            simplified_dist_m: 35.0,
+            primitive_dist_m: 90.0,
+            query_only_dist_m: 200.0,
+        }
     }
 }
 
 impl CollisionLodPolicy {
-    pub fn select(&self, dist_m: f32, current: CollisionLodLevel, in_active_contact: bool) -> CollisionLodLevel {
+    pub fn select(
+        &self,
+        dist_m: f32,
+        current: CollisionLodLevel,
+        in_active_contact: bool,
+    ) -> CollisionLodLevel {
         if in_active_contact {
             return current;
         }
-        let thresholds = [0.0, self.simplified_dist_m, self.primitive_dist_m, self.query_only_dist_m];
+        let thresholds = [
+            0.0,
+            self.simplified_dist_m,
+            self.primitive_dist_m,
+            self.query_only_dist_m,
+        ];
         let mut idx = current as usize;
         while idx < 3 && dist_m > thresholds[idx + 1] * 1.15 {
             idx += 1;

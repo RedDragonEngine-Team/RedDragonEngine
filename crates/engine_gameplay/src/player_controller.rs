@@ -114,32 +114,68 @@ pub struct PlayerController {
     pub strafe_lock_yaw: Option<f32>,
 }
 
-fn default_true_flag() -> bool { true }
-fn default_ground_accel() -> f32 { 38.0 }
-fn default_ground_decel() -> f32 { 44.0 }
-fn default_turn_rate_deg() -> f32 { 640.0 }
+fn default_true_flag() -> bool {
+    true
+}
+fn default_ground_accel() -> f32 {
+    38.0
+}
+fn default_ground_decel() -> f32 {
+    44.0
+}
+fn default_turn_rate_deg() -> f32 {
+    640.0
+}
 
 fn camera_relative_wish(cam_forward: Vec3, forward: f32, right: f32) -> Vec3 {
     let mut cam_fwd = cam_forward.with_y(0.0).normalize_or_zero();
-    if cam_fwd.length_squared() < 0.01 { cam_fwd = -Vec3::Z; }
+    if cam_fwd.length_squared() < 0.01 {
+        cam_fwd = -Vec3::Z;
+    }
     let cam_right = Vec3::Y.cross(cam_fwd).normalize_or_zero();
     cam_fwd * forward + cam_right * right
 }
 
-fn default_air_control() -> f32 { 0.65 }
-fn default_coyote() -> f32 { 0.12 }
-fn default_jump_buf() -> f32 { 0.14 }
-fn default_max_jumps() -> u8 { 1 }
+fn default_air_control() -> f32 {
+    0.65
+}
+fn default_coyote() -> f32 {
+    0.12
+}
+fn default_jump_buf() -> f32 {
+    0.14
+}
+fn default_max_jumps() -> u8 {
+    1
+}
 
-fn default_movement_mode() -> MovementMode { MovementMode::Modern }
-fn default_camera_mode() -> GameplayCameraMode { GameplayCameraMode::ThirdPerson }
-fn default_tank_turn_speed() -> f32 { 2.4 }
-fn default_mouse_sensitivity() -> f32 { 1.0 }
-fn default_fixed_cam_pos() -> Vec3 { Vec3::new(3.8, 3.1, 6.2) }
-fn default_cam_pitch() -> f32 { 0.30 }
-fn default_cam_dist() -> f32 { 4.8 }
-fn default_cam_col() -> bool { true }
-fn default_cam_probe() -> f32 { 0.24 }
+fn default_movement_mode() -> MovementMode {
+    MovementMode::Modern
+}
+fn default_camera_mode() -> GameplayCameraMode {
+    GameplayCameraMode::ThirdPerson
+}
+fn default_tank_turn_speed() -> f32 {
+    2.4
+}
+fn default_mouse_sensitivity() -> f32 {
+    1.0
+}
+fn default_fixed_cam_pos() -> Vec3 {
+    Vec3::new(3.8, 3.1, 6.2)
+}
+fn default_cam_pitch() -> f32 {
+    0.30
+}
+fn default_cam_dist() -> f32 {
+    4.8
+}
+fn default_cam_col() -> bool {
+    true
+}
+fn default_cam_probe() -> f32 {
+    0.24
+}
 
 impl Default for PlayerController {
     fn default() -> Self {
@@ -225,7 +261,9 @@ impl PlayerController {
         self.camera_mode = s.camera_mode;
         self.scheme = match (s.movement_mode, s.camera_mode) {
             (_, GameplayCameraMode::FirstPerson) => ControlScheme::FirstPerson,
-            (MovementMode::Tank, GameplayCameraMode::FixedCamera) => ControlScheme::TankSurvivalHorror,
+            (MovementMode::Tank, GameplayCameraMode::FixedCamera) => {
+                ControlScheme::TankSurvivalHorror
+            }
             _ => ControlScheme::ThirdPerson,
         };
         self.walk_speed = s.walk_speed;
@@ -253,7 +291,12 @@ impl PlayerController {
 
     /// Step character movement & update the gameplay camera. Returns horizontal speed (for AnimStateMachine!).
     pub fn update(&mut self, input: PlayerInput, dt: f32, camera: &mut Camera) -> f32 {
-        let speed = self.walk_speed * if input.sprint { self.sprint_multiplier } else { 1.0 };
+        let speed = self.walk_speed
+            * if input.sprint {
+                self.sprint_multiplier
+            } else {
+                1.0
+            };
         let mut horiz_move = Vec3::ZERO;
 
         match self.movement_mode {
@@ -270,20 +313,38 @@ impl PlayerController {
             }
             MovementMode::Modern => {
                 // Camera-relative 360° directional movement with smooth yaw rotation & ground inertia!
-                let wish = camera_relative_wish(camera.target - camera.position, input.forward, input.right)
-                    .normalize_or_zero();
+                let wish = camera_relative_wish(
+                    camera.target - camera.position,
+                    input.forward,
+                    input.right,
+                )
+                .normalize_or_zero();
                 let max_turn = self.max_turn_rate_deg_s.max(90.0).to_radians() * dt.clamp(0.0, 0.1);
                 let rotate_towards = |cur: f32, tgt: f32, step: f32| -> f32 {
                     let mut diff = tgt - cur;
-                    while diff > std::f32::consts::PI { diff -= std::f32::consts::TAU; }
-                    while diff < -std::f32::consts::PI { diff += std::f32::consts::TAU; }
-                    if diff.abs() <= step { tgt } else { cur + diff.signum() * step }
+                    while diff > std::f32::consts::PI {
+                        diff -= std::f32::consts::TAU;
+                    }
+                    while diff < -std::f32::consts::PI {
+                        diff += std::f32::consts::TAU;
+                    }
+                    if diff.abs() <= step {
+                        tgt
+                    } else {
+                        cur + diff.signum() * step
+                    }
                 };
                 if let Some(lock_yaw) = self.strafe_lock_yaw {
                     self.yaw = rotate_towards(self.yaw, lock_yaw, max_turn * 1.35);
-                } else if wish.length_squared() > 0.01 && self.camera_mode != GameplayCameraMode::FirstPerson {
+                } else if wish.length_squared() > 0.01
+                    && self.camera_mode != GameplayCameraMode::FirstPerson
+                {
                     let target_yaw = wish.x.atan2(wish.z);
-                    let turn_mult = if self.grounded { 1.0 } else { self.air_control.clamp(0.25, 1.0) };
+                    let turn_mult = if self.grounded {
+                        1.0
+                    } else {
+                        self.air_control.clamp(0.25, 1.0)
+                    };
                     self.yaw = rotate_towards(self.yaw, target_yaw, max_turn * turn_mult);
                 }
                 if wish.length_squared() > 0.01 {
@@ -300,7 +361,11 @@ impl PlayerController {
                             self.velocity_xz + delta.normalize_or_zero() * max_step
                         };
                     }
-                    horiz_move = if self.grounded { self.velocity_xz } else { target_v };
+                    horiz_move = if self.grounded {
+                        self.velocity_xz
+                    } else {
+                        target_v
+                    };
                 } else if self.grounded {
                     let step = self.ground_decel.max(12.0) * dt.clamp(0.0, 0.1);
                     if self.velocity_xz.length() <= step {
@@ -340,12 +405,15 @@ impl PlayerController {
         } else {
             self.coyote_timer_s = (self.coyote_timer_s - total_dt).max(0.0);
             let air_ctrl = self.air_control.clamp(0.05, 1.0);
-            self.airborne_vel_xz = self.airborne_vel_xz.lerp(horiz_move, (total_dt * 8.0 * air_ctrl).clamp(0.0, 1.0));
+            self.airborne_vel_xz = self
+                .airborne_vel_xz
+                .lerp(horiz_move, (total_dt * 8.0 * air_ctrl).clamp(0.0, 1.0));
             horiz_move = self.airborne_vel_xz;
         }
 
         let can_ground_jump = self.grounded || self.coyote_timer_s > 0.0;
-        let can_air_jump = !can_ground_jump && self.jumps_used < self.max_jumps.max(1) && self.jumps_used > 0;
+        let can_air_jump =
+            !can_ground_jump && self.jumps_used < self.max_jumps.max(1) && self.jumps_used > 0;
         if self.jump_buffer_timer_s > 0.0 && (can_ground_jump || can_air_jump) {
             self.velocity_y = self.jump_speed.max(3.5);
             self.grounded = false;
@@ -359,7 +427,11 @@ impl PlayerController {
         // Substep vertical kinematics at <= 1/240s so 30, 60, 120, and 144 FPS achieve identical apex height!
         let steps = ((total_dt * 240.0).ceil() as usize).clamp(1, 24);
         let sub_dt = total_dt / steps as f32;
-        let base_grav = if self.gravity < -1.0 { self.gravity } else { -23.5 };
+        let base_grav = if self.gravity < -1.0 {
+            self.gravity
+        } else {
+            -23.5
+        };
         for _ in 0..steps {
             self.position.x += horiz_move.x * sub_dt;
             self.position.z += horiz_move.z * sub_dt;
@@ -436,13 +508,17 @@ impl PlayerController {
                 camera.target = self.position + Vec3::new(0.0, 1.1, 0.0);
             }
         }
-
     }
 
     /// UE5 `USpringArmComponent` Camera Collision pass: sweeps a sphere probe from the player focus
     /// toward the desired camera boom position against `obstacles`, pulling in instantly on wall hit
     /// and gliding smoothly back out when unobstructed.
-    pub fn resolve_camera_collision(&self, camera: &mut Camera, obstacles: &[ObstacleBox], dt: f32) {
+    pub fn resolve_camera_collision(
+        &self,
+        camera: &mut Camera,
+        obstacles: &[ObstacleBox],
+        dt: f32,
+    ) {
         if !self.camera_collision_enabled || self.camera_mode != GameplayCameraMode::ThirdPerson {
             return;
         }
@@ -455,13 +531,20 @@ impl PlayerController {
         let desired_pos = focus + orbit_offset * self.cam_distance;
         let clamped_y = desired_pos.y.max(self.position.y + 0.35);
         let raw_target = Vec3::new(desired_pos.x, clamped_y, desired_pos.z);
-        let safe_pos = resolve_camera_spring_arm(focus, raw_target, self.camera_probe_radius, obstacles);
+        let safe_pos =
+            resolve_camera_spring_arm(focus, raw_target, self.camera_probe_radius, obstacles);
 
         let cur_dist = (camera.position - focus).length();
         let safe_dist = (safe_pos - focus).length();
         // Pull in immediately on wall hit (zero wall-clip frames), smoothly extend back when clear!
-        let blend_speed = if safe_dist < cur_dist - 0.02 { 30.0 } else { 9.0 };
-        camera.position = camera.position.lerp(safe_pos, (dt * blend_speed).clamp(0.0, 1.0));
+        let blend_speed = if safe_dist < cur_dist - 0.02 {
+            30.0
+        } else {
+            9.0
+        };
+        camera.position = camera
+            .position
+            .lerp(safe_pos, (dt * blend_speed).clamp(0.0, 1.0));
         camera.target = focus;
     }
 
@@ -488,7 +571,10 @@ mod tests {
             min: Vec3::new(-1.0, 0.0, -1.0),
             max: Vec3::new(1.0, 2.0, 1.0),
         };
-        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        let mut player = PlayerController {
+            position: Vec3::new(0.0, 2.0, 0.0),
+            ..Default::default()
+        };
         let mut camera = Camera::default();
         let collider = CharacterCollider::default();
         let dt = 1.0 / 60.0;
@@ -510,8 +596,18 @@ mod tests {
         }
         assert!(player.position.y < 2.0);
         assert_eq!(player.coyote_timer_s, 0.0);
-        player.update(PlayerInput { jump: true, ..Default::default() }, dt, &mut camera);
-        assert!(player.velocity_y < 0.0, "jump after coyote time must not reverse the fall");
+        player.update(
+            PlayerInput {
+                jump: true,
+                ..Default::default()
+            },
+            dt,
+            &mut camera,
+        );
+        assert!(
+            player.velocity_y < 0.0,
+            "jump after coyote time must not reverse the fall"
+        );
     }
 
     #[test]
@@ -537,10 +633,20 @@ mod tests {
 
     #[test]
     fn coyote_jump_is_allowed_briefly_after_losing_support() {
-        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        let mut player = PlayerController {
+            position: Vec3::new(0.0, 2.0, 0.0),
+            ..Default::default()
+        };
         let mut camera = Camera::default();
         player.apply_collision_result(player.position, false);
-        player.update(PlayerInput { jump: true, ..Default::default() }, 1.0 / 60.0, &mut camera);
+        player.update(
+            PlayerInput {
+                jump: true,
+                ..Default::default()
+            },
+            1.0 / 60.0,
+            &mut camera,
+        );
         assert!(player.velocity_y > 0.0);
         assert!(!player.grounded);
         assert_eq!(player.jumps_used, 1);
@@ -554,17 +660,36 @@ mod tests {
         let ctx = EngineContext::new();
         let platform = ctx.world.write().spawn(Entity::new("Platform"));
         let mut physics = PhysicsWorld::default();
-        physics.add_body(platform, Vec3::new(0.0, 1.0, 0.0), Quat::IDENTITY, &RigidBodyDesc {
-            kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [1.0, 1.0, 1.0] },
+        physics.add_body(
+            platform,
+            Vec3::new(0.0, 1.0, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [1.0, 1.0, 1.0],
+                },
+                ..Default::default()
+            },
+        );
+        let mut player = PlayerController {
+            position: Vec3::new(0.0, 2.0, 0.0),
             ..Default::default()
-        });
-        let mut player = PlayerController { position: Vec3::new(0.0, 2.0, 0.0), ..Default::default() };
+        };
         let mut camera = Camera::default();
         let dt = 1.0 / 60.0;
         let mut previous = player.position;
         player.update(PlayerInput::default(), dt, &mut camera);
-        let result = physics.move_character_capsule(previous, player.position - previous, 0.36, 1.75, 0.42, 46.0, dt, None);
+        let result = physics.move_character_capsule(
+            previous,
+            player.position - previous,
+            0.36,
+            1.75,
+            0.42,
+            46.0,
+            dt,
+            None,
+        );
         player.apply_collision_result(result.position, result.grounded);
         assert!(player.grounded);
 
@@ -573,8 +698,24 @@ mod tests {
         player.yaw = std::f32::consts::FRAC_PI_2;
         for _ in 0..50 {
             previous = player.position;
-            player.update(PlayerInput { forward: 1.0, ..Default::default() }, dt, &mut camera);
-            let result = physics.move_character_capsule(previous, player.position - previous, 0.36, 1.75, 0.42, 46.0, dt, None);
+            player.update(
+                PlayerInput {
+                    forward: 1.0,
+                    ..Default::default()
+                },
+                dt,
+                &mut camera,
+            );
+            let result = physics.move_character_capsule(
+                previous,
+                player.position - previous,
+                0.36,
+                1.75,
+                0.42,
+                46.0,
+                dt,
+                None,
+            );
             player.apply_collision_result(result.position, result.grounded);
         }
         assert!(player.position.x > 1.5);

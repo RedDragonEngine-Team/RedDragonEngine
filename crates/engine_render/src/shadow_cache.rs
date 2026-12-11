@@ -28,15 +28,13 @@ fn fnv_mix_mat4(mut hash: u64, m: &Mat4) -> u64 {
 }
 
 /// Tracks per-tile shadow fingerprints for the 2x2 (4-tile) Vulkan Shadow Atlas.
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ShadowAtlasCache {
     tile_hashes: [u64; 4],
     pub(crate) initialized: bool,
     pub hits: u64,
     pub rebuilds: u64,
 }
-
 
 impl ShadowAtlasCache {
     /// Compute a single hash representing all shadow-casting entity model matrices this frame.
@@ -73,7 +71,6 @@ impl ShadowAtlasCache {
     pub fn invalidate_all(&mut self) {
         self.tile_hashes = [0; 4];
     }
-
 }
 
 #[cfg(test)]
@@ -190,7 +187,12 @@ impl VirtualShadowMapPageTable {
     }
 
     /// Selectively invalidates only VSM pages overlapped by a moving dynamic caster.
-    pub fn invalidate_region(&mut self, clipmap_level: u8, min_page: [i32; 2], max_page: [i32; 2]) -> usize {
+    pub fn invalidate_region(
+        &mut self,
+        clipmap_level: u8,
+        min_page: [i32; 2],
+        max_page: [i32; 2],
+    ) -> usize {
         let mut invalidated = 0;
         for (k, v) in &mut self.pages {
             if k.clipmap_level == clipmap_level
@@ -218,7 +220,11 @@ impl VirtualShadowMapPageTable {
 
 /// Mandato 30 §5: PCSS (Percentage-Closer Soft Shadows) physical variable penumbra radius.
 #[inline]
-pub fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_world_radius: f32) -> f32 {
+pub fn pcss_penumbra_radius(
+    receiver_depth: f32,
+    avg_blocker_depth: f32,
+    light_world_radius: f32,
+) -> f32 {
     let d_rec = receiver_depth.max(1e-4);
     let d_blk = avg_blocker_depth.clamp(1e-4, d_rec);
     ((d_rec - d_blk) / d_blk) * light_world_radius.max(0.0)
@@ -227,7 +233,11 @@ pub fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_w
 /// Mandato 31 WS06: Evaluates semi-transparent optical shadow transmittance for vegetation canopies,
 /// hair strands, and tinted alpha-masked surfaces (`0.0` = fully shadowed, `1.0` = unoccluded).
 #[inline]
-pub fn evaluate_foliage_hair_shadow_transmittance(alpha_coverage: f32, optical_density: f32, layer_count: f32) -> f32 {
+pub fn evaluate_foliage_hair_shadow_transmittance(
+    alpha_coverage: f32,
+    optical_density: f32,
+    layer_count: f32,
+) -> f32 {
     let tau = alpha_coverage.clamp(0.0, 1.0) * optical_density.max(0.0) * layer_count.max(0.0);
     (-tau).exp().clamp(0.0, 1.0)
 }
@@ -288,18 +298,33 @@ mod tests_vsm {
 
     #[test]
     fn vsm_page_table_caches_selectively_invalidates_and_evicts_lru() {
-        let mut vsm = VirtualShadowMapPageTable { max_physical_pages: 2, ..Default::default() };
-        let k0 = VsmPageKey { clipmap_level: 0, page_x: 0, page_y: 0 };
-        let k1 = VsmPageKey { clipmap_level: 0, page_x: 1, page_y: 0 };
-        let k2 = VsmPageKey { clipmap_level: 0, page_x: 2, page_y: 0 };
+        let mut vsm = VirtualShadowMapPageTable {
+            max_physical_pages: 2,
+            ..Default::default()
+        };
+        let k0 = VsmPageKey {
+            clipmap_level: 0,
+            page_x: 0,
+            page_y: 0,
+        };
+        let k1 = VsmPageKey {
+            clipmap_level: 0,
+            page_x: 1,
+            page_y: 0,
+        };
+        let k2 = VsmPageKey {
+            clipmap_level: 0,
+            page_x: 2,
+            page_y: 0,
+        };
 
         assert_eq!(vsm.request_page(k0, 1), (0, true));
         assert_eq!(vsm.request_page(k0, 2), (0, false)); // cache hit
         assert_eq!(vsm.request_page(k1, 3), (1, true));
         assert_eq!(vsm.invalidate_region(0, [1, 0], [1, 0]), 1);
         assert_eq!(vsm.request_page(k0, 4), (0, false)); // k0 untouched!
-        assert_eq!(vsm.request_page(k1, 4), (1, true));  // k1 invalidated!
-        // LRU eviction when requesting 3rd page with max_physical_pages = 2
+        assert_eq!(vsm.request_page(k1, 4), (1, true)); // k1 invalidated!
+                                                        // LRU eviction when requesting 3rd page with max_physical_pages = 2
         let (_, needs_r) = vsm.request_page(k2, 5);
         assert!(needs_r && vsm.pages.len() == 2 && vsm.hit_rate() > 0.25);
     }

@@ -86,7 +86,11 @@ impl QuestManager {
 
                 if all_required_done {
                     q.status = QuestStatus::Completed;
-                    completed_hooks.push((q.id.clone(), q.on_complete_hook.clone(), q.rewards.clone()));
+                    completed_hooks.push((
+                        q.id.clone(),
+                        q.on_complete_hook.clone(),
+                        q.rewards.clone(),
+                    ));
                 } else {
                     ctx.hooks.do_action(
                         core_hooks::QUEST_UPDATED,

@@ -97,7 +97,11 @@ fn fbm_2d(x: f32, y: f32, seed: u32, octaves: u32) -> f32 {
         amp *= 0.5;
         freq *= 2.02;
     }
-    if norm > 0.0 { sum / norm } else { 0.5 }
+    if norm > 0.0 {
+        sum / norm
+    } else {
+        0.5
+    }
 }
 
 fn worley_2d(x: f32, y: f32, seed: u32) -> f32 {
@@ -133,12 +137,25 @@ pub fn generate_procedural_texture(desc: &ProceduralTextureDesc) -> GeneratedTex
         for px in 0..w {
             let u = px as f32 / w as f32;
             let t = match desc.kind {
-                ProceduralTextureKind::PerlinFbm => fbm_2d(u * scale, v * scale, desc.seed, desc.octaves),
-                ProceduralTextureKind::WorleyCellular => 1.0 - worley_2d(u * scale, v * scale, desc.seed),
+                ProceduralTextureKind::PerlinFbm => {
+                    fbm_2d(u * scale, v * scale, desc.seed, desc.octaves)
+                }
+                ProceduralTextureKind::WorleyCellular => {
+                    1.0 - worley_2d(u * scale, v * scale, desc.seed)
+                }
                 ProceduralTextureKind::WoodGrain => {
-                    let warp = fbm_2d(u * scale * 0.5, v * scale * 2.5, desc.seed, desc.octaves) * 2.2;
-                    let rings = ((u * scale * 3.0 + warp) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
-                    (rings * 0.75 + fbm_2d(u * scale * 4.0, v * scale * 1.0, desc.seed.wrapping_add(7), 2) * 0.25).clamp(0.0, 1.0)
+                    let warp =
+                        fbm_2d(u * scale * 0.5, v * scale * 2.5, desc.seed, desc.octaves) * 2.2;
+                    let rings =
+                        ((u * scale * 3.0 + warp) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
+                    (rings * 0.75
+                        + fbm_2d(
+                            u * scale * 4.0,
+                            v * scale * 1.0,
+                            desc.seed.wrapping_add(7),
+                            2,
+                        ) * 0.25)
+                        .clamp(0.0, 1.0)
                 }
                 ProceduralTextureKind::BrickWall => {
                     let rows = scale.max(2.0);
@@ -153,23 +170,40 @@ pub fn generate_procedural_texture(desc: &ProceduralTextureDesc) -> GeneratedTex
                         0.12
                     } else {
                         let var = hash2d(rx.floor() as i32, row_i, desc.seed) * 0.2;
-                        (0.68 + var + fbm_2d(u * scale * 3.0, v * scale * 3.0, desc.seed.wrapping_add(3), 2) * 0.12).clamp(0.0, 1.0)
+                        (0.68
+                            + var
+                            + fbm_2d(
+                                u * scale * 3.0,
+                                v * scale * 3.0,
+                                desc.seed.wrapping_add(3),
+                                2,
+                            ) * 0.12)
+                            .clamp(0.0, 1.0)
                     }
                 }
                 ProceduralTextureKind::MetalRust => {
                     let base = fbm_2d(u * scale, v * scale, desc.seed, desc.octaves);
-                    let blotch = worley_2d(u * scale * 1.4, v * scale * 1.4, desc.seed.wrapping_add(17));
+                    let blotch =
+                        worley_2d(u * scale * 1.4, v * scale * 1.4, desc.seed.wrapping_add(17));
                     (base * 0.65 + (1.0 - blotch) * 0.35).clamp(0.0, 1.0)
                 }
                 ProceduralTextureKind::ConcreteNoise => {
                     let coarse = fbm_2d(u * scale, v * scale, desc.seed, desc.octaves);
-                    let fine = value_noise_2d(u * scale * 8.0, v * scale * 8.0, desc.seed.wrapping_add(31));
+                    let fine = value_noise_2d(
+                        u * scale * 8.0,
+                        v * scale * 8.0,
+                        desc.seed.wrapping_add(31),
+                    );
                     (coarse * 0.72 + fine * 0.28).clamp(0.0, 1.0)
                 }
                 ProceduralTextureKind::Checker => {
                     let cx = (u * scale).floor() as i32;
                     let cy = (v * scale).floor() as i32;
-                    if (cx + cy) & 1 == 0 { 0.9 } else { 0.1 }
+                    if (cx + cy) & 1 == 0 {
+                        0.9
+                    } else {
+                        0.1
+                    }
                 }
             };
             let idx = (py * w + px) as usize;
@@ -183,7 +217,12 @@ pub fn generate_procedural_texture(desc: &ProceduralTextureDesc) -> GeneratedTex
             rgba8[o + 3] = 255;
         }
     }
-    GeneratedTexture { width: w, height: h, rgba8, height_map }
+    GeneratedTexture {
+        width: w,
+        height: h,
+        rgba8,
+        height_map,
+    }
 }
 
 /// Generates a tangent-space RGB normal map from a scalar `height_map` using a 3x3 Sobel kernel.
@@ -319,12 +358,19 @@ impl TextureStreamingManager {
     }
 
     /// Updates texture priority based on camera distance, visibility, and screen-space coverage (0..1).
-    pub fn request_texture(&mut self, id: &str, distance_m: f32, visible: bool, screen_coverage: f32) {
+    pub fn request_texture(
+        &mut self,
+        id: &str,
+        distance_m: f32,
+        visible: bool,
+        screen_coverage: f32,
+    ) {
         if let Some(e) = self.entries.get_mut(id) {
             e.last_used_frame = self.current_frame;
             let vis_w = if visible { 1.0 } else { 0.15 };
             let dist_w = 1.0 / (distance_m.max(0.5));
-            e.priority_score = (vis_w * (screen_coverage.clamp(0.01, 1.0) * 4.0 + dist_w)).max(0.001);
+            e.priority_score =
+                (vis_w * (screen_coverage.clamp(0.01, 1.0) * 4.0 + dist_w)).max(0.001);
             // Desired top mip from distance
             let desired_mip = if !visible {
                 e.max_mip_levels.saturating_sub(1)
@@ -397,7 +443,11 @@ mod tests {
         assert_eq!(nrm.len(), 64 * 64 * 4);
         // Normal Z channel should predominantly point outward (> 128)
         let avg_z: f32 = nrm.chunks_exact(4).map(|p| p[2] as f32).sum::<f32>() / (64.0 * 64.0);
-        assert!(avg_z > 150.0, "Normal map Z should point outward: {}", avg_z);
+        assert!(
+            avg_z > 150.0,
+            "Normal map Z should point outward: {}",
+            avg_z
+        );
 
         let inv = invert_normal_y(&nrm);
         assert_eq!(inv[1], 255 - nrm[1]);
@@ -413,7 +463,12 @@ mod tests {
         let mut mgr = TextureStreamingManager::new(16); // 16 MB budget
         for i in 0..8 {
             mgr.register(format!("tex_{}", i), 4 * 1024 * 1024, 6); // 8 x 4MB = 32MB full res
-            mgr.request_texture(&format!("tex_{}", i), if i < 2 { 2.0 } else { 5.0 + i as f32 }, true, 0.5);
+            mgr.request_texture(
+                &format!("tex_{}", i),
+                if i < 2 { 2.0 } else { 5.0 + i as f32 },
+                true,
+                0.5,
+            );
         }
         assert!(mgr.total_resident_bytes() > mgr.vram_budget_bytes);
         let demotions = mgr.enforce_budget();

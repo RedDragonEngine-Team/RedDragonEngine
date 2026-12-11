@@ -128,14 +128,21 @@ pub fn load_project_systems(
             let file = std::fs::File::open(&path)?;
             let asset: VfxVersionedEnvelope<super::NiagaraSystemAsset> =
                 serde_json::from_reader(std::io::BufReader::new(file))?;
-            anyhow::ensure!(asset.asset_kind == "NiagaraSystemAsset", "unexpected asset kind {}", asset.asset_kind);
+            anyhow::ensure!(
+                asset.asset_kind == "NiagaraSystemAsset",
+                "unexpected asset kind {}",
+                asset.asset_kind
+            );
             anyhow::ensure!(
                 (1..=VfxVersionedEnvelope::<super::NiagaraSystemAsset>::CURRENT_SCHEMA)
                     .contains(&asset.schema_version),
                 "unsupported schema {}",
                 asset.schema_version
             );
-            anyhow::ensure!(!asset.payload.name.trim().is_empty(), "missing Niagara system name");
+            anyhow::ensure!(
+                !asset.payload.name.trim().is_empty(),
+                "missing Niagara system name"
+            );
             controller.register_project_system(asset.asset_id, asset.payload, &path)
         })();
         if let Err(error) = result {
@@ -233,7 +240,13 @@ impl Default for SparseVolumeGrid {
 
 impl SparseVolumeGrid {
     /// Generates a procedural rising turbulent fire/smoke sparse volume plume without dense 3D RAM waste!
-    pub fn bake_procedural_fire_plume(height_m: f32, radius_m: f32, voxel_size_m: f32, time_s: f32, seed: u32) -> Self {
+    pub fn bake_procedural_fire_plume(
+        height_m: f32,
+        radius_m: f32,
+        voxel_size_m: f32,
+        time_s: f32,
+        seed: u32,
+    ) -> Self {
         let vs = voxel_size_m.max(0.05);
         let mut active_voxels = BTreeMap::new();
         let nx = (radius_m / vs).ceil() as i32;
@@ -252,8 +265,16 @@ impl SparseVolumeGrid {
                         continue;
                     }
                     let curl = curl_noise_3d(Vec3::new(x, y - time_s * 1.8, z) * 1.8, seed);
-                    let turb = fbm_3d(Vec3::new(x, y - time_s * 2.2, z) * 2.4 + curl * 0.25, seed, 3, 2.0, 0.5);
-                    let density = ((1.0 - radial / cone_r.max(0.05)) * (1.0 - h_frac * 0.65) + turb * 0.35).clamp(0.0, 1.0);
+                    let turb = fbm_3d(
+                        Vec3::new(x, y - time_s * 2.2, z) * 2.4 + curl * 0.25,
+                        seed,
+                        3,
+                        2.0,
+                        0.5,
+                    );
+                    let density = ((1.0 - radial / cone_r.max(0.05)) * (1.0 - h_frac * 0.65)
+                        + turb * 0.35)
+                        .clamp(0.0, 1.0);
                     if density > 0.08 {
                         let temp_k = 3400.0 * (1.0 - h_frac).powf(1.3) + 550.0;
                         active_voxels.insert([ix, iy, iz], (density, temp_k));
@@ -357,7 +378,12 @@ impl VfxSimulationCache {
         }
     }
 
-    pub fn bake_from_buffer(&mut self, mut buf: SoaParticleBuffer, forces: &[VfxForceField], duration_s: f32) {
+    pub fn bake_from_buffer(
+        &mut self,
+        mut buf: SoaParticleBuffer,
+        forces: &[VfxForceField],
+        duration_s: f32,
+    ) {
         self.frames.clear();
         let steps = ((duration_s / self.step_dt).ceil() as usize).min(self.max_cached_frames);
         let mut t = 0.0f32;
@@ -375,7 +401,8 @@ impl VfxSimulationCache {
         if self.frames.is_empty() {
             return &[];
         }
-        let idx = ((target_time_s.max(0.0) / self.step_dt).round() as usize).min(self.frames.len() - 1);
+        let idx =
+            ((target_time_s.max(0.0) / self.step_dt).round() as usize).min(self.frames.len() - 1);
         &self.frames[idx].1
     }
 }

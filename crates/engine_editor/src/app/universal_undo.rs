@@ -224,7 +224,9 @@ impl EditorApp {
                 || i.pointer.delta().length_sq() > 0.0
                 || !i.keys_down.is_empty()
         });
-        if !had_recent_interaction && self.universal_undo.last_capture.elapsed() < Duration::from_secs(2) {
+        if !had_recent_interaction
+            && self.universal_undo.last_capture.elapsed() < Duration::from_secs(2)
+        {
             return;
         }
         if self.universal_undo.last_capture.elapsed() < Duration::from_millis(160) {
@@ -270,7 +272,11 @@ impl EditorApp {
                     .get(&bp_name)
                     .and_then(|g| serde_json::to_string(g).ok());
                 if let Some(snap) = json_opt {
-                    self.universal_undo.blueprints.entry(bp_name).or_default().sync(snap);
+                    self.universal_undo
+                        .blueprints
+                        .entry(bp_name)
+                        .or_default()
+                        .sync(snap);
                 }
             }
             EditorTab::WidgetBlueprint(wname) => {
@@ -280,14 +286,22 @@ impl EditorApp {
                         .get(&wname)
                         .and_then(|g| serde_json::to_string(g).ok())
                     {
-                        self.universal_undo.widgets_graph.entry(wname).or_default().sync(snap);
+                        self.universal_undo
+                            .widgets_graph
+                            .entry(wname)
+                            .or_default()
+                            .sync(snap);
                     }
                 } else if let Some(snap) = self
                     .ui_widgets
                     .get(&wname)
                     .and_then(|t| serde_json::to_string(t).ok())
                 {
-                    self.universal_undo.widgets_ui.entry(wname).or_default().sync(snap);
+                    self.universal_undo
+                        .widgets_ui
+                        .entry(wname)
+                        .or_default()
+                        .sync(snap);
                 }
             }
             EditorTab::Level
@@ -299,7 +313,12 @@ impl EditorApp {
 
     fn serialize_niagara_undo(&self) -> Option<String> {
         let snap = NiagaraUndoSnapshot {
-            emitters: self.niagara.emitters.iter().map(|(cfg, _, _)| cfg.clone()).collect(),
+            emitters: self
+                .niagara
+                .emitters
+                .iter()
+                .map(|(cfg, _, _)| cfg.clone())
+                .collect(),
             library: self.niagara.vfx.library.clone(),
         };
         serde_json::to_string(&snap).ok()
@@ -309,13 +328,24 @@ impl EditorApp {
         let Ok(snap) = serde_json::from_str::<NiagaraUndoSnapshot>(json) else {
             return false;
         };
-        self.niagara.emitters = snap.emitters.into_iter().map(|c| (c, Vec::new(), 0.0)).collect();
+        self.niagara.emitters = snap
+            .emitters
+            .into_iter()
+            .map(|c| (c, Vec::new(), 0.0))
+            .collect();
         self.niagara.vfx.library = snap.library;
         true
     }
 
     fn serialize_materials_undo(&self) -> Option<String> {
-        let list: Vec<Material> = self.ctx.materials.read().list().into_iter().cloned().collect();
+        let list: Vec<Material> = self
+            .ctx
+            .materials
+            .read()
+            .list()
+            .into_iter()
+            .cloned()
+            .collect();
         serde_json::to_string(&list).ok()
     }
 
@@ -417,7 +447,11 @@ impl EditorApp {
                         .get(&bp_name)
                         .and_then(|g| serde_json::to_string(g).ok())
                     {
-                        self.universal_undo.blueprints.entry(bp_name).or_default().last_state = Some(snap);
+                        self.universal_undo
+                            .blueprints
+                            .entry(bp_name)
+                            .or_default()
+                            .last_state = Some(snap);
                     }
                     self.show_toast("↩ Undo Blueprint (Ctrl+Z)");
                     return;
@@ -516,12 +550,18 @@ impl EditorApp {
                         }
                     }
                     for e in world_ro.entities.values() {
-                        self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                        self.physics.set_body_transform(
+                            e.id,
+                            e.transform.position,
+                            e.transform.rotation,
+                        );
                     }
                     drop(world_ro);
                     self.invalidate_collision_cache();
                     self.show_toast("↩ Undo Scena (Ctrl+Z)");
-                    self.ctx.logger.info("Undo", "Undid last scene operation (Ctrl+Z)");
+                    self.ctx
+                        .logger
+                        .info("Undo", "Undid last scene operation (Ctrl+Z)");
                 } else {
                     self.show_toast("Nulla da annullare nella Scena");
                 }
@@ -700,12 +740,18 @@ impl EditorApp {
                 if ok {
                     let world_ro = self.ctx.world.read();
                     for e in world_ro.entities.values() {
-                        self.physics.set_body_transform(e.id, e.transform.position, e.transform.rotation);
+                        self.physics.set_body_transform(
+                            e.id,
+                            e.transform.position,
+                            e.transform.rotation,
+                        );
                     }
                     drop(world_ro);
                     self.invalidate_collision_cache();
                     self.show_toast("↪ Redo Scena (Ctrl+Y)");
-                    self.ctx.logger.info("Undo", "Redid last scene operation (Ctrl+Y)");
+                    self.ctx
+                        .logger
+                        .info("Undo", "Redid last scene operation (Ctrl+Y)");
                 } else {
                     self.show_toast("Nulla da ripristinare nella Scena");
                 }

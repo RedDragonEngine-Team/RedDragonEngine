@@ -20,9 +20,9 @@ use engine_gameplay::camera::Camera;
 use engine_gameplay::player_controller::{PlayerController, PlayerInput};
 use engine_physics::impact::ImpactReport;
 use engine_physics::{BodyKind, ColliderShapeDesc, PhysicsWorld, RigidBodyDesc};
-use engine_render::vulkan_renderer::VulkanRenderer;
-use engine_render::particles::NiagaraSystem;
 use engine_render::niagara::VfxImpactEvent;
+use engine_render::particles::NiagaraSystem;
+use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
 use engine_ui::{UiTree, WidgetKind};
 use engine_world::blockout::blockout_stairs;
@@ -55,25 +55,30 @@ fn sync_vfx_attachments(
     player: Option<(EntityId, &Skeleton, &[engine_animation::BoneTransform])>,
 ) {
     let mut global_bones = None;
-    niagara.vfx.sync_entity_attachments(world, |entity, socket| {
-        let (id, skeleton, pose) = player?;
-        if entity.id != id {
-            return None;
-        }
-        let index = skeleton.find_socket_bone(socket)?;
-        let matrix = *global_bones
-            .get_or_insert_with(|| skeleton.compute_global_bone_matrices(pose))
-            .get(index)?;
-        let transform = entity.transform;
-        Some(engine_gameplay::advanced_combat::compute_bone_socket_transform(
-            transform.position,
-            transform.rotation,
-            transform.scale.x,
-            Some(matrix),
-            [0.0; 3],
-            [0.0; 3],
-        ).0)
-    });
+    niagara
+        .vfx
+        .sync_entity_attachments(world, |entity, socket| {
+            let (id, skeleton, pose) = player?;
+            if entity.id != id {
+                return None;
+            }
+            let index = skeleton.find_socket_bone(socket)?;
+            let matrix = *global_bones
+                .get_or_insert_with(|| skeleton.compute_global_bone_matrices(pose))
+                .get(index)?;
+            let transform = entity.transform;
+            Some(
+                engine_gameplay::advanced_combat::compute_bone_socket_transform(
+                    transform.position,
+                    transform.rotation,
+                    transform.scale.x,
+                    Some(matrix),
+                    [0.0; 3],
+                    [0.0; 3],
+                )
+                .0,
+            )
+        });
 }
 
 fn register_vfx_commands(ctx: &EngineContext) -> VfxCommandQueue {
@@ -227,10 +232,14 @@ struct RuntimeCity {
 impl RuntimeCity {
     fn open(base: &Path) -> anyhow::Result<Option<Self>> {
         let path = base.join("game.urban.json");
-        if !path.is_file() { return Ok(None); }
+        if !path.is_file() {
+            return Ok(None);
+        }
         let config: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
-        let mut manager = engine_world::urban_tile_importer::CityStreamingManager::from_config(&config, base)
-            .filter(|manager| manager.enabled).ok_or_else(|| anyhow::anyhow!("No tiles in packaged urban index"))?;
+        let mut manager =
+            engine_world::urban_tile_importer::CityStreamingManager::from_config(&config, base)
+                .filter(|manager| manager.enabled)
+                .ok_or_else(|| anyhow::anyhow!("No tiles in packaged urban index"))?;
         // The serialized meshes and their colliders cover the editor's initial district.
         manager.last_stream_local_xz = [0.0, 0.0];
         let worker = manager.start_worker()?;
@@ -299,28 +308,46 @@ pub(crate) struct StandaloneGame {
 
 impl StandaloneGame {
     fn tick_city(&mut self, viewer: [f32; 2], dt: f32) -> bool {
-        let Some(city) = self.city.as_mut() else { return true; };
+        let Some(city) = self.city.as_mut() else {
+            return true;
+        };
         let distance = 220.0_f32.min((city.manager.stream_radius_m * 0.5).max(1.0));
         match city.worker.tick(&mut city.manager, viewer, dt, distance) {
             Ok(Some(district)) => {
                 let buildings = district.building_count;
                 let names = engine_world::urban_scene::install_district(&self.ctx, district);
                 if let Some(renderer) = self.renderer.as_mut() {
-                    for name in &names { renderer.invalidate_mesh(name); }
+                    for name in &names {
+                        renderer.invalidate_mesh(name);
+                    }
                 }
                 for entity in self.ctx.world.read().entities.values() {
-                    if entity.mesh.as_ref().is_some_and(|mesh| names.contains(mesh)) {
+                    if entity
+                        .mesh
+                        .as_ref()
+                        .is_some_and(|mesh| names.contains(mesh))
+                    {
                         self.physics.remove_body(entity.id);
                     }
                 }
-                let report = sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "district replacement");
-                self.ctx.logger.info("CityStreaming", format!(
+                let report = sync_runtime_scene_colliders(
+                    &self.ctx,
+                    &mut self.physics,
+                    "district replacement",
+                );
+                self.ctx.logger.info(
+                    "CityStreaming",
+                    format!(
                     "Installed {} tiles at {:?}: {} buildings, {} mesh groups, {} active colliders",
                     city.manager.active_tiles_loaded, city.manager.last_stream_local_xz,
                     buildings, names.len(), report.colliders_active,
-                ));
+                ),
+                );
             }
-            Err(error) => self.ctx.logger.warn("CityStreaming", format!("District refresh: {error}")),
+            Err(error) => self
+                .ctx
+                .logger
+                .warn("CityStreaming", format!("District refresh: {error}")),
             Ok(None) => {}
         }
         let [cx, cz] = city.manager.last_stream_local_xz;
@@ -358,11 +385,16 @@ impl StandaloneGame {
             base_dir.join("assets/characters/zombie"),
             PathBuf::from("assets/characters/zombie"),
         ];
-        candidates.into_iter().find(|p| p.join("Zombie.glb").exists())
+        candidates
+            .into_iter()
+            .find(|p| p.join("Zombie.glb").exists())
     }
 
     fn new(scene_path: PathBuf) -> Self {
-        let base_dir = scene_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+        let base_dir = scene_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
         let config: GameRuntimeConfig = std::fs::read_to_string(base_dir.join("game.config.json"))
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
@@ -371,40 +403,68 @@ impl StandaloneGame {
         let vfx_commands = register_vfx_commands(&ctx);
         let fracture_queue = Arc::new(Mutex::new(Vec::new()));
         let fracture_queue_hook = Arc::clone(&fracture_queue);
-        ctx.hooks.add_action("physics.fracture", 20, "runtime_fracture_queue", move |_, payload| {
-            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
-                if let Ok(mut queue) = fracture_queue_hook.lock() {
-                    queue.push(report);
-                }
-            }
-        });
-        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
-        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
-        ctx.hooks.add_action("physics.impact_report", 20, "runtime_niagara_physics_impact", move |_, payload| {
-            if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
-                if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
-                    if queue.len() < 128 {
+        ctx.hooks.add_action(
+            "physics.fracture",
+            20,
+            "runtime_fracture_queue",
+            move |_, payload| {
+                if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                    if let Ok(mut queue) = fracture_queue_hook.lock() {
                         queue.push(report);
                     }
                 }
-            }
-        });
+            },
+        );
+        let impact_vfx_queue = Arc::new(Mutex::new(Vec::new()));
+        let impact_vfx_queue_hook = Arc::clone(&impact_vfx_queue);
+        ctx.hooks.add_action(
+            "physics.impact_report",
+            20,
+            "runtime_niagara_physics_impact",
+            move |_, payload| {
+                if let Ok(report) = serde_json::from_value::<ImpactReport>(payload.clone()) {
+                    if let Ok(mut queue) = impact_vfx_queue_hook.lock() {
+                        if queue.len() < 128 {
+                            queue.push(report);
+                        }
+                    }
+                }
+            },
+        );
         let audio = LiveAudioMixer::start();
         let mixer = Arc::clone(&audio);
-        ctx.hooks.add_action(core_hooks::PHYSICS_IMPACT, 10, "runtime_audio", move |_, payload| {
-            let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
-            let surface_b = payload.get("surface_b").and_then(|value| value.as_str());
-            let mass_a = payload.get("mass_a_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
-            let mass_b = payload.get("mass_b_kg").and_then(|value| value.as_f64()).unwrap_or(0.0);
-            let surface_name = if mass_a > mass_b { surface_a } else { surface_b }
+        ctx.hooks.add_action(
+            core_hooks::PHYSICS_IMPACT,
+            10,
+            "runtime_audio",
+            move |_, payload| {
+                let surface_a = payload.get("surface_a").and_then(|value| value.as_str());
+                let surface_b = payload.get("surface_b").and_then(|value| value.as_str());
+                let mass_a = payload
+                    .get("mass_a_kg")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0);
+                let mass_b = payload
+                    .get("mass_b_kg")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0);
+                let surface_name = if mass_a > mass_b {
+                    surface_a
+                } else {
+                    surface_b
+                }
                 .or(surface_a)
                 .or(surface_b);
-            let surface = surface_name
-                .and_then(PhysicalSurfaceType::from_name)
-                .unwrap_or(PhysicalSurfaceType::Wood);
-            let speed = payload.get("relative_speed_m_s").and_then(|value| value.as_f64()).unwrap_or(0.0) as f32;
-            mixer.play_surface_impact_scaled(surface, speed / 18.0);
-        });
+                let surface = surface_name
+                    .and_then(PhysicalSurfaceType::from_name)
+                    .unwrap_or(PhysicalSurfaceType::Wood);
+                let speed = payload
+                    .get("relative_speed_m_s")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.0) as f32;
+                mixer.play_surface_impact_scaled(surface, speed / 18.0);
+            },
+        );
 
         let mut plugins = PluginManager::new();
         #[cfg(feature = "plugin_prerendered_bg")]
@@ -426,7 +486,10 @@ impl StandaloneGame {
                 for m in mats {
                     lib.insert(m);
                 }
-                ctx.logger.info("Runtime", format!("Loaded packaged materials from {}", mats_path.display()));
+                ctx.logger.info(
+                    "Runtime",
+                    format!("Loaded packaged materials from {}", mats_path.display()),
+                );
             }
         }
 
@@ -434,15 +497,23 @@ impl StandaloneGame {
         let cooked_meshes = match engine_assets::cooked::read_packaged_meshes(&base_dir) {
             Ok(meshes) => meshes,
             Err(error) => {
-                ctx.logger.warn("Runtime", format!("Cooked meshes unavailable: {error:#}"));
+                ctx.logger
+                    .warn("Runtime", format!("Cooked meshes unavailable: {error:#}"));
                 None
             }
         };
-        let source = if cooked_meshes.is_some() { "cooked" } else { "legacy JSON" };
+        let source = if cooked_meshes.is_some() {
+            "cooked"
+        } else {
+            "legacy JSON"
+        };
         let custom_meshes = cooked_meshes.or_else(|| {
             let bytes = std::fs::read(base_dir.join("game.meshes.json")).ok()?;
             serde_json::from_slice::<BTreeMap<String, MeshData>>(&bytes)
-                .map_err(|error| ctx.logger.warn("Runtime", format!("Legacy meshes unavailable: {error}")))
+                .map_err(|error| {
+                    ctx.logger
+                        .warn("Runtime", format!("Legacy meshes unavailable: {error}"))
+                })
                 .ok()
         });
         if let Some(custom_meshes) = custom_meshes {
@@ -451,7 +522,10 @@ impl StandaloneGame {
             for (name, md) in custom_meshes {
                 reg.register_mesh(name, md, false);
             }
-            ctx.logger.info("Runtime", format!("Loaded {count} packaged mesh(es) from {source}"));
+            ctx.logger.info(
+                "Runtime",
+                format!("Loaded {count} packaged mesh(es) from {source}"),
+            );
         }
 
         // 1c. Load Packaged MetaSound Audio Patches if present (metasound_patches.json)
@@ -459,7 +533,10 @@ impl StandaloneGame {
         let ms_path = base_dir.join("metasound_patches.json");
         if let Ok(raw) = std::fs::read_to_string(&ms_path) {
             if let Ok(patches) = serde_json::from_str::<Vec<engine_audio::MetaSoundPatch>>(&raw) {
-                ctx.logger.info("Runtime", format!("Loaded {} packaged MetaSound audio patches", patches.len()));
+                ctx.logger.info(
+                    "Runtime",
+                    format!("Loaded {} packaged MetaSound audio patches", patches.len()),
+                );
                 metasound_patches = patches;
             }
         }
@@ -471,7 +548,10 @@ impl StandaloneGame {
             match physics.material_interactions.merge_json(&text) {
                 Ok(()) => ctx.logger.info(
                     "Runtime",
-                    format!("Loaded packaged material interaction matrix from {}", interactions_path.display()),
+                    format!(
+                        "Loaded packaged material interaction matrix from {}",
+                        interactions_path.display()
+                    ),
                 ),
                 Err(error) => ctx.logger.error(
                     "Runtime",
@@ -480,10 +560,16 @@ impl StandaloneGame {
             }
         }
         if let Ok(loaded) = World::load_from_file(&scene_path) {
-            ctx.logger.info("Runtime", format!("Loaded packaged level '{}'", scene_path.display()));
+            ctx.logger.info(
+                "Runtime",
+                format!("Loaded packaged level '{}'", scene_path.display()),
+            );
             *ctx.world.write() = loaded;
         } else {
-            ctx.logger.info("Runtime", "No game.scene.json found; launching default playable demo level");
+            ctx.logger.info(
+                "Runtime",
+                "No game.scene.json found; launching default playable demo level",
+            );
             let mut w = ctx.world.write();
             let floor = w.spawn(Entity::new("Floor").with_mesh("terrain", "dirt"));
             physics.add_body(
@@ -492,7 +578,9 @@ impl StandaloneGame {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [30.0, 0.5, 30.0] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [30.0, 0.5, 30.0],
+                    },
                     ..Default::default()
                 },
             );
@@ -501,7 +589,12 @@ impl StandaloneGame {
                     .with_transform(Transform::from_xyz(0.0, 3.5, 0.0))
                     .with_mesh("cube", "wood"),
             );
-            physics.add_body(crate_id, Vec3::new(0.0, 3.5, 0.0), Quat::IDENTITY, &RigidBodyDesc::default());
+            physics.add_body(
+                crate_id,
+                Vec3::new(0.0, 3.5, 0.0),
+                Quat::IDENTITY,
+                &RigidBodyDesc::default(),
+            );
         }
 
         // Ensure static floor collider exists
@@ -512,7 +605,9 @@ impl StandaloneGame {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [40.0, 0.5, 40.0] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [40.0, 0.5, 40.0],
+                    },
                     ..Default::default()
                 },
             );
@@ -532,7 +627,10 @@ impl StandaloneGame {
                     g.execute_event("BeginPlay", 0.016, &ctx);
                     blueprints.insert(g);
                 }
-                ctx.logger.info("Runtime", format!("Loaded & started {} Blueprint(s)", blueprints.graphs.len()));
+                ctx.logger.info(
+                    "Runtime",
+                    format!("Loaded & started {} Blueprint(s)", blueprints.graphs.len()),
+                );
             }
         }
         // Capture mesh actors spawned by BeginPlay without scanning the world per frame.
@@ -543,17 +641,21 @@ impl StandaloneGame {
         let ui_path = base_dir.join("game.ui.json");
         if let Ok(text) = std::fs::read_to_string(&ui_path) {
             if let Ok(tree) = serde_json::from_str::<UiTree>(&text) {
-                ctx.logger.info("Runtime", format!("Loaded UMG HUD ({} widgets)", tree.widgets.len()));
+                ctx.logger.info(
+                    "Runtime",
+                    format!("Loaded UMG HUD ({} widgets)", tree.widgets.len()),
+                );
                 hud = Some(tree);
             }
         }
-        let has_survival_inventory =
-            config.project_template == "SurvivalHorror" || base_dir.join("game.inventory_ui.json").exists();
+        let has_survival_inventory = config.project_template == "SurvivalHorror"
+            || base_dir.join("game.inventory_ui.json").exists();
 
         // 4b. Load Pre-Rendered Camera Zones if exported with this level (`game.prerendered_zones.json`)
         #[cfg(feature = "plugin_prerendered_bg")]
-        let prerendered_bg = PreRenderedBgPlugin::load_from_file(&base_dir.join("game.prerendered_zones.json"))
-            .unwrap_or_default();
+        let prerendered_bg =
+            PreRenderedBgPlugin::load_from_file(&base_dir.join("game.prerendered_zones.json"))
+                .unwrap_or_default();
 
         // 5. Enter Play State: Hide PlayerStart markers, spawn player at PlayerStart, and apply EngineSettings!
         let mut player_ctrl = PlayerController::default();
@@ -579,7 +681,10 @@ impl StandaloneGame {
                 let is_player_child = player_root.is_some_and(|pid| e.parent == Some(pid));
                 if e.name == "Remy_Pistol" {
                     e.active = false;
-                } else if is_player_root || is_player_child || e.tags.iter().any(|t| t == "RemyPart") {
+                } else if is_player_root
+                    || is_player_child
+                    || e.tags.iter().any(|t| t == "RemyPart")
+                {
                     e.active = show_third_person_body;
                 }
             }
@@ -605,7 +710,10 @@ impl StandaloneGame {
         if let Some(ref rdir) = remy_dir {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
                 if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")).inspect_err(|error| {
-                    ctx.logger.warn("Animation", format!("Could not load packaged player rig: {error:#}"));
+                    ctx.logger.warn(
+                        "Animation",
+                        format!("Could not load packaged player rig: {error:#}"),
+                    );
                 }) {
                     {
                         let mut mats = ctx.materials.write();
@@ -635,7 +743,9 @@ impl StandaloneGame {
                         ] {
                             let cpath = rdir.join(fname);
                             if cpath.exists() {
-                                if let Ok(extra) = import_gltf_animations_for_skeleton(&cpath, &skel) {
+                                if let Ok(extra) =
+                                    import_gltf_animations_for_skeleton(&cpath, &skel)
+                                {
                                     if let Some(mut clip) = extra.into_iter().next() {
                                         clip.name = canonical.into();
                                         clip.looping = looping;
@@ -653,7 +763,15 @@ impl StandaloneGame {
                             reg.register_mutable_mesh(md.name.clone(), md.clone());
                             remy_parts.push((key, md));
                         }
-                        ctx.logger.info("Animation", format!("Loaded player rig: {} parts, {} bones, {} clips", remy_parts.len(), skel.bones.len(), remy_clips.len()));
+                        ctx.logger.info(
+                            "Animation",
+                            format!(
+                                "Loaded player rig: {} parts, {} bones, {} clips",
+                                remy_parts.len(),
+                                skel.bones.len(),
+                                remy_clips.len()
+                            ),
+                        );
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
                     }
@@ -669,7 +787,9 @@ impl StandaloneGame {
                 let w = ctx.world.read();
                 w.entities
                     .values()
-                    .filter(|e| e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy"))
+                    .filter(|e| {
+                        e.class_name == "BP_ZombieEnemy" || e.name.starts_with("BP_ZombieEnemy")
+                    })
                     .map(|e| e.id)
                     .collect()
             };
@@ -682,7 +802,13 @@ impl StandaloneGame {
                             let safe_mat: String = m
                                 .name
                                 .chars()
-                                .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                .map(|c| {
+                                    if c.is_alphanumeric() || c == '_' || c == '-' {
+                                        c
+                                    } else {
+                                        '_'
+                                    }
+                                })
                                 .collect();
                             let alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
                             let norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
@@ -737,7 +863,9 @@ impl StandaloneGame {
                                     .iter()
                                     .find(|k| k.ends_with(&base_md.name))
                                     .cloned()
-                                    .unwrap_or_else(|| format!("Zombie_{}_{}", z_idx + 1, base_md.name));
+                                    .unwrap_or_else(|| {
+                                        format!("Zombie_{}_{}", z_idx + 1, base_md.name)
+                                    });
                                 reg.register_mutable_mesh(matched_key.clone(), base_md.clone());
                                 parts.push((matched_key, base_md.clone()));
                             }
@@ -745,7 +873,9 @@ impl StandaloneGame {
                                 let w = ctx.world.read();
                                 w.get(root_id)
                                     .map(|e| (e.name.clone(), e.transform.position))
-                                    .unwrap_or_else(|| (format!("BP_ZombieEnemy_{:02}", z_idx + 1), Vec3::ZERO))
+                                    .unwrap_or_else(|| {
+                                        (format!("BP_ZombieEnemy_{:02}", z_idx + 1), Vec3::ZERO)
+                                    })
                             };
                             zombies.push(RuntimeZombie {
                                 entity_id: root_id,
@@ -764,7 +894,10 @@ impl StandaloneGame {
                                 attack_cooldown: 0.6,
                             });
                         }
-                        ctx.logger.info("Runtime", format!("Loaded {} animated Zombie enemy unit(s)", zombies.len()));
+                        ctx.logger.info(
+                            "Runtime",
+                            format!("Loaded {} animated Zombie enemy unit(s)", zombies.len()),
+                        );
                     }
                 }
             }
@@ -778,11 +911,20 @@ impl StandaloneGame {
             &ctx.logger,
         );
         let city = RuntimeCity::open(&base_dir).unwrap_or_else(|error| {
-            ctx.logger.warn("CityStreaming", format!("Could not open packaged city: {error}"));
+            ctx.logger.warn(
+                "CityStreaming",
+                format!("Could not open packaged city: {error}"),
+            );
             None
         });
         if let Some(city) = &city {
-            ctx.logger.info("CityStreaming", format!("Indexed {} packaged city tiles", city.manager.indexed_tiles.len()));
+            ctx.logger.info(
+                "CityStreaming",
+                format!(
+                    "Indexed {} packaged city tiles",
+                    city.manager.indexed_tiles.len()
+                ),
+            );
         }
         let game = Self {
             city,
@@ -854,7 +996,10 @@ impl ApplicationHandler for StandaloneGame {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_none() {
             let title = if self.config.game_title.trim().is_empty() {
-                format!("{} — Standalone Vulkan 1.3 Game", self.ctx.world.read().level_name)
+                format!(
+                    "{} — Standalone Vulkan 1.3 Game",
+                    self.ctx.world.read().level_name
+                )
             } else {
                 format!("{} v{}", self.config.game_title, self.config.version)
             };
@@ -872,7 +1017,9 @@ impl ApplicationHandler for StandaloneGame {
             if let Some(ref icon_name) = self.config.icon_file {
                 let icon_path = self.base_dir.join(icon_name);
                 if let Ok(img) = image::open(&icon_path) {
-                    let rgba = img.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
+                    let rgba = img
+                        .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
+                        .to_rgba8();
                     let (w, h) = rgba.dimensions();
                     if let Ok(icon) = Icon::from_rgba(rgba.into_raw(), w, h) {
                         attrs = attrs.with_window_icon(Some(icon));
@@ -887,14 +1034,18 @@ impl ApplicationHandler for StandaloneGame {
                 s.height,
                 self.config.frame_pacing.clone(),
             )
-                .expect("Failed to init Vulkan 1.3 Runtime");
-            renderer.settings.apply_engine_video_settings(&self.config.engine_settings);
+            .expect("Failed to init Vulkan 1.3 Runtime");
+            renderer
+                .settings
+                .apply_engine_video_settings(&self.config.engine_settings);
 
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
-            let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
+            let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> =
+                Vec::new();
             {
                 let mut mats = self.ctx.materials.write();
-                let mat_names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                let mat_names: Vec<String> =
+                    mats.list().into_iter().map(|m| m.name.clone()).collect();
                 for mname in mat_names {
                     // 1) Remy diffuse + normal maps
                     if let Some(ref rdir) = self.remy_dir {
@@ -957,7 +1108,13 @@ impl ApplicationHandler for StandaloneGame {
                             if let Some(ref zdir) = self.zombie_dir {
                                 let safe_mat: String = mname
                                     .chars()
-                                    .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                                    .map(|c| {
+                                        if c.is_alphanumeric() || c == '_' || c == '-' {
+                                            c
+                                        } else {
+                                            '_'
+                                        }
+                                    })
                                     .collect();
                                 let z_alb = zdir.join(format!("Zombie_{}_Albedo.png", safe_mat));
                                 let z_norm = zdir.join(format!("Zombie_{}_Normal.png", safe_mat));
@@ -971,14 +1128,24 @@ impl ApplicationHandler for StandaloneGame {
                         }
                         let mr_opt = resolve_tex(&mat.metallic_roughness_texture);
                         let emissive_opt = resolve_tex(&mat.emissive_texture);
-                        if [alb_opt.as_ref(), norm_opt.as_ref(), mr_opt.as_ref(), emissive_opt.as_ref()]
-                            .into_iter().any(|map| map.is_some())
+                        if [
+                            alb_opt.as_ref(),
+                            norm_opt.as_ref(),
+                            mr_opt.as_ref(),
+                            emissive_opt.as_ref(),
+                        ]
+                        .into_iter()
+                        .any(|map| map.is_some())
                         {
                             pbr_batch.push((
-                                mname, alb_opt, norm_opt, mr_opt, emissive_opt,
+                                mname,
+                                alb_opt,
+                                norm_opt,
+                                mr_opt,
+                                emissive_opt,
                                 engine_render::vulkan_renderer::alpha_coverage_cutoff(mat),
-                                    mat.linear_color_factors,
-                                    mat.texture_samplers,
+                                mat.linear_color_factors,
+                                mat.texture_samplers,
                             ));
                         }
                     }
@@ -1047,14 +1214,20 @@ impl ApplicationHandler for StandaloneGame {
                 }
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { physical_key: PhysicalKey::Code(code), state, .. },
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state,
+                        ..
+                    },
                 ..
             } => {
                 if state == ElementState::Pressed {
                     self.keys.insert(code);
                     let key_str = format!("{:?}", code);
                     let short = key_str.strip_prefix("Key").unwrap_or(&key_str);
-                    self.blueprints.dispatch_hook(&format!("Input:{}", short), &self.ctx);
+                    self.blueprints
+                        .dispatch_hook(&format!("Input:{}", short), &self.ctx);
                     if code == KeyCode::F11 {
                         self.config.fullscreen = !self.config.fullscreen;
                         if let Some(w) = self.window.as_ref() {
@@ -1065,7 +1238,10 @@ impl ApplicationHandler for StandaloneGame {
                             });
                         }
                     }
-                    if (code == KeyCode::Tab || code == KeyCode::KeyI) && self.has_survival_inventory && self.player_hp > 0.0 {
+                    if (code == KeyCode::Tab || code == KeyCode::KeyI)
+                        && self.has_survival_inventory
+                        && self.player_hp > 0.0
+                    {
                         self.inventory_open = !self.inventory_open;
                         self.play_ui_click_sfx();
                         if let Some(w) = self.window.as_ref() {
@@ -1135,7 +1311,10 @@ impl ApplicationHandler for StandaloneGame {
                         self.last_mouse = None;
                     }
                 }
-                if button == MouseButton::Left && state == ElementState::Pressed && !self.inventory_open {
+                if button == MouseButton::Left
+                    && state == ElementState::Pressed
+                    && !self.inventory_open
+                {
                     self.fire_pistol();
                 }
                 if self.inventory_open {
@@ -1146,7 +1325,11 @@ impl ApplicationHandler for StandaloneGame {
                         _ => None,
                     };
                     if let Some(btn) = ebtn {
-                        let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                        let ppp = self
+                            .window
+                            .as_ref()
+                            .map(|w| w.scale_factor() as f32)
+                            .unwrap_or(1.0);
                         let pos = self
                             .last_mouse
                             .map(|(x, y)| egui::pos2(x as f32 / ppp, y as f32 / ppp))
@@ -1162,7 +1345,11 @@ impl ApplicationHandler for StandaloneGame {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if self.inventory_open {
-                    let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                    let ppp = self
+                        .window
+                        .as_ref()
+                        .map(|w| w.scale_factor() as f32)
+                        .unwrap_or(1.0);
                     self.egui_events.push(egui::Event::PointerMoved(egui::pos2(
                         position.x as f32 / ppp,
                         position.y as f32 / ppp,
@@ -1210,12 +1397,23 @@ impl ApplicationHandler for StandaloneGame {
                     (0.0, 0.0)
                 } else {
                     (
-                        (self.keys.contains(&KeyCode::KeyW) as i32 - self.keys.contains(&KeyCode::KeyS) as i32) as f32,
-                        (self.keys.contains(&KeyCode::KeyD) as i32 - self.keys.contains(&KeyCode::KeyA) as i32) as f32,
+                        (self.keys.contains(&KeyCode::KeyW) as i32
+                            - self.keys.contains(&KeyCode::KeyS) as i32)
+                            as f32,
+                        (self.keys.contains(&KeyCode::KeyD) as i32
+                            - self.keys.contains(&KeyCode::KeyA) as i32)
+                            as f32,
                     )
                 };
-                let remy_id = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
-                let viewer = if remy_id.is_some() || self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson {
+                let remy_id = self
+                    .ctx
+                    .world
+                    .read()
+                    .find_by_name("Remy_Player")
+                    .map(|e| e.id);
+                let viewer = if remy_id.is_some()
+                    || self.config.engine_settings.camera_mode == GameplayCameraMode::FirstPerson
+                {
                     self.player_ctrl.position
                 } else {
                     self.camera.position
@@ -1239,11 +1437,21 @@ impl ApplicationHandler for StandaloneGame {
                                 .and_then(|v| v.default_value.as_f64())
                                 .map(|v| v as f32)
                         };
-                        if let Some(v) = get_f32("WalkSpeed") { self.player_ctrl.walk_speed = v.clamp(0.5, 30.0); }
-                        if let Some(v) = get_f32("SprintMultiplier") { self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0); }
-                        if let Some(v) = get_f32("JumpVelocity") { self.player_ctrl.jump_speed = v.clamp(1.0, 25.0); }
-                        if let Some(v) = get_f32("Gravity") { self.player_ctrl.gravity = v.clamp(-60.0, -1.0); }
-                        if let Some(v) = get_f32("CameraDistance") { self.player_ctrl.cam_distance = v.clamp(2.0, 12.0); }
+                        if let Some(v) = get_f32("WalkSpeed") {
+                            self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
+                        }
+                        if let Some(v) = get_f32("SprintMultiplier") {
+                            self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0);
+                        }
+                        if let Some(v) = get_f32("JumpVelocity") {
+                            self.player_ctrl.jump_speed = v.clamp(1.0, 25.0);
+                        }
+                        if let Some(v) = get_f32("Gravity") {
+                            self.player_ctrl.gravity = v.clamp(-60.0, -1.0);
+                        }
+                        if let Some(v) = get_f32("CameraDistance") {
+                            self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
+                        }
                     }
                     let inp = PlayerInput {
                         forward: fwd,
@@ -1272,21 +1480,27 @@ impl ApplicationHandler for StandaloneGame {
                         if res.hit_ceiling && self.player_ctrl.velocity_y > 0.0 {
                             self.player_ctrl.velocity_y = 0.0;
                         }
-                        self.player_ctrl.apply_collision_result(res.position, res.grounded);
+                        self.player_ctrl
+                            .apply_collision_result(res.position, res.grounded);
                     } else {
-                        let obstacles = engine_gameplay::collision::CharacterCollider::gather_world_obstacles(
-                            &self.ctx.world.read(),
-                            &self.ctx.asset_registry.read(),
-                        );
+                        let obstacles =
+                            engine_gameplay::collision::CharacterCollider::gather_world_obstacles(
+                                &self.ctx.world.read(),
+                                &self.ctx.asset_registry.read(),
+                            );
                         let col = engine_gameplay::collision::CharacterCollider::default()
                             .resolve(self.player_ctrl.position, &obstacles);
-                        self.player_ctrl.apply_collision_result(col.position, col.grounded);
+                        self.player_ctrl
+                            .apply_collision_result(col.position, col.grounded);
                     }
                     // Apply Pre-Rendered Multi-Zone Fixed Camera (only when official.prerendered_bg plugin is enabled!)
                     #[cfg(feature = "plugin_prerendered_bg")]
-                    if self.plugins.is_enabled("official.prerendered_bg") && self.prerendered_bg.enabled {
-                        if let Some((zone, switched)) =
-                            self.prerendered_bg.evaluate_player_position(self.player_ctrl.position, &self.ctx)
+                    if self.plugins.is_enabled("official.prerendered_bg")
+                        && self.prerendered_bg.enabled
+                    {
+                        if let Some((zone, switched)) = self
+                            .prerendered_bg
+                            .evaluate_player_position(self.player_ctrl.position, &self.ctx)
                         {
                             let (cam_pos, cam_target) = zone.evaluate_camera_pose(
                                 self.player_ctrl.position,
@@ -1331,7 +1545,9 @@ impl ApplicationHandler for StandaloneGame {
                                 }
                             }
                         }
-                    } else if self.config.engine_settings.camera_mode == GameplayCameraMode::FixedCamera {
+                    } else if self.config.engine_settings.camera_mode
+                        == GameplayCameraMode::FixedCamera
+                    {
                         self.camera.position = Vec3::new(3.8, 3.1, 6.2);
                         self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.15, 0.0);
                         self.camera.fov_degrees = 46.0;
@@ -1339,7 +1555,11 @@ impl ApplicationHandler for StandaloneGame {
                     self.camera.update_shake(dt);
 
                     // Footstep audio while walking/running
-                    if speed > 0.45 && self.player_ctrl.grounded && !self.inventory_open && self.player_hp > 0.0 {
+                    if speed > 0.45
+                        && self.player_ctrl.grounded
+                        && !self.inventory_open
+                        && self.player_hp > 0.0
+                    {
                         let sprinting = speed > 5.2;
                         let step_interval = if sprinting { 0.34 } else { 0.50 };
                         self.footstep_timer += dt;
@@ -1356,12 +1576,21 @@ impl ApplicationHandler for StandaloneGame {
                             e.transform.position = self.player_ctrl.position;
                             e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                         }
-                        if let (Some(skel), Some(sm)) = (self.remy_skel.as_ref(), self.remy_sm.as_mut()) {
-                            let target_state = if self.shoot_anim_timer > 0.0 && self.remy_clips.contains_key("Shooting") {
+                        if let (Some(skel), Some(sm)) =
+                            (self.remy_skel.as_ref(), self.remy_sm.as_mut())
+                        {
+                            let target_state = if self.shoot_anim_timer > 0.0
+                                && self.remy_clips.contains_key("Shooting")
+                            {
                                 "Shooting"
-                            } else if !self.player_ctrl.grounded && self.player_ctrl.velocity_y < -1.5 && self.remy_clips.contains_key("Fall") {
+                            } else if !self.player_ctrl.grounded
+                                && self.player_ctrl.velocity_y < -1.5
+                                && self.remy_clips.contains_key("Fall")
+                            {
                                 "Fall"
-                            } else if !self.player_ctrl.grounded && self.remy_clips.contains_key("Jump") {
+                            } else if !self.player_ctrl.grounded
+                                && self.remy_clips.contains_key("Jump")
+                            {
                                 "Jump"
                             } else if self.horror_pistol_equipped
                                 && self.mouse_down
@@ -1376,10 +1605,16 @@ impl ApplicationHandler for StandaloneGame {
                                 "Idle"
                             };
                             if self.remy_clips.contains_key(target_state) {
-                                sm.state_clips.entry(target_state.into()).or_insert_with(|| target_state.into());
+                                sm.state_clips
+                                    .entry(target_state.into())
+                                    .or_insert_with(|| target_state.into());
                                 sm.transition_to(target_state, 0.14, 0.0);
                             }
-                            if let Some(clip) = self.remy_clips.get(&sm.current_state).or_else(|| self.remy_clips.values().next()) {
+                            if let Some(clip) = self
+                                .remy_clips
+                                .get(&sm.current_state)
+                                .or_else(|| self.remy_clips.values().next())
+                            {
                                 sm.current_time += dt;
                                 let sample_t = if clip.looping && clip.duration > 0.0 {
                                     sm.current_time % clip.duration
@@ -1390,13 +1625,16 @@ impl ApplicationHandler for StandaloneGame {
                                 clip.sample_pose_into(sample_t, skel, &mut pose);
                                 if let Some(ref prev_st) = sm.blend_from_state {
                                     sm.blend_elapsed += dt;
-                                    let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01)).clamp(0.0, 1.0);
+                                    let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01))
+                                        .clamp(0.0, 1.0);
                                     if alpha < 1.0 {
                                         if let Some(pclip) = self.remy_clips.get(prev_st) {
                                             let pt = if pclip.looping && pclip.duration > 0.0 {
-                                                (sm.blend_from_time + sm.blend_elapsed) % pclip.duration
+                                                (sm.blend_from_time + sm.blend_elapsed)
+                                                    % pclip.duration
                                             } else {
-                                                (sm.blend_from_time + sm.blend_elapsed).min(pclip.duration)
+                                                (sm.blend_from_time + sm.blend_elapsed)
+                                                    .min(pclip.duration)
                                             };
                                             let mut p_from = Vec::with_capacity(skel.bones.len());
                                             pclip.sample_pose_into(pt, skel, &mut p_from);
@@ -1419,12 +1657,18 @@ impl ApplicationHandler for StandaloneGame {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
                                     let mut posed_parts = 0;
                                     for (name, mesh) in &self.remy_parts {
-                                        if let Some(output) = r.pending_skin_vertices(name, mesh.vertices.len()) {
-                                            engine_animation::skin_vertices_into(mesh, &skin_mats, output);
+                                        if let Some(output) =
+                                            r.pending_skin_vertices(name, mesh.vertices.len())
+                                        {
+                                            engine_animation::skin_vertices_into(
+                                                mesh, &skin_mats, output,
+                                            );
                                             posed_parts += 1;
                                         }
                                     }
-                                    if let Some(capture) = self.capture.as_mut() { capture.posed_player_parts = posed_parts; }
+                                    if let Some(capture) = self.capture.as_mut() {
+                                        capture.posed_player_parts = posed_parts;
+                                    }
                                 }
                                 player_pose = Some(pose);
                             }
@@ -1447,13 +1691,18 @@ impl ApplicationHandler for StandaloneGame {
                             // Play ZombieDeath once and hold final fallen pose
                             z.death_time += dt;
                             if let Some(clip) = z.clips.get("Death") {
-                                let norm_t = (z.death_time / clip.duration.max(0.1)).clamp(0.0, 0.99);
+                                let norm_t =
+                                    (z.death_time / clip.duration.max(0.1)).clamp(0.0, 0.99);
                                 let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
                                 let skin_mats = z.skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     for (mname, base_md) in &z.parts {
-                                        if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
-                                            engine_animation::skin_vertices_into(base_md, &skin_mats, output);
+                                        if let Some(output) =
+                                            r.pending_skin_vertices(mname, base_md.vertices.len())
+                                        {
+                                            engine_animation::skin_vertices_into(
+                                                base_md, &skin_mats, output,
+                                            );
                                         }
                                     }
                                 }
@@ -1471,7 +1720,8 @@ impl ApplicationHandler for StandaloneGame {
                                 .map(|e| e.transform.position)
                                 .unwrap_or(Vec3::ZERO)
                         };
-                        let to_player = Vec3::new(player_pos.x - z_pos.x, 0.0, player_pos.z - z_pos.z);
+                        let to_player =
+                            Vec3::new(player_pos.x - z_pos.x, 0.0, player_pos.z - z_pos.z);
                         let dist = to_player.length();
                         let mut moving = false;
                         if player_alive && dist > 1.35 && dist < z.aggro_range {
@@ -1497,21 +1747,28 @@ impl ApplicationHandler for StandaloneGame {
                             z.attack_cooldown = 1.35;
                         }
 
-                        let clip_key = if player_alive && dist <= 1.55 && z.clips.contains_key("Attack") {
-                            "Attack"
-                        } else if moving && z.clips.contains_key("Walk") {
-                            "Walk"
-                        } else {
-                            "Idle"
-                        };
-                        if let Some(clip) = z.clips.get(clip_key).or_else(|| z.clips.values().next()) {
+                        let clip_key =
+                            if player_alive && dist <= 1.55 && z.clips.contains_key("Attack") {
+                                "Attack"
+                            } else if moving && z.clips.contains_key("Walk") {
+                                "Walk"
+                            } else {
+                                "Idle"
+                            };
+                        if let Some(clip) =
+                            z.clips.get(clip_key).or_else(|| z.clips.values().next())
+                        {
                             let norm_t = (z.anim_time / clip.duration.max(0.1)).fract();
                             let pose = sample_clip_normalized(Some(clip), norm_t, &z.skel);
                             let skin_mats = z.skel.compute_skin_matrices(&pose);
                             if let Some(r) = self.renderer.as_mut() {
                                 for (mname, base_md) in &z.parts {
-                                    if let Some(output) = r.pending_skin_vertices(mname, base_md.vertices.len()) {
-                                        engine_animation::skin_vertices_into(base_md, &skin_mats, output);
+                                    if let Some(output) =
+                                        r.pending_skin_vertices(mname, base_md.vertices.len())
+                                    {
+                                        engine_animation::skin_vertices_into(
+                                            base_md, &skin_mats, output,
+                                        );
                                     }
                                 }
                             }
@@ -1534,7 +1791,10 @@ impl ApplicationHandler for StandaloneGame {
                 }
 
                 // 2. Step Vehicles, Physics, Blueprints, Level Streaming & Enabled Plugins
-                engine_gameplay::vehicle_hierarchy::step_world_vehicle_prefabs(&mut self.ctx.world.write(), dt);
+                engine_gameplay::vehicle_hierarchy::step_world_vehicle_prefabs(
+                    &mut self.ctx.world.write(),
+                    dt,
+                );
                 self.physics.step(&self.ctx, dt);
                 self.process_impact_vfx_events();
                 self.game_session.step_after_physics(
@@ -1553,7 +1813,11 @@ impl ApplicationHandler for StandaloneGame {
                     .is_empty();
                 let entity_count = self.ctx.world.read().entities.len();
                 if collision_dirty || entity_count != self.last_synced_entity_count {
-                    sync_runtime_scene_colliders(&self.ctx, &mut self.physics, "runtime change-tracker");
+                    sync_runtime_scene_colliders(
+                        &self.ctx,
+                        &mut self.physics,
+                        "runtime change-tracker",
+                    );
                     self.last_synced_entity_count = entity_count;
                 }
                 apply_vfx_commands(
@@ -1625,7 +1889,11 @@ impl ApplicationHandler for StandaloneGame {
                             events: std::mem::take(&mut self.egui_events),
                             ..Default::default()
                         };
-                        let fps = if dt > 0.0001 { (1.0 / dt).round() as u32 } else { 0 };
+                        let fps = if dt > 0.0001 {
+                            (1.0 / dt).round() as u32
+                        } else {
+                            0
+                        };
                         let frame_ms = dt * 1000.0;
                         let show_fps = self.config.show_fps_overlay;
                         let splash_t = if self.config.splash_duration_secs > 0.01 {
@@ -1944,7 +2212,9 @@ impl ApplicationHandler for StandaloneGame {
                             self.horror_ammo = ammo;
                             if is_handgun {
                                 self.ensure_pistol_entity();
-                                self.show_toast("Arma equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica");
+                                self.show_toast(
+                                    "Arma equipaggiata! [Click Sinistro / F] Spara | [R] Ricarica",
+                                );
                             } else {
                                 self.show_toast("Arma riposta");
                             }
@@ -1985,16 +2255,35 @@ impl ApplicationHandler for StandaloneGame {
                     }
                     if let Some(capture) = self.capture.as_mut() {
                         if city_has_collision && capture.frames == 8 {
-                            r.request_screenshot_png(&self.ctx, &capture.file).expect("Queue standalone screenshot");
+                            r.request_screenshot_png(&self.ctx, &capture.file)
+                                .expect("Queue standalone screenshot");
                         }
-                        r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt)
-                            .expect("Render standalone capture frame");
-                        if city_has_collision { capture.frames += 1; }
+                        r.render_frame(
+                            &self.ctx,
+                            &self.camera,
+                            None,
+                            Some(&niagara_mesh),
+                            &prims,
+                            ppp,
+                            dt,
+                        )
+                        .expect("Render standalone capture frame");
+                        if city_has_collision {
+                            capture.frames += 1;
+                        }
                         if capture.frames == 12 {
                             event_loop.exit();
                         }
                     } else {
-                        let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
+                        let _ = r.render_frame(
+                            &self.ctx,
+                            &self.camera,
+                            None,
+                            Some(&niagara_mesh),
+                            &prims,
+                            ppp,
+                            dt,
+                        );
                     }
                 }
                 let effective_cap = self
@@ -2032,17 +2321,24 @@ mod runtime_physics_tests {
             "background_throttling": true,
             "background_fps_cap": 27,
             "engine_settings": { "color_levels": 32.0, "gi_quality": "Ultra" },
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(config.frame_pacing.effective_fps_cap(true), 173);
         assert_eq!((config.window_width, config.window_height), (9611, 191));
         assert_eq!(config.frame_pacing.effective_fps_cap(false), 27);
-        assert_eq!(config.frame_pacing.present_mode, engine_core::perf_budget::PresentModePreference::Mailbox);
+        assert_eq!(
+            config.frame_pacing.present_mode,
+            engine_core::perf_budget::PresentModePreference::Mailbox
+        );
         assert!(config.frame_pacing.vsync);
         assert_eq!(config.engine_settings.video_effects.color_levels, 32.0);
         assert_eq!(config.engine_settings.video_effects.vertex_snap_grid, 0.0);
         let mut renderer_settings = engine_render::view_mode::RenderSettings::default();
         renderer_settings.apply_engine_video_settings(&config.engine_settings);
-        assert_eq!(renderer_settings.gi_quality, engine_render::gi::GiQuality::Ultra);
+        assert_eq!(
+            renderer_settings.gi_quality,
+            engine_render::gi::GiQuality::Ultra
+        );
     }
 
     #[test]
@@ -2111,14 +2407,29 @@ mod runtime_vfx_tests {
             root_transform: Mat4::IDENTITY,
         };
         let mut niagara = NiagaraSystem::new();
-        niagara.vfx.spawn_system_attached(
-            "NS_Fire_Campfire", "Owner", "Hand", Vec3::Z, Vec3::ZERO, 1.0, "Test",
-        ).unwrap();
+        niagara
+            .vfx
+            .spawn_system_attached(
+                "NS_Fire_Campfire",
+                "Owner",
+                "Hand",
+                Vec3::Z,
+                Vec3::ZERO,
+                1.0,
+                "Test",
+            )
+            .unwrap();
 
         for height in [2.0, 3.0] {
-            let pose = [BoneTransform { translation: Vec3::Y * height, ..Default::default() }];
+            let pose = [BoneTransform {
+                translation: Vec3::Y * height,
+                ..Default::default()
+            }];
             sync_vfx_attachments(&mut niagara, &world, Some((id, &skeleton, &pose)));
-            assert_eq!(niagara.vfx.instances[0].world_pos, Vec3::new(4.0, height, 1.0));
+            assert_eq!(
+                niagara.vfx.instances[0].world_pos,
+                Vec3::new(4.0, height, 1.0)
+            );
         }
         sync_vfx_attachments(&mut niagara, &world, None);
         assert_eq!(niagara.vfx.instances[0].world_pos, Vec3::new(4.0, 0.0, 1.0));
@@ -2135,8 +2446,8 @@ mod runtime_vfx_tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let content = std::env::temp_dir()
-            .join(format!("rde-vfx-{}-{timestamp}", std::process::id()));
+        let content =
+            std::env::temp_dir().join(format!("rde-vfx-{}-{timestamp}", std::process::id()));
         let directory = content.join("Particles");
         std::fs::create_dir_all(&directory).unwrap();
         let mut asset = niagara.vfx.library["NS_Fire_Campfire"].clone();
@@ -2146,7 +2457,8 @@ mod runtime_vfx_tests {
         std::fs::write(
             directory.join("ProjectFire.vfx.json"),
             envelope.to_pretty_json().unwrap(),
-        ).unwrap();
+        )
+        .unwrap();
         std::fs::write(directory.join("Broken.vfx.json"), "{").unwrap();
         load_project_systems(&mut niagara.vfx, &content, &ctx.logger);
         std::fs::remove_dir_all(content).unwrap();
@@ -2174,7 +2486,12 @@ mod runtime_vfx_tests {
         graph.execute_event("BeginPlay", 0.0, &ctx);
 
         apply_vfx_commands(&commands, &mut niagara, &ctx, Vec3::ZERO, Vec3::ZERO);
-        let instance = niagara.vfx.instances.iter().find(|i| i.tag == "StartupFire").unwrap();
+        let instance = niagara
+            .vfx
+            .instances
+            .iter()
+            .find(|i| i.tag == "StartupFire")
+            .unwrap();
         assert_eq!(instance.system_name, "RenamedProjectFire");
         assert_eq!(instance.world_pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(instance.scale, 1.5);
@@ -2188,31 +2505,52 @@ fn main() -> anyhow::Result<()> {
     let mut capture = None;
     if args.peek().is_some_and(|s| s == "--capture") {
         args.next();
-        let view_path = args.next().ok_or_else(|| anyhow::anyhow!("Usage: --capture VIEW.json OUTPUT.png [SCENE.json]"))?;
-        let output = PathBuf::from(args.next().ok_or_else(|| anyhow::anyhow!("Missing capture output path"))?);
+        let view_path = args
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("Usage: --capture VIEW.json OUTPUT.png [SCENE.json]"))?;
+        let output = PathBuf::from(
+            args.next()
+                .ok_or_else(|| anyhow::anyhow!("Missing capture output path"))?,
+        );
         let view: CaptureView = serde_json::from_slice(&std::fs::read(view_path)?)?;
-        anyhow::ensure!(view.player_position.is_none_or(|position| position.is_finite())
-            && view.position.is_finite() && view.target.is_finite()
-            && view.position.distance_squared(view.target) > 1e-8 && (1.0..179.0).contains(&view.fov), "Invalid capture camera");
+        anyhow::ensure!(
+            view.player_position
+                .is_none_or(|position| position.is_finite())
+                && view.position.is_finite()
+                && view.target.is_finite()
+                && view.position.distance_squared(view.target) > 1e-8
+                && (1.0..179.0).contains(&view.fov),
+            "Invalid capture camera"
+        );
         let pending = output.with_extension(format!("{}.pending.png", std::process::id()));
-        capture = Some((RuntimeCapture { view, file: pending, frames: 0, posed_player_parts: 0 }, output));
+        capture = Some((
+            RuntimeCapture {
+                view,
+                file: pending,
+                frames: 0,
+                posed_player_parts: 0,
+            },
+            output,
+        ));
     }
-    let scene_path = args.next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            // Look beside the packaged .exe first so double-clicking from any folder works!
-            if let Ok(exe) = std::env::current_exe() {
-                if let Some(dir) = exe.parent() {
-                    let candidate = dir.join("game.scene.json");
-                    if candidate.exists() {
-                        return candidate;
-                    }
+    let scene_path = args.next().map(PathBuf::from).unwrap_or_else(|| {
+        // Look beside the packaged .exe first so double-clicking from any folder works!
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let candidate = dir.join("game.scene.json");
+                if candidate.exists() {
+                    return candidate;
                 }
             }
-            PathBuf::from("game.scene.json")
-        });
+        }
+        PathBuf::from("game.scene.json")
+    });
     if capture.is_some() {
-        anyhow::ensure!(scene_path.is_file(), "Missing capture scene {}", scene_path.display());
+        anyhow::ensure!(
+            scene_path.is_file(),
+            "Missing capture scene {}",
+            scene_path.display()
+        );
     }
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
@@ -2221,17 +2559,24 @@ fn main() -> anyhow::Result<()> {
         app.config.lock_cursor = false;
         app.config.fullscreen = false;
         app.config.enable_splash_screen = false;
-        if let Some(position) = capture.view.player_position { app.player_ctrl.position = position; }
+        if let Some(position) = capture.view.player_position {
+            app.player_ctrl.position = position;
+        }
         app.capture = Some(capture);
         output
     });
     event_loop.run_app(&mut app)?;
     if let Some(output) = destination {
         if let (Some(renderer), Some(frame)) = (app.renderer.as_ref(), app.ctx.profiler.latest()) {
-            println!("Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
-                renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms);
+            println!(
+                "Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
+                renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms
+            );
         }
-        println!("Animated player mesh parts: {}", app.capture.as_ref().unwrap().posed_player_parts);
+        println!(
+            "Animated player mesh parts: {}",
+            app.capture.as_ref().unwrap().posed_player_parts
+        );
         drop(app.renderer.take());
         let pending = &app.capture.as_ref().unwrap().file;
         image::image_dimensions(pending)?;

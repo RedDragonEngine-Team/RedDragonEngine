@@ -10,7 +10,9 @@
 
 use anyhow::Result;
 use engine_core::camera::Camera;
-use engine_core::perf_budget::{analyze_frame_pacing, pace_frame_limiter, FramePacingConfig, PresentModePreference};
+use engine_core::perf_budget::{
+    analyze_frame_pacing, pace_frame_limiter, FramePacingConfig, PresentModePreference,
+};
 use engine_core::world::{Entity, Transform};
 use engine_core::EngineContext;
 use engine_render::vulkan_helpers::present_mode_name;
@@ -40,10 +42,16 @@ struct ScenarioSpec {
 fn populate_scene(ctx: &EngineContext, entity_count: usize, urban_synthetic: bool) {
     // Register additional procedural mesh variants so benchmarks test diverse geometries, not just 1 mesh (Mandato 11C §2)
     if !ctx.contains_mesh("proc_pillar") {
-        ctx.insert_mesh("proc_pillar", engine_core::mesh::MeshData::sphere(0.65, 16, 24));
+        ctx.insert_mesh(
+            "proc_pillar",
+            engine_core::mesh::MeshData::sphere(0.65, 16, 24),
+        );
     }
     if !ctx.contains_mesh("proc_spire") {
-        ctx.insert_mesh("proc_spire", engine_core::mesh::MeshData::plane(2.4, 2.4, 6));
+        ctx.insert_mesh(
+            "proc_spire",
+            engine_core::mesh::MeshData::plane(2.4, 2.4, 6),
+        );
     }
     if !ctx.contains_mesh("proc_block") {
         ctx.insert_mesh("proc_block", engine_core::mesh::MeshData::cube(1.8));
@@ -81,7 +89,11 @@ fn populate_scene(ctx: &EngineContext, entity_count: usize, urban_synthetic: boo
         };
         if i % 97 == 0 {
             // Mix in very large & very small objects for culling parity validation (Mandato 11C §4)
-            tf.scale = if i % 2 == 0 { Vec3::splat(4.5) } else { Vec3::splat(0.15) };
+            tf.scale = if i % 2 == 0 {
+                Vec3::splat(4.5)
+            } else {
+                Vec3::splat(0.15)
+            };
         }
         batch.push(
             Entity::new(format!("Inst_{i}"))
@@ -106,7 +118,11 @@ impl ApplicationHandler for VulkanBenchRunner {
             .with_title("RedDragonEngine — Live Vulkan 1.3 GPU Benchmark")
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_visible(false);
-        let win = Arc::new(event_loop.create_window(attrs).expect("create benchmark window"));
+        let win = Arc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("create benchmark window"),
+        );
         let sz = win.inner_size();
 
         let initial_pacing = FramePacingConfig {
@@ -144,38 +160,175 @@ impl ApplicationHandler for VulkanBenchRunner {
         camera.position = Vec3::new(0.0, 18.0, 32.0);
         camera.target = Vec3::new(0.0, 0.0, 0.0);
 
-        let make_pacing = |vsync: bool, mode: PresentModePreference, fps_cap: u32, low_lat: bool, fif: u32| FramePacingConfig {
-            vsync,
-            present_mode: mode,
-            fps_cap,
-            low_latency: low_lat,
-            background_throttling: false,
-            background_fps_cap: 0,
-            frames_in_flight: fif,
-        };
+        let make_pacing =
+            |vsync: bool, mode: PresentModePreference, fps_cap: u32, low_lat: bool, fif: u32| {
+                FramePacingConfig {
+                    vsync,
+                    present_mode: mode,
+                    fps_cap,
+                    low_latency: low_lat,
+                    background_throttling: false,
+                    background_fps_cap: 0,
+                    frames_in_flight: fif,
+                }
+            };
         let mut scenarios = vec![
-            ScenarioSpec { name: "minimal_vsync_fifo_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(true, PresentModePreference::Fifo, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 60 },
-            ScenarioSpec { name: "minimal_unlimited_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
-            ScenarioSpec { name: "minimal_custom_cap_120fps_2fif", entity_count: 16, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 120, false, 2), gpu_driven_indirect: true, warmup_frames: 10, measure_frames: 90 },
-            ScenarioSpec { name: "scene_1000_traditional_cpu_cull_2fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: false, warmup_frames: 15, measure_frames: 120 },
-            ScenarioSpec { name: "scene_1000_gpu_driven_indirect_2fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
-            ScenarioSpec { name: "scene_1000_gpu_driven_1fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, true, 1), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
-            ScenarioSpec { name: "scene_1000_gpu_driven_3fif", entity_count: 1000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 3), gpu_driven_indirect: true, warmup_frames: 15, measure_frames: 120 },
-            ScenarioSpec { name: "scale_5000_static_gpu_driven_2fif", entity_count: 5_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
-            ScenarioSpec { name: "scale_10000_static_gpu_driven_2fif", entity_count: 10_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
-            ScenarioSpec { name: "dynamic_10000_1pct_dirty_gpu_driven", entity_count: 10_000, dirty_percent: 1, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
-            ScenarioSpec { name: "dynamic_10000_10pct_dirty_gpu_driven", entity_count: 10_000, dirty_percent: 10, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
-            ScenarioSpec { name: "scale_25000_static_gpu_driven_2fif", entity_count: 25_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 6, measure_frames: 45 },
-            ScenarioSpec { name: "scale_50000_static_gpu_driven_2fif", entity_count: 50_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 5, measure_frames: 30 },
-            ScenarioSpec { name: "scale_100000_static_gpu_driven_2fif", entity_count: 100_000, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 5, measure_frames: 30 },
-            ScenarioSpec { name: "synthetic_urban_2500_traditional", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: false, warmup_frames: 8, measure_frames: 60 },
-            ScenarioSpec { name: "synthetic_urban_2500_gpu_driven", entity_count: 2_500, dirty_percent: 0, pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2), gpu_driven_indirect: true, warmup_frames: 8, measure_frames: 60 },
+            ScenarioSpec {
+                name: "minimal_vsync_fifo_2fif",
+                entity_count: 16,
+                dirty_percent: 0,
+                pacing: make_pacing(true, PresentModePreference::Fifo, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 10,
+                measure_frames: 60,
+            },
+            ScenarioSpec {
+                name: "minimal_unlimited_2fif",
+                entity_count: 16,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 15,
+                measure_frames: 120,
+            },
+            ScenarioSpec {
+                name: "minimal_custom_cap_120fps_2fif",
+                entity_count: 16,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 120, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 10,
+                measure_frames: 90,
+            },
+            ScenarioSpec {
+                name: "scene_1000_traditional_cpu_cull_2fif",
+                entity_count: 1000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: false,
+                warmup_frames: 15,
+                measure_frames: 120,
+            },
+            ScenarioSpec {
+                name: "scene_1000_gpu_driven_indirect_2fif",
+                entity_count: 1000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 15,
+                measure_frames: 120,
+            },
+            ScenarioSpec {
+                name: "scene_1000_gpu_driven_1fif",
+                entity_count: 1000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, true, 1),
+                gpu_driven_indirect: true,
+                warmup_frames: 15,
+                measure_frames: 120,
+            },
+            ScenarioSpec {
+                name: "scene_1000_gpu_driven_3fif",
+                entity_count: 1000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 3),
+                gpu_driven_indirect: true,
+                warmup_frames: 15,
+                measure_frames: 120,
+            },
+            ScenarioSpec {
+                name: "scale_5000_static_gpu_driven_2fif",
+                entity_count: 5_000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 8,
+                measure_frames: 60,
+            },
+            ScenarioSpec {
+                name: "scale_10000_static_gpu_driven_2fif",
+                entity_count: 10_000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 8,
+                measure_frames: 60,
+            },
+            ScenarioSpec {
+                name: "dynamic_10000_1pct_dirty_gpu_driven",
+                entity_count: 10_000,
+                dirty_percent: 1,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 6,
+                measure_frames: 45,
+            },
+            ScenarioSpec {
+                name: "dynamic_10000_10pct_dirty_gpu_driven",
+                entity_count: 10_000,
+                dirty_percent: 10,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 6,
+                measure_frames: 45,
+            },
+            ScenarioSpec {
+                name: "scale_25000_static_gpu_driven_2fif",
+                entity_count: 25_000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 6,
+                measure_frames: 45,
+            },
+            ScenarioSpec {
+                name: "scale_50000_static_gpu_driven_2fif",
+                entity_count: 50_000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 5,
+                measure_frames: 30,
+            },
+            ScenarioSpec {
+                name: "scale_100000_static_gpu_driven_2fif",
+                entity_count: 100_000,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 5,
+                measure_frames: 30,
+            },
+            ScenarioSpec {
+                name: "synthetic_urban_2500_traditional",
+                entity_count: 2_500,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: false,
+                warmup_frames: 8,
+                measure_frames: 60,
+            },
+            ScenarioSpec {
+                name: "synthetic_urban_2500_gpu_driven",
+                entity_count: 2_500,
+                dirty_percent: 0,
+                pacing: make_pacing(false, PresentModePreference::Auto, 0, false, 2),
+                gpu_driven_indirect: true,
+                warmup_frames: 8,
+                measure_frames: 60,
+            },
         ];
         if self.validation_smoke {
-            scenarios.retain(|scenario| matches!(scenario.name,
-                "minimal_vsync_fifo_2fif" | "scene_1000_traditional_cpu_cull_2fif"
-                | "scene_1000_gpu_driven_1fif" | "scene_1000_gpu_driven_3fif"
-                | "dynamic_10000_1pct_dirty_gpu_driven"));
+            scenarios.retain(|scenario| {
+                matches!(
+                    scenario.name,
+                    "minimal_vsync_fifo_2fif"
+                        | "scene_1000_traditional_cpu_cull_2fif"
+                        | "scene_1000_gpu_driven_1fif"
+                        | "scene_1000_gpu_driven_3fif"
+                        | "dynamic_10000_1pct_dirty_gpu_driven"
+                )
+            });
             for scenario in &mut scenarios {
                 scenario.warmup_frames = 4;
                 scenario.measure_frames = 8;
@@ -193,7 +346,9 @@ impl ApplicationHandler for VulkanBenchRunner {
                 scene_entity_ids = ctx.world.read().entities.keys().copied().collect();
                 last_scene_key = (spec.entity_count, is_urban);
             }
-            renderer.set_frame_pacing(spec.pacing.clone()).expect("configure Vulkan frame pacing");
+            renderer
+                .set_frame_pacing(spec.pacing.clone())
+                .expect("configure Vulkan frame pacing");
             renderer.gpu_driven_indirect_enabled = spec.gpu_driven_indirect;
             renderer.render_path_mode = if spec.gpu_driven_indirect {
                 engine_render::vulkan_renderer::gpu_driven_pass::RenderPathMode::GpuDrivenInstanced
@@ -219,7 +374,9 @@ impl ApplicationHandler for VulkanBenchRunner {
                     wall_start = Instant::now();
                 }
                 if spec.dirty_percent > 0 && !scene_entity_ids.is_empty() {
-                    let count_to_move = ((spec.entity_count * spec.dirty_percent) / 100).max(1).min(scene_entity_ids.len());
+                    let count_to_move = ((spec.entity_count * spec.dirty_percent) / 100)
+                        .max(1)
+                        .min(scene_entity_ids.len());
                     let mut w = ctx.world.write();
                     for i in 0..count_to_move {
                         let eid = scene_entity_ids[i];
@@ -234,7 +391,8 @@ impl ApplicationHandler for VulkanBenchRunner {
                 camera.position = Vec3::new(angle.sin() * 28.0, 16.0, angle.cos() * 28.0);
                 ctx.profiler.begin_frame();
                 ctx.profiler.set_sim_dt_ms(16.666);
-                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
+                renderer
+                    .render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
                     .expect("render Vulkan benchmark frame");
                 let sleep_ms = pace_frame_limiter(f_t0, spec.pacing.effective_fps_cap(true));
                 ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
@@ -255,7 +413,13 @@ impl ApplicationHandler for VulkanBenchRunner {
             let wall_secs = wall_start.elapsed().as_secs_f64().max(1e-6);
             let avg_fps = (spec.measure_frames as f64) / wall_secs;
             let pacing_rep = analyze_frame_pacing(&frame_times_ms);
-            let avg_of = |v: &[f64]| if v.is_empty() { 0.0 } else { v.iter().sum::<f64>() / v.len() as f64 };
+            let avg_of = |v: &[f64]| {
+                if v.is_empty() {
+                    0.0
+                } else {
+                    v.iter().sum::<f64>() / v.len() as f64
+                }
+            };
             let gdp_stats = renderer.gpu_driven_pass.as_ref().map(|p| {
                 json!({
                     "dispatched_instances": p.last_dispatched_instances,
@@ -340,7 +504,11 @@ impl ApplicationHandler for VulkanBenchRunner {
                 w.spawn(
                     Entity::new(format!("StreamEnt_{m_idx}"))
                         .with_mesh(mname, "metal")
-                        .with_transform(Transform::from_xyz((m_idx % 6) as f32 * 3.0, 1.0, (m_idx / 6) as f32 * 3.0)),
+                        .with_transform(Transform::from_xyz(
+                            (m_idx % 6) as f32 * 3.0,
+                            1.0,
+                            (m_idx / 6) as f32 * 3.0,
+                        )),
                 );
             }
             // Oversized mesh (>16 MiB vertex+index payload!) to exercise chunked ring fallback!
@@ -353,12 +521,20 @@ impl ApplicationHandler for VulkanBenchRunner {
             );
             w.prepare_indexes();
         }
-        renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
+        renderer
+            .render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)
             .expect("render Vulkan staging stress frame");
         let stress_ms = stress_t0.elapsed().as_secs_f64() * 1000.0;
-        let bytes_staged = renderer.staging_ring.total_bytes_staged.saturating_sub(bytes_before);
+        let bytes_staged = renderer
+            .staging_ring
+            .total_bytes_staged
+            .saturating_sub(bytes_before);
         let mb_staged = bytes_staged as f64 / (1024.0 * 1024.0);
-        let throughput_mb_s = if stress_ms > 0.0 { mb_staged / (stress_ms / 1000.0) } else { 0.0 };
+        let throughput_mb_s = if stress_ms > 0.0 {
+            mb_staged / (stress_ms / 1000.0)
+        } else {
+            0.0
+        };
         let staging_stress = json!({
             "unique_meshes_streamed": 25,
             "includes_oversized_gt_16mb": true,
@@ -442,6 +618,9 @@ pub fn run_vulkan_live_benchmark(out_path: Option<&Path>, validation_smoke: bool
         validation_smoke,
     };
     event_loop.run_app(&mut app)?;
-    anyhow::ensure!(app.report.is_some(), "Vulkan benchmark exited before rendering");
+    anyhow::ensure!(
+        app.report.is_some(),
+        "Vulkan benchmark exited before rendering"
+    );
     Ok(())
 }

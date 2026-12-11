@@ -73,7 +73,12 @@ impl DualQuat {
         let dot = r.dot(d);
         Self {
             real: r,
-            dual: Quat::from_xyzw(d.x - r.x * dot, d.y - r.y * dot, d.z - r.z * dot, d.w - r.w * dot),
+            dual: Quat::from_xyzw(
+                d.x - r.x * dot,
+                d.y - r.y * dot,
+                d.z - r.z * dot,
+                d.w - r.w * dot,
+            ),
         }
     }
 
@@ -90,11 +95,17 @@ impl DualQuat {
 }
 
 /// Volume-preserving Dual Quaternion Skinning (DQS) with antipodal hemisphere alignment.
-pub fn apply_dual_quaternion_skinning_vertices(mesh: &MeshData, skin_matrices: &[Mat4]) -> Vec<Vertex> {
+pub fn apply_dual_quaternion_skinning_vertices(
+    mesh: &MeshData,
+    skin_matrices: &[Mat4],
+) -> Vec<Vertex> {
     if mesh.skin_weights.len() != mesh.vertices.len() || skin_matrices.is_empty() {
         return mesh.vertices.clone();
     }
-    let dqs: Vec<DualQuat> = skin_matrices.iter().map(|&m| DualQuat::from_mat4(m)).collect();
+    let dqs: Vec<DualQuat> = skin_matrices
+        .iter()
+        .map(|&m| DualQuat::from_mat4(m))
+        .collect();
     let mut out = Vec::with_capacity(mesh.vertices.len());
 
     for (v, sw) in mesh.vertices.iter().zip(mesh.skin_weights.iter()) {
@@ -134,7 +145,11 @@ pub fn apply_dual_quaternion_skinning_vertices(mesh: &MeshData, skin_matrices: &
         }
 
         let blended = if first_real.is_some() {
-            DualQuat { real: r_sum, dual: d_sum }.normalize()
+            DualQuat {
+                real: r_sum,
+                dual: d_sum,
+            }
+            .normalize()
         } else {
             DualQuat::IDENTITY
         };

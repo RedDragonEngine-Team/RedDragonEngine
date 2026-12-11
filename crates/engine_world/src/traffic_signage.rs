@@ -108,9 +108,8 @@ impl TrafficGraph {
 
         let by_id: HashMap<u64, &TrafficLaneNode> = self.nodes.iter().map(|n| (n.id, n)).collect();
         let goal_pos = by_id.get(&goal_id)?.position;
-        let dist = |a: [f32; 3], b: [f32; 3]| {
-            ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
-        };
+        let dist =
+            |a: [f32; 3], b: [f32; 3]| ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
 
         let mut open = BinaryHeap::new();
         let mut g_score: HashMap<u64, f32> = HashMap::new();
@@ -135,7 +134,9 @@ impl TrafficGraph {
             let Some(node) = by_id.get(&id) else { continue };
             let cur_g = g_score.get(&id).copied().unwrap_or(f32::INFINITY);
             for &next_id in &node.next_nodes {
-                let Some(next_node) = by_id.get(&next_id) else { continue };
+                let Some(next_node) = by_id.get(&next_id) else {
+                    continue;
+                };
                 let tentative_g = cur_g + dist(node.position, next_node.position);
                 if tentative_g < g_score.get(&next_id).copied().unwrap_or(f32::INFINITY) {
                     came_from.insert(next_id, id);
@@ -261,7 +262,11 @@ pub fn generate_signage_for_road(
         *next_sign_id += 1;
         signs.push(UrbanTrafficSign {
             id: *next_sign_id,
-            sign_kind: if road.lanes >= 2 { "Stop".into() } else { "Yield".into() },
+            sign_kind: if road.lanes >= 2 {
+                "Stop".into()
+            } else {
+                "Yield".into()
+            },
             position: [last[0] + 2.0, last[1], last[2]],
             yaw,
             road_id: Some(road.id),
@@ -299,33 +304,87 @@ pub fn parse_osm_traffic_sign_tags(tags: &[(&str, &str)]) -> Vec<ParsedOsmSign> 
                 for tok in raw.split(&[';', ','][..]).map(str::trim) {
                     let up = tok.to_ascii_uppercase();
                     if up.contains("IT:B6") || up == "STOP" {
-                        out.push(ParsedOsmSign { kind: TrafficSignKind::Stop, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                        out.push(ParsedOsmSign {
+                            kind: TrafficSignKind::Stop,
+                            provenance: SignProvenance::RealOsm,
+                            raw_code: tok.into(),
+                        });
                     } else if up.contains("IT:B5") || up.contains("GIVE_WAY") {
-                        out.push(ParsedOsmSign { kind: TrafficSignKind::Yield, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                        out.push(ParsedOsmSign {
+                            kind: TrafficSignKind::Yield,
+                            provenance: SignProvenance::RealOsm,
+                            raw_code: tok.into(),
+                        });
                     } else if up.contains("IT:C2") || up.contains("NO_ENTRY") {
-                        out.push(ParsedOsmSign { kind: TrafficSignKind::NoEntry, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                        out.push(ParsedOsmSign {
+                            kind: TrafficSignKind::NoEntry,
+                            provenance: SignProvenance::RealOsm,
+                            raw_code: tok.into(),
+                        });
                     } else if up.contains("MAXSPEED") || up.contains("IT:C14") {
                         let digits: String = tok.chars().filter(|c| c.is_ascii_digit()).collect();
                         let lim = digits.parse::<u16>().unwrap_or(50).clamp(10, 130);
-                        out.push(ParsedOsmSign { kind: TrafficSignKind::SpeedLimit(lim), provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                        out.push(ParsedOsmSign {
+                            kind: TrafficSignKind::SpeedLimit(lim),
+                            provenance: SignProvenance::RealOsm,
+                            raw_code: tok.into(),
+                        });
                     } else if up.contains("IT:E1") || up.contains("PARKING") {
-                        out.push(ParsedOsmSign { kind: TrafficSignKind::PaidParkingBlue, provenance: SignProvenance::RealOsm, raw_code: tok.into() });
+                        out.push(ParsedOsmSign {
+                            kind: TrafficSignKind::PaidParkingBlue,
+                            provenance: SignProvenance::RealOsm,
+                            raw_code: tok.into(),
+                        });
                     }
                 }
             }
-            ("highway", "stop") => out.push(ParsedOsmSign { kind: TrafficSignKind::Stop, provenance: SignProvenance::RealOsm, raw_code: "highway=stop".into() }),
-            ("highway", "give_way") => out.push(ParsedOsmSign { kind: TrafficSignKind::Yield, provenance: SignProvenance::RealOsm, raw_code: "highway=give_way".into() }),
-            ("highway", "crossing") => out.push(ParsedOsmSign { kind: TrafficSignKind::Crosswalk, provenance: SignProvenance::RealOsm, raw_code: "highway=crossing".into() }),
-            ("highway", "traffic_signals") => out.push(ParsedOsmSign { kind: TrafficSignKind::TrafficLightPole, provenance: SignProvenance::RealOsm, raw_code: "highway=traffic_signals".into() }),
+            ("highway", "stop") => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::Stop,
+                provenance: SignProvenance::RealOsm,
+                raw_code: "highway=stop".into(),
+            }),
+            ("highway", "give_way") => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::Yield,
+                provenance: SignProvenance::RealOsm,
+                raw_code: "highway=give_way".into(),
+            }),
+            ("highway", "crossing") => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::Crosswalk,
+                provenance: SignProvenance::RealOsm,
+                raw_code: "highway=crossing".into(),
+            }),
+            ("highway", "traffic_signals") => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::TrafficLightPole,
+                provenance: SignProvenance::RealOsm,
+                raw_code: "highway=traffic_signals".into(),
+            }),
             ("maxspeed", spd) => {
                 if let Ok(lim) = spd.trim().parse::<u16>() {
-                    out.push(ParsedOsmSign { kind: TrafficSignKind::SpeedLimit(lim), provenance: SignProvenance::DerivedFromRule, raw_code: format!("maxspeed={}", lim) });
+                    out.push(ParsedOsmSign {
+                        kind: TrafficSignKind::SpeedLimit(lim),
+                        provenance: SignProvenance::DerivedFromRule,
+                        raw_code: format!("maxspeed={}", lim),
+                    });
                 }
             }
-            ("oneway", "yes" | "1" | "true") => out.push(ParsedOsmSign { kind: TrafficSignKind::OneWay, provenance: SignProvenance::DerivedFromRule, raw_code: "oneway=yes".into() }),
-            ("busway" | "bus:lanes", _) => out.push(ParsedOsmSign { kind: TrafficSignKind::BusLane, provenance: SignProvenance::DerivedFromRule, raw_code: format!("{}={}", k, v) }),
-            (pk, pv) if pk.starts_with("parking:") && (pv.contains("fee") || pv.contains("ticket")) => {
-                out.push(ParsedOsmSign { kind: TrafficSignKind::PaidParkingBlue, provenance: SignProvenance::DerivedFromRule, raw_code: format!("{}={}", pk, pv) });
+            ("oneway", "yes" | "1" | "true") => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::OneWay,
+                provenance: SignProvenance::DerivedFromRule,
+                raw_code: "oneway=yes".into(),
+            }),
+            ("busway" | "bus:lanes", _) => out.push(ParsedOsmSign {
+                kind: TrafficSignKind::BusLane,
+                provenance: SignProvenance::DerivedFromRule,
+                raw_code: format!("{}={}", k, v),
+            }),
+            (pk, pv)
+                if pk.starts_with("parking:") && (pv.contains("fee") || pv.contains("ticket")) =>
+            {
+                out.push(ParsedOsmSign {
+                    kind: TrafficSignKind::PaidParkingBlue,
+                    provenance: SignProvenance::DerivedFromRule,
+                    raw_code: format!("{}={}", pk, pv),
+                });
             }
             _ => {}
         }
@@ -379,13 +438,31 @@ mod tests {
     fn test_traffic_graph_astar_routing() {
         let graph = TrafficGraph {
             nodes: vec![
-                TrafficLaneNode { id: 1, position: [0.0, 0.0, 0.0], speed_limit_kmh: 50, next_nodes: vec![2] },
-                TrafficLaneNode { id: 2, position: [0.0, 0.0, 50.0], speed_limit_kmh: 50, next_nodes: vec![3] },
-                TrafficLaneNode { id: 3, position: [50.0, 0.0, 50.0], speed_limit_kmh: 50, next_nodes: vec![] },
+                TrafficLaneNode {
+                    id: 1,
+                    position: [0.0, 0.0, 0.0],
+                    speed_limit_kmh: 50,
+                    next_nodes: vec![2],
+                },
+                TrafficLaneNode {
+                    id: 2,
+                    position: [0.0, 0.0, 50.0],
+                    speed_limit_kmh: 50,
+                    next_nodes: vec![3],
+                },
+                TrafficLaneNode {
+                    id: 3,
+                    position: [50.0, 0.0, 50.0],
+                    speed_limit_kmh: 50,
+                    next_nodes: vec![],
+                },
             ],
         };
         let path = graph.find_route(1, 3).unwrap();
         assert_eq!(path, vec![1, 2, 3]);
-        assert!(graph.find_route(3, 1).is_none(), "One-way edges must be respected");
+        assert!(
+            graph.find_route(3, 1).is_none(),
+            "One-way edges must be respected"
+        );
     }
 }

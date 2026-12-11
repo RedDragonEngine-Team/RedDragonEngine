@@ -98,7 +98,8 @@ pub fn build_meshlets(mesh: &MeshData, lod_level: u32, geometric_error: f32) -> 
                 needed += 1;
             }
         }
-        if cur_verts.len() + needed > MAX_MESHLET_VERTS || (cur_tris.len() / 3) >= MAX_MESHLET_TRIS {
+        if cur_verts.len() + needed > MAX_MESHLET_VERTS || (cur_tris.len() / 3) >= MAX_MESHLET_TRIS
+        {
             flush(&mut asset, &mut cur_verts, &mut cur_tris, &mut vert_map);
         }
         for &idx in tri {
@@ -118,7 +119,12 @@ pub fn build_meshlets(mesh: &MeshData, lod_level: u32, geometric_error: f32) -> 
 }
 
 /// Computes projected screen-space error in pixels for Virtual Geometry LOD selection (§6).
-pub fn cluster_screen_error_px(geometric_error: f32, distance: f32, fov_y_rad: f32, viewport_h: f32) -> f32 {
+pub fn cluster_screen_error_px(
+    geometric_error: f32,
+    distance: f32,
+    fov_y_rad: f32,
+    viewport_h: f32,
+) -> f32 {
     let d = distance.max(0.1);
     let proj_scale = viewport_h / (2.0 * (fov_y_rad * 0.5).tan().max(0.01));
     (geometric_error / d) * proj_scale
@@ -143,7 +149,11 @@ pub fn cull_meshlets(meshlets: &[Meshlet], planes: &[Vec4; 6], cam_pos: Vec3) ->
         // Normal-cone backface cluster culling
         let cutoff = m.cone_axis_cutoff[3];
         if cutoff < 0.99 {
-            let axis = Vec3::new(m.cone_axis_cutoff[0], m.cone_axis_cutoff[1], m.cone_axis_cutoff[2]);
+            let axis = Vec3::new(
+                m.cone_axis_cutoff[0],
+                m.cone_axis_cutoff[1],
+                m.cone_axis_cutoff[2],
+            );
             let to_cam = (cam_pos - c).normalize_or_zero();
             if axis.dot(to_cam) < -cutoff - (r / c.distance(cam_pos).max(0.1)) {
                 continue;
@@ -194,21 +204,29 @@ pub fn evaluate_virtual_geometry_dag_cut(
 ) -> VirtualGeometryAccounting {
     let mut acc = VirtualGeometryAccounting {
         source_triangles: source_tris_per_instance.saturating_mul(instance_positions.len() as u64),
-        resident_triangles: resident_tris_per_instance.saturating_mul(instance_positions.len() as u64),
+        resident_triangles: resident_tris_per_instance
+            .saturating_mul(instance_positions.len() as u64),
         ..Default::default()
     };
     for &inst_pos in instance_positions {
         for c in dag_clusters {
-            let center = inst_pos + Vec3::new(c.bound_sphere[0], c.bound_sphere[1], c.bound_sphere[2]);
+            let center =
+                inst_pos + Vec3::new(c.bound_sphere[0], c.bound_sphere[1], c.bound_sphere[2]);
             let dist = center.distance(cam_pos).max(0.1);
-            let self_err_px = cluster_screen_error_px(c.errors_tris_hiz[0], dist, fov_y_rad, viewport_h);
-            let parent_err_px = cluster_screen_error_px(c.errors_tris_hiz[1], dist, fov_y_rad, viewport_h);
+            let self_err_px =
+                cluster_screen_error_px(c.errors_tris_hiz[0], dist, fov_y_rad, viewport_h);
+            let parent_err_px =
+                cluster_screen_error_px(c.errors_tris_hiz[1], dist, fov_y_rad, viewport_h);
             if self_err_px <= max_error_px && parent_err_px > max_error_px {
                 let tris = c.errors_tris_hiz[2].max(0.0) as u64;
                 acc.visible_lod_selected_triangles += tris;
                 // Backface cone test
                 let cutoff = c.cone_axis_cutoff[3];
-                let axis = Vec3::new(c.cone_axis_cutoff[0], c.cone_axis_cutoff[1], c.cone_axis_cutoff[2]);
+                let axis = Vec3::new(
+                    c.cone_axis_cutoff[0],
+                    c.cone_axis_cutoff[1],
+                    c.cone_axis_cutoff[2],
+                );
                 let to_cam = (cam_pos - center).normalize_or_zero();
                 if cutoff >= 0.99 || axis.dot(to_cam) >= -cutoff - (c.bound_sphere[3] / dist) {
                     acc.rasterized_after_cone_hiz_triangles += tris;
@@ -295,7 +313,12 @@ pub fn adjust_cluster_error_for_topology(base_error_m: f32, class: ClusterTopolo
 
 /// Packs `(material_class: 4b, instance_id: 24b, cluster_id: 28b, triangle_id: 8b)` into a 64-bit Visibility Buffer payload (`WS02`).
 #[inline]
-pub fn pack_visibility_buffer_id(mat_class: u8, instance_id: u32, cluster_id: u32, tri_id: u8) -> u64 {
+pub fn pack_visibility_buffer_id(
+    mat_class: u8,
+    instance_id: u32,
+    cluster_id: u32,
+    tri_id: u8,
+) -> u64 {
     (((mat_class & 0xF) as u64) << 60)
         | (((instance_id & 0x00FF_FFFF) as u64) << 36)
         | (((cluster_id & 0x0FFF_FFFF) as u64) << 8)
@@ -427,8 +450,12 @@ mod tests {
 
     #[test]
     fn virtual_geometry_dag_scales_to_100m_source_triangles_and_compiles_spirv() {
-        let spv = compile_wgsl_to_spirv(MESHLET_CLUSTER_CULL_WGSL, "meshlet_cluster_cull_main", ShaderStage::Compute)
-            .expect("MESHLET_CLUSTER_CULL_WGSL must compile via naga");
+        let spv = compile_wgsl_to_spirv(
+            MESHLET_CLUSTER_CULL_WGSL,
+            "meshlet_cluster_cull_main",
+            ShaderStage::Compute,
+        )
+        .expect("MESHLET_CLUSTER_CULL_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
         // 3-level DAG: LOD0 (5000 tris, err 0.002m), LOD1 (1200 tris, err 0.02m), LOD2 (200 tris, err 0.25m)
@@ -473,19 +500,29 @@ mod tests {
 
     #[test]
     fn mandato31_virtual_geometry_250m_source_triangles_visbuffer_and_streaming() {
-        let spv = compile_wgsl_to_spirv(VISBUFFER_CLASSIFY_DECODE_WGSL, "visbuffer_decode_main", ShaderStage::Compute)
-            .expect("VISBUFFER_CLASSIFY_DECODE_WGSL must compile via naga");
+        let spv = compile_wgsl_to_spirv(
+            VISBUFFER_CLASSIFY_DECODE_WGSL,
+            "visbuffer_decode_main",
+            ShaderStage::Compute,
+        )
+        .expect("VISBUFFER_CLASSIFY_DECODE_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
         let packed = pack_visibility_buffer_id(3, 42_123, 987_654, 119);
-        assert_eq!(unpack_visibility_buffer_id(packed), (3, 42_123, 987_654, 119));
+        assert_eq!(
+            unpack_visibility_buffer_id(packed),
+            (3, 42_123, 987_654, 119)
+        );
 
         let bmin = Vec3::new(-4.0, 0.0, -4.0);
         let bmax = Vec3::new(4.0, 8.0, 4.0);
         let orig = Vec3::new(1.25, 3.75, -2.5);
         let q = quantize_meshlet_vertex_16bit(orig, bmin, bmax);
         let dec = dequantize_meshlet_vertex_16bit(q, bmin, bmax);
-        assert!((orig - dec).length() < 1e-3, "16-bit meshlet vertex decode error too large: {dec:?}");
+        assert!(
+            (orig - dec).length() < 1e-3,
+            "16-bit meshlet vertex decode error too large: {dec:?}"
+        );
 
         let mut streamer = MeshletPageStreamer::new(65_536, 16);
         for pid in 0..24u32 {
@@ -528,6 +565,9 @@ mod tests {
             1.5,
         );
         assert_eq!(acc.source_triangles, 250_000_000);
-        assert!(acc.rasterized_after_cone_hiz_triangles > 0 && acc.rasterized_after_cone_hiz_triangles < 4_000_000);
+        assert!(
+            acc.rasterized_after_cone_hiz_triangles > 0
+                && acc.rasterized_after_cone_hiz_triangles < 4_000_000
+        );
     }
 }

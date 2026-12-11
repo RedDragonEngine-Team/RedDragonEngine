@@ -117,7 +117,8 @@ impl MultiCharacterBonePalette {
         for m in mats.iter().take(count) {
             self.matrices.push(m.to_cols_array_2d());
         }
-        self.character_offsets.push((character_id, offset, count as u32));
+        self.character_offsets
+            .push((character_id, offset, count as u32));
         offset
     }
 

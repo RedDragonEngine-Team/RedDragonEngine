@@ -77,7 +77,12 @@ pub fn classify_directional_reaction(
 ) -> DirectionalHitReaction {
     let fwd = Vec3::new(victim_yaw.sin(), 0.0, victim_yaw.cos());
     let right = Vec3::new(fwd.z, 0.0, -fwd.x);
-    let to_atk = Vec3::new(attacker_pos.x - victim_pos.x, 0.0, attacker_pos.z - victim_pos.z).normalize_or_zero();
+    let to_atk = Vec3::new(
+        attacker_pos.x - victim_pos.x,
+        0.0,
+        attacker_pos.z - victim_pos.z,
+    )
+    .normalize_or_zero();
     let f_dot = fwd.dot(to_atk);
     let r_dot = right.dot(to_atk);
 
@@ -178,7 +183,10 @@ impl MeleeWeaponAsset {
     }
 
     /// Generic configurable two-handed heavy blunt/blade weapon (used by game projects for guitars, bats, axes, swords).
-    pub fn preset_two_handed_instrument_weapon(id: impl Into<String>, display_name: impl Into<String>) -> Self {
+    pub fn preset_two_handed_instrument_weapon(
+        id: impl Into<String>,
+        display_name: impl Into<String>,
+    ) -> Self {
         Self {
             id: id.into(),
             display_name: display_name.into(),
@@ -339,25 +347,25 @@ impl ComboGraphAsset {
                     }
                 }
                 if let Some(light_node) = self.nodes.get(&self.entry_light) {
-                    if let Some((next_id, _)) = light_node.transitions.get(&ComboInputKind::KickOrSpecial) {
+                    if let Some((next_id, _)) =
+                        light_node.transitions.get(&ComboInputKind::KickOrSpecial)
+                    {
                         if self.nodes.contains_key(next_id) {
                             return next_id;
                         }
                     }
                 }
-                if let Some((id, _)) = self
-                    .nodes
-                    .iter()
-                    .find(|(k, n)| {
-                        *k != &self.entry_light
-                            && (k.to_lowercase().contains("kick")
-                                || n.display_name.to_lowercase().contains("kick")
-                                || n.display_name.to_lowercase().contains("calcio"))
-                    })
-                {
+                if let Some((id, _)) = self.nodes.iter().find(|(k, n)| {
+                    *k != &self.entry_light
+                        && (k.to_lowercase().contains("kick")
+                            || n.display_name.to_lowercase().contains("kick")
+                            || n.display_name.to_lowercase().contains("calcio"))
+                }) {
                     return id;
                 }
-                if self.entry_heavy != self.entry_light && self.nodes.contains_key(&self.entry_heavy) {
+                if self.entry_heavy != self.entry_light
+                    && self.nodes.contains_key(&self.entry_heavy)
+                {
                     return &self.entry_heavy;
                 }
                 &self.entry_light
@@ -399,24 +407,41 @@ impl ComboGraphAsset {
             }
             let duration = node.total_duration_s;
             let valid_window = |start: f32, end: f32| {
-                start.is_finite() && end.is_finite() && start >= 0.0 && start <= end && end <= duration
+                start.is_finite()
+                    && end.is_finite()
+                    && start >= 0.0
+                    && start <= end
+                    && end <= duration
             };
-            if !duration.is_finite() || duration <= 0.0
+            if !duration.is_finite()
+                || duration <= 0.0
                 || !valid_window(node.hitbox_start_s, node.hitbox_end_s)
                 || !valid_window(node.combo_window_start_s, node.combo_window_end_s)
                 || !valid_window(node.dodge_cancel_start_s, node.dodge_cancel_start_s)
             {
-                return Err(format!("Node '{key}' has invalid duration or timing windows"));
+                return Err(format!(
+                    "Node '{key}' has invalid duration or timing windows"
+                ));
             }
-            if [node.base_damage, node.stamina_cost, node.knockback_force, node.hitstop_s, node.camera_shake]
-                .iter().any(|v| !v.is_finite() || *v < 0.0)
-                || !node.launch_up.is_finite() || node.max_targets == 0
+            if [
+                node.base_damage,
+                node.stamina_cost,
+                node.knockback_force,
+                node.hitstop_s,
+                node.camera_shake,
+            ]
+            .iter()
+            .any(|v| !v.is_finite() || *v < 0.0)
+                || !node.launch_up.is_finite()
+                || node.max_targets == 0
             {
                 return Err(format!("Node '{key}' has invalid attack values"));
             }
             for (target, _) in node.transitions.values() {
                 if !self.nodes.contains_key(target) {
-                    return Err(format!("Node '{key}' references missing transition '{target}'"));
+                    return Err(format!(
+                        "Node '{key}' references missing transition '{target}'"
+                    ));
                 }
             }
         }
@@ -425,10 +450,14 @@ impl ComboGraphAsset {
 
     pub fn load_from_file(path: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let stored: StoredComboGraph = serde_json::from_slice(&bytes)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let stored: StoredComboGraph =
+            serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         if stored.schema_version != 1 {
-            return Err(format!("{}: unsupported combo schema {}", path.display(), stored.schema_version));
+            return Err(format!(
+                "{}: unsupported combo schema {}",
+                path.display(),
+                stored.schema_version
+            ));
         }
         stored.graph.validate()?;
         Ok(stored.graph)
@@ -437,22 +466,42 @@ impl ComboGraphAsset {
     /// Write a validated graph to a temporary sibling before replacing the target.
     pub fn save_to_file(&self, path: &Path) -> Result<(), String> {
         self.validate()?;
-        let stored = StoredComboGraph { schema_version: 1, graph: self.clone() };
-        let json = serde_json::to_vec_pretty(&serde_json::to_value(stored).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
-        let filename = path.file_name().ok_or_else(|| "Combo path has no file name".to_string())?;
+        let stored = StoredComboGraph {
+            schema_version: 1,
+            graph: self.clone(),
+        };
+        let json =
+            serde_json::to_vec_pretty(&serde_json::to_value(stored).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let filename = path
+            .file_name()
+            .ok_or_else(|| "Combo path has no file name".to_string())?;
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-        let temp = parent.join(format!(".{}.{}.tmp", filename.to_string_lossy(), uuid::Uuid::new_v4()));
+        let temp = parent.join(format!(
+            ".{}.{}.tmp",
+            filename.to_string_lossy(),
+            uuid::Uuid::new_v4()
+        ));
         let result = (|| -> Result<(), String> {
-            let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
                 .map_err(|e| format!("{}: {e}", temp.display()))?;
-            file.write_all(&json).and_then(|_| file.sync_all()).map_err(|e| format!("{}: {e}", temp.display()))?;
+            file.write_all(&json)
+                .and_then(|_| file.sync_all())
+                .map_err(|e| format!("{}: {e}", temp.display()))?;
             drop(file);
             std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))?;
             Ok(())
         })();
-        if result.is_err() { let _ = std::fs::remove_file(&temp); }
+        if result.is_err() {
+            let _ = std::fs::remove_file(&temp);
+        }
         result
     }
 
@@ -462,7 +511,10 @@ impl ComboGraphAsset {
         let mut nodes = HashMap::new();
         let mut t1 = HashMap::new();
         t1.insert(ComboInputKind::LightAttack, ("unarmed_cross".into(), false));
-        t1.insert(ComboInputKind::HeavyAttack, ("unarmed_roundhouse_kick".into(), false));
+        t1.insert(
+            ComboInputKind::HeavyAttack,
+            ("unarmed_roundhouse_kick".into(), false),
+        );
         nodes.insert(
             "unarmed_jab".into(),
             CombatAttackNode {
@@ -490,8 +542,14 @@ impl ComboGraphAsset {
         );
 
         let mut t2 = HashMap::new();
-        t2.insert(ComboInputKind::LightAttack, ("unarmed_roundhouse_kick".into(), false));
-        t2.insert(ComboInputKind::HeavyAttack, ("unarmed_uppercut_launch".into(), false));
+        t2.insert(
+            ComboInputKind::LightAttack,
+            ("unarmed_roundhouse_kick".into(), false),
+        );
+        t2.insert(
+            ComboInputKind::HeavyAttack,
+            ("unarmed_uppercut_launch".into(), false),
+        );
         nodes.insert(
             "unarmed_cross".into(),
             CombatAttackNode {
@@ -583,8 +641,14 @@ impl ComboGraphAsset {
     pub fn preset_heavy_weapon() -> Self {
         let mut nodes = HashMap::new();
         let mut t1 = HashMap::new();
-        t1.insert(ComboInputKind::LightAttack, ("wpn_reverse_cleave".into(), false));
-        t1.insert(ComboInputKind::HeavyAttack, ("wpn_overhead_slam".into(), false));
+        t1.insert(
+            ComboInputKind::LightAttack,
+            ("wpn_reverse_cleave".into(), false),
+        );
+        t1.insert(
+            ComboInputKind::HeavyAttack,
+            ("wpn_overhead_slam".into(), false),
+        );
         nodes.insert(
             "wpn_horizontal_slash".into(),
             CombatAttackNode {
@@ -612,8 +676,14 @@ impl ComboGraphAsset {
         );
 
         let mut t2 = HashMap::new();
-        t2.insert(ComboInputKind::LightAttack, ("wpn_whirlwind_finisher".into(), false));
-        t2.insert(ComboInputKind::HeavyAttack, ("wpn_overhead_slam".into(), false));
+        t2.insert(
+            ComboInputKind::LightAttack,
+            ("wpn_whirlwind_finisher".into(), false),
+        );
+        t2.insert(
+            ComboInputKind::HeavyAttack,
+            ("wpn_overhead_slam".into(), false),
+        );
         nodes.insert(
             "wpn_reverse_cleave".into(),
             CombatAttackNode {
@@ -718,9 +788,24 @@ impl CharacterHurtbox {
     /// Generates Head, Torso, and Legs hurtboxes for a humanoid at `foot_pos`.
     pub fn humanoid_set(owner_id: u64, foot_pos: Vec3) -> [Self; 3] {
         [
-            Self { owner_id, zone: HurtboxZone::Head, center: foot_pos + Vec3::Y * 1.58, radius: 0.28 },
-            Self { owner_id, zone: HurtboxZone::Torso, center: foot_pos + Vec3::Y * 1.05, radius: 0.42 },
-            Self { owner_id, zone: HurtboxZone::Legs, center: foot_pos + Vec3::Y * 0.48, radius: 0.36 },
+            Self {
+                owner_id,
+                zone: HurtboxZone::Head,
+                center: foot_pos + Vec3::Y * 1.58,
+                radius: 0.28,
+            },
+            Self {
+                owner_id,
+                zone: HurtboxZone::Torso,
+                center: foot_pos + Vec3::Y * 1.05,
+                radius: 0.42,
+            },
+            Self {
+                owner_id,
+                zone: HurtboxZone::Legs,
+                center: foot_pos + Vec3::Y * 0.48,
+                radius: 0.36,
+            },
         ]
     }
 }
@@ -759,9 +844,13 @@ pub fn evaluate_swept_capsule_hits(
     already_hit_this_swing: &mut HashSet<u64>,
 ) -> Vec<SweptHitResult> {
     let mut results = Vec::new();
-    let max_endpoint_travel = prev_base.distance(curr_base).max(prev_tip.distance(curr_tip));
+    let max_endpoint_travel = prev_base
+        .distance(curr_base)
+        .max(prev_tip.distance(curr_tip));
     let sample_spacing = (hitbox_radius.max(0.01) * 0.45).max(0.01);
-    let sample_steps = (max_endpoint_travel / sample_spacing).ceil().clamp(1.0, 96.0) as usize;
+    let sample_steps = (max_endpoint_travel / sample_spacing)
+        .ceil()
+        .clamp(1.0, 96.0) as usize;
     for hb in hurtboxes {
         if already_hit_this_swing.len() >= max_targets {
             break;
@@ -842,7 +931,10 @@ pub struct CombatController {
 
 impl CombatController {
     /// Resolve the active attack against the same graph used for combat timing.
-    pub fn active_attack_node<'a>(&self, graph: &'a ComboGraphAsset) -> Option<&'a CombatAttackNode> {
+    pub fn active_attack_node<'a>(
+        &self,
+        graph: &'a ComboGraphAsset,
+    ) -> Option<&'a CombatAttackNode> {
         graph.nodes.get(self.active_node_id.as_ref()?)
     }
 
@@ -889,7 +981,11 @@ impl CombatController {
         MeleeWeaponAsset::preset_unarmed_martial()
     }
 
-    pub fn request_attack(&mut self, input: ComboInputKind, graph: &ComboGraphAsset) -> Option<String> {
+    pub fn request_attack(
+        &mut self,
+        input: ComboInputKind,
+        graph: &ComboGraphAsset,
+    ) -> Option<String> {
         if !self.life_state.can_act() || self.dodge_timer_s > 0.05 {
             return None;
         }
@@ -1043,7 +1139,10 @@ impl CombatController {
                 self.defense = DefenseActionState::None;
             }
         }
-        if self.active_node_id.is_none() && self.defense == DefenseActionState::None && self.dodge_timer_s <= 0.0 {
+        if self.active_node_id.is_none()
+            && self.defense == DefenseActionState::None
+            && self.dodge_timer_s <= 0.0
+        {
             self.stamina = (self.stamina + 22.0 * dt).min(self.max_stamina);
         }
 
@@ -1141,21 +1240,41 @@ mod tests {
 
     #[test]
     fn combo_assets_round_trip_and_reject_invalid_overwrites() {
-        let dir = std::env::temp_dir().join(format!("red-dragon-combo-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("red-dragon-combo-test-{}", uuid::Uuid::new_v4()));
         let path = dir.join("combo.json");
         let mut graph = ComboGraphAsset::preset_unarmed_brawler();
         ComboGraphAsset::preset_heavy_weapon().validate().unwrap();
-        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "CustomPunch".into();
+        graph
+            .nodes
+            .get_mut(&graph.entry_light)
+            .unwrap()
+            .animation_clip = "CustomPunch".into();
         graph.save_to_file(&path).unwrap();
         let loaded = ComboGraphAsset::load_from_file(&path).unwrap();
-        assert_eq!(loaded.nodes[&loaded.entry_light].animation_clip, "CustomPunch");
+        assert_eq!(
+            loaded.nodes[&loaded.entry_light].animation_clip,
+            "CustomPunch"
+        );
 
         // A second valid save replaces the original, including on Windows.
-        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "SecondPunch".into();
+        graph
+            .nodes
+            .get_mut(&graph.entry_light)
+            .unwrap()
+            .animation_clip = "SecondPunch".into();
         graph.save_to_file(&path).unwrap();
         let before_invalid_save = std::fs::read(&path).unwrap();
-        assert_eq!(ComboGraphAsset::load_from_file(&path).unwrap().nodes[&graph.entry_light].animation_clip, "SecondPunch");
-        graph.nodes.get_mut(&graph.entry_light).unwrap().hitbox_end_s = -1.0;
+        assert_eq!(
+            ComboGraphAsset::load_from_file(&path).unwrap().nodes[&graph.entry_light]
+                .animation_clip,
+            "SecondPunch"
+        );
+        graph
+            .nodes
+            .get_mut(&graph.entry_light)
+            .unwrap()
+            .hitbox_end_s = -1.0;
         assert!(graph.save_to_file(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before_invalid_save);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
@@ -1163,7 +1282,9 @@ mod tests {
         let mut stored: serde_json::Value = serde_json::from_slice(&before_invalid_save).unwrap();
         stored["schema_version"] = 999.into();
         std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
-        assert!(ComboGraphAsset::load_from_file(&path).unwrap_err().contains("unsupported combo schema"));
+        assert!(ComboGraphAsset::load_from_file(&path)
+            .unwrap_err()
+            .contains("unsupported combo schema"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1173,9 +1294,12 @@ mod tests {
         graph.entry_light = "missing".into();
         assert!(graph.validate().is_err());
         graph = ComboGraphAsset::preset_unarmed_brawler();
-        graph.nodes.get_mut(&graph.entry_light).unwrap().transitions.insert(
-            ComboInputKind::HeavyAttack, ("missing".into(), false),
-        );
+        graph
+            .nodes
+            .get_mut(&graph.entry_light)
+            .unwrap()
+            .transitions
+            .insert(ComboInputKind::HeavyAttack, ("missing".into(), false));
         assert!(graph.validate().is_err());
         graph = ComboGraphAsset::preset_unarmed_brawler();
         graph.nodes.get_mut(&graph.entry_light).unwrap().base_damage = f32::NAN;
@@ -1191,7 +1315,9 @@ mod tests {
         assert!(ctrl.begin_death_if_out_of_health(0.0));
         assert_eq!(ctrl.life_state, CharacterLifeState::Dying);
         assert!(ctrl.active_node_id.is_none());
-        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        assert!(ctrl
+            .request_attack(ComboInputKind::LightAttack, &graph)
+            .is_none());
         ctrl.tick(1.0, &graph);
         let remaining = ctrl.death_timer_s;
         assert!(!ctrl.begin_death_if_out_of_health(0.0));
@@ -1211,8 +1337,14 @@ mod tests {
         let mut ctrl = CombatController::new(1);
         assert!(ctrl.active_attack_node(&first).is_none());
         ctrl.request_attack(ComboInputKind::LightAttack, &first);
-        assert_eq!(ctrl.active_attack_node(&first).unwrap().animation_clip, "Punch");
-        assert_eq!(ctrl.active_attack_node(&second).unwrap().animation_clip, "WeaponSwing");
+        assert_eq!(
+            ctrl.active_attack_node(&first).unwrap().animation_clip,
+            "Punch"
+        );
+        assert_eq!(
+            ctrl.active_attack_node(&second).unwrap().animation_clip,
+            "WeaponSwing"
+        );
         second.nodes.remove(&id);
         assert!(ctrl.active_attack_node(&second).is_none());
     }
@@ -1237,7 +1369,11 @@ mod tests {
             &hbs,
             &mut hit_set,
         );
-        assert_eq!(hits.len(), 1, "Must hit enemy exactly once across its 3 hurtboxes and ignore owner");
+        assert_eq!(
+            hits.len(),
+            1,
+            "Must hit enemy exactly once across its 3 hurtboxes and ignore owner"
+        );
         assert_eq!(hits[0].target_id, 2);
 
         // Second frame of same swing must NOT damage target 2 again!
@@ -1252,7 +1388,10 @@ mod tests {
             &hbs,
             &mut hit_set,
         );
-        assert!(hits_frame_2.is_empty(), "Single attack swing must not multi-hit same enemy");
+        assert!(
+            hits_frame_2.is_empty(),
+            "Single attack swing must not multi-hit same enemy"
+        );
     }
 
     #[test]
@@ -1261,20 +1400,44 @@ mod tests {
         let target_a = CharacterHurtbox::humanoid_set(2, Vec3::new(-1.0, 0.0, 1.0));
         let target_b = CharacterHurtbox::humanoid_set(3, Vec3::new(1.0, 0.0, 1.0));
         let first = evaluate_swept_capsule_hits(
-            1, Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8), Vec3::new(-1.0, 1.0, 0.8),
-            Vec3::new(-1.0, 1.0, 1.0), 0.2, 1, &target_a, &mut hit_set,
+            1,
+            Vec3::new(-1.0, 1.0, 0.8),
+            Vec3::new(-1.0, 1.0, 0.8),
+            Vec3::new(-1.0, 1.0, 0.8),
+            Vec3::new(-1.0, 1.0, 1.0),
+            0.2,
+            1,
+            &target_a,
+            &mut hit_set,
         );
         assert_eq!(first.len(), 1);
         let second = evaluate_swept_capsule_hits(
-            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
-            Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
+            1,
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 1.0),
+            0.2,
+            1,
+            &target_b,
+            &mut hit_set,
         );
-        assert!(second.is_empty(), "the target budget applies to the whole swing, not each frame");
+        assert!(
+            second.is_empty(),
+            "the target budget applies to the whole swing, not each frame"
+        );
         assert_eq!(hit_set.len(), 1);
         hit_set.clear(); // A new attack has its own budget.
         let next_swing = evaluate_swept_capsule_hits(
-            1, Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8), Vec3::new(1.0, 1.0, 0.8),
-            Vec3::new(1.0, 1.0, 1.0), 0.2, 1, &target_b, &mut hit_set,
+            1,
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 0.8),
+            Vec3::new(1.0, 1.0, 1.0),
+            0.2,
+            1,
+            &target_b,
+            &mut hit_set,
         );
         assert_eq!(next_swing.len(), 1);
     }
@@ -1300,7 +1463,11 @@ mod tests {
             &mut hit_set,
         );
 
-        assert_eq!(hits.len(), 1, "rotating shaft must hit a hurtbox on its swept arc");
+        assert_eq!(
+            hits.len(),
+            1,
+            "rotating shaft must hit a hurtbox on its swept arc"
+        );
         assert_eq!(hits[0].target_id, 2);
     }
 
@@ -1332,7 +1499,9 @@ mod tests {
 
         // Buffer next LightAttack early at t=0.05s (before combo_window_start_s = 0.22s)
         ctrl.tick(0.05, &graph);
-        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        assert!(ctrl
+            .request_attack(ComboInputKind::LightAttack, &graph)
+            .is_none());
         assert!(ctrl.buffered_input.is_some());
 
         // Advance into combo window -> buffered input automatically chains to `wpn_reverse_cleave`!
@@ -1342,7 +1511,9 @@ mod tests {
         // Death locks out all attacks & dodges
         ctrl.trigger_death();
         assert!(ctrl.life_state.is_dead_or_dying());
-        assert!(ctrl.request_attack(ComboInputKind::LightAttack, &graph).is_none());
+        assert!(ctrl
+            .request_attack(ComboInputKind::LightAttack, &graph)
+            .is_none());
         assert!(!ctrl.try_dodge(Vec3::Z, Vec3::Z, &graph));
     }
 
@@ -1350,7 +1521,9 @@ mod tests {
     fn buffered_combo_uses_window_crossed_during_a_long_frame() {
         let mut graph = ComboGraphAsset::preset_heavy_weapon();
         let entry = graph.entry_light.clone();
-        let next = graph.nodes[&entry].transitions[&ComboInputKind::LightAttack].0.clone();
+        let next = graph.nodes[&entry].transitions[&ComboInputKind::LightAttack]
+            .0
+            .clone();
         let node = graph.nodes.get_mut(&entry).unwrap();
         node.total_duration_s = 0.8;
         node.combo_window_start_s = 0.20;
@@ -1377,7 +1550,10 @@ mod tests {
         let node = graph.nodes.get_mut(&entry).unwrap();
         node.combo_window_start_s = 0.20;
         node.combo_window_end_s = 0.35;
-        node.transitions.get_mut(&ComboInputKind::LightAttack).unwrap().1 = true;
+        node.transitions
+            .get_mut(&ComboInputKind::LightAttack)
+            .unwrap()
+            .1 = true;
         let mut ctrl = CombatController::new(3);
         ctrl.request_attack(ComboInputKind::LightAttack, &graph);
         ctrl.tick(0.05, &graph);
@@ -1412,8 +1588,14 @@ mod tests {
         let h120 = measure_apex(120.0);
         let h144 = measure_apex(144.0);
 
-        assert!(h60 > 0.8 && h60 < 1.35, "Natural jump height expected (~1.0m), got {h60}");
-        assert!((h30 - h144).abs() < 0.02, "Jump height must match across 30..144 FPS: 30={h30}, 144={h144}");
+        assert!(
+            h60 > 0.8 && h60 < 1.35,
+            "Natural jump height expected (~1.0m), got {h60}"
+        );
+        assert!(
+            (h30 - h144).abs() < 0.02,
+            "Jump height must match across 30..144 FPS: 30={h30}, 144={h144}"
+        );
         assert!((h60 - h120).abs() < 0.01, "60={h60}, 120={h120}");
     }
 
@@ -1431,7 +1613,11 @@ mod tests {
             }
         }
         let avg_frame = start.elapsed() / 10;
-        assert!(avg_frame.as_micros() < 2_000, "100 combatants tick took {:?}", avg_frame);
+        assert!(
+            avg_frame.as_micros() < 2_000,
+            "100 combatants tick took {:?}",
+            avg_frame
+        );
     }
 
     #[test]
@@ -1440,11 +1626,15 @@ mod tests {
         let weapon = ComboGraphAsset::preset_heavy_weapon();
         let mut npc_a = CombatController::new(101);
         let mut npc_b = CombatController::new(202);
-        npc_b.weapon_in_inventory = Some(MeleeWeaponAsset::preset_two_handed_instrument_weapon("guitar", "Explorer"));
+        npc_b.weapon_in_inventory = Some(MeleeWeaponAsset::preset_two_handed_instrument_weapon(
+            "guitar", "Explorer",
+        ));
         npc_b.weapon_drawn_in_hand = true;
 
         // NPC A attacks NPC B using the exact same CombatController API (zero player controller!)
-        assert!(npc_a.request_attack(ComboInputKind::LightAttack, &unarmed).is_some());
+        assert!(npc_a
+            .request_attack(ComboInputKind::LightAttack, &unarmed)
+            .is_some());
         npc_a.tick(0.12, &unarmed); // advance into active hitbox frames
         let node = npc_a.active_attack_node(&unarmed).unwrap().clone();
         assert!(node.is_hitbox_active(npc_a.node_elapsed_s));
@@ -1469,7 +1659,9 @@ mod tests {
         assert!(dmg < node.base_damage);
 
         // NPC B counter-attacks with weapon combo
-        assert!(npc_b.request_attack(ComboInputKind::LightAttack, &weapon).is_some());
+        assert!(npc_b
+            .request_attack(ComboInputKind::LightAttack, &weapon)
+            .is_some());
         assert!(npc_b.active_attack_node(&weapon).is_some());
     }
 
@@ -1492,6 +1684,9 @@ mod tests {
         let legacy_kick = ctrl
             .request_attack(ComboInputKind::KickOrSpecial, &graph)
             .expect("legacy kick must start");
-        assert_ne!(punch, legacy_kick, "Legacy graph KickOrSpecial must not alias LightAttack");
+        assert_ne!(
+            punch, legacy_kick,
+            "Legacy graph KickOrSpecial must not alias LightAttack"
+        );
     }
 }

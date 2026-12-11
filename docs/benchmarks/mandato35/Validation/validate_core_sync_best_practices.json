@@ -1,0 +1,120 @@
+{
+  "khronos_validation_enables_env": null,
+  "steps": [
+    {
+      "cycle": 0,
+      "release": {
+        "accel_bytes": 0,
+        "mesh_bytes": 0,
+        "meshes_evicted": 0
+      },
+      "scene": "characters",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier2_MaterialOnly",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 3420.12109375
+    },
+    {
+      "cycle": 0,
+      "release": {
+        "accel_bytes": 2129960656,
+        "mesh_bytes": 9841494,
+        "meshes_evicted": 75
+      },
+      "scene": "village",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier0_SteadyState",
+        "Tier4_SharedBlasBuild",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 2980.43359375
+    },
+    {
+      "cycle": 0,
+      "release": {
+        "accel_bytes": 1971325824,
+        "mesh_bytes": 14870402,
+        "meshes_evicted": 59
+      },
+      "scene": "industrial_product",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier2_MaterialOnly",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 4048.37109375
+    },
+    {
+      "cycle": 1,
+      "release": {
+        "accel_bytes": 2503046320,
+        "mesh_bytes": 77958078,
+        "meshes_evicted": 5
+      },
+      "scene": "characters",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier2_MaterialOnly",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 3678.18359375
+    },
+    {
+      "cycle": 1,
+      "release": {
+        "accel_bytes": 2129960656,
+        "mesh_bytes": 9841494,
+        "meshes_evicted": 75
+      },
+      "scene": "village",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier0_SteadyState",
+        "Tier4_SharedBlasBuild",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 3236.43359375
+    },
+    {
+      "cycle": 1,
+      "release": {
+        "accel_bytes": 1971325824,
+        "mesh_bytes": 14870402,
+        "meshes_evicted": 59
+      },
+      "scene": "industrial_product",
+      "tiers_observed": [
+        "Tier4_SharedBlasBuild",
+        "Tier0_SteadyState",
+        "Tier2_MaterialOnly",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate",
+        "Tier3_TlasOnlyUpdate"
+      ],
+      "vram_mib": 4048.37109375
+    }
+  ],
+  "tag": "core_sync_best_practices",
+  "validation_counts_err_warn_perf": [
+    0,
+    0,
+    27
+  ],
+  "validation_layers_active": true
+}

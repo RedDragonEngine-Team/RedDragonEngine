@@ -14,7 +14,10 @@ use glam::{Quat, Vec3};
 pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
     // A. Generate & upload high-resolution PBR textures (Albedo + Normal + Metallic/Roughness)
     let workspace_root = crate::packager::resolve_workspace_root();
-    let tex_dir = workspace_root.join("assets").join("textures").join("victorian");
+    let tex_dir = workspace_root
+        .join("assets")
+        .join("textures")
+        .join("victorian");
     let pbr_sets = ensure_victorian_textures(&tex_dir);
 
     {
@@ -145,7 +148,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [25.0, 0.5, 25.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [25.0, 0.5, 25.0],
+            },
             ..Default::default()
         },
     );
@@ -153,30 +158,118 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
     // D. Enclosed Victorian Hallway Architecture (Lower Carved Wainscoting + Upper Damask Wallpaper + Ceiling)
     let wall_blocks: [(&str, Vec3, Vec3, &str, bool); 14] = [
         // Lower carved mahogany wainscoting (0..1.45m)
-        ("Wainscot_Left", Vec3::new(-5.05, 0.72, 0.0), Vec3::new(0.32, 1.45, 14.0), "vic_wainscoting", true),
-        ("Wainscot_Right", Vec3::new(5.05, 0.72, 0.0), Vec3::new(0.32, 1.45, 14.0), "vic_wainscoting", true),
-        ("Wainscot_Back", Vec3::new(0.0, 0.72, -6.8), Vec3::new(10.5, 1.45, 0.32), "vic_wainscoting", true),
-        ("Wainscot_Front", Vec3::new(0.0, 0.72, 6.8), Vec3::new(10.5, 1.45, 0.32), "vic_wainscoting", true),
+        (
+            "Wainscot_Left",
+            Vec3::new(-5.05, 0.72, 0.0),
+            Vec3::new(0.32, 1.45, 14.0),
+            "vic_wainscoting",
+            true,
+        ),
+        (
+            "Wainscot_Right",
+            Vec3::new(5.05, 0.72, 0.0),
+            Vec3::new(0.32, 1.45, 14.0),
+            "vic_wainscoting",
+            true,
+        ),
+        (
+            "Wainscot_Back",
+            Vec3::new(0.0, 0.72, -6.8),
+            Vec3::new(10.5, 1.45, 0.32),
+            "vic_wainscoting",
+            true,
+        ),
+        (
+            "Wainscot_Front",
+            Vec3::new(0.0, 0.72, 6.8),
+            Vec3::new(10.5, 1.45, 0.32),
+            "vic_wainscoting",
+            true,
+        ),
         // Upper decaying crimson damask wallpaper (1.45..5.1m)
-        ("Wallpaper_Left", Vec3::new(-5.15, 3.28, 0.0), Vec3::new(0.32, 3.65, 14.0), "vic_wallpaper", true),
-        ("Wallpaper_Right", Vec3::new(5.15, 3.28, 0.0), Vec3::new(0.32, 3.65, 14.0), "vic_wallpaper", true),
-        ("Wallpaper_Back", Vec3::new(0.0, 3.28, -6.88), Vec3::new(10.6, 3.65, 0.32), "vic_wallpaper", true),
-        ("Wallpaper_Front", Vec3::new(0.0, 3.28, 6.88), Vec3::new(10.6, 3.65, 0.32), "vic_wallpaper", true),
+        (
+            "Wallpaper_Left",
+            Vec3::new(-5.15, 3.28, 0.0),
+            Vec3::new(0.32, 3.65, 14.0),
+            "vic_wallpaper",
+            true,
+        ),
+        (
+            "Wallpaper_Right",
+            Vec3::new(5.15, 3.28, 0.0),
+            Vec3::new(0.32, 3.65, 14.0),
+            "vic_wallpaper",
+            true,
+        ),
+        (
+            "Wallpaper_Back",
+            Vec3::new(0.0, 3.28, -6.88),
+            Vec3::new(10.6, 3.65, 0.32),
+            "vic_wallpaper",
+            true,
+        ),
+        (
+            "Wallpaper_Front",
+            Vec3::new(0.0, 3.28, 6.88),
+            Vec3::new(10.6, 3.65, 0.32),
+            "vic_wallpaper",
+            true,
+        ),
         // Dark mahogany chair-rail & crown molding strips
-        ("ChairRail_Left", Vec3::new(-4.92, 1.46, 0.0), Vec3::new(0.14, 0.10, 13.8), "vic_dark_oak", false),
-        ("ChairRail_Right", Vec3::new(4.92, 1.46, 0.0), Vec3::new(0.14, 0.10, 13.8), "vic_dark_oak", false),
-        ("CrownMold_Left", Vec3::new(-4.88, 4.92, 0.0), Vec3::new(0.24, 0.22, 13.8), "vic_dark_oak", false),
-        ("CrownMold_Right", Vec3::new(4.88, 4.92, 0.0), Vec3::new(0.24, 0.22, 13.8), "vic_dark_oak", false),
+        (
+            "ChairRail_Left",
+            Vec3::new(-4.92, 1.46, 0.0),
+            Vec3::new(0.14, 0.10, 13.8),
+            "vic_dark_oak",
+            false,
+        ),
+        (
+            "ChairRail_Right",
+            Vec3::new(4.92, 1.46, 0.0),
+            Vec3::new(0.14, 0.10, 13.8),
+            "vic_dark_oak",
+            false,
+        ),
+        (
+            "CrownMold_Left",
+            Vec3::new(-4.88, 4.92, 0.0),
+            Vec3::new(0.24, 0.22, 13.8),
+            "vic_dark_oak",
+            false,
+        ),
+        (
+            "CrownMold_Right",
+            Vec3::new(4.88, 4.92, 0.0),
+            Vec3::new(0.24, 0.22, 13.8),
+            "vic_dark_oak",
+            false,
+        ),
         // Coffered dark wood ceiling
-        ("Mansion_Ceiling", Vec3::new(0.0, 5.12, 0.0), Vec3::new(10.8, 0.24, 14.2), "vic_dark_oak", false),
+        (
+            "Mansion_Ceiling",
+            Vec3::new(0.0, 5.12, 0.0),
+            Vec3::new(10.8, 0.24, 14.2),
+            "vic_dark_oak",
+            false,
+        ),
         // Blood-stained ornate Persian carpet runner
-        ("Mansion_Carpet_Runner", Vec3::new(0.0, 0.015, 0.0), Vec3::new(2.45, 0.02, 12.6), "vic_carpet", false),
+        (
+            "Mansion_Carpet_Runner",
+            Vec3::new(0.0, 0.015, 0.0),
+            Vec3::new(2.45, 0.02, 12.6),
+            "vic_carpet",
+            false,
+        ),
     ];
 
     for (name, pos, scale, mat, add_col) in wall_blocks {
         let mut ent = Entity::new(name)
             .with_class("StaticMeshActor")
-            .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale })
+            .with_transform(Transform {
+                position: pos,
+                rotation: Quat::IDENTITY,
+                scale,
+            })
             .with_mesh("cube", mat);
         if !add_col {
             ent = ent.with_tag("NoCollision");
@@ -214,7 +307,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [0.42, 2.5, 0.42] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [0.42, 2.5, 0.42],
+                    },
                     ..Default::default()
                 },
             );
@@ -271,7 +366,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.48, 1.2, 1.35] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.48, 1.2, 1.35],
+            },
             ..Default::default()
         },
     );
@@ -304,7 +401,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.38, 1.2, 0.28] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.38, 1.2, 0.28],
+            },
             ..Default::default()
         },
     );
@@ -326,7 +425,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.34, 1.5, 1.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.34, 1.5, 1.0],
+            },
             ..Default::default()
         },
     );
@@ -403,23 +504,51 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
 
     // L. Wall Sconces (4) with Emissive Flames
     let sconce_specs = [
-        ("Sconce_L1", Vec3::new(-4.95, 2.45, 5.1), std::f32::consts::FRAC_PI_2, Vec3::new(-4.75, 2.69, 5.1)),
-        ("Sconce_L2", Vec3::new(-4.95, 2.45, -1.8), std::f32::consts::FRAC_PI_2, Vec3::new(-4.75, 2.69, -1.8)),
-        ("Sconce_R1", Vec3::new(4.95, 2.45, 3.6), -std::f32::consts::FRAC_PI_2, Vec3::new(4.75, 2.69, 3.6)),
-        ("Sconce_R2", Vec3::new(4.95, 2.45, -3.6), -std::f32::consts::FRAC_PI_2, Vec3::new(4.75, 2.69, -3.6)),
+        (
+            "Sconce_L1",
+            Vec3::new(-4.95, 2.45, 5.1),
+            std::f32::consts::FRAC_PI_2,
+            Vec3::new(-4.75, 2.69, 5.1),
+        ),
+        (
+            "Sconce_L2",
+            Vec3::new(-4.95, 2.45, -1.8),
+            std::f32::consts::FRAC_PI_2,
+            Vec3::new(-4.75, 2.69, -1.8),
+        ),
+        (
+            "Sconce_R1",
+            Vec3::new(4.95, 2.45, 3.6),
+            -std::f32::consts::FRAC_PI_2,
+            Vec3::new(4.75, 2.69, 3.6),
+        ),
+        (
+            "Sconce_R2",
+            Vec3::new(4.95, 2.45, -3.6),
+            -std::f32::consts::FRAC_PI_2,
+            Vec3::new(4.75, 2.69, -3.6),
+        ),
     ];
     for (name, pos, yaw, fpos) in sconce_specs {
         app.ctx.world.write().spawn(
             Entity::new(name)
                 .with_class("StaticMeshActor")
-                .with_transform(Transform { position: pos, rotation: Quat::from_rotation_y(yaw), scale: Vec3::ONE })
+                .with_transform(Transform {
+                    position: pos,
+                    rotation: Quat::from_rotation_y(yaw),
+                    scale: Vec3::ONE,
+                })
                 .with_mesh("vic_wall_sconce", "mansion_gold")
                 .with_tag("NoCollision"),
         );
         app.ctx.world.write().spawn(
             Entity::new(format!("{}_Flame", name))
                 .with_class("StaticMeshActor")
-                .with_transform(Transform { position: fpos, rotation: Quat::IDENTITY, scale: Vec3::new(0.04, 0.08, 0.04) })
+                .with_transform(Transform {
+                    position: fpos,
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(0.04, 0.08, 0.04),
+                })
                 .with_mesh("sphere", "vic_candle_flame")
                 .with_tag("NoCollision"),
         );
@@ -427,14 +556,33 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
 
     // M. Furniture (Save Table, Key Pedestal, Supply Crate) with Physics Colliders
     for (name, pos, scale, mat) in [
-        ("Hallway_Table", Vec3::new(-3.4, 0.45, -1.2), Vec3::new(1.1, 0.9, 1.8), "vic_dark_oak"),
-        ("Key_Pedestal", Vec3::new(3.6, 0.55, -5.2), Vec3::new(0.68, 1.1, 0.68), "vic_stone"),
-        ("Supply_Crate", Vec3::new(-3.8, 0.4, 3.8), Vec3::new(0.82, 0.8, 0.82), "vic_dark_oak"),
+        (
+            "Hallway_Table",
+            Vec3::new(-3.4, 0.45, -1.2),
+            Vec3::new(1.1, 0.9, 1.8),
+            "vic_dark_oak",
+        ),
+        (
+            "Key_Pedestal",
+            Vec3::new(3.6, 0.55, -5.2),
+            Vec3::new(0.68, 1.1, 0.68),
+            "vic_stone",
+        ),
+        (
+            "Supply_Crate",
+            Vec3::new(-3.8, 0.4, 3.8),
+            Vec3::new(0.82, 0.8, 0.82),
+            "vic_dark_oak",
+        ),
     ] {
         let eid = app.ctx.world.write().spawn(
             Entity::new(name)
                 .with_class("StaticMeshActor")
-                .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale })
+                .with_transform(Transform {
+                    position: pos,
+                    rotation: Quat::IDENTITY,
+                    scale,
+                })
                 .with_mesh("cube", mat),
         );
         app.physics.add_body(
@@ -443,7 +591,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [scale.x * 0.5, scale.y * 0.5, scale.z * 0.5] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [scale.x * 0.5, scale.y * 0.5, scale.z * 0.5],
+                },
                 ..Default::default()
             },
         );
@@ -464,7 +614,9 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.92, 1.42, 0.12] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.92, 1.42, 0.12],
+            },
             ..Default::default()
         },
     );
@@ -620,38 +772,40 @@ pub fn build_victorian_horror_mansion(app: &mut EditorApp) {
     );
 
     // P. Atmospheric Niagara Particles (Slow drifting horror dust + rising fireplace embers)
-    app.niagara.add_emitter(engine_render::particles::ParticleEmitterConfig {
-        name: "NS_VictorianDust".into(),
-        position: Vec3::new(0.0, 2.1, -0.8),
-        spawn_rate: 16.0,
-        max_particles: 120,
-        lifetime: 5.5,
-        initial_velocity: Vec3::new(0.04, -0.05, 0.02),
-        velocity_spread: Vec3::new(0.22, 0.14, 0.35),
-        gravity: Vec3::new(0.0, -0.01, 0.0),
-        drag: 0.65,
-        start_size: 0.045,
-        end_size: 0.015,
-        start_color: [0.78, 0.74, 0.68, 0.35],
-        end_color: [0.45, 0.48, 0.58, 0.0],
-        active: true,
-    });
-    app.niagara.add_emitter(engine_render::particles::ParticleEmitterConfig {
-        name: "NS_FireplaceEmbers".into(),
-        position: Vec3::new(-4.45, 0.35, 1.8),
-        spawn_rate: 22.0,
-        max_particles: 90,
-        lifetime: 1.9,
-        initial_velocity: Vec3::new(0.18, 0.95, 0.0),
-        velocity_spread: Vec3::new(0.25, 0.35, 0.35),
-        gravity: Vec3::new(0.0, 0.25, 0.0),
-        drag: 0.4,
-        start_size: 0.06,
-        end_size: 0.01,
-        start_color: [1.0, 0.48, 0.10, 0.95],
-        end_color: [0.35, 0.05, 0.02, 0.0],
-        active: true,
-    });
+    app.niagara
+        .add_emitter(engine_render::particles::ParticleEmitterConfig {
+            name: "NS_VictorianDust".into(),
+            position: Vec3::new(0.0, 2.1, -0.8),
+            spawn_rate: 16.0,
+            max_particles: 120,
+            lifetime: 5.5,
+            initial_velocity: Vec3::new(0.04, -0.05, 0.02),
+            velocity_spread: Vec3::new(0.22, 0.14, 0.35),
+            gravity: Vec3::new(0.0, -0.01, 0.0),
+            drag: 0.65,
+            start_size: 0.045,
+            end_size: 0.015,
+            start_color: [0.78, 0.74, 0.68, 0.35],
+            end_color: [0.45, 0.48, 0.58, 0.0],
+            active: true,
+        });
+    app.niagara
+        .add_emitter(engine_render::particles::ParticleEmitterConfig {
+            name: "NS_FireplaceEmbers".into(),
+            position: Vec3::new(-4.45, 0.35, 1.8),
+            spawn_rate: 22.0,
+            max_particles: 90,
+            lifetime: 1.9,
+            initial_velocity: Vec3::new(0.18, 0.95, 0.0),
+            velocity_spread: Vec3::new(0.25, 0.35, 0.35),
+            gravity: Vec3::new(0.0, 0.25, 0.0),
+            drag: 0.4,
+            start_size: 0.06,
+            end_size: 0.01,
+            start_color: [1.0, 0.48, 0.10, 0.95],
+            end_color: [0.35, 0.05, 0.02, 0.0],
+            active: true,
+        });
 
     // Q. Oppressive Horror Post-Processing & Fog Settings
     if let Some(r) = app.renderer.as_mut() {

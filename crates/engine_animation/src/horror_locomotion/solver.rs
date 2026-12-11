@@ -75,7 +75,11 @@ impl TurnInPlaceSolver {
             // While walking/running, smoothly align root yaw toward movement/facing direction
             self.active_turn = None;
             let diff = wrap_angle_deg(desired_yaw_deg - self.root_yaw_deg);
-            let turn_rate = if profile.clumsy_stepped_turn { 145.0 } else { 240.0 };
+            let turn_rate = if profile.clumsy_stepped_turn {
+                145.0
+            } else {
+                240.0
+            };
             let step = diff.clamp(-turn_rate * dt, turn_rate * dt);
             self.root_yaw_deg = wrap_angle_deg(self.root_yaw_deg + step);
             self.root_yaw_offset_deg = wrap_angle_deg(desired_yaw_deg - self.root_yaw_deg);
@@ -126,7 +130,12 @@ impl TurnInPlaceSolver {
         self.head_anticipation_deg = (self.root_yaw_offset_deg * 0.65).clamp(-58.0, 58.0);
     }
 
-    fn start_turn(&mut self, kind: TurnInPlaceKind, duration: f32, events: &mut Vec<LocomotionEvent>) {
+    fn start_turn(
+        &mut self,
+        kind: TurnInPlaceKind,
+        duration: f32,
+        events: &mut Vec<LocomotionEvent>,
+    ) {
         self.active_turn = Some(kind);
         self.turn_elapsed = 0.0;
         self.turn_duration = duration.max(0.1);
@@ -194,23 +203,28 @@ impl DistanceAndWarpingState {
         } else {
             (speed / profile.reference_cycle_speed.max(0.25)).clamp(0.32, 1.35)
         };
-        let limp_mod = 1.0 - profile.limp_asymmetry * (self.matched_anim_phase * TAU).sin().max(0.0) * 0.45;
+        let limp_mod =
+            1.0 - profile.limp_asymmetry * (self.matched_anim_phase * TAU).sin().max(0.0) * 0.45;
         self.stride_scale = base_stride * limp_mod;
 
         // Distance-Matched phase progression:
         // advancing phase by `step_dist / effective_stride_length` guarantees feet travel at exact ground speed!
         match state {
             HeavyLocomotionState::Start => {
-                self.matched_anim_phase =
-                    (self.distance_traveled_in_state / profile.start_distance_m.max(0.1)).clamp(0.0, 1.0);
+                self.matched_anim_phase = (self.distance_traveled_in_state
+                    / profile.start_distance_m.max(0.1))
+                .clamp(0.0, 1.0);
             }
             HeavyLocomotionState::Stop => {
                 let ref_stop = profile.start_distance_m.max(0.25);
-                self.matched_anim_phase = (1.0 - (self.predicted_stop_distance / ref_stop)).clamp(0.0, 1.0);
+                self.matched_anim_phase =
+                    (1.0 - (self.predicted_stop_distance / ref_stop)).clamp(0.0, 1.0);
             }
             HeavyLocomotionState::MoveLoop | HeavyLocomotionState::Pivot => {
-                let eff_stride = (profile.reference_stride_length * self.stride_scale.max(0.25)).max(0.15);
-                self.matched_anim_phase = (self.matched_anim_phase + step_dist / eff_stride).fract();
+                let eff_stride =
+                    (profile.reference_stride_length * self.stride_scale.max(0.25)).max(0.15);
+                self.matched_anim_phase =
+                    (self.matched_anim_phase + step_dist / eff_stride).fract();
             }
             HeavyLocomotionState::Idle | HeavyLocomotionState::TurnInPlace(_) => {}
         }
@@ -218,7 +232,8 @@ impl DistanceAndWarpingState {
         // Orientation Warping: angle between travel vector and root yaw
         if speed > 0.12 {
             let move_yaw_deg = velocity.x.atan2(velocity.z).to_degrees();
-            self.orientation_warp_deg = wrap_angle_deg(move_yaw_deg - root_yaw_deg).clamp(-65.0, 65.0);
+            self.orientation_warp_deg =
+                wrap_angle_deg(move_yaw_deg - root_yaw_deg).clamp(-65.0, 65.0);
         } else {
             self.orientation_warp_deg *= (1.0 - dt * 8.0).clamp(0.0, 1.0);
         }
@@ -231,12 +246,17 @@ impl DistanceAndWarpingState {
             * profile.accel_pitch_lean_deg;
         self.pitch_lean_deg += (target_pitch - self.pitch_lean_deg) * (dt * 6.0).clamp(0.0, 1.0);
 
-        let yaw_rate = if dt > 1e-4 { wrap_angle_deg(root_yaw_deg - prev_root_yaw_deg) / dt } else { 0.0 };
+        let yaw_rate = if dt > 1e-4 {
+            wrap_angle_deg(root_yaw_deg - prev_root_yaw_deg) / dt
+        } else {
+            0.0
+        };
         let target_bank = (yaw_rate / 140.0).clamp(-1.0, 1.0) * profile.turn_bank_lean_deg;
         self.bank_lean_deg += (target_bank - self.bank_lean_deg) * (dt * 6.0).clamp(0.0, 1.0);
 
         let lag_diff = wrap_angle_deg(root_yaw_deg - self.lagged_torso_yaw_deg);
-        self.lagged_torso_yaw_deg =
-            wrap_angle_deg(self.lagged_torso_yaw_deg + lag_diff * (profile.torso_lag_speed * dt).clamp(0.0, 1.0));
+        self.lagged_torso_yaw_deg = wrap_angle_deg(
+            self.lagged_torso_yaw_deg + lag_diff * (profile.torso_lag_speed * dt).clamp(0.0, 1.0),
+        );
     }
 }

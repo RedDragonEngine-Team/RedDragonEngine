@@ -64,14 +64,22 @@ pub fn resolve_vehicle_motion_limited(
         direction * (h.distance - 0.06).clamp(0.0, distance)
     });
     if let Some(target) = hit.as_ref().and_then(|h| h.entity) {
-        let blocked_fraction = (1.0 - resolved_motion.length() / impact_reference_distance.max(distance))
-            .clamp(0.0, 1.0);
+        let blocked_fraction = (1.0
+            - resolved_motion.length() / impact_reference_distance.max(distance))
+        .clamp(0.0, 1.0);
         if blocked_fraction > 0.0 {
-            if let Some((target_mass, target_velocity)) = physics.dynamic_body_mass_and_velocity(target) {
+            if let Some((target_mass, target_velocity)) =
+                physics.dynamic_body_mass_and_velocity(target)
+            {
                 let vehicle_mass = spec.effective_mass_kg();
                 let reduced_mass = vehicle_mass * target_mass / (vehicle_mass + target_mass);
-                let relative_speed = (incoming_velocity - target_velocity).dot(direction).max(0.0);
-                physics.apply_impulse(target, direction * (reduced_mass * relative_speed * blocked_fraction));
+                let relative_speed = (incoming_velocity - target_velocity)
+                    .dot(direction)
+                    .max(0.0);
+                physics.apply_impulse(
+                    target,
+                    direction * (reduced_mass * relative_speed * blocked_fraction),
+                );
             }
         }
     }
@@ -93,9 +101,14 @@ pub fn vehicle_capsule_sweep_toi(
     capsule_height: f32,
 ) -> Option<f32> {
     let distance = requested_motion.length();
-    if !from.is_finite() || !requested_motion.is_finite() || !rotation.is_finite()
-        || !capsule_foot.is_finite() || !distance.is_finite() || distance <= 1e-4
-        || capsule_radius <= 0.0 || capsule_height <= capsule_radius * 2.0
+    if !from.is_finite()
+        || !requested_motion.is_finite()
+        || !rotation.is_finite()
+        || !capsule_foot.is_finite()
+        || !distance.is_finite()
+        || distance <= 1e-4
+        || capsule_radius <= 0.0
+        || capsule_height <= capsule_radius * 2.0
     {
         return None;
     }
@@ -225,7 +238,11 @@ pub struct VehicleSpec {
 impl VehicleSpec {
     pub fn collision_center(&self, origin: Vec3, rotation: Quat) -> Vec3 {
         match self.collision_center_local_m.map(Vec3::from_array) {
-            Some(center) if center.is_finite() && rotation.is_finite() && rotation.length_squared() > 1e-8 => {
+            Some(center)
+                if center.is_finite()
+                    && rotation.is_finite()
+                    && rotation.length_squared() > 1e-8 =>
+            {
                 origin + rotation.normalize() * center
             }
             _ => origin + Vec3::Y * (self.collision_half_extents().y + 0.05),
@@ -459,12 +476,20 @@ pub fn apply_vehicle_suspension_forces(
     let max_support_n = asset.mass_kg * 8.0 * 9.80665;
     for (index, wheel) in asset.wheels.iter().enumerate() {
         let rest = wheel.suspension_rest.max(0.0);
-        let compression = compression_samples.get(index).copied()
-            .filter(|value| value.is_finite()).unwrap_or(0.0).clamp(0.0, rest);
-        if compression > 1e-4 { grounded += 1; }
+        let compression = compression_samples
+            .get(index)
+            .copied()
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+            .clamp(0.0, rest);
+        if compression > 1e-4 {
+            grounded += 1;
+        }
         let compression_speed = if history_valid {
             (compression - state.suspension_compressions[index]) / dt
-        } else { 0.0 };
+        } else {
+            0.0
+        };
         let spring = wheel.suspension_stiffness.max(0.0) * compression;
         let damper = wheel.suspension_damping.max(0.0) * compression_speed;
         support_n = (support_n + (spring + damper).max(0.0)).min(max_support_n);
@@ -476,10 +501,16 @@ pub fn apply_vehicle_suspension_forces(
     state.position[1] += vertical_velocity * dt;
     state.grounded = grounded > 0;
     state.suspension_compressions.clear();
-    state.suspension_compressions.extend(asset.wheels.iter().enumerate().map(|(index, wheel)| {
-        compression_samples.get(index).copied().filter(|value| value.is_finite())
-            .unwrap_or(0.0).clamp(0.0, wheel.suspension_rest.max(0.0))
-    }));
+    state
+        .suspension_compressions
+        .extend(asset.wheels.iter().enumerate().map(|(index, wheel)| {
+            compression_samples
+                .get(index)
+                .copied()
+                .filter(|value| value.is_finite())
+                .unwrap_or(0.0)
+                .clamp(0.0, wheel.suspension_rest.max(0.0))
+        }));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -523,23 +554,27 @@ pub fn sample_vehicle_suspension_compression(
     mut raycast_down: impl FnMut(Vec3, f32) -> Option<f32>,
 ) -> Vec<f32> {
     let count = asset.wheels.len().max(1) as f32;
-    asset.wheels.iter().map(|wheel| {
-        let radius = wheel.radius.max(0.05);
-        let rest = wheel.suspension_rest.max(0.0);
-        let stiffness = wheel.suspension_stiffness.max(1.0);
-        let static_load = (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness)
-            .clamp(0.0, rest);
-        let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
-        let ray_origin = anchor + Vec3::Y * rest;
-        let ray_length = rest + radius * 2.0;
-        let Some(hit_distance) = raycast_down(ray_origin, ray_length)
-            .filter(|distance| distance.is_finite() && *distance >= 0.0)
-        else {
-            return 0.0;
-        };
-        let neutral_distance = rest + radius;
-        (static_load + neutral_distance - hit_distance).clamp(0.0, rest)
-    }).collect()
+    asset
+        .wheels
+        .iter()
+        .map(|wheel| {
+            let radius = wheel.radius.max(0.05);
+            let rest = wheel.suspension_rest.max(0.0);
+            let stiffness = wheel.suspension_stiffness.max(1.0);
+            let static_load =
+                (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness).clamp(0.0, rest);
+            let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
+            let ray_origin = anchor + Vec3::Y * rest;
+            let ray_length = rest + radius * 2.0;
+            let Some(hit_distance) = raycast_down(ray_origin, ray_length)
+                .filter(|distance| distance.is_finite() && *distance >= 0.0)
+            else {
+                return 0.0;
+            };
+            let neutral_distance = rest + radius;
+            (static_load + neutral_distance - hit_distance).clamp(0.0, rest)
+        })
+        .collect()
 }
 
 /// Batched physics-backed version of [`sample_vehicle_suspension_compression`].
@@ -551,24 +586,37 @@ pub fn sample_vehicle_suspension_from_physics(
     vehicle_rotation: Quat,
     physics: &mut PhysicsWorld,
 ) -> Vec<f32> {
-    let rays = asset.wheels.iter().map(|wheel| {
-        let radius = wheel.radius.max(0.05);
-        let rest = wheel.suspension_rest.max(0.0);
-        let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
-        (anchor + Vec3::Y * rest, Vec3::NEG_Y, rest + radius * 2.0)
-    }).collect::<Vec<_>>();
+    let rays = asset
+        .wheels
+        .iter()
+        .map(|wheel| {
+            let radius = wheel.radius.max(0.05);
+            let rest = wheel.suspension_rest.max(0.0);
+            let anchor = vehicle_position + vehicle_rotation * Vec3::from_array(wheel.local_pos);
+            (anchor + Vec3::Y * rest, Vec3::NEG_Y, rest + radius * 2.0)
+        })
+        .collect::<Vec<_>>();
     let hits = physics.raycast_closest_batch(&rays, Some(vehicle_id));
     let count = asset.wheels.len().max(1) as f32;
-    asset.wheels.iter().zip(hits).map(|(wheel, hit)| {
-        let radius = wheel.radius.max(0.05);
-        let rest = wheel.suspension_rest.max(0.0);
-        let stiffness = wheel.suspension_stiffness.max(1.0);
-        let static_load = (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness).clamp(0.0, rest);
-        let Some(hit_distance) = hit.map(|hit| hit.distance).filter(|distance| distance.is_finite() && *distance >= 0.0) else {
-            return 0.0;
-        };
-        (static_load + rest + radius - hit_distance).clamp(0.0, rest)
-    }).collect()
+    asset
+        .wheels
+        .iter()
+        .zip(hits)
+        .map(|(wheel, hit)| {
+            let radius = wheel.radius.max(0.05);
+            let rest = wheel.suspension_rest.max(0.0);
+            let stiffness = wheel.suspension_stiffness.max(1.0);
+            let static_load =
+                (asset.mass_kg.max(0.0) * 9.80665 / count / stiffness).clamp(0.0, rest);
+            let Some(hit_distance) = hit
+                .map(|hit| hit.distance)
+                .filter(|distance| distance.is_finite() && *distance >= 0.0)
+            else {
+                return 0.0;
+            };
+            (static_load + rest + radius - hit_distance).clamp(0.0, rest)
+        })
+        .collect()
 }
 
 /// Estimates chassis pitch and roll from the terrain sampled at the configured
@@ -690,7 +738,11 @@ pub enum VehicleSimLod {
 /// Selects Simulation LOD with hysteresis to prevent oscillation.
 pub fn select_vehicle_sim_lod(distance_m: f32, current: VehicleSimLod) -> VehicleSimLod {
     let h = 5.0; // 5m hysteresis band
-    let distance_m = if distance_m.is_finite() { distance_m.max(0.0) } else { f32::INFINITY };
+    let distance_m = if distance_m.is_finite() {
+        distance_m.max(0.0)
+    } else {
+        f32::INFINITY
+    };
     match current {
         VehicleSimLod::Full if distance_m < 60.0 + h => VehicleSimLod::Full,
         VehicleSimLod::Simplified if distance_m >= 60.0 - h && distance_m < 160.0 + h => {
@@ -748,7 +800,14 @@ pub struct TrafficObservation {
 
 impl Default for TrafficObservation {
     fn default() -> Self {
-        Self { lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: None, stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true }
+        Self {
+            lead_distance_m: None,
+            lead_speed_mps: 0.0,
+            speed_limit_mps: None,
+            stop_line_distance_m: None,
+            signal: TrafficSignalState::Green,
+            has_right_of_way: true,
+        }
     }
 }
 
@@ -766,52 +825,81 @@ impl TrafficAgent {
     /// Backward-compatible observation adapter for simple lead-gap and red-light callers.
     pub fn step_ai(&mut self, lead_distance_m: Option<f32>, red_light_ahead: bool, dt: f32) {
         let current_speed = self.state.forward_speed.max(0.0);
-        let signal = if red_light_ahead { TrafficSignalState::Red } else { TrafficSignalState::Green };
-        self.step_ai_with_observation(TrafficObservation {
-            lead_distance_m,
-            lead_speed_mps: 0.0,
-            speed_limit_mps: None,
-            stop_line_distance_m: red_light_ahead.then_some(self.safe_distance_m.max(1.0) + current_speed * 0.6),
-            signal,
-            has_right_of_way: true,
-        }, dt);
+        let signal = if red_light_ahead {
+            TrafficSignalState::Red
+        } else {
+            TrafficSignalState::Green
+        };
+        self.step_ai_with_observation(
+            TrafficObservation {
+                lead_distance_m,
+                lead_speed_mps: 0.0,
+                speed_limit_mps: None,
+                stop_line_distance_m: red_light_ahead
+                    .then_some(self.safe_distance_m.max(1.0) + current_speed * 0.6),
+                signal,
+                has_right_of_way: true,
+            },
+            dt,
+        );
     }
 
     /// IDM car following with profile-based reaction time, posted speed limits,
     /// traffic signals, stop controls and explicit junction right-of-way.
     pub fn step_ai_with_observation(&mut self, observation: TrafficObservation, dt_s: f32) {
         let dt = dt_s.clamp(0.0, 0.1);
-        if dt <= 0.0 { return; }
-        let (reaction_s, accel_max, comfortable_brake, desired_speed_mult): (f32, f32, f32, f32) = match self.profile {
-            TrafficBehaviorProfile::Cautious => (1.55, 1.6, 4.5, 0.78),
-            TrafficBehaviorProfile::Normal => (1.05, 2.0, 6.0, 1.0),
-            TrafficBehaviorProfile::Aggressive => (0.65, 3.2, 8.5, 1.08),
-            TrafficBehaviorProfile::Emergency => (0.45, 4.0, 9.5, 1.15),
-        };
+        if dt <= 0.0 {
+            return;
+        }
+        let (reaction_s, accel_max, comfortable_brake, desired_speed_mult): (f32, f32, f32, f32) =
+            match self.profile {
+                TrafficBehaviorProfile::Cautious => (1.55, 1.6, 4.5, 0.78),
+                TrafficBehaviorProfile::Normal => (1.05, 2.0, 6.0, 1.0),
+                TrafficBehaviorProfile::Aggressive => (0.65, 3.2, 8.5, 1.08),
+                TrafficBehaviorProfile::Emergency => (0.45, 4.0, 9.5, 1.15),
+            };
         let speed = self.state.forward_speed.max(0.0);
-        let stop_required = matches!(observation.signal, TrafficSignalState::Red)
-            || !observation.has_right_of_way;
+        let stop_required =
+            matches!(observation.signal, TrafficSignalState::Red) || !observation.has_right_of_way;
         let yellow_requires_stop = if observation.signal == TrafficSignalState::Yellow {
             observation.stop_line_distance_m.unwrap_or(f32::INFINITY)
-                > speed * speed / (2.0_f32 * comfortable_brake).max(0.1_f32) + self.safe_distance_m.max(0.0_f32)
-        } else { false };
+                > speed * speed / (2.0_f32 * comfortable_brake).max(0.1_f32)
+                    + self.safe_distance_m.max(0.0_f32)
+        } else {
+            false
+        };
         let stop_for_signal = stop_required || yellow_requires_stop;
         // A stop control is a zero-speed target. The legacy adapter does not
         // receive changing stop-line distance, so retain braking until stopped.
-        let desired = if stop_for_signal { 0.0 } else {
-            (self.desired_speed_mps.max(0.0) * desired_speed_mult)
-                .min(observation.speed_limit_mps.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(f32::INFINITY))
+        let desired = if stop_for_signal {
+            0.0
+        } else {
+            (self.desired_speed_mps.max(0.0) * desired_speed_mult).min(
+                observation
+                    .speed_limit_mps
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .unwrap_or(f32::INFINITY),
+            )
         };
 
         let mut gap = f32::INFINITY;
         let mut lead_speed = speed;
-        if let Some(d) = observation.lead_distance_m.filter(|d| d.is_finite() && *d >= 0.0) {
+        if let Some(d) = observation
+            .lead_distance_m
+            .filter(|d| d.is_finite() && *d >= 0.0)
+        {
             gap = d.max(0.1);
             lead_speed = observation.lead_speed_mps.max(0.0);
         }
         if stop_for_signal {
-            if let Some(d) = observation.stop_line_distance_m.filter(|d| d.is_finite() && *d >= 0.0) {
-                if d < gap { gap = d.max(0.1); lead_speed = 0.0; }
+            if let Some(d) = observation
+                .stop_line_distance_m
+                .filter(|d| d.is_finite() && *d >= 0.0)
+            {
+                if d < gap {
+                    gap = d.max(0.1);
+                    lead_speed = 0.0;
+                }
             } else {
                 // Conservative compatibility fallback if a caller reports a stop
                 // signal without a stop-line distance.
@@ -820,21 +908,29 @@ impl TrafficAgent {
             }
         }
 
-        let accel = if desired <= 0.01 { -comfortable_brake * 1.5 }
-        else {
+        let accel = if desired <= 0.01 {
+            -comfortable_brake * 1.5
+        } else {
             let free_road = 1.0 - (speed / desired.max(0.1)).powi(4);
             let interaction = if gap.is_finite() {
                 let delta_v = speed - lead_speed;
                 let s0 = self.safe_distance_m.max(0.5);
-                let desired_gap = s0 + speed * reaction_s
-                    + (speed * delta_v / (2.0_f32 * (accel_max * comfortable_brake).sqrt().max(0.1_f32))).max(0.0_f32);
+                let desired_gap = s0
+                    + speed * reaction_s
+                    + (speed * delta_v
+                        / (2.0_f32 * (accel_max * comfortable_brake).sqrt().max(0.1_f32)))
+                    .max(0.0_f32);
                 (desired_gap / gap).powi(2)
-            } else { 0.0 };
+            } else {
+                0.0
+            };
             (accel_max * (free_road - interaction)).clamp(-comfortable_brake * 1.6, accel_max)
         };
         let old_speed = speed;
         self.state.forward_speed = (speed + accel * dt).clamp(0.0, desired.max(speed));
-        if stop_for_signal && gap < 0.4 { self.state.forward_speed = 0.0; }
+        if stop_for_signal && gap < 0.4 {
+            self.state.forward_speed = 0.0;
+        }
         let travel_speed = (old_speed + self.state.forward_speed) * 0.5;
         self.state.position[0] += self.state.yaw.sin() * travel_speed * dt;
         self.state.position[2] += self.state.yaw.cos() * travel_speed * dt;
@@ -948,9 +1044,7 @@ pub struct VehicleAsset {
 
 impl VehicleAsset {
     pub fn driver_seat(&self) -> Option<&VehicleSeat> {
-        self.seats
-            .iter()
-            .find(|seat| seat.kind == SeatKind::Driver)
+        self.seats.iter().find(|seat| seat.kind == SeatKind::Driver)
     }
 
     pub fn from_preset(id: impl Into<String>, kind: VehicleKind) -> Self {
@@ -1350,14 +1444,18 @@ mod tests {
         let asset = VehicleAsset::from_preset("test_sedan", VehicleKind::Sedan);
         let attitude = sample_vehicle_ground_attitude(&asset, 0.0, |x, z| 0.08 * z + 0.04 * x)
             .expect("four-wheel layout provides front, rear and side samples");
-        assert!(attitude.0 > 0.05, "front-up terrain should pitch the chassis up");
+        assert!(
+            attitude.0 > 0.05,
+            "front-up terrain should pitch the chassis up"
+        );
         let roll = attitude.1.expect("four wheels expose a track width");
         assert!(roll.abs() > 0.01, "cross-slope should roll the chassis");
 
-        let rotated = sample_vehicle_ground_attitude(&asset, std::f32::consts::FRAC_PI_2, |x, z| {
-            0.08 * z + 0.04 * x
-        })
-        .unwrap();
+        let rotated =
+            sample_vehicle_ground_attitude(&asset, std::f32::consts::FRAC_PI_2, |x, z| {
+                0.08 * z + 0.04 * x
+            })
+            .unwrap();
         assert!((roll - rotated.0).abs() < 0.01);
         assert!((attitude.0 + rotated.1.unwrap()).abs() < 0.01);
 
@@ -1455,13 +1553,22 @@ mod tests {
         assert!(bus.effective_mass_kg() > sedan.effective_mass_kg() * 5.0);
 
         let mut legacy = serde_json::to_value(&sedan).unwrap();
-        legacy.as_object_mut().unwrap().remove("collision_half_extents_m");
-        legacy.as_object_mut().unwrap().remove("collision_center_local_m");
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("collision_half_extents_m");
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("collision_center_local_m");
         legacy.as_object_mut().unwrap().remove("mass_kg");
         let loaded: VehicleSpec = serde_json::from_value(legacy).unwrap();
         assert_eq!(loaded.collision_half_extents(), sedan_extents);
         assert_eq!(loaded.effective_mass_kg(), sedan.effective_mass_kg());
-        assert_eq!(loaded.collision_center(Vec3::ZERO, Quat::IDENTITY), Vec3::Y * (sedan_extents.y + 0.05));
+        assert_eq!(
+            loaded.collision_center(Vec3::ZERO, Quat::IDENTITY),
+            Vec3::Y * (sedan_extents.y + 0.05)
+        );
     }
 
     #[test]
@@ -1472,9 +1579,20 @@ mod tests {
         let rotation = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let center = spec.collision_center(Vec3::ZERO, rotation);
         assert!((center - Vec3::new(2.0, 0.5, 0.0)).length() < 1e-5);
-        let hit = vehicle_capsule_sweep_toi(&spec, Vec3::ZERO, Vec3::X * 4.0, rotation,
-            Vec3::new(5.0, 0.0, 0.0), 0.3, 1.8).unwrap();
-        assert!(hit < 2.0, "authored forward offset must bring contact closer: {hit}");
+        let hit = vehicle_capsule_sweep_toi(
+            &spec,
+            Vec3::ZERO,
+            Vec3::X * 4.0,
+            rotation,
+            Vec3::new(5.0, 0.0, 0.0),
+            0.3,
+            1.8,
+        )
+        .unwrap();
+        assert!(
+            hit < 2.0,
+            "authored forward offset must bring contact closer: {hit}"
+        );
     }
 
     #[test]
@@ -1493,7 +1611,9 @@ mod tests {
             &RigidBodyDesc {
                 kind: BodyKind::Dynamic,
                 mass: 30.0,
-                shape: ColliderShapeDesc::Box { half_extents: [4.0, 2.0, 0.5] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [4.0, 2.0, 0.5],
+                },
                 ..Default::default()
             },
         );
@@ -1505,15 +1625,27 @@ mod tests {
         };
 
         let (resolved, hit) = resolve_vehicle_motion(
-            &mut physics, vehicle, &spec, &mut state, Vec3::ZERO, Vec3::Z * 5.0, Quat::IDENTITY,
+            &mut physics,
+            vehicle,
+            &spec,
+            &mut state,
+            Vec3::ZERO,
+            Vec3::Z * 5.0,
+            Quat::IDENTITY,
         );
 
         assert_eq!(hit.and_then(|h| h.entity), Some(wall));
-        assert!(resolved.z > 1.8 && resolved.z < 2.0, "unexpected stopped position: {resolved:?}");
+        assert!(
+            resolved.z > 1.8 && resolved.z < 2.0,
+            "unexpected stopped position: {resolved:?}"
+        );
         assert!(state.forward_speed > 0.0 && state.forward_speed < 4.0);
         assert!((state.velocity[2] - state.forward_speed).abs() < 1e-5);
         let (_, crate_velocity) = physics.dynamic_body_mass_and_velocity(wall).unwrap();
-        assert!(crate_velocity.z > 0.0 && crate_velocity.z < 10.0, "unexpected impact response: {crate_velocity:?}");
+        assert!(
+            crate_velocity.z > 0.0 && crate_velocity.z < 10.0,
+            "unexpected impact response: {crate_velocity:?}"
+        );
     }
 
     #[test]
@@ -1527,7 +1659,8 @@ mod tests {
             Vec3::new(0.0, 0.0, 6.0),
             0.36,
             1.78,
-        ).expect("character in vehicle path");
+        )
+        .expect("character in vehicle path");
         assert!(hit > 3.0 && hit < 3.5, "unexpected character TOI: {hit}");
         assert!(vehicle_capsule_sweep_toi(
             &spec,
@@ -1537,14 +1670,18 @@ mod tests {
             Vec3::new(4.0, 0.0, 6.0),
             0.36,
             1.78,
-        ).is_none());
+        )
+        .is_none());
     }
 
     #[test]
     fn vehicle_impact_damage_affects_body_engine_and_wheels() {
         let mut damage = VehicleDamageState::healthy(4);
         damage.apply_impact(3.0);
-        assert_eq!(damage.body_health, 1.0, "sub-threshold impacts should not damage the vehicle");
+        assert_eq!(
+            damage.body_health, 1.0,
+            "sub-threshold impacts should not damage the vehicle"
+        );
 
         damage.apply_impact(20.0);
         assert!((damage.body_health - 0.36).abs() < 1e-5);
@@ -1610,7 +1747,8 @@ mod tests {
         }
         assert!(
             agent.state.forward_speed < 3.0,
-            "Agent must brake for red light: speed={}", agent.state.forward_speed
+            "Agent must brake for red light: speed={}",
+            agent.state.forward_speed
         );
     }
 
@@ -1650,15 +1788,27 @@ mod tests {
                 .map(|i| {
                     let distance = (i % 1_200) as f32;
                     let lod = select_vehicle_sim_lod(distance, VehicleSimLod::Dormant);
-                    TrafficAgent { id: i as u64, desired_speed_mps: 13.8, safe_distance_m: 8.0,
-                        profile: TrafficBehaviorProfile::Normal, sim_lod: lod, state: VehicleState::default() }
-                }).collect();
+                    TrafficAgent {
+                        id: i as u64,
+                        desired_speed_mps: 13.8,
+                        safe_distance_m: 8.0,
+                        profile: TrafficBehaviorProfile::Normal,
+                        sim_lod: lod,
+                        state: VehicleState::default(),
+                    }
+                })
+                .collect();
             let mut lod_counts = [0usize; 5];
             let start = std::time::Instant::now();
             let mut updated = 0usize;
             for agent in &mut agents {
-                let slot = match agent.sim_lod { VehicleSimLod::Full => 0, VehicleSimLod::Simplified => 1,
-                    VehicleSimLod::Kinematic => 2, VehicleSimLod::Logical => 3, VehicleSimLod::Dormant => 4 };
+                let slot = match agent.sim_lod {
+                    VehicleSimLod::Full => 0,
+                    VehicleSimLod::Simplified => 1,
+                    VehicleSimLod::Kinematic => 2,
+                    VehicleSimLod::Logical => 3,
+                    VehicleSimLod::Dormant => 4,
+                };
                 lod_counts[slot] += 1;
                 if agent.sim_lod != VehicleSimLod::Dormant {
                     agent.step_ai_with_observation(TrafficObservation::default(), 1.0 / 60.0);
@@ -1676,40 +1826,85 @@ mod tests {
     #[test]
     fn traffic_idm_respects_speed_limit_lead_vehicle_signal_and_profile() {
         let mut cautious = TrafficAgent {
-            id: 21, desired_speed_mps: 20.0, safe_distance_m: 7.0,
-            profile: TrafficBehaviorProfile::Cautious, sim_lod: VehicleSimLod::Full,
+            id: 21,
+            desired_speed_mps: 20.0,
+            safe_distance_m: 7.0,
+            profile: TrafficBehaviorProfile::Cautious,
+            sim_lod: VehicleSimLod::Full,
             state: VehicleState::default(),
         };
         for _ in 0..120 {
-            cautious.step_ai_with_observation(TrafficObservation {
-                lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
-                stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true,
-            }, 1.0 / 60.0);
+            cautious.step_ai_with_observation(
+                TrafficObservation {
+                    lead_distance_m: None,
+                    lead_speed_mps: 0.0,
+                    speed_limit_mps: Some(5.0),
+                    stop_line_distance_m: None,
+                    signal: TrafficSignalState::Green,
+                    has_right_of_way: true,
+                },
+                1.0 / 60.0,
+            );
         }
-        assert!(cautious.state.forward_speed <= 5.2, "speed limit should constrain cruise speed");
+        assert!(
+            cautious.state.forward_speed <= 5.2,
+            "speed limit should constrain cruise speed"
+        );
         let before = cautious.state.forward_speed;
         for _ in 0..45 {
-            cautious.step_ai_with_observation(TrafficObservation {
-                lead_distance_m: Some(4.0), lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
-                stop_line_distance_m: None, signal: TrafficSignalState::Green, has_right_of_way: true,
-            }, 1.0 / 60.0);
+            cautious.step_ai_with_observation(
+                TrafficObservation {
+                    lead_distance_m: Some(4.0),
+                    lead_speed_mps: 0.0,
+                    speed_limit_mps: Some(5.0),
+                    stop_line_distance_m: None,
+                    signal: TrafficSignalState::Green,
+                    has_right_of_way: true,
+                },
+                1.0 / 60.0,
+            );
         }
-        assert!(cautious.state.forward_speed < before, "IDM should brake behind a stopped lead vehicle");
+        assert!(
+            cautious.state.forward_speed < before,
+            "IDM should brake behind a stopped lead vehicle"
+        );
         for _ in 0..120 {
-            cautious.step_ai_with_observation(TrafficObservation {
-                lead_distance_m: None, lead_speed_mps: 0.0, speed_limit_mps: Some(5.0),
-                stop_line_distance_m: Some(4.0), signal: TrafficSignalState::Red, has_right_of_way: false,
-            }, 1.0 / 60.0);
+            cautious.step_ai_with_observation(
+                TrafficObservation {
+                    lead_distance_m: None,
+                    lead_speed_mps: 0.0,
+                    speed_limit_mps: Some(5.0),
+                    stop_line_distance_m: Some(4.0),
+                    signal: TrafficSignalState::Red,
+                    has_right_of_way: false,
+                },
+                1.0 / 60.0,
+            );
         }
-        assert!(cautious.state.forward_speed < 0.1, "red signal/right-of-way must stop vehicle");
+        assert!(
+            cautious.state.forward_speed < 0.1,
+            "red signal/right-of-way must stop vehicle"
+        );
     }
 
     #[test]
     fn simulation_lod_hysteresis_stabilizes_dormant_boundary() {
-        assert_eq!(select_vehicle_sim_lod(900.0, VehicleSimLod::Logical), VehicleSimLod::Logical);
-        assert_eq!(select_vehicle_sim_lod(906.0, VehicleSimLod::Logical), VehicleSimLod::Dormant);
-        assert_eq!(select_vehicle_sim_lod(897.0, VehicleSimLod::Dormant), VehicleSimLod::Dormant);
-        assert_eq!(select_vehicle_sim_lod(890.0, VehicleSimLod::Dormant), VehicleSimLod::Logical);
+        assert_eq!(
+            select_vehicle_sim_lod(900.0, VehicleSimLod::Logical),
+            VehicleSimLod::Logical
+        );
+        assert_eq!(
+            select_vehicle_sim_lod(906.0, VehicleSimLod::Logical),
+            VehicleSimLod::Dormant
+        );
+        assert_eq!(
+            select_vehicle_sim_lod(897.0, VehicleSimLod::Dormant),
+            VehicleSimLod::Dormant
+        );
+        assert_eq!(
+            select_vehicle_sim_lod(890.0, VehicleSimLod::Dormant),
+            VehicleSimLod::Logical
+        );
     }
 
     #[test]
@@ -1766,7 +1961,11 @@ mod tests {
         }
         for kind in [VehicleKind::Van, VehicleKind::UrbanBus, VehicleKind::Tram] {
             let vehicle = VehicleAsset::from_preset("axle-check", kind);
-            let steerable = vehicle.wheels.iter().filter(|wheel| wheel.steerable).count();
+            let steerable = vehicle
+                .wheels
+                .iter()
+                .filter(|wheel| wheel.steerable)
+                .count();
             assert_eq!(steerable, 2, "only the forward axle steers for {kind:?}");
         }
     }
@@ -1785,8 +1984,13 @@ mod tests {
             VehicleKind::Boat,
         ] {
             let vehicle = VehicleAsset::from_preset("seat-anchor", kind);
-            let seat = vehicle.driver_seat().expect("preset must provide a driver anchor");
-            assert!(seat.local_pos.iter().all(|coordinate| coordinate.is_finite()));
+            let seat = vehicle
+                .driver_seat()
+                .expect("preset must provide a driver anchor");
+            assert!(seat
+                .local_pos
+                .iter()
+                .all(|coordinate| coordinate.is_finite()));
         }
     }
 
@@ -1813,43 +2017,75 @@ mod tests {
     #[test]
     fn suspension_raycast_samples_track_terrain_height() {
         let asset = VehicleAsset::from_preset("suspension-sample", VehicleKind::Sedan);
-        let flat = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
-            Some(origin.y)
-        });
-        let bump = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
-            Some(origin.y - 0.04)
-        });
-        let dip = sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |origin, _| {
-            Some(origin.y + 0.04)
-        });
+        let flat = sample_vehicle_suspension_compression(
+            &asset,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            |origin, _| Some(origin.y),
+        );
+        let bump = sample_vehicle_suspension_compression(
+            &asset,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            |origin, _| Some(origin.y - 0.04),
+        );
+        let dip = sample_vehicle_suspension_compression(
+            &asset,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            |origin, _| Some(origin.y + 0.04),
+        );
         assert_eq!(flat.len(), asset.wheels.len());
         assert!(bump.iter().zip(&flat).all(|(b, f)| b > f));
         assert!(dip.iter().zip(&flat).all(|(d, f)| d < f));
-        assert!(sample_vehicle_suspension_compression(&asset, Vec3::ZERO, Quat::IDENTITY, |_, _| None)
-            .iter().all(|compression| *compression == 0.0));
+        assert!(sample_vehicle_suspension_compression(
+            &asset,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            |_, _| None
+        )
+        .iter()
+        .all(|compression| *compression == 0.0));
     }
 
     #[test]
     fn suspension_forces_hold_flat_vehicle_and_move_sprung_mass_on_bump() {
         let asset = VehicleAsset::from_preset("sprung-mass", VehicleKind::Sedan);
-        let nominal = asset.wheels.iter().map(|wheel| {
-            (asset.mass_kg * 9.80665 / asset.wheels.len() as f32
-                / wheel.suspension_stiffness.max(1.0))
+        let nominal = asset
+            .wheels
+            .iter()
+            .map(|wheel| {
+                (asset.mass_kg * 9.80665
+                    / asset.wheels.len() as f32
+                    / wheel.suspension_stiffness.max(1.0))
                 .clamp(0.0, wheel.suspension_rest)
-        }).collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
         let mut state = VehicleState::default();
         apply_vehicle_suspension_forces(&asset, &mut state, &nominal, 1.0 / 60.0);
         assert!(state.grounded);
-        assert!(state.velocity[1].abs() < 1e-5, "static spring load should balance gravity");
-        let raised = nominal.iter().map(|compression| compression + 0.04).collect::<Vec<_>>();
+        assert!(
+            state.velocity[1].abs() < 1e-5,
+            "static spring load should balance gravity"
+        );
+        let raised = nominal
+            .iter()
+            .map(|compression| compression + 0.04)
+            .collect::<Vec<_>>();
         apply_vehicle_suspension_forces(&asset, &mut state, &raised, 1.0 / 60.0);
-        assert!(state.velocity[1] > 0.0 && state.position[1] > 0.0, "bump should transfer spring force to the chassis");
+        assert!(
+            state.velocity[1] > 0.0 && state.position[1] > 0.0,
+            "bump should transfer spring force to the chassis"
+        );
         let airborne = vec![0.0; asset.wheels.len()];
         for _ in 0..5 {
             apply_vehicle_suspension_forces(&asset, &mut state, &airborne, 1.0 / 60.0);
         }
         assert!(!state.grounded);
-        assert!(state.velocity[1] < 0.0, "airborne chassis should accelerate under gravity");
+        assert!(
+            state.velocity[1] < 0.0,
+            "airborne chassis should accelerate under gravity"
+        );
     }
 
     #[test]
@@ -1866,7 +2102,9 @@ mod tests {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [10.0, 0.1, 10.0] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [10.0, 0.1, 10.0],
+                },
                 ..Default::default()
             },
         );
@@ -1876,19 +2114,29 @@ mod tests {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Kinematic,
-                shape: ColliderShapeDesc::Box { half_extents: [1.0, 0.5, 2.0] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [1.0, 0.5, 2.0],
+                },
                 ..Default::default()
             },
         );
         let compression = sample_vehicle_suspension_from_physics(
-            &asset, vehicle, Vec3::ZERO, Quat::IDENTITY, &mut physics,
+            &asset,
+            vehicle,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            &mut physics,
         );
         assert_eq!(compression.len(), asset.wheels.len());
         for (sample, wheel) in compression.iter().zip(&asset.wheels) {
-            let expected = (asset.mass_kg * 9.80665 / asset.wheels.len() as f32
+            let expected = (asset.mass_kg * 9.80665
+                / asset.wheels.len() as f32
                 / wheel.suspension_stiffness.max(1.0))
-                .clamp(0.0, wheel.suspension_rest);
-            assert!((sample - expected).abs() < 1e-4, "vehicle collider must be ignored and ground contact retained");
+            .clamp(0.0, wheel.suspension_rest);
+            assert!(
+                (sample - expected).abs() < 1e-4,
+                "vehicle collider must be ignored and ground contact retained"
+            );
         }
     }
 }

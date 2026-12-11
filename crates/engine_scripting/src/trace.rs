@@ -149,7 +149,10 @@ fn entity_matches_channel(e: &Entity, channel: &str) -> bool {
 
 /// Computes a conservative world-space AABB `(min, max)` for an entity.
 fn entity_world_aabb(e: &Entity) -> (Vec3, Vec3) {
-    let is_character = e.tags.iter().any(|t| t == "Enemy" || t == "Zombie" || t == "NPC" || t == "Player")
+    let is_character = e
+        .tags
+        .iter()
+        .any(|t| t == "Enemy" || t == "Zombie" || t == "NPC" || t == "Player")
         || e.class_name.contains("Character")
         || e.class_name.contains("Zombie");
     if is_character {
@@ -210,8 +213,16 @@ fn intersect_segment_aabb(start: Vec3, delta: Vec3, bmin: Vec3, bmax: Vec3) -> O
 }
 
 /// Exact Ray-OBB intersection in entity-local space so rotated walls, doors & ramps hit accurately (§22).
-fn intersect_segment_entity_obb(start: Vec3, delta: Vec3, e: &Entity, inflate: Vec3) -> Option<(f32, Vec3)> {
-    let is_character = e.tags.iter().any(|t| t == "Enemy" || t == "Zombie" || t == "NPC" || t == "Player")
+fn intersect_segment_entity_obb(
+    start: Vec3,
+    delta: Vec3,
+    e: &Entity,
+    inflate: Vec3,
+) -> Option<(f32, Vec3)> {
+    let is_character = e
+        .tags
+        .iter()
+        .any(|t| t == "Enemy" || t == "Zombie" || t == "NPC" || t == "Player")
         || e.class_name.contains("Character")
         || e.class_name.contains("Zombie");
     if is_character {
@@ -274,21 +285,31 @@ pub fn execute_trace(ctx: &EngineContext, q: &TraceQuery<'_>) -> Vec<BpHitResult
         TraceShape::Line => Vec3::ZERO,
         TraceShape::Sphere { radius } => Vec3::splat(radius.max(0.01)),
         TraceShape::Box { half_extents } => half_extents.abs().max(Vec3::splat(0.01)),
-        TraceShape::Capsule { radius, half_height } => {
-            Vec3::new(radius.max(0.01), half_height.max(radius).max(0.01), radius.max(0.01))
-        }
+        TraceShape::Capsule {
+            radius,
+            half_height,
+        } => Vec3::new(
+            radius.max(0.01),
+            half_height.max(radius).max(0.01),
+            radius.max(0.01),
+        ),
     };
 
     let mut hits: Vec<BpHitResult> = Vec::new();
     let w = ctx.world.read();
     for e in w.entities.values() {
-        if !e.active || (q.ignore_entity.is_some() && (Some(e.id) == q.ignore_entity || e.parent == q.ignore_entity)) {
+        if !e.active
+            || (q.ignore_entity.is_some()
+                && (Some(e.id) == q.ignore_entity || e.parent == q.ignore_entity))
+        {
             continue;
         }
         if e.class_name == "PlayerStart"
             || e.class_name == "CameraActor"
             || e.class_name == "TriggerVolume"
-            || e.tags.iter().any(|t| t == "CharacterVisual" || t == "PlayerStart")
+            || e.tags
+                .iter()
+                .any(|t| t == "CharacterVisual" || t == "PlayerStart")
         {
             continue;
         }
@@ -336,7 +357,11 @@ pub fn execute_trace(ctx: &EngineContext, q: &TraceQuery<'_>) -> Vec<BpHitResult
         }
     }
 
-    hits.sort_by(|a, b| a.distance.partial_cmp(&b.distance).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by(|a, b| {
+        a.distance
+            .partial_cmp(&b.distance)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     // Deduplicate same actor (when multi-part meshes share one parent actor)
     let mut seen = std::collections::HashSet::new();
     hits.retain(|h| seen.insert(h.hit_actor.clone()));
@@ -360,12 +385,17 @@ pub fn execute_sphere_overlap(
     let mut out: Vec<(String, f32)> = Vec::new();
     let w = ctx.world.read();
     for e in w.entities.values() {
-        if !e.active || (ignore_entity.is_some() && (Some(e.id) == ignore_entity || e.parent == ignore_entity)) {
+        if !e.active
+            || (ignore_entity.is_some()
+                && (Some(e.id) == ignore_entity || e.parent == ignore_entity))
+        {
             continue;
         }
         if e.class_name == "PlayerStart"
             || e.class_name == "CameraActor"
-            || e.tags.iter().any(|t| t == "CharacterVisual" || t == "PlayerStart")
+            || e.tags
+                .iter()
+                .any(|t| t == "CharacterVisual" || t == "PlayerStart")
         {
             continue;
         }
@@ -411,7 +441,11 @@ pub fn resolve_trace_segment(
     } else {
         None
     };
-    let origin_id = if ignore_self { found.map(|e| e.id) } else { None };
+    let origin_id = if ignore_self {
+        found.map(|e| e.id)
+    } else {
+        None
+    };
     let default_start = found
         .map(|e| e.transform.position + Vec3::new(0.0, 1.35, 0.0))
         .unwrap_or(Vec3::new(0.0, 1.35, 0.0));
@@ -494,8 +528,16 @@ mod tests {
         let ctx = make_test_ctx();
         let mut bp = BlueprintGraph::new("BP_TraceTest");
         let n_beg = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let n_start = bp.add_node("Start", [0.0, 80.0], BlueprintNodeKind::ConstVec3([0.0, 1.0, 0.0]));
-        let n_end = bp.add_node("End", [0.0, 140.0], BlueprintNodeKind::ConstVec3([0.0, 1.0, -12.0]));
+        let n_start = bp.add_node(
+            "Start",
+            [0.0, 80.0],
+            BlueprintNodeKind::ConstVec3([0.0, 1.0, 0.0]),
+        );
+        let n_end = bp.add_node(
+            "End",
+            [0.0, 140.0],
+            BlueprintNodeKind::ConstVec3([0.0, 1.0, -12.0]),
+        );
         let n_lt = bp.add_node(
             "LineTrace",
             [200.0, 0.0],
@@ -514,7 +556,13 @@ mod tests {
             },
         );
         let n_break = bp.add_node("BreakHit", [420.0, 80.0], BlueprintNodeKind::BreakHitResult);
-        let n_set_mat = bp.add_node("SetMat", [640.0, 0.0], BlueprintNodeKind::SetVariable { name: "HitMat".into() });
+        let n_set_mat = bp.add_node(
+            "SetMat",
+            [640.0, 0.0],
+            BlueprintNodeKind::SetVariable {
+                name: "HitMat".into(),
+            },
+        );
         bp.connect(n_beg, "exec_out", n_lt, "exec_in");
         bp.connect(n_start, "value", n_lt, "start");
         bp.connect(n_end, "value", n_lt, "end");
@@ -523,10 +571,23 @@ mod tests {
         bp.connect(n_break, "phys_mat", n_set_mat, "value");
 
         bp.execute_event("BeginPlay", 0.016, &ctx);
-        assert_eq!(bp.variables.get("HitActor").and_then(|v| v.as_str()), Some("Stone_Wall"));
-        assert_eq!(bp.variables.get("HitMat").and_then(|v| v.as_str()), Some("Rock"));
-        let dist = bp.variables.get("HitDist").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        assert!((dist - 3.5).abs() < 0.2, "Expected ~3.5m hit distance, got {dist}");
+        assert_eq!(
+            bp.variables.get("HitActor").and_then(|v| v.as_str()),
+            Some("Stone_Wall")
+        );
+        assert_eq!(
+            bp.variables.get("HitMat").and_then(|v| v.as_str()),
+            Some("Rock")
+        );
+        let dist = bp
+            .variables
+            .get("HitDist")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0);
+        assert!(
+            (dist - 3.5).abs() < 0.2,
+            "Expected ~3.5m hit distance, got {dist}"
+        );
     }
 
     #[test]
@@ -579,7 +640,8 @@ mod tests {
         assert_eq!(sphere_hits.len(), 1);
         assert_eq!(sphere_hits[0].hit_actor, "Side_Crate");
 
-        let overlaps = execute_sphere_overlap(&ctx, Vec3::new(0.0, 1.0, -4.5), 2.5, "All", None, &[]);
+        let overlaps =
+            execute_sphere_overlap(&ctx, Vec3::new(0.0, 1.0, -4.5), 2.5, "All", None, &[]);
         assert!(overlaps.iter().any(|(n, _)| n == "Stone_Wall"));
         assert!(overlaps.iter().any(|(n, _)| n == "Side_Crate"));
     }

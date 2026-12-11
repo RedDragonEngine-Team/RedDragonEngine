@@ -19,11 +19,22 @@ pub fn draw_blueprint_minimap(
     }
     let mm_size = Vec2::new(150.0, 92.0);
     let mm_rect = Rect::from_min_size(
-        Pos2::new(canvas_rect.right() - mm_size.x - 10.0, canvas_rect.bottom() - mm_size.y - 10.0),
+        Pos2::new(
+            canvas_rect.right() - mm_size.x - 10.0,
+            canvas_rect.bottom() - mm_size.y - 10.0,
+        ),
         mm_size,
     );
-    painter.rect_filled(mm_rect, Rounding::same(5.0), Color32::from_rgba_unmultiplied(14, 16, 21, 215));
-    painter.rect_stroke(mm_rect, Rounding::same(5.0), Stroke::new(1.0_f32, Color32::from_rgb(62, 70, 86)));
+    painter.rect_filled(
+        mm_rect,
+        Rounding::same(5.0),
+        Color32::from_rgba_unmultiplied(14, 16, 21, 215),
+    );
+    painter.rect_stroke(
+        mm_rect,
+        Rounding::same(5.0),
+        Stroke::new(1.0_f32, Color32::from_rgb(62, 70, 86)),
+    );
 
     let mut min_x = f32::INFINITY;
     let mut min_y = f32::INFINITY;
@@ -50,13 +61,21 @@ pub fn draw_blueprint_minimap(
         } else {
             node_header_color(&n.kind)
         };
-        painter.rect_filled(Rect::from_min_size(Pos2::new(rx, ry), Vec2::new(rw, rh)), Rounding::same(1.5), col);
+        painter.rect_filled(
+            Rect::from_min_size(Pos2::new(rx, ry), Vec2::new(rw, rh)),
+            Rounding::same(1.5),
+            col,
+        );
     }
 
-    let vx0 = (mm_rect.left() + pad + (vp_graph_min[0] - min_x) * s).clamp(mm_rect.left(), mm_rect.right());
-    let vy0 = (mm_rect.top() + pad + (vp_graph_min[1] - min_y) * s).clamp(mm_rect.top(), mm_rect.bottom());
-    let vx1 = (mm_rect.left() + pad + (vp_graph_max[0] - min_x) * s).clamp(mm_rect.left(), mm_rect.right());
-    let vy1 = (mm_rect.top() + pad + (vp_graph_max[1] - min_y) * s).clamp(mm_rect.top(), mm_rect.bottom());
+    let vx0 = (mm_rect.left() + pad + (vp_graph_min[0] - min_x) * s)
+        .clamp(mm_rect.left(), mm_rect.right());
+    let vy0 = (mm_rect.top() + pad + (vp_graph_min[1] - min_y) * s)
+        .clamp(mm_rect.top(), mm_rect.bottom());
+    let vx1 = (mm_rect.left() + pad + (vp_graph_max[0] - min_x) * s)
+        .clamp(mm_rect.left(), mm_rect.right());
+    let vy1 = (mm_rect.top() + pad + (vp_graph_max[1] - min_y) * s)
+        .clamp(mm_rect.top(), mm_rect.bottom());
     if vx1 > vx0 + 2.0 && vy1 > vy0 + 2.0 {
         painter.rect_stroke(
             Rect::from_min_max(Pos2::new(vx0, vy0), Pos2::new(vx1, vy1)),

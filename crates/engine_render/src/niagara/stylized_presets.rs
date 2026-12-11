@@ -4,7 +4,7 @@
 //! Built strictly on top of `engine_render::niagara` (`soa_sim`, `budget`, `geometry_vfx`)
 //! with zero hardcoded gameplay decisions (e.g. beam clash balance is strictly an external parameter).
 
-use crate::niagara::budget::{VfxPriority};
+use crate::niagara::budget::VfxPriority;
 use engine_core::mesh::{MeshData, Vertex};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -129,7 +129,8 @@ pub fn generate_energy_aura_mesh(
     for l in 0..layers {
         let layer_t = l as f32 / layers.max(1) as f32;
         let base_idx = vertices.len() as u32;
-        let r_scale = cfg.radius_m * (0.75 + 0.35 * layer_t) * pulse * cfg.intensity.clamp(0.2, 3.0);
+        let r_scale =
+            cfg.radius_m * (0.75 + 0.35 * layer_t) * pulse * cfg.intensity.clamp(0.2, 3.0);
         let h_scale = cfg.height_m * (0.9 + 0.25 * layer_t);
         for r in 0..=rings {
             let v = r as f32 / rings as f32;
@@ -137,7 +138,8 @@ pub fn generate_energy_aura_mesh(
             let y = v * h_scale;
             for s in 0..=segs {
                 let u = s as f32 / segs as f32;
-                let ang = u * TAU + time_s * (1.2 + layer_t) * (if access.reduced_motion { 0.0 } else { 1.0 });
+                let ang = u * TAU
+                    + time_s * (1.2 + layer_t) * (if access.reduced_motion { 0.0 } else { 1.0 });
                 let wave = 1.0 + 0.12 * (ang * 3.0 + v * 5.0 - time_s * 6.0).sin() * v;
                 let rad = r_scale * taper * wave;
                 let pos = origin + Vec3::new(ang.cos() * rad, y, ang.sin() * rad);
@@ -215,10 +217,24 @@ impl DualSocketWeaponTrail {
         let mut vertices = Vec::with_capacity(n * 2);
         let mut indices = Vec::with_capacity(n.saturating_sub(1) * 6);
         for (i, &(base, tip, _age)) in self.samples.iter().enumerate() {
-            let u = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 };
+            let u = if n > 1 {
+                i as f32 / (n - 1) as f32
+            } else {
+                0.0
+            };
             let normal = [0.0, 1.0, 0.0];
-            vertices.push(Vertex { position: base.to_array(), normal, uv: [u, 0.0], color: [1.0, 1.0, 1.0, self.color[3]] });
-            vertices.push(Vertex { position: tip.to_array(), normal, uv: [u, 1.0], color: self.color });
+            vertices.push(Vertex {
+                position: base.to_array(),
+                normal,
+                uv: [u, 0.0],
+                color: [1.0, 1.0, 1.0, self.color[3]],
+            });
+            vertices.push(Vertex {
+                position: tip.to_array(),
+                normal,
+                uv: [u, 1.0],
+                color: self.color,
+            });
             if i + 1 < n {
                 let b = (i * 2) as u32;
                 indices.extend_from_slice(&[b, b + 1, b + 2, b + 1, b + 3, b + 2]);
@@ -333,32 +349,354 @@ impl Default for OfficialVfxLibrary {
         let mut presets = BTreeMap::new();
         let list = [
             // Anime & Energy
-            ("VFX_Anime_EnergyAura", "Multi-Layer Energy Aura", VfxCategory::AnimeEnergy, VfxPriority::Player, 120.0, 0, 1.2, [1.0, 0.8, 0.15, 0.9], [1.0, 0.98, 0.7, 0.0], 6.0, false, false, true, false, true),
-            ("VFX_Anime_PowerTransform", "Energy Transformation Burst", VfxCategory::AnimeEnergy, VfxPriority::GameplayCritical, 240.0, 180, 2.0, [0.3, 0.85, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0], 8.0, false, false, true, false, true),
-            ("VFX_Anime_ChargeSphere", "Chargeable Energy Sphere", VfxCategory::AnimeEnergy, VfxPriority::Player, 90.0, 40, 1.5, [0.2, 0.7, 1.0, 1.0], [0.8, 0.95, 1.0, 0.0], 7.0, false, true, true, false, true),
-            ("VFX_Anime_MegaBeam", "Continuous Energy Beam", VfxCategory::AnimeEnergy, VfxPriority::GameplayCritical, 300.0, 100, 1.8, [0.15, 0.75, 1.0, 1.0], [1.0, 1.0, 1.0, 0.0], 9.0, true, true, false, false, false),
-            ("VFX_Anime_BeamClash", "Dual Beam Clash Shockwave", VfxCategory::AnimeEnergy, VfxPriority::GameplayCritical, 350.0, 150, 2.5, [1.0, 0.9, 0.3, 1.0], [0.2, 0.8, 1.0, 0.0], 9.5, true, false, true, false, true),
-            ("VFX_Anime_FlashStep", "Flash-Step Teleport & Afterimage", VfxCategory::AnimeEnergy, VfxPriority::Player, 0.0, 60, 0.45, [0.6, 0.9, 1.0, 0.8], [0.1, 0.2, 0.8, 0.0], 4.0, false, true, false, false, false),
+            (
+                "VFX_Anime_EnergyAura",
+                "Multi-Layer Energy Aura",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::Player,
+                120.0,
+                0,
+                1.2,
+                [1.0, 0.8, 0.15, 0.9],
+                [1.0, 0.98, 0.7, 0.0],
+                6.0,
+                false,
+                false,
+                true,
+                false,
+                true,
+            ),
+            (
+                "VFX_Anime_PowerTransform",
+                "Energy Transformation Burst",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::GameplayCritical,
+                240.0,
+                180,
+                2.0,
+                [0.3, 0.85, 1.0, 1.0],
+                [1.0, 1.0, 1.0, 0.0],
+                8.0,
+                false,
+                false,
+                true,
+                false,
+                true,
+            ),
+            (
+                "VFX_Anime_ChargeSphere",
+                "Chargeable Energy Sphere",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::Player,
+                90.0,
+                40,
+                1.5,
+                [0.2, 0.7, 1.0, 1.0],
+                [0.8, 0.95, 1.0, 0.0],
+                7.0,
+                false,
+                true,
+                true,
+                false,
+                true,
+            ),
+            (
+                "VFX_Anime_MegaBeam",
+                "Continuous Energy Beam",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::GameplayCritical,
+                300.0,
+                100,
+                1.8,
+                [0.15, 0.75, 1.0, 1.0],
+                [1.0, 1.0, 1.0, 0.0],
+                9.0,
+                true,
+                true,
+                false,
+                false,
+                false,
+            ),
+            (
+                "VFX_Anime_BeamClash",
+                "Dual Beam Clash Shockwave",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::GameplayCritical,
+                350.0,
+                150,
+                2.5,
+                [1.0, 0.9, 0.3, 1.0],
+                [0.2, 0.8, 1.0, 0.0],
+                9.5,
+                true,
+                false,
+                true,
+                false,
+                true,
+            ),
+            (
+                "VFX_Anime_FlashStep",
+                "Flash-Step Teleport & Afterimage",
+                VfxCategory::AnimeEnergy,
+                VfxPriority::Player,
+                0.0,
+                60,
+                0.45,
+                [0.6, 0.9, 1.0, 0.8],
+                [0.1, 0.2, 0.8, 0.0],
+                4.0,
+                false,
+                true,
+                false,
+                false,
+                false,
+            ),
             // Elemental
-            ("VFX_Elem_StylizedFire", "Stylized Cel-Shaded Fire", VfxCategory::Elemental, VfxPriority::Near, 80.0, 0, 1.1, [1.0, 0.45, 0.08, 0.95], [0.2, 0.05, 0.02, 0.0], 5.0, false, false, false, false, false),
-            ("VFX_Elem_TornadoVortex", "Wind Tornado Vortex", VfxCategory::Elemental, VfxPriority::Ambient, 200.0, 0, 3.0, [0.75, 0.8, 0.85, 0.45], [0.5, 0.55, 0.6, 0.0], 0.5, false, true, false, false, true),
-            ("VFX_Elem_WaterVortex", "Water Splash & Vortex", VfxCategory::Elemental, VfxPriority::Near, 150.0, 80, 1.4, [0.2, 0.65, 0.95, 0.8], [0.85, 0.95, 1.0, 0.0], 1.2, false, true, false, true, true),
-            ("VFX_Elem_IceBurst", "Crystalline Ice Shatter", VfxCategory::Elemental, VfxPriority::Near, 0.0, 120, 1.3, [0.65, 0.92, 1.0, 0.95], [0.2, 0.5, 0.9, 0.0], 3.0, false, false, false, true, false),
-            ("VFX_Elem_LightningArc", "Procedural Branching Lightning", VfxCategory::Elemental, VfxPriority::GameplayCritical, 40.0, 30, 0.35, [0.7, 0.88, 1.0, 1.0], [0.3, 0.4, 1.0, 0.0], 8.5, true, false, false, false, false),
-            ("VFX_Elem_PoisonCloud", "Toxic Poison Cloud", VfxCategory::Elemental, VfxPriority::Near, 60.0, 0, 2.8, [0.25, 0.85, 0.2, 0.55], [0.1, 0.35, 0.08, 0.0], 2.0, false, false, false, false, false),
+            (
+                "VFX_Elem_StylizedFire",
+                "Stylized Cel-Shaded Fire",
+                VfxCategory::Elemental,
+                VfxPriority::Near,
+                80.0,
+                0,
+                1.1,
+                [1.0, 0.45, 0.08, 0.95],
+                [0.2, 0.05, 0.02, 0.0],
+                5.0,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ),
+            (
+                "VFX_Elem_TornadoVortex",
+                "Wind Tornado Vortex",
+                VfxCategory::Elemental,
+                VfxPriority::Ambient,
+                200.0,
+                0,
+                3.0,
+                [0.75, 0.8, 0.85, 0.45],
+                [0.5, 0.55, 0.6, 0.0],
+                0.5,
+                false,
+                true,
+                false,
+                false,
+                true,
+            ),
+            (
+                "VFX_Elem_WaterVortex",
+                "Water Splash & Vortex",
+                VfxCategory::Elemental,
+                VfxPriority::Near,
+                150.0,
+                80,
+                1.4,
+                [0.2, 0.65, 0.95, 0.8],
+                [0.85, 0.95, 1.0, 0.0],
+                1.2,
+                false,
+                true,
+                false,
+                true,
+                true,
+            ),
+            (
+                "VFX_Elem_IceBurst",
+                "Crystalline Ice Shatter",
+                VfxCategory::Elemental,
+                VfxPriority::Near,
+                0.0,
+                120,
+                1.3,
+                [0.65, 0.92, 1.0, 0.95],
+                [0.2, 0.5, 0.9, 0.0],
+                3.0,
+                false,
+                false,
+                false,
+                true,
+                false,
+            ),
+            (
+                "VFX_Elem_LightningArc",
+                "Procedural Branching Lightning",
+                VfxCategory::Elemental,
+                VfxPriority::GameplayCritical,
+                40.0,
+                30,
+                0.35,
+                [0.7, 0.88, 1.0, 1.0],
+                [0.3, 0.4, 1.0, 0.0],
+                8.5,
+                true,
+                false,
+                false,
+                false,
+                false,
+            ),
+            (
+                "VFX_Elem_PoisonCloud",
+                "Toxic Poison Cloud",
+                VfxCategory::Elemental,
+                VfxPriority::Near,
+                60.0,
+                0,
+                2.8,
+                [0.25, 0.85, 0.2, 0.55],
+                [0.1, 0.35, 0.08, 0.0],
+                2.0,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ),
             // Combat
-            ("VFX_Combat_SwordSlash", "Dual-Socket Sword Arc", VfxCategory::Combat, VfxPriority::GameplayCritical, 0.0, 45, 0.30, [0.95, 0.95, 1.0, 1.0], [0.25, 0.65, 1.0, 0.0], 6.0, false, true, false, false, false),
-            ("VFX_Combat_PunchImpact", "Stylized Punch Shockwave", VfxCategory::Combat, VfxPriority::GameplayCritical, 0.0, 80, 0.40, [1.0, 0.85, 0.35, 1.0], [1.0, 0.3, 0.05, 0.0], 7.0, false, false, false, true, false),
-            ("VFX_Combat_MetalParry", "Metal Parry Sparks", VfxCategory::Combat, VfxPriority::GameplayCritical, 0.0, 95, 0.55, [1.0, 0.88, 0.45, 1.0], [1.0, 0.4, 0.05, 0.0], 8.0, false, true, false, true, false),
-            ("VFX_Combat_MultiExplosion", "Multi-Stage Explosion & Shockwave", VfxCategory::Combat, VfxPriority::GameplayCritical, 0.0, 250, 2.2, [1.0, 0.55, 0.1, 1.0], [0.12, 0.12, 0.12, 0.0], 9.0, false, false, false, true, false),
+            (
+                "VFX_Combat_SwordSlash",
+                "Dual-Socket Sword Arc",
+                VfxCategory::Combat,
+                VfxPriority::GameplayCritical,
+                0.0,
+                45,
+                0.30,
+                [0.95, 0.95, 1.0, 1.0],
+                [0.25, 0.65, 1.0, 0.0],
+                6.0,
+                false,
+                true,
+                false,
+                false,
+                false,
+            ),
+            (
+                "VFX_Combat_PunchImpact",
+                "Stylized Punch Shockwave",
+                VfxCategory::Combat,
+                VfxPriority::GameplayCritical,
+                0.0,
+                80,
+                0.40,
+                [1.0, 0.85, 0.35, 1.0],
+                [1.0, 0.3, 0.05, 0.0],
+                7.0,
+                false,
+                false,
+                false,
+                true,
+                false,
+            ),
+            (
+                "VFX_Combat_MetalParry",
+                "Metal Parry Sparks",
+                VfxCategory::Combat,
+                VfxPriority::GameplayCritical,
+                0.0,
+                95,
+                0.55,
+                [1.0, 0.88, 0.45, 1.0],
+                [1.0, 0.4, 0.05, 0.0],
+                8.0,
+                false,
+                true,
+                false,
+                true,
+                false,
+            ),
+            (
+                "VFX_Combat_MultiExplosion",
+                "Multi-Stage Explosion & Shockwave",
+                VfxCategory::Combat,
+                VfxPriority::GameplayCritical,
+                0.0,
+                250,
+                2.2,
+                [1.0, 0.55, 0.1, 1.0],
+                [0.12, 0.12, 0.12, 0.0],
+                9.0,
+                false,
+                false,
+                false,
+                true,
+                false,
+            ),
             // Environmental & Cinematic
-            ("VFX_Env_Rain", "Atmospheric Rain Sheet", VfxCategory::EnvironmentalCinematic, VfxPriority::Ambient, 500.0, 0, 1.2, [0.7, 0.82, 0.95, 0.45], [0.6, 0.7, 0.8, 0.0], 0.2, false, true, false, true, false),
-            ("VFX_Env_Snow", "Drifting Snowflakes", VfxCategory::EnvironmentalCinematic, VfxPriority::Ambient, 220.0, 0, 4.5, [0.95, 0.98, 1.0, 0.85], [0.85, 0.9, 1.0, 0.0], 0.3, false, false, false, true, false),
-            ("VFX_Env_WindLeaves", "Wind-Driven Autumn Leaves", VfxCategory::EnvironmentalCinematic, VfxPriority::Cosmetic, 40.0, 0, 5.0, [0.85, 0.42, 0.12, 1.0], [0.55, 0.22, 0.08, 0.0], 0.0, false, false, false, true, true),
-            ("VFX_Env_DimensionalPortal", "Dimensional Energy Portal", VfxCategory::EnvironmentalCinematic, VfxPriority::Near, 140.0, 0, 2.0, [0.55, 0.2, 1.0, 0.95], [0.1, 0.85, 1.0, 0.0], 7.5, false, true, true, false, true),
+            (
+                "VFX_Env_Rain",
+                "Atmospheric Rain Sheet",
+                VfxCategory::EnvironmentalCinematic,
+                VfxPriority::Ambient,
+                500.0,
+                0,
+                1.2,
+                [0.7, 0.82, 0.95, 0.45],
+                [0.6, 0.7, 0.8, 0.0],
+                0.2,
+                false,
+                true,
+                false,
+                true,
+                false,
+            ),
+            (
+                "VFX_Env_Snow",
+                "Drifting Snowflakes",
+                VfxCategory::EnvironmentalCinematic,
+                VfxPriority::Ambient,
+                220.0,
+                0,
+                4.5,
+                [0.95, 0.98, 1.0, 0.85],
+                [0.85, 0.9, 1.0, 0.0],
+                0.3,
+                false,
+                false,
+                false,
+                true,
+                false,
+            ),
+            (
+                "VFX_Env_WindLeaves",
+                "Wind-Driven Autumn Leaves",
+                VfxCategory::EnvironmentalCinematic,
+                VfxPriority::Cosmetic,
+                40.0,
+                0,
+                5.0,
+                [0.85, 0.42, 0.12, 1.0],
+                [0.55, 0.22, 0.08, 0.0],
+                0.0,
+                false,
+                false,
+                false,
+                true,
+                true,
+            ),
+            (
+                "VFX_Env_DimensionalPortal",
+                "Dimensional Energy Portal",
+                VfxCategory::EnvironmentalCinematic,
+                VfxPriority::Near,
+                140.0,
+                0,
+                2.0,
+                [0.55, 0.2, 1.0, 0.95],
+                [0.1, 0.85, 1.0, 0.0],
+                7.5,
+                false,
+                true,
+                true,
+                false,
+                true,
+            ),
         ];
 
-        for (id, name, cat, prio, rate, burst, life, c1, c2, em, beam, trail, aura, grav, vortex) in list {
+        for (id, name, cat, prio, rate, burst, life, c1, c2, em, beam, trail, aura, grav, vortex) in
+            list
+        {
             presets.insert(
                 id.to_string(),
                 VfxEffectPreset {
@@ -429,7 +767,8 @@ mod tests {
         // GameplayCritical indicators remain readable even under reduced density
         assert!(access_safe.effective_density(VfxPriority::GameplayCritical) >= 0.5);
 
-        let aura_mesh = generate_energy_aura_mesh(&EnergyAuraConfig::default(), Vec3::ZERO, 0.5, &access_safe);
+        let aura_mesh =
+            generate_energy_aura_mesh(&EnergyAuraConfig::default(), Vec3::ZERO, 0.5, &access_safe);
         assert!(aura_mesh.vertices.len() > 100);
         assert!(aura_mesh.indices.len() > 200);
 
@@ -453,7 +792,10 @@ mod tests {
     #[test]
     fn test_official_20_vfx_preset_library_and_variant_inheritance() {
         let mut lib = OfficialVfxLibrary::default();
-        assert!(lib.presets.len() >= 20, "Library must contain >= 20 official presets");
+        assert!(
+            lib.presets.len() >= 20,
+            "Library must contain >= 20 official presets"
+        );
         let dark_aura = lib
             .create_variant(
                 "VFX_Anime_EnergyAura",
@@ -463,7 +805,10 @@ mod tests {
                 1.2,
             )
             .unwrap();
-        assert_eq!(dark_aura.base_preset_id.as_deref(), Some("VFX_Anime_EnergyAura"));
+        assert_eq!(
+            dark_aura.base_preset_id.as_deref(),
+            Some("VFX_Anime_EnergyAura")
+        );
         assert!(dark_aura.has_aura_shell);
         assert!(dark_aura.uses_vortex);
     }
@@ -484,8 +829,17 @@ mod tests {
 
         let forces = vec![
             VfxForceField::Gravity(Vec3::new(0.0, -9.81, 0.0)),
-            VfxForceField::Vortex { center: Vec3::ZERO, axis: Vec3::Y, strength: 6.0, pull: 1.0 },
-            VfxForceField::PlaneBounce { plane_y: 0.0, restitution: 0.5, friction: 0.2 },
+            VfxForceField::Vortex {
+                center: Vec3::ZERO,
+                axis: Vec3::Y,
+                strength: 6.0,
+                pull: 1.0,
+            },
+            VfxForceField::PlaneBounce {
+                plane_y: 0.0,
+                restitution: 0.5,
+                friction: 0.2,
+            },
         ];
 
         let t0 = Instant::now();
@@ -498,7 +852,9 @@ mod tests {
     fn particle_forces_preserve_finite_state_for_entire_burst() {
         let (buf, _) = step_burst(100_000);
         assert_eq!(buf.len(), 100_000);
-        for component in [&buf.pos_x, &buf.pos_y, &buf.pos_z, &buf.vel_x, &buf.vel_y, &buf.vel_z] {
+        for component in [
+            &buf.pos_x, &buf.pos_y, &buf.pos_z, &buf.vel_x, &buf.vel_y, &buf.vel_z,
+        ] {
             assert!(component.iter().all(|value| value.is_finite()));
         }
     }

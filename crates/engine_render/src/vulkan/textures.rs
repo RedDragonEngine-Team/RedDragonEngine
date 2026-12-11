@@ -1,10 +1,10 @@
 //! Vulkan GPU Texture, Mesh Upload, PBR Map Binding & egui Font/Texture Manager.
 
 use super::*;
-use engine_core::material::MaterialSampler;
 pub use crate::texture_coverage::alpha_coverage_cutoff;
 use crate::texture_coverage::coverage_mips;
 use crate::texture_path::resolve_material_texture_path;
+use engine_core::material::MaterialSampler;
 
 /// Batch PBR texture assignment tuple `(material_name, albedo, normal, metallic_roughness, emissive, effective_alpha_cutoff, srgb_color_maps, samplers)`.
 pub type MaterialPbrBatchItem = (
@@ -57,7 +57,9 @@ pub fn material_pbr_batch<'a>(
                 m.name.clone(),
                 m.albedo_texture.as_ref().map(std::path::PathBuf::from),
                 m.normal_texture.as_ref().map(std::path::PathBuf::from),
-                m.metallic_roughness_texture.as_ref().map(std::path::PathBuf::from),
+                m.metallic_roughness_texture
+                    .as_ref()
+                    .map(std::path::PathBuf::from),
                 m.emissive_texture.as_ref().map(std::path::PathBuf::from),
                 alpha_coverage_cutoff(m),
                 m.linear_color_factors,
@@ -69,20 +71,32 @@ pub fn material_pbr_batch<'a>(
 
 impl VulkanRenderer {
     /// Keep a project's texture descriptions in CPU memory until an active mesh uses them.
-    pub fn queue_scene_material_maps(&mut self, items: Vec<MaterialPbrBatchItem>, project_root: Option<&std::path::Path>) {
+    pub fn queue_scene_material_maps(
+        &mut self,
+        items: Vec<MaterialPbrBatchItem>,
+        project_root: Option<&std::path::Path>,
+    ) {
         self.scene_cache.pending_material_maps.clear();
         for item in items {
-            if item.1.is_some() || item.2.is_some() || item.3.is_some() || item.4.is_some()
+            if item.1.is_some()
+                || item.2.is_some()
+                || item.3.is_some()
+                || item.4.is_some()
                 || self.material_textures.contains_key(&item.0)
             {
-                self.scene_cache.pending_material_maps.insert(item.0.clone(), item);
+                self.scene_cache
+                    .pending_material_maps
+                    .insert(item.0.clone(), item);
             }
         }
         self.scene_cache.material_project_root = project_root.map(std::path::Path::to_path_buf);
         self.scene_cache.synced_world_instance_id = u64::MAX;
     }
 
-    fn resolve_pbr_samplers(&mut self, states: [Option<MaterialSampler>; 4]) -> Result<[vk::Sampler; 4]> {
+    fn resolve_pbr_samplers(
+        &mut self,
+        states: [Option<MaterialSampler>; 4],
+    ) -> Result<[vk::Sampler; 4]> {
         let mut handles = [self.pbr_albedo_sampler; 4];
         for (handle, state) in handles.iter_mut().zip(states) {
             let Some(state) = state else { continue };
@@ -90,7 +104,8 @@ impl VulkanRenderer {
                 *handle = cached;
             } else {
                 let sampler = unsafe {
-                    self.device.create_sampler(&super::material_sampler::sampler_info(state), None)?
+                    self.device
+                        .create_sampler(&super::material_sampler::sampler_info(state), None)?
                 };
                 self.pbr_samplers.insert(state, sampler);
                 *handle = sampler;
@@ -109,7 +124,12 @@ impl VulkanRenderer {
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
             if let Some(skin) = m.skin {
-                for buffer in skin.buffers.into_iter().chain(skin.previous_buffers).flatten() {
+                for buffer in skin
+                    .buffers
+                    .into_iter()
+                    .chain(skin.previous_buffers)
+                    .flatten()
+                {
                     self.mem_mgr.defer_free_buffer(retire, buffer);
                 }
             }
@@ -120,12 +140,20 @@ impl VulkanRenderer {
     /// references, through the fence-backed deferred deletion queue. Before this, every mesh of every
     /// previously loaded scene stayed resident forever (observed: 9.2 GiB VRAM on a 0.2M-tri scene after
     /// visiting a 15M-tri scene). Returns `(meshes_evicted, bytes_scheduled)`.
-    pub fn evict_unreferenced_gpu_meshes(&mut self, ctx: &engine_core::EngineContext) -> (usize, u64) {
+    pub fn evict_unreferenced_gpu_meshes(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+    ) -> (usize, u64) {
         let referenced: std::collections::HashSet<String> = {
             let w = ctx.world.read();
             w.entities.values().filter_map(|e| e.mesh.clone()).collect()
         };
-        let victims: Vec<String> = self.mesh_cache.keys().filter(|k| !referenced.contains(*k)).cloned().collect();
+        let victims: Vec<String> = self
+            .mesh_cache
+            .keys()
+            .filter(|k| !referenced.contains(*k))
+            .cloned()
+            .collect();
         let mut bytes = 0u64;
         for name in &victims {
             if let Some(m) = self.mesh_cache.get(name) {
@@ -138,7 +166,10 @@ impl VulkanRenderer {
 
     /// Mandato 34 WS25/WS27: full scene unload — managed textures + material descriptor recycling,
     /// unreferenced GPU meshes and the RTX acceleration structures of the previous scene.
-    pub fn release_scene_gpu_resources(&mut self, ctx: &engine_core::EngineContext) -> SceneReleaseReport {
+    pub fn release_scene_gpu_resources(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+    ) -> SceneReleaseReport {
         unsafe {
             let _ = self.device.device_wait_idle();
         }
@@ -154,7 +185,11 @@ impl VulkanRenderer {
             self.mem_mgr.drain_deferred(&self.device, u64::MAX);
         }
         self.reset_rtx_temporal_history();
-        SceneReleaseReport { meshes_evicted: meshes, mesh_bytes, accel_bytes }
+        SceneReleaseReport {
+            meshes_evicted: meshes,
+            mesh_bytes,
+            accel_bytes,
+        }
     }
 
     /// Retires all managed BCn PBR textures cleanly through the deferred GPU deletion queue,
@@ -217,7 +252,11 @@ impl VulkanRenderer {
     }
 
     /// Queues the latest CPU skinning output for each frame slot's own mapped vertex buffer.
-    pub fn update_mesh_vertices_in_place(&mut self, name: &str, vertices: &[engine_core::mesh::Vertex]) {
+    pub fn update_mesh_vertices_in_place(
+        &mut self,
+        name: &str,
+        vertices: &[engine_core::mesh::Vertex],
+    ) {
         if let Some(output) = self.pending_skin_vertices(name, vertices.len()) {
             output.copy_from_slice(vertices);
         }
@@ -225,16 +264,25 @@ impl VulkanRenderer {
 
     /// The caller fills every vertex before recording the frame. Each in-flight slot
     /// uploads this pose into its own mapped buffer after its submission fence signals.
-    pub fn pending_skin_vertices(&mut self, name: &str, count: usize) -> Option<&mut [engine_core::mesh::Vertex]> {
+    pub fn pending_skin_vertices(
+        &mut self,
+        name: &str,
+        count: usize,
+    ) -> Option<&mut [engine_core::mesh::Vertex]> {
         let skin = self.mesh_cache.get_mut(name)?.skin.as_mut()?;
         if count != skin.vertex_count {
             return None;
         }
-        if self.settings.raster_aa == crate::view_mode::RasterAa::Taa && skin.pose_frame != Some(self.frame_counter) {
+        if self.settings.raster_aa == crate::view_mode::RasterAa::Taa
+            && skin.pose_frame != Some(self.frame_counter)
+        {
             skin.previous_pose.clone_from(&skin.latest);
             skin.pose_frame = Some(self.frame_counter);
         }
-        skin.latest.resize_with(count, <engine_core::mesh::Vertex as bytemuck::Zeroable>::zeroed);
+        skin.latest.resize_with(
+            count,
+            <engine_core::mesh::Vertex as bytemuck::Zeroable>::zeroed,
+        );
         if skin.pending_slots == 0 {
             self.pending_skin_meshes.insert(name.to_owned());
         }
@@ -252,26 +300,41 @@ impl VulkanRenderer {
         }
         let mut updated = false;
         for name in &self.pending_skin_meshes {
-            let skin = self.mesh_cache.get_mut(name).and_then(|mesh| mesh.skin.as_mut())
+            let skin = self
+                .mesh_cache
+                .get_mut(name)
+                .and_then(|mesh| mesh.skin.as_mut())
                 .expect("queued mesh skin update");
             if skin.pending_slots & slot_mask == 0 {
                 continue;
             }
             let bytes = bytemuck::cast_slice(&skin.latest);
             if let Some(buffer) = skin.buffers[slot].as_mut() {
-                anyhow::ensure!(buffer.write_mapped(bytes), "could not write skinned mesh {name}");
+                anyhow::ensure!(
+                    buffer.write_mapped(bytes),
+                    "could not write skinned mesh {name}"
+                );
             } else {
                 skin.buffers[slot] = Some(self.mem_mgr.create_host_buffer(
-                    &self.device, name, bytes, vk::BufferUsageFlags::VERTEX_BUFFER,
+                    &self.device,
+                    name,
+                    bytes,
+                    vk::BufferUsageFlags::VERTEX_BUFFER,
                 )?);
             }
             if skin.pose_frame == Some(self.frame_counter) && !skin.previous_pose.is_empty() {
                 let previous = bytemuck::cast_slice(&skin.previous_pose);
                 if let Some(buffer) = skin.previous_buffers[slot].as_mut() {
-                    anyhow::ensure!(buffer.write_mapped(previous), "could not write previous pose for {name}");
+                    anyhow::ensure!(
+                        buffer.write_mapped(previous),
+                        "could not write previous pose for {name}"
+                    );
                 } else {
                     skin.previous_buffers[slot] = Some(self.mem_mgr.create_host_buffer(
-                        &self.device, name, previous, vk::BufferUsageFlags::VERTEX_BUFFER,
+                        &self.device,
+                        name,
+                        previous,
+                        vk::BufferUsageFlags::VERTEX_BUFFER,
                     )?);
                 }
             }
@@ -279,7 +342,10 @@ impl VulkanRenderer {
             updated = true;
         }
         self.pending_skin_meshes.retain(|name| {
-            self.mesh_cache[name].skin.as_ref().is_some_and(|skin| skin.pending_slots != 0)
+            self.mesh_cache[name]
+                .skin
+                .as_ref()
+                .is_some_and(|skin| skin.pending_slots != 0)
         });
         self.pending_skin_slots &= !slot_mask;
         if updated {
@@ -305,17 +371,29 @@ impl VulkanRenderer {
     }
 
     /// Load a PNG/JPG/TGA/BMP texture from disk into Vulkan VRAM bound specifically to `material_name`!
-    pub fn load_material_texture(&mut self, material_name: &str, path: &std::path::Path) -> Result<()> {
+    pub fn load_material_texture(
+        &mut self,
+        material_name: &str,
+        path: &std::path::Path,
+    ) -> Result<()> {
         let img = image::open(path)?.to_rgba8();
         let (w, h) = img.dimensions();
         unsafe {
             if self.material_textures.contains_key(material_name) {
                 self.wait_in_flight_graphics_fences()?;
             }
-            let reused_ds = if let Some((old_img, old_mem, old_view, old_ds)) = self.material_textures.remove(material_name) {
-                if old_view != vk::ImageView::null() { self.device.destroy_image_view(old_view, None); }
-                if old_img != vk::Image::null() { self.device.destroy_image(old_img, None); }
-                if old_mem != vk::DeviceMemory::null() { self.device.free_memory(old_mem, None); }
+            let reused_ds = if let Some((old_img, old_mem, old_view, old_ds)) =
+                self.material_textures.remove(material_name)
+            {
+                if old_view != vk::ImageView::null() {
+                    self.device.destroy_image_view(old_view, None);
+                }
+                if old_img != vk::Image::null() {
+                    self.device.destroy_image(old_img, None);
+                }
+                if old_mem != vk::DeviceMemory::null() {
+                    self.device.free_memory(old_mem, None);
+                }
                 Some(old_ds)
             } else {
                 None
@@ -345,11 +423,13 @@ impl VulkanRenderer {
             let shadow_img_info = [vk::DescriptorImageInfo::default()
                 .image_view(self.shadow_view)
                 .image_layout(vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL)];
-            let shadow_samp_info = [vk::DescriptorImageInfo::default().sampler(self.shadow_sampler)];
+            let shadow_samp_info =
+                [vk::DescriptorImageInfo::default().sampler(self.shadow_sampler)];
             let albedo_img_info = [vk::DescriptorImageInfo::default()
                 .image_view(view_vk)
                 .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-            let albedo_samp_info = [vk::DescriptorImageInfo::default().sampler(self.pbr_albedo_sampler)];
+            let albedo_samp_info =
+                [vk::DescriptorImageInfo::default().sampler(self.pbr_albedo_sampler)];
             let normal_img_info = [vk::DescriptorImageInfo::default()
                 .image_view(self.pbr_normal_view)
                 .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
@@ -362,27 +442,91 @@ impl VulkanRenderer {
             let skin_ubo_info = [vk::DescriptorBufferInfo::default()
                 .buffer(self.skin_ubo.buffer)
                 .offset(0)
-                .range(std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize)];
+                .range(
+                    std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>()
+                        as vk::DeviceSize,
+                )];
             self.device.update_descriptor_sets(
                 &[
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(4).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&[vk::DescriptorImageInfo::default().image_view(self.raster_env.view()).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
-                    vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&[vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)]),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(0)
+                        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                        .buffer_info(&ubo_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(1)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&shadow_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(2)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&shadow_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(3)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&albedo_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(4)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(5)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&normal_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(6)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&mr_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(7)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&emissive_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(8)
+                        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                        .buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(9)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(10)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(11)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(12)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&[vk::DescriptorImageInfo::default()
+                            .image_view(self.raster_env.view())
+                            .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(ds)
+                        .dst_binding(13)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&[
+                            vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)
+                        ]),
                 ],
                 &[],
             );
-            self.material_textures.insert(material_name.to_string(), (img_vk, mem_vk, view_vk, ds));
+            self.material_textures
+                .insert(material_name.to_string(), (img_vk, mem_vk, view_vk, ds));
         }
         self.shadow_cache.invalidate_all();
         Ok(())
@@ -491,11 +635,12 @@ impl VulkanRenderer {
     ) -> Result<PbrTextureBatchReport> {
         let mut fallback_maps = Vec::new();
         let mut resolved_items = Vec::with_capacity(items.len());
-        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff, srgb, samplers) in items {
-            let mut resolve_map = |semantic: &str,
-                                   path: &Option<std::path::PathBuf>|
-             -> Option<std::path::PathBuf> {
-                path.as_ref().and_then(|path| {
+        for (material_name, albedo, normal, metallic_roughness, emissive, cutoff, srgb, samplers) in
+            items
+        {
+            let mut resolve_map =
+                |semantic: &str, path: &Option<std::path::PathBuf>| -> Option<std::path::PathBuf> {
+                    path.as_ref().and_then(|path| {
                         let raw = path.to_string_lossy();
                         match resolve_material_texture_path(&raw, project_root) {
                             Ok(path) => Some(path),
@@ -510,7 +655,7 @@ impl VulkanRenderer {
                             }
                         }
                     })
-            };
+                };
             resolved_items.push((
                 material_name.clone(),
                 resolve_map("albedo", albedo),
@@ -560,7 +705,12 @@ impl VulkanRenderer {
         let mut uploaded_views: HashMap<(PathBuf, u8, u8), vk::ImageView> = HashMap::new();
         for (_, alb, norm, mr, em, cutoff, srgb, _) in items {
             let color_slot = if *srgb { 3 } else { 0 };
-            for (opt, slot, alpha_cutoff) in [(alb, color_slot, *cutoff), (norm, 1, 0), (mr, 2, 0), (em, color_slot, 0)] {
+            for (opt, slot, alpha_cutoff) in [
+                (alb, color_slot, *cutoff),
+                (norm, 1, 0),
+                (mr, 2, 0),
+                (em, color_slot, 0),
+            ] {
                 if let Some(p) = opt {
                     let key = (p.clone(), slot, alpha_cutoff);
                     if let Some(existing) = self.managed_pbr_images.get(&key) {
@@ -636,13 +786,20 @@ impl VulkanRenderer {
                 || self.material_textures.contains_key(mat_name)
         });
         unsafe {
-            if items.iter().any(|item| self.material_textures.contains_key(&item.0)) {
+            if items
+                .iter()
+                .any(|item| self.material_textures.contains_key(&item.0))
+            {
                 self.wait_in_flight_graphics_fences()?;
             }
             for (key, tex) in decoded {
                 let label = format!("pbr_tex_s{}", key.1);
                 let srgb = key.1 == 3;
-                let rgba_format = if srgb { vk::Format::R8G8B8A8_SRGB } else { vk::Format::R8G8B8A8_UNORM };
+                let rgba_format = if srgb {
+                    vk::Format::R8G8B8A8_SRGB
+                } else {
+                    vk::Format::R8G8B8A8_UNORM
+                };
                 let (w, h, pixels) = match tex {
                     DecodedTex::Bcn(cooked) => {
                         match self.mem_mgr.create_bcn_image(
@@ -664,7 +821,9 @@ impl VulkanRenderer {
                                     "[Vulkan][PBR] BC upload failed for '{}', retrying RGBA8: {error}",
                                     key.0.display()
                                 );
-                                let Ok(source) = image::open(&key.0) else { continue };
+                                let Ok(source) = image::open(&key.0) else {
+                                    continue;
+                                };
                                 let source = source.into_rgba8();
                                 let (w, h) = source.dimensions();
                                 (w, h, source.into_raw())
@@ -673,8 +832,13 @@ impl VulkanRenderer {
                     }
                     DecodedTex::Masked(size, mips) => {
                         if let Ok(image) = self.mem_mgr.create_sampled_mip_image(
-                            &self.device, self.command_pool, self.graphics_queue,
-                            &label, size, rgba_format, &mips,
+                            &self.device,
+                            self.command_pool,
+                            self.graphics_queue,
+                            &label,
+                            size,
+                            rgba_format,
+                            &mips,
                         ) {
                             uploaded_views.insert(key.clone(), image.view);
                             self.managed_pbr_images.insert(key, image);
@@ -699,7 +863,10 @@ impl VulkanRenderer {
                         uploaded_views.insert(key, view_vk);
                     }
                     Err(error) => {
-                        eprintln!("[Vulkan][PBR] RGBA8 upload failed for '{}': {error}", key.0.display());
+                        eprintln!(
+                            "[Vulkan][PBR] RGBA8 upload failed for '{}': {error}",
+                            key.0.display()
+                        );
                     }
                 }
             }
@@ -709,10 +876,22 @@ impl VulkanRenderer {
             let mut bound_count = 0usize;
             for (mat_name, alb, norm, mr, em, cutoff, srgb, samplers) in items {
                 let color_slot = if *srgb { 3 } else { 0 };
-                let alb_opt = alb.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), color_slot, *cutoff))).copied();
-                let norm_opt = norm.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 1, 0))).copied();
-                let mr_opt = mr.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), 2, 0))).copied();
-                let em_opt = em.as_ref().and_then(|p| uploaded_views.get(&(p.clone(), color_slot, 0))).copied();
+                let alb_opt = alb
+                    .as_ref()
+                    .and_then(|p| uploaded_views.get(&(p.clone(), color_slot, *cutoff)))
+                    .copied();
+                let norm_opt = norm
+                    .as_ref()
+                    .and_then(|p| uploaded_views.get(&(p.clone(), 1, 0)))
+                    .copied();
+                let mr_opt = mr
+                    .as_ref()
+                    .and_then(|p| uploaded_views.get(&(p.clone(), 2, 0)))
+                    .copied();
+                let em_opt = em
+                    .as_ref()
+                    .and_then(|p| uploaded_views.get(&(p.clone(), color_slot, 0)))
+                    .copied();
                 let has_actual_map =
                     alb_opt.is_some() || norm_opt.is_some() || mr_opt.is_some() || em_opt.is_some();
                 let existing_ds = self
@@ -722,7 +901,11 @@ impl VulkanRenderer {
                 if !has_actual_map && existing_ds.is_none() {
                     continue;
                 }
-                let alb_v = alb_opt.unwrap_or(if *srgb { self.pbr_mr_view } else { self.pbr_albedo_view });
+                let alb_v = alb_opt.unwrap_or(if *srgb {
+                    self.pbr_mr_view
+                } else {
+                    self.pbr_albedo_view
+                });
                 let norm_v = norm_opt.unwrap_or(self.pbr_normal_view);
                 let mr_v = mr_opt.unwrap_or(self.pbr_mr_view);
                 let em_v = em_opt.unwrap_or(self.pbr_emissive_view);
@@ -741,7 +924,12 @@ impl VulkanRenderer {
                     };
                     self.material_textures.insert(
                         mat_name.clone(),
-                        (vk::Image::null(), vk::DeviceMemory::null(), vk::ImageView::null(), new_ds),
+                        (
+                            vk::Image::null(),
+                            vk::DeviceMemory::null(),
+                            vk::ImageView::null(),
+                            new_ds,
+                        ),
                     );
                     new_ds
                 };
@@ -753,15 +941,18 @@ impl VulkanRenderer {
                 let shadow_img_info = [vk::DescriptorImageInfo::default()
                     .image_view(self.shadow_view)
                     .image_layout(vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL)];
-                let shadow_samp_info = [vk::DescriptorImageInfo::default().sampler(self.shadow_sampler)];
+                let shadow_samp_info =
+                    [vk::DescriptorImageInfo::default().sampler(self.shadow_sampler)];
                 let albedo_img_info = [vk::DescriptorImageInfo::default()
                     .image_view(alb_v)
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-                let [albedo_sampler, normal_sampler, mr_sampler, emissive_sampler] = self.resolve_pbr_samplers(*samplers)?;
+                let [albedo_sampler, normal_sampler, mr_sampler, emissive_sampler] =
+                    self.resolve_pbr_samplers(*samplers)?;
                 let albedo_samp_info = [vk::DescriptorImageInfo::default().sampler(albedo_sampler)];
                 let normal_samp_info = [vk::DescriptorImageInfo::default().sampler(normal_sampler)];
                 let mr_samp_info = [vk::DescriptorImageInfo::default().sampler(mr_sampler)];
-                let emissive_samp_info = [vk::DescriptorImageInfo::default().sampler(emissive_sampler)];
+                let emissive_samp_info =
+                    [vk::DescriptorImageInfo::default().sampler(emissive_sampler)];
                 let normal_img_info = [vk::DescriptorImageInfo::default()
                     .image_view(norm_v)
                     .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
@@ -774,24 +965,87 @@ impl VulkanRenderer {
                 let skin_ubo_info = [vk::DescriptorBufferInfo::default()
                     .buffer(self.skin_ubo.buffer)
                     .offset(0)
-                    .range(std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize)];
+                    .range(
+                        std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>()
+                            as vk::DeviceSize,
+                    )];
 
                 self.device.update_descriptor_sets(
                     &[
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(4).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&normal_samp_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&mr_samp_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&emissive_samp_info),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&[vk::DescriptorImageInfo::default().image_view(self.raster_env.view()).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
-                        vk::WriteDescriptorSet::default().dst_set(ds).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&[vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)]),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(0)
+                            .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                            .buffer_info(&ubo_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(1)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&shadow_img_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(2)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&shadow_samp_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(3)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&albedo_img_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(4)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&albedo_samp_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(5)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&normal_img_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(6)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&mr_img_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(7)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&emissive_img_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(8)
+                            .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                            .buffer_info(&skin_ubo_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(9)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&normal_samp_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(10)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&mr_samp_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(11)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&emissive_samp_info),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(12)
+                            .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                            .image_info(&[vk::DescriptorImageInfo::default()
+                                .image_view(self.raster_env.view())
+                                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]),
+                        vk::WriteDescriptorSet::default()
+                            .dst_set(ds)
+                            .dst_binding(13)
+                            .descriptor_type(vk::DescriptorType::SAMPLER)
+                            .image_info(&[
+                                vk::DescriptorImageInfo::default().sampler(self.raster_env.sampler)
+                            ]),
                     ],
                     &[],
                 );
@@ -810,7 +1064,8 @@ impl VulkanRenderer {
     pub fn upload_skin_matrices(&mut self, mats: &[Mat4], enabled: bool) -> Result<()> {
         let enabled = enabled && !mats.is_empty();
         if enabled || self.skin_uniform.flags[0] != 0 {
-            self.skin_uniform = crate::gpu_skinning::GpuSkinningUniform::from_matrices(mats, enabled);
+            self.skin_uniform =
+                crate::gpu_skinning::GpuSkinningUniform::from_matrices(mats, enabled);
             self.pending_skin_uniform_slots = (1 << MAX_FRAMES_IN_FLIGHT) - 1;
         }
         Ok(())
@@ -821,7 +1076,12 @@ impl VulkanRenderer {
         let slot_mask = 1 << slot;
         if self.pending_skin_uniform_slots & slot_mask != 0 {
             let offset = (slot as vk::DeviceSize) * (self.skin_ubo_stride as vk::DeviceSize);
-            upload_to_buffer_offset(&self.device, &self.skin_ubo, offset, bytemuck::bytes_of(&self.skin_uniform))?;
+            upload_to_buffer_offset(
+                &self.device,
+                &self.skin_ubo,
+                offset,
+                bytemuck::bytes_of(&self.skin_uniform),
+            )?;
             self.pending_skin_uniform_slots &= !slot_mask;
         }
         Ok(())
@@ -850,6 +1110,9 @@ impl VulkanRenderer {
             self.pbr_albedo_image = img_vk;
             self.pbr_albedo_memory = mem_vk;
             self.pbr_albedo_view = view_vk;
+            if let Some(ref mut rtx) = self.prod_rtx {
+                rtx.update_fallback_texture_view(&self.device, self.pbr_albedo_view)?;
+            }
 
             let albedo_img_info = [vk::DescriptorImageInfo::default()
                 .image_view(self.pbr_albedo_view)
@@ -867,7 +1130,11 @@ impl VulkanRenderer {
         Ok(())
     }
 
-    pub(super) fn ensure_mesh_uploaded(&mut self, name: &str, data: &std::sync::Arc<MeshData>) -> Result<()> {
+    pub(super) fn ensure_mesh_uploaded(
+        &mut self,
+        name: &str,
+        data: &std::sync::Arc<MeshData>,
+    ) -> Result<()> {
         let source = std::sync::Arc::downgrade(data);
         if let Some(mesh) = self.mesh_cache.get(name) {
             if std::sync::Weak::ptr_eq(&mesh.source, &source) {
@@ -882,7 +1149,12 @@ impl VulkanRenderer {
             let vb_bytes = bytemuck::cast_slice(&data.vertices);
             // Concatenate LOD 0 + all QEM LOD index buffers into one contiguous DEVICE_LOCAL IB!
             let mut all_indices: Vec<u32> = Vec::with_capacity(
-                data.indices.len() + data.lod_meshes.iter().map(|(_, idx)| idx.len()).sum::<usize>(),
+                data.indices.len()
+                    + data
+                        .lod_meshes
+                        .iter()
+                        .map(|(_, idx)| idx.len())
+                        .sum::<usize>(),
             );
             let mut lod_ranges = Vec::with_capacity(1 + data.lod_meshes.len());
             all_indices.extend_from_slice(&data.indices);
@@ -902,16 +1174,25 @@ impl VulkanRenderer {
                     });
                 }
             }
-            lod_ranges.sort_by(|a, b| a.threshold.partial_cmp(&b.threshold).unwrap_or(std::cmp::Ordering::Equal));
+            lod_ranges.sort_by(|a, b| {
+                a.threshold
+                    .partial_cmp(&b.threshold)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
 
             // Automatic u16 index buffer for all meshes <= 65,535 vertices (-50% IB VRAM & bandwidth!)
             let use_u16 = data.vertices.len() <= u16::MAX as usize;
-            let (index_type, ib_storage_u16, ib_bytes): (vk::IndexType, Vec<u16>, &[u8]) = if use_u16 {
-                let u16_idx: Vec<u16> = all_indices.iter().map(|&i| i as u16).collect();
-                (vk::IndexType::UINT16, u16_idx, &[])
-            } else {
-                (vk::IndexType::UINT32, Vec::new(), bytemuck::cast_slice(&all_indices))
-            };
+            let (index_type, ib_storage_u16, ib_bytes): (vk::IndexType, Vec<u16>, &[u8]) =
+                if use_u16 {
+                    let u16_idx: Vec<u16> = all_indices.iter().map(|&i| i as u16).collect();
+                    (vk::IndexType::UINT16, u16_idx, &[])
+                } else {
+                    (
+                        vk::IndexType::UINT32,
+                        Vec::new(),
+                        bytemuck::cast_slice(&all_indices),
+                    )
+                };
             let ib_slice: &[u8] = if use_u16 {
                 bytemuck::cast_slice(&ib_storage_u16)
             } else {
@@ -979,15 +1260,17 @@ impl VulkanRenderer {
                 GpuMesh {
                     source,
                     vb,
-                    skin: is_dynamic_skinned.then(|| Box::new(SkinVertexUpdates {
-                        vertex_count: data.vertices.len(),
-                        latest: Vec::new(),
-                        buffers: std::array::from_fn(|_| None),
-                        previous_buffers: Default::default(),
-                        previous_pose: Vec::new(),
-                        pose_frame: None,
-                        pending_slots: 0,
-                    })),
+                    skin: is_dynamic_skinned.then(|| {
+                        Box::new(SkinVertexUpdates {
+                            vertex_count: data.vertices.len(),
+                            latest: Vec::new(),
+                            buffers: std::array::from_fn(|_| None),
+                            previous_buffers: Default::default(),
+                            previous_pose: Vec::new(),
+                            pose_frame: None,
+                            pending_slots: 0,
+                        })
+                    }),
                     ib,
                     index_type,
                     index_count: data.indices.len() as u32,
@@ -1009,12 +1292,17 @@ impl VulkanRenderer {
                 egui::ImageData::Color(c) => (
                     c.width() as u32,
                     c.height() as u32,
-                    c.pixels.iter().flat_map(|p| p.to_array()).collect::<Vec<u8>>(),
+                    c.pixels
+                        .iter()
+                        .flat_map(|p| p.to_array())
+                        .collect::<Vec<u8>>(),
                 ),
                 egui::ImageData::Font(f) => (
                     f.width() as u32,
                     f.height() as u32,
-                    f.srgba_pixels(None).flat_map(|p| p.to_array()).collect::<Vec<u8>>(),
+                    f.srgba_pixels(None)
+                        .flat_map(|p| p.to_array())
+                        .collect::<Vec<u8>>(),
                 ),
             };
 
@@ -1043,7 +1331,13 @@ impl VulkanRenderer {
         Ok(())
     }
 
-    fn upload_ui_texture(&mut self, id: egui::TextureId, w: u32, h: u32, pixels: Vec<u8>) -> Result<()> {
+    fn upload_ui_texture(
+        &mut self,
+        id: egui::TextureId,
+        w: u32,
+        h: u32,
+        pixels: Vec<u8>,
+    ) -> Result<()> {
         unsafe {
             // Defer old UI texture destruction safely across frames in flight instead of stalling with device_wait_idle() (Mandato 11 P8)
             if let Some(old) = self.ui_textures.remove(&id) {
@@ -1063,7 +1357,11 @@ impl VulkanRenderer {
             let img_info = vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(vk::Format::R8G8B8A8_UNORM)
-                .extent(vk::Extent3D { width: w, height: h, depth: 1 })
+                .extent(vk::Extent3D {
+                    width: w,
+                    height: h,
+                    depth: 1,
+                })
                 .mip_levels(1)
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
@@ -1094,7 +1392,8 @@ impl VulkanRenderer {
             )?[0];
             self.device.begin_command_buffer(
                 cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             let sub = vk::ImageSubresourceRange::default()
                 .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -1121,7 +1420,11 @@ impl VulkanRenderer {
                         .aspect_mask(vk::ImageAspectFlags::COLOR)
                         .layer_count(1),
                 )
-                .image_extent(vk::Extent3D { width: w, height: h, depth: 1 });
+                .image_extent(vk::Extent3D {
+                    width: w,
+                    height: h,
+                    depth: 1,
+                });
             self.device.cmd_copy_buffer_to_image(
                 cmd,
                 staging.buffer,
@@ -1153,7 +1456,8 @@ impl VulkanRenderer {
                 &[vk::SubmitInfo::default().command_buffers(&cmds)],
                 self.transfer_fence,
             )?;
-            self.device.wait_for_fences(&[self.transfer_fence], true, u64::MAX)?;
+            self.device
+                .wait_for_fences(&[self.transfer_fence], true, u64::MAX)?;
             self.device.free_command_buffers(self.command_pool, &[cmd]);
             destroy_buffer(&self.device, staging);
 
@@ -1206,5 +1510,4 @@ impl VulkanRenderer {
         }
         Ok(())
     }
-
 }

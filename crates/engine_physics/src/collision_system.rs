@@ -58,7 +58,11 @@ pub struct AutoConvexParams {
 
 impl Default for AutoConvexParams {
     fn default() -> Self {
-        Self { hull_count: 8, max_hull_verts: 16, hull_precision: 100_000 }
+        Self {
+            hull_count: 8,
+            max_hull_verts: 16,
+            hull_precision: 100_000,
+        }
     }
 }
 
@@ -126,7 +130,10 @@ impl CollisionPreset {
                 _ => Block,
             },
             Self::Projectile => match other {
-                ObjectChannel::WorldStatic | ObjectChannel::WorldDynamic | ObjectChannel::Destructible | ObjectChannel::Vehicle => Block,
+                ObjectChannel::WorldStatic
+                | ObjectChannel::WorldDynamic
+                | ObjectChannel::Destructible
+                | ObjectChannel::Vehicle => Block,
                 ObjectChannel::Pawn | ObjectChannel::Hitbox => Overlap,
                 ObjectChannel::Projectile | ObjectChannel::Interactable => Ignore,
             },
@@ -208,7 +215,11 @@ impl CollisionProfileManager {
         self.ignored_actors.insert(actor);
     }
 
-    pub fn should_collide_with(&self, actor: EntityId, other_channel: ObjectChannel) -> CollisionResponse {
+    pub fn should_collide_with(
+        &self,
+        actor: EntityId,
+        other_channel: ObjectChannel,
+    ) -> CollisionResponse {
         if self.ignored_actors.contains(&actor) {
             return CollisionResponse::Ignore;
         }
@@ -380,7 +391,12 @@ impl Default for SurfaceImpactResolver {
 }
 
 impl SurfaceImpactResolver {
-    pub fn resolve_hit(&self, hit: &RichHitResult, incoming_dir: Vec3, power: f32) -> ImpactResolution {
+    pub fn resolve_hit(
+        &self,
+        hit: &RichHitResult,
+        incoming_dir: Vec3,
+        power: f32,
+    ) -> ImpactResolution {
         let key = format!("{:?}", hit.surface);
         let rule = self.rules.get(&key);
         let dir = incoming_dir.normalize_or_zero();
@@ -441,13 +457,25 @@ pub fn validate_world_collisions(world: &World) -> Vec<CollisionAuditIssue> {
     for ent in world.entities.values() {
         if ent.mesh.is_none()
             || ent.tags.iter().any(|tag| {
-                tag == "CharacterVisual" || tag == "CharacterRoot" || tag == "PlayerStart" || tag == "NoCollision"
+                tag == "CharacterVisual"
+                    || tag == "CharacterRoot"
+                    || tag == "PlayerStart"
+                    || tag == "NoCollision"
             })
         {
             continue;
         }
-        let complexity = ent.components.get("collision_complexity").and_then(|v| v.as_str()).unwrap_or("SimpleAndComplex");
-        let movable = ent.components.get("mobility").and_then(|v| v.as_str()).unwrap_or("Static") == "Movable";
+        let complexity = ent
+            .components
+            .get("collision_complexity")
+            .and_then(|v| v.as_str())
+            .unwrap_or("SimpleAndComplex");
+        let movable = ent
+            .components
+            .get("mobility")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Static")
+            == "Movable";
         if movable && complexity == "UseComplexAsSimple" {
             issues.push(CollisionAuditIssue {
                 entity_name: ent.name.clone(),
@@ -455,12 +483,19 @@ pub fn validate_world_collisions(world: &World) -> Vec<CollisionAuditIssue> {
                 message: format!("Movable actor '{}' uses ComplexAsSimple (high physics cost — switch to Auto Convex).", ent.name),
             });
         }
-        if let Some(hulls) = ent.components.get("convex_hull_count").and_then(|v| v.as_u64()) {
+        if let Some(hulls) = ent
+            .components
+            .get("convex_hull_count")
+            .and_then(|v| v.as_u64())
+        {
             if hulls > 16 {
                 issues.push(CollisionAuditIssue {
                     entity_name: ent.name.clone(),
                     code: "COL_EXCESSIVE_CONVEX_HULLS".into(),
-                    message: format!("Actor '{}' has {} convex hulls (recommended <= 16).", ent.name, hulls),
+                    message: format!(
+                        "Actor '{}' has {} convex hulls (recommended <= 16).",
+                        ent.name, hulls
+                    ),
                 });
             }
         }
@@ -476,18 +511,39 @@ mod tests {
     #[test]
     fn test_ue5_collision_channels_presets_ricochet_penetration_and_validator() {
         // 1. Naming conventions (`UCX_`, `UBX_`, `USP_`, `UCP_`)
-        assert_eq!(classify_import_collider_prefix("UCX_Crate_01"), Some(ImportColliderPrefix::ConvexHull));
-        assert_eq!(classify_import_collider_prefix("UBX_Wall_01"), Some(ImportColliderPrefix::Box));
-        assert_eq!(classify_import_collider_prefix("USP_Orb_01"), Some(ImportColliderPrefix::Sphere));
-        assert_eq!(classify_import_collider_prefix("UCP_Pillar_01"), Some(ImportColliderPrefix::Capsule));
+        assert_eq!(
+            classify_import_collider_prefix("UCX_Crate_01"),
+            Some(ImportColliderPrefix::ConvexHull)
+        );
+        assert_eq!(
+            classify_import_collider_prefix("UBX_Wall_01"),
+            Some(ImportColliderPrefix::Box)
+        );
+        assert_eq!(
+            classify_import_collider_prefix("USP_Orb_01"),
+            Some(ImportColliderPrefix::Sphere)
+        );
+        assert_eq!(
+            classify_import_collider_prefix("UCP_Pillar_01"),
+            Some(ImportColliderPrefix::Capsule)
+        );
 
         // 2. Object/Trace Channel Matrix + Runtime Profile Switching (`AC_CollisionProfileManager`)
-        assert_eq!(CollisionPreset::Projectile.response_to(ObjectChannel::Hitbox), CollisionResponse::Overlap);
-        assert_eq!(CollisionPreset::Hitbox.trace_response(TraceChannel::WeaponTrace), CollisionResponse::Block);
+        assert_eq!(
+            CollisionPreset::Projectile.response_to(ObjectChannel::Hitbox),
+            CollisionResponse::Overlap
+        );
+        assert_eq!(
+            CollisionPreset::Hitbox.trace_response(TraceChannel::WeaponTrace),
+            CollisionResponse::Block
+        );
         let mut mgr = CollisionProfileManager::default();
         let e1 = EntityId::from_u128(42);
         mgr.ignore_actor_when_moving(e1);
-        assert_eq!(mgr.should_collide_with(e1, ObjectChannel::WorldStatic), CollisionResponse::Ignore);
+        assert_eq!(
+            mgr.should_collide_with(e1, ObjectChannel::WorldStatic),
+            CollisionResponse::Ignore
+        );
         mgr.set_state("Ghost");
         assert_eq!(mgr.active_preset, CollisionPreset::GhostPhase);
 
@@ -505,7 +561,10 @@ mod tests {
         assert_eq!(res_metal.outcome, ImpactOutcome::Ricochet);
         assert!(res_metal.outgoing_dir.y > 0.0);
 
-        let wood_hit = RichHitResult { surface: PhysicalSurfaceType::Wood, ..metal_hit };
+        let wood_hit = RichHitResult {
+            surface: PhysicalSurfaceType::Wood,
+            ..metal_hit
+        };
         let res_wood = resolver.resolve_hit(&wood_hit, Vec3::new(0.0, -1.0, 0.0), 0.8);
         assert_eq!(res_wood.outcome, ImpactOutcome::Penetrate);
         assert!(res_wood.remaining_power > 0.4);
@@ -513,10 +572,16 @@ mod tests {
         // 4. `EUW_CollisionSetupTool` validator catches Movable + UseComplexAsSimple
         let mut world = World::new("ColTest");
         let mut bad = Entity::new("BadMovableMesh").with_mesh("cube", "metal");
-        bad.components.insert("mobility".into(), serde_json::json!("Movable"));
-        bad.components.insert("collision_complexity".into(), serde_json::json!("UseComplexAsSimple"));
+        bad.components
+            .insert("mobility".into(), serde_json::json!("Movable"));
+        bad.components.insert(
+            "collision_complexity".into(),
+            serde_json::json!("UseComplexAsSimple"),
+        );
         world.spawn(bad);
         let issues = validate_world_collisions(&world);
-        assert!(issues.iter().any(|i| i.code == "COL_MOVABLE_COMPLEX_AS_SIMPLE"));
+        assert!(issues
+            .iter()
+            .any(|i| i.code == "COL_MOVABLE_COMPLEX_AS_SIMPLE"));
     }
 }

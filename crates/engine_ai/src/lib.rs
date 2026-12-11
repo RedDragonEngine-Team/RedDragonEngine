@@ -18,12 +18,13 @@ pub use coordinator::{AgentActivity, AgentInfo, MultiAgentCoordinator};
 mod transport;
 mod ui_tools;
 
-
 use engine_core::hooks::core_hooks;
 use engine_core::material::{Material, PhysicalSurfaceType};
 use engine_core::world::{Entity, LightComponent, LightKind, Transform};
 use engine_core::EngineContext;
-use engine_scripting::{BlueprintGraph, BlueprintLibrary, BlueprintNodeKind, BlueprintVariable, PinType};
+use engine_scripting::{
+    BlueprintGraph, BlueprintLibrary, BlueprintNodeKind, BlueprintVariable, PinType,
+};
 use engine_world::blockout::blockout_stairs;
 use engine_world::geo_lidar::{import_geojson_city, sample_palermo_geojson, GeoOrigin};
 use glam::{Quat, Vec3};
@@ -54,7 +55,11 @@ impl McpServer {
         coordinator: Arc<MultiAgentCoordinator>,
         blueprints: Arc<RwLock<BlueprintLibrary>>,
     ) -> Self {
-        Self { ctx, coordinator, blueprints }
+        Self {
+            ctx,
+            coordinator,
+            blueprints,
+        }
     }
 
     /// Process a single JSON-RPC 2.0 MCP request and return the JSON-RPC response.
@@ -132,7 +137,10 @@ impl McpServer {
     }
 
     pub fn call_tool(&self, raw_name: &str, args: &Value) -> anyhow::Result<Value> {
-        let agent_id = args.get("agent_id").and_then(|v| v.as_str()).unwrap_or("mcp_agent");
+        let agent_id = args
+            .get("agent_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("mcp_agent");
         // Normalize OpenAI/LM Studio underscore names (`engine_spawn_light`) -> canonical (`engine.spawn_light`)
         let normalized_owned = if let Some(stripped) = raw_name.strip_prefix("engine_") {
             format!("engine.{}", stripped)
@@ -160,24 +168,37 @@ impl McpServer {
     }
 
     fn call_tool_inner(&self, name: &str, agent_id: &str, args: &Value) -> anyhow::Result<Value> {
-
         match name {
             "engine.register_agent" => {
-                let role = args.get("role").and_then(|v| v.as_str()).unwrap_or("Builder");
+                let role = args
+                    .get("role")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Builder");
                 self.coordinator.register_agent(agent_id, role);
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Joined as {}", role), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Joined as {}", role),
+                    &self.ctx,
+                );
                 Ok(json!({ "status": "registered", "agent_id": agent_id, "role": role }))
             }
             "engine.spawn_entity" => {
-                let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or("AI_Entity");
+                let ename = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("AI_Entity");
                 let mesh = args.get("mesh").and_then(|v| v.as_str()).unwrap_or("cube");
-                let mat = args.get("material").and_then(|v| v.as_str()).unwrap_or("metal");
+                let mat = args
+                    .get("material")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("metal");
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
                 let scale = parse_vec3(args.get("scale"), Vec3::ONE);
 
                 if mesh == "stairs" && !self.ctx.contains_mesh("stairs") {
-                    self.ctx.insert_mesh("stairs", blockout_stairs(2.5, 2.0, 4.0, 8));
+                    self.ctx
+                        .insert_mesh("stairs", blockout_stairs(2.5, 2.0, 4.0, 8));
                 }
 
                 let ent = Entity::new(ename)
@@ -193,7 +214,13 @@ impl McpServer {
                 self.coordinator.record_activity(
                     agent_id,
                     name,
-                    format!("Spawned '{}' (mesh={}, mat={}) at {:?}", ename, mesh, mat, pos.to_array()),
+                    format!(
+                        "Spawned '{}' (mesh={}, mat={}) at {:?}",
+                        ename,
+                        mesh,
+                        mat,
+                        pos.to_array()
+                    ),
                     &self.ctx,
                 );
                 Ok(json!({ "entity_id": id.to_string(), "name": ename }))
@@ -223,22 +250,32 @@ impl McpServer {
                     .pending_editor_actions
                     .write()
                     .push_back(json!({ "action": "set_viewport_mode", "mode": mode }));
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Switched viewport to {}", mode), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Switched viewport to {}", mode),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "mode": mode }))
             }
             "engine.set_video_effects" => {
-                let values = args.as_object().ok_or_else(|| anyhow::anyhow!("Expected a video effects object"))?;
+                let values = args
+                    .as_object()
+                    .ok_or_else(|| anyhow::anyhow!("Expected a video effects object"))?;
                 let mut effects = serde_json::Map::new();
                 for (field, value) in values {
                     if field == "agent_id" {
                         continue;
                     }
                     anyhow::ensure!(
-                        matches!(field.as_str(), "vertex_snap_grid" | "color_levels" | "crt_scanlines"),
+                        matches!(
+                            field.as_str(),
+                            "vertex_snap_grid" | "color_levels" | "crt_scanlines"
+                        ),
                         "Unknown video effect {field}"
                     );
-                    let value = value.as_f64()
+                    let value = value
+                        .as_f64()
                         .filter(|value| *value >= 0.0 && *value <= f64::from(f32::MAX))
                         .ok_or_else(|| anyhow::anyhow!("{field} must be finite and nonnegative"))?;
                     effects.insert(field.clone(), json!(value));
@@ -248,8 +285,12 @@ impl McpServer {
                     .pending_editor_actions
                     .write()
                     .push_back(json!({ "action": "set_video_effects", "effects": effects }));
-                self.coordinator
-                    .record_activity(agent_id, name, "Queued video effects update", &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Queued video effects update",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "effects": effects }))
             }
             "engine.import_geojson" => {
@@ -258,7 +299,10 @@ impl McpServer {
                     .and_then(|v| v.as_str())
                     .map(String::from)
                     .unwrap_or_else(sample_palermo_geojson);
-                let bevel = args.get("bevel_corners").and_then(|v| v.as_f64()).unwrap_or(0.3) as f32;
+                let bevel = args
+                    .get("bevel_corners")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.3) as f32;
                 let spawned = import_geojson_city(&raw, GeoOrigin::palermo(), bevel, &self.ctx)?;
                 self.coordinator.record_activity(
                     agent_id,
@@ -269,8 +313,14 @@ impl McpServer {
                 Ok(json!({ "spawned": spawned }))
             }
             "engine.create_material" => {
-                let mname = args.get("name").and_then(|v| v.as_str()).unwrap_or("ai_mat");
-                let st_str = args.get("surface_type").and_then(|v| v.as_str()).unwrap_or("metal");
+                let mname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ai_mat");
+                let st_str = args
+                    .get("surface_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("metal");
                 let st = match st_str.to_lowercase().as_str() {
                     "metal" => PhysicalSurfaceType::Metal,
                     "iron" => PhysicalSurfaceType::Iron,
@@ -301,16 +351,24 @@ impl McpServer {
                     mat.roughness = r as f32;
                 }
                 self.ctx.materials.write().insert(mat);
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Created material '{}' ({})", mname, st_str), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Created material '{}' ({})", mname, st_str),
+                    &self.ctx,
+                );
                 Ok(json!({ "material": mname, "surface_type": st_str }))
             }
             "engine.fire_hook" => {
                 let hook = args.get("hook_name").and_then(|v| v.as_str()).unwrap_or("");
                 let payload = args.get("payload").cloned().unwrap_or(Value::Null);
                 self.ctx.hooks.do_action(hook, agent_id, &payload);
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Fired hook '{}'", hook), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Fired hook '{}'", hook),
+                    &self.ctx,
+                );
                 Ok(json!({ "fired": hook }))
             }
             "engine.modify_entity" => {
@@ -323,7 +381,8 @@ impl McpServer {
                     .ok_or_else(|| anyhow::anyhow!("Entity '{}' not found", ename))?;
                 if let Some(ent) = w.get_mut(target_id) {
                     if args.get("position").is_some() {
-                        ent.transform.position = parse_vec3(args.get("position"), ent.transform.position);
+                        ent.transform.position =
+                            parse_vec3(args.get("position"), ent.transform.position);
                     }
                     if args.get("scale").is_some() {
                         ent.transform.scale = parse_vec3(args.get("scale"), ent.transform.scale);
@@ -336,8 +395,12 @@ impl McpServer {
                     }
                 }
                 drop(w);
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Modified entity '{}'", ename), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Modified entity '{}'", ename),
+                    &self.ctx,
+                );
                 Ok(json!({ "modified": ename }))
             }
             "engine.delete_entity" => {
@@ -350,24 +413,45 @@ impl McpServer {
                     .ok_or_else(|| anyhow::anyhow!("Entity '{}' not found", ename))?;
                 w.despawn(target_id);
                 drop(w);
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Deleted entity '{}'", ename), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Deleted entity '{}'", ename),
+                    &self.ctx,
+                );
                 Ok(json!({ "deleted": ename }))
             }
             "engine.save_scene" => {
-                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("scenes/main.scene.json");
-                self.ctx.world.read().save_to_file(std::path::Path::new(path))?;
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Saved scene to '{}'", path), &self.ctx);
+                let path = args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("scenes/main.scene.json");
+                self.ctx
+                    .world
+                    .read()
+                    .save_to_file(std::path::Path::new(path))?;
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Saved scene to '{}'", path),
+                    &self.ctx,
+                );
                 Ok(json!({ "saved": path }))
             }
             "engine.load_scene" => {
-                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("scenes/main.scene.json");
+                let path = args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("scenes/main.scene.json");
                 let loaded = engine_core::world::World::load_from_file(std::path::Path::new(path))?;
                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                 *self.ctx.world.write() = loaded;
-                self.coordinator
-                    .record_activity(agent_id, name, format!("Loaded scene from '{}'", path), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Loaded scene from '{}'", path),
+                    &self.ctx,
+                );
                 Ok(json!({ "loaded": path }))
             }
             "engine.undo" => {
@@ -377,15 +461,21 @@ impl McpServer {
             "engine.add_point_light" => {
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 4.0, 2.0));
                 let col = parse_vec3(args.get("color"), Vec3::new(1.0, 0.85, 0.65));
-                let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(4.0) as f32;
+                let intensity = args
+                    .get("intensity")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(4.0) as f32;
                 let radius = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(18.0) as f32;
-                self.coordinator.pending_editor_actions.write().push_back(json!({
-                    "action": "add_point_light",
-                    "position": pos.to_array(),
-                    "color": col.to_array(),
-                    "intensity": intensity,
-                    "radius": radius
-                }));
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({
+                        "action": "add_point_light",
+                        "position": pos.to_array(),
+                        "color": col.to_array(),
+                        "intensity": intensity,
+                        "radius": radius
+                    }));
                 self.coordinator.record_activity(
                     agent_id,
                     name,
@@ -394,56 +484,103 @@ impl McpServer {
                 );
                 Ok(json!({ "queued": true, "position": pos.to_array() }))
             }
-            "engine.list_hooks" => {
-                Ok(json!({
-                    "standard_hooks": core_hooks::all_standard_hooks(),
-                    "actions": self.ctx.hooks.list_actions(),
-                    "filters": self.ctx.hooks.list_filters(),
-                    "recent": self.ctx.hooks.recent_hooks_detailed(25)
-                }))
-            }
+            "engine.list_hooks" => Ok(json!({
+                "standard_hooks": core_hooks::all_standard_hooks(),
+                "actions": self.ctx.hooks.list_actions(),
+                "filters": self.ctx.hooks.list_filters(),
+                "recent": self.ctx.hooks.recent_hooks_detailed(25)
+            })),
             "engine.capture_screenshot" => {
-                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("screenshots/ai_view.png");
+                let path = args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("screenshots/ai_view.png");
                 anyhow::ensure!(!path.is_empty(), "Screenshot path is empty");
-                self.coordinator.pending_editor_actions.write().push_back(json!({
-                    "action": "capture_screenshot",
-                    "path": path
-                }));
-                self.coordinator.record_activity(agent_id, name, format!("Queued Vulkan screenshot -> {path}"), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({
+                        "action": "capture_screenshot",
+                        "path": path
+                    }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Queued Vulkan screenshot -> {path}"),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "path": path }))
             }
             "engine.add_blueprint_node" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("add_blueprint_node");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Added Blueprint node via MCP", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Added Blueprint node via MCP",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.create_quest" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("create_quest");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Created Quest via MCP", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Created Quest via MCP",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.add_ui_widget" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("add_ui_widget");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Added UMG UI Widget via MCP", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Added UMG UI Widget via MCP",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.set_prerendered_mode" => {
-                let enabled = args.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
-                self.coordinator.pending_editor_actions.write().push_back(json!({
-                    "action": "set_prerendered_mode",
-                    "enabled": enabled
-                }));
-                self.coordinator.record_activity(agent_id, name, format!("Depth-masked pre-rendered backgrounds enabled: {enabled}"), &self.ctx);
+                let enabled = args
+                    .get("enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({
+                        "action": "set_prerendered_mode",
+                        "enabled": enabled
+                    }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Depth-masked pre-rendered backgrounds enabled: {enabled}"),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "enabled": enabled }))
             }
             "engine.spawn_prefab" => {
-                let pname = args.get("prefab_name").and_then(|v| v.as_str()).unwrap_or("PF_HorrorCrate");
+                let pname = args
+                    .get("prefab_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("PF_HorrorCrate");
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 2.0));
                 let prefab = self
                     .ctx
@@ -458,7 +595,12 @@ impl McpServer {
                 self.coordinator.record_activity(
                     agent_id,
                     name,
-                    format!("Spawned Prefab '{}' ({} entities) at {:?}", pname, ids.len(), pos.to_array()),
+                    format!(
+                        "Spawned Prefab '{}' ({} entities) at {:?}",
+                        pname,
+                        ids.len(),
+                        pos.to_array()
+                    ),
                     &self.ctx,
                 );
                 Ok(json!({ "prefab": pname, "spawned_count": ids.len() }))
@@ -481,15 +623,32 @@ impl McpServer {
                 Ok(json!({ "blueprints": list }))
             }
             "engine.bp_create" => {
-                let bname = args.get("name").and_then(|v| v.as_str()).unwrap_or("BP_AI_Script");
+                let bname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_AI_Script");
                 self.blueprints.write().insert(BlueprintGraph::new(bname));
-                self.coordinator.record_activity(agent_id, name, format!("Created Blueprint '{}'", bname), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Created Blueprint '{}'", bname),
+                    &self.ctx,
+                );
                 Ok(json!({ "created": bname }))
             }
             "engine.bp_add_node" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
-                let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("AI Node");
-                let kind_s = args.get("kind").and_then(|v| v.as_str()).unwrap_or("PrintLog");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_MinimalDefault");
+                let title = args
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("AI Node");
+                let kind_s = args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("PrintLog");
                 let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("AI");
                 let val = args.get("value").and_then(|v| v.as_f64()).unwrap_or(1.0);
                 let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(120.0) as f32;
@@ -498,25 +657,59 @@ impl McpServer {
                 let kind = match kind_s {
                     "EventBeginPlay" => BlueprintNodeKind::EventBeginPlay,
                     "EventTick" => BlueprintNodeKind::EventTick,
-                    "EventOnHook" => BlueprintNodeKind::EventOnHook { hook_name: target.into() },
-                    "EventCustom" => BlueprintNodeKind::EventCustom { event_name: target.into() },
+                    "EventOnHook" => BlueprintNodeKind::EventOnHook {
+                        hook_name: target.into(),
+                    },
+                    "EventCustom" => BlueprintNodeKind::EventCustom {
+                        event_name: target.into(),
+                    },
                     "Branch" => BlueprintNodeKind::Branch,
                     "Sequence" => BlueprintNodeKind::Sequence { count: 2 },
                     "FlipFlop" => BlueprintNodeKind::FlipFlop,
                     "DoOnce" => BlueprintNodeKind::DoOnce,
-                    "Delay" => BlueprintNodeKind::Delay { seconds: val as f32 },
-                    "CallCustomEvent" => BlueprintNodeKind::CallCustomEvent { event_name: target.into() },
+                    "Delay" => BlueprintNodeKind::Delay {
+                        seconds: val as f32,
+                    },
+                    "CallCustomEvent" => BlueprintNodeKind::CallCustomEvent {
+                        event_name: target.into(),
+                    },
                     "ConstFloat" => BlueprintNodeKind::ConstFloat(val),
                     "ConstBool" => BlueprintNodeKind::ConstBool(val != 0.0),
-                    "SpawnEntity" => BlueprintNodeKind::SpawnEntity { name: target.into(), mesh: "cube".into(), material: "metal".into(), position: [0.0, 2.0, 1.0] },
-                    "SpawnPrefab" => BlueprintNodeKind::SpawnPrefab { prefab_name: target.into(), position: [0.0, 1.0, 2.0] },
-                    "RotateEntityYaw" => BlueprintNodeKind::RotateEntityYaw { entity_name: target.into(), degrees_per_sec: val as f32 },
-                    "SetEntityMaterial" => BlueprintNodeKind::SetEntityMaterial { entity_name: target.into(), material: "metal".into() },
-                    "PlaySoundSurface" => BlueprintNodeKind::PlaySoundSurface { surface: target.into() },
-                    "CameraShake" => BlueprintNodeKind::CameraShake { intensity: val as f32 },
-                    "FireHook" => BlueprintNodeKind::FireHook { hook_name: target.into(), payload: json!({}) },
-                    "NotifyQuestEvent" => BlueprintNodeKind::NotifyQuestEvent { event_key: target.into(), amount: val.max(1.0) as u32 },
-                    _ => BlueprintNodeKind::PrintLog { message: target.into() },
+                    "SpawnEntity" => BlueprintNodeKind::SpawnEntity {
+                        name: target.into(),
+                        mesh: "cube".into(),
+                        material: "metal".into(),
+                        position: [0.0, 2.0, 1.0],
+                    },
+                    "SpawnPrefab" => BlueprintNodeKind::SpawnPrefab {
+                        prefab_name: target.into(),
+                        position: [0.0, 1.0, 2.0],
+                    },
+                    "RotateEntityYaw" => BlueprintNodeKind::RotateEntityYaw {
+                        entity_name: target.into(),
+                        degrees_per_sec: val as f32,
+                    },
+                    "SetEntityMaterial" => BlueprintNodeKind::SetEntityMaterial {
+                        entity_name: target.into(),
+                        material: "metal".into(),
+                    },
+                    "PlaySoundSurface" => BlueprintNodeKind::PlaySoundSurface {
+                        surface: target.into(),
+                    },
+                    "CameraShake" => BlueprintNodeKind::CameraShake {
+                        intensity: val as f32,
+                    },
+                    "FireHook" => BlueprintNodeKind::FireHook {
+                        hook_name: target.into(),
+                        payload: json!({}),
+                    },
+                    "NotifyQuestEvent" => BlueprintNodeKind::NotifyQuestEvent {
+                        event_key: target.into(),
+                        amount: val.max(1.0) as u32,
+                    },
+                    _ => BlueprintNodeKind::PrintLog {
+                        message: target.into(),
+                    },
                 };
 
                 let mut lib = self.blueprints.write();
@@ -526,50 +719,108 @@ impl McpServer {
                     .or_insert_with(|| BlueprintGraph::new(bname));
                 let nid = graph.add_node(title, [x, y], kind);
                 drop(lib);
-                self.coordinator.record_activity(agent_id, name, format!("Added {} '{}' to {}", kind_s, title, bname), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Added {} '{}' to {}", kind_s, title, bname),
+                    &self.ctx,
+                );
                 Ok(json!({ "blueprint": bname, "node_id": nid.to_string() }))
             }
             "engine.bp_connect" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
-                let from_id = uuid::Uuid::parse_str(args.get("from_node").and_then(|v| v.as_str()).unwrap_or(""))?;
-                let to_id = uuid::Uuid::parse_str(args.get("to_node").and_then(|v| v.as_str()).unwrap_or(""))?;
-                let from_pin = args.get("from_pin").and_then(|v| v.as_str()).unwrap_or("exec_out");
-                let to_pin = args.get("to_pin").and_then(|v| v.as_str()).unwrap_or("exec_in");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_MinimalDefault");
+                let from_id = uuid::Uuid::parse_str(
+                    args.get("from_node").and_then(|v| v.as_str()).unwrap_or(""),
+                )?;
+                let to_id = uuid::Uuid::parse_str(
+                    args.get("to_node").and_then(|v| v.as_str()).unwrap_or(""),
+                )?;
+                let from_pin = args
+                    .get("from_pin")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("exec_out");
+                let to_pin = args
+                    .get("to_pin")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("exec_in");
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 g.connect(from_id, from_pin, to_id, to_pin);
                 Ok(json!({ "connected": true }))
             }
             "engine.bp_trigger" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
-                let ename = args.get("event_name").and_then(|v| v.as_str()).unwrap_or("BeginPlay");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_MinimalDefault");
+                let ename = args
+                    .get("event_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BeginPlay");
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 g.execute_event(ename, 0.016, &self.ctx);
                 drop(lib);
-                self.coordinator.record_activity(agent_id, name, format!("Triggered '{}' on {}", ename, bname), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Triggered '{}' on {}", ename, bname),
+                    &self.ctx,
+                );
                 Ok(json!({ "triggered": ename, "blueprint": bname }))
             }
             "engine.bp_export_json" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_MinimalDefault");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_MinimalDefault");
                 let lib = self.blueprints.read();
-                let g = lib.graphs.get(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 Ok(serde_json::to_value(g)?)
             }
             "engine.bp_import_json" => {
-                let raw = args.get("graph_json").and_then(|v| v.as_str()).unwrap_or("{}");
+                let raw = args
+                    .get("graph_json")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("{}");
                 let graph: BlueprintGraph = serde_json::from_str(raw)?;
                 let gname = graph.name.clone();
                 self.blueprints.write().insert(graph);
-                self.coordinator.record_activity(agent_id, name, format!("Imported Blueprint '{}'", gname), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Imported Blueprint '{}'", gname),
+                    &self.ctx,
+                );
                 Ok(json!({ "imported": gname }))
             }
             "engine.get_profiler" => {
                 if let Some(action) = args.get("flight_recorder").and_then(|v| v.as_str()) {
-                    let max_frames = args.get("max_frames").and_then(|v| v.as_u64()).unwrap_or(1200) as usize;
+                    let max_frames = args
+                        .get("max_frames")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(1200) as usize;
                     match action {
-                        "enable" => self.ctx.profiler.configure_flight_recorder(true, max_frames),
-                        "disable" => self.ctx.profiler.configure_flight_recorder(false, max_frames),
+                        "enable" => self
+                            .ctx
+                            .profiler
+                            .configure_flight_recorder(true, max_frames),
+                        "disable" => self
+                            .ctx
+                            .profiler
+                            .configure_flight_recorder(false, max_frames),
                         "clear" => self.ctx.profiler.clear_flight_recorder(),
                         "export" => {
                             let frames = self.ctx.profiler.flight_recorder_frames();
@@ -589,21 +840,42 @@ impl McpServer {
                 }))
             }
             "engine.spawn_light" => {
-                let lname = args.get("name").and_then(|v| v.as_str()).unwrap_or("AI_PointLight");
+                let lname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("AI_PointLight");
                 let kind_s = args.get("kind").and_then(|v| v.as_str()).unwrap_or("Point");
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 3.5, 2.0));
                 let rot_deg = parse_vec3(args.get("rotation_deg"), Vec3::new(0.0, -40.0, 0.0));
                 let col = parse_vec3(args.get("color"), Vec3::new(1.0, 0.88, 0.72)).to_array();
-                let intensity = args.get("intensity").and_then(|v| v.as_f64()).unwrap_or(3.5) as f32;
+                let intensity = args
+                    .get("intensity")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(3.5) as f32;
                 let radius = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(14.0) as f32;
-                let inner_cone = args.get("inner_cone").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
-                let outer_cone = args.get("outer_cone").and_then(|v| v.as_f64()).unwrap_or(38.0) as f32;
-                let cast_shadows = args.get("cast_shadows").and_then(|v| v.as_bool()).unwrap_or(true);
+                let inner_cone = args
+                    .get("inner_cone")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(20.0) as f32;
+                let outer_cone = args
+                    .get("outer_cone")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(38.0) as f32;
+                let cast_shadows = args
+                    .get("cast_shadows")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
 
                 let (mut lc, class_name) = match kind_s.to_lowercase().as_str() {
                     "directional" | "sun" => (LightComponent::directional(), "DirectionalLight"),
-                    "spot" | "spotlight" => (LightComponent::spot(col, intensity, radius, inner_cone, outer_cone), "SpotLight"),
-                    "rect" | "rectlight" | "area" => (LightComponent::rect(col, intensity, radius, 2.4, 1.4), "RectLight"),
+                    "spot" | "spotlight" => (
+                        LightComponent::spot(col, intensity, radius, inner_cone, outer_cone),
+                        "SpotLight",
+                    ),
+                    "rect" | "rectlight" | "area" => (
+                        LightComponent::rect(col, intensity, radius, 2.4, 1.4),
+                        "RectLight",
+                    ),
                     "sky" | "skylight" => (LightComponent::sky_light(col, intensity), "SkyLight"),
                     _ => (LightComponent::point(col, intensity, radius), "PointLight"),
                 };
@@ -623,17 +895,32 @@ impl McpServer {
                 );
                 let ent = Entity::new(lname)
                     .with_class(class_name)
-                    .with_transform(Transform { position: pos, rotation: rot, scale: Vec3::ONE })
+                    .with_transform(Transform {
+                        position: pos,
+                        rotation: rot,
+                        scale: Vec3::ONE,
+                    })
                     .with_light(lc)
                     .with_tag("Light")
                     .with_tag("ai_created");
                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                 let id = self.ctx.world.write().spawn(ent);
-                self.ctx.hooks.do_action(core_hooks::LIGHT_SPAWNED, agent_id, &json!({ "name": lname, "kind": class_name }));
+                self.ctx.hooks.do_action(
+                    core_hooks::LIGHT_SPAWNED,
+                    agent_id,
+                    &json!({ "name": lname, "kind": class_name }),
+                );
                 self.coordinator.record_activity(
                     agent_id,
                     name,
-                    format!("Spawned {} '{}' at {:?} (I={:.1}, shadows={})", class_name, lname, pos.to_array(), intensity, cast_shadows),
+                    format!(
+                        "Spawned {} '{}' at {:?} (I={:.1}, shadows={})",
+                        class_name,
+                        lname,
+                        pos.to_array(),
+                        intensity,
+                        cast_shadows
+                    ),
                     &self.ctx,
                 );
                 Ok(json!({ "entity_id": id.to_string(), "name": lname, "class": class_name }))
@@ -641,15 +928,31 @@ impl McpServer {
             "engine.set_gi_settings" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("set_gi_settings");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.ctx.hooks.do_action(core_hooks::RENDER_GI_CHANGED, agent_id, args);
-                self.coordinator.record_activity(agent_id, name, "Updated Dynamic GI settings", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.ctx
+                    .hooks
+                    .do_action(core_hooks::RENDER_GI_CHANGED, agent_id, args);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Updated Dynamic GI settings",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "settings": args }))
             }
             "engine.bp_get_variables" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
                 let lib = self.blueprints.read();
-                let g = lib.graphs.get(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 let vars: Vec<Value> = g
                     .var_defs
                     .iter()
@@ -667,11 +970,17 @@ impl McpServer {
                 Ok(json!({ "blueprint": bname, "variables": vars }))
             }
             "engine.bp_set_variable" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
                 let vname = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let val = args.get("value").cloned().unwrap_or(Value::Null);
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 if let Some(vd) = g.var_defs.iter_mut().find(|v| v.name == vname) {
                     vd.default_value = val.clone();
                 } else {
@@ -695,9 +1004,18 @@ impl McpServer {
                 Ok(json!({ "blueprint": bname, "name": vname, "value": val }))
             }
             "engine.bp_add_variable" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
-                let vname = args.get("name").and_then(|v| v.as_str()).unwrap_or("NewVar");
-                let vt_s = args.get("var_type").and_then(|v| v.as_str()).unwrap_or("Float");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
+                let vname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("NewVar");
+                let vt_s = args
+                    .get("var_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Float");
                 let vt = match vt_s.to_lowercase().as_str() {
                     "bool" => PinType::Bool,
                     "int" | "integer" => PinType::Int,
@@ -713,50 +1031,102 @@ impl McpServer {
                     v.category = cat.to_string();
                 }
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 g.add_variable(v);
                 drop(lib);
-                self.coordinator.record_activity(agent_id, name, format!("Added var {}.{} ({})", bname, vname, vt_s), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Added var {}.{} ({})", bname, vname, vt_s),
+                    &self.ctx,
+                );
                 Ok(json!({ "blueprint": bname, "added": vname, "type": vt_s }))
             }
             "engine.bp_compile" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 let report = g.compile();
                 drop(lib);
-                self.ctx.hooks.do_action(core_hooks::BLUEPRINT_COMPILED, agent_id, &json!({ "blueprint": bname }));
-                Ok(json!({ "blueprint": bname, "status": format!("{:?}", report.status), "messages": report.messages }))
+                self.ctx.hooks.do_action(
+                    core_hooks::BLUEPRINT_COMPILED,
+                    agent_id,
+                    &json!({ "blueprint": bname }),
+                );
+                Ok(
+                    json!({ "blueprint": bname, "status": format!("{:?}", report.status), "messages": report.messages }),
+                )
             }
             "engine.bp_add_comment" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
-                let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("Comment");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
+                let title = args
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Comment");
                 let p = args.get("position").and_then(|v| v.as_array());
                 let s = args.get("size").and_then(|v| v.as_array());
                 let c = args.get("color").and_then(|v| v.as_array());
                 let pos = [
-                    p.and_then(|a| a.first()).and_then(|v| v.as_f64()).unwrap_or(20.0) as f32,
-                    p.and_then(|a| a.get(1)).and_then(|v| v.as_f64()).unwrap_or(20.0) as f32,
+                    p.and_then(|a| a.first())
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(20.0) as f32,
+                    p.and_then(|a| a.get(1))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(20.0) as f32,
                 ];
                 let size = [
-                    s.and_then(|a| a.first()).and_then(|v| v.as_f64()).unwrap_or(420.0) as f32,
-                    s.and_then(|a| a.get(1)).and_then(|v| v.as_f64()).unwrap_or(200.0) as f32,
+                    s.and_then(|a| a.first())
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(420.0) as f32,
+                    s.and_then(|a| a.get(1))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(200.0) as f32,
                 ];
                 let color = [
-                    c.and_then(|a| a.first()).and_then(|v| v.as_u64()).unwrap_or(52) as u8,
-                    c.and_then(|a| a.get(1)).and_then(|v| v.as_u64()).unwrap_or(108) as u8,
-                    c.and_then(|a| a.get(2)).and_then(|v| v.as_u64()).unwrap_or(178) as u8,
+                    c.and_then(|a| a.first())
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(52) as u8,
+                    c.and_then(|a| a.get(1))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(108) as u8,
+                    c.and_then(|a| a.get(2))
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(178) as u8,
                 ];
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 g.add_comment(title, pos, size, color);
                 Ok(json!({ "blueprint": bname, "comment": title }))
             }
             "engine.bp_add_function" => {
-                let bname = args.get("blueprint").and_then(|v| v.as_str()).unwrap_or("BP_ThirdPersonCharacter");
-                let fname = args.get("name").and_then(|v| v.as_str()).unwrap_or("NewFunction");
+                let bname = args
+                    .get("blueprint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("BP_ThirdPersonCharacter");
+                let fname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("NewFunction");
                 let mut lib = self.blueprints.write();
-                let g = lib.graphs.get_mut(bname).ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
+                let g = lib
+                    .graphs
+                    .get_mut(bname)
+                    .ok_or_else(|| anyhow::anyhow!("Blueprint '{}' not found", bname))?;
                 g.add_function(fname);
                 Ok(json!({ "blueprint": bname, "function": fname }))
             }
@@ -778,13 +1148,25 @@ impl McpServer {
                 Ok(json!({ "count": list.len(), "classes": list }))
             }
             "engine.spawn_class" => {
-                let cname = args.get("class_name").and_then(|v| v.as_str()).unwrap_or("StaticMeshActor");
+                let cname = args
+                    .get("class_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("StaticMeshActor");
                 let ename = args.get("name").and_then(|v| v.as_str()).unwrap_or(cname);
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
-                let ent = self.ctx.classes.read().instantiate_entity(cname, ename, pos)?;
+                let ent = self
+                    .ctx
+                    .classes
+                    .read()
+                    .instantiate_entity(cname, ename, pos)?;
                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                 let id = self.ctx.world.write().spawn(ent);
-                self.coordinator.record_activity(agent_id, name, format!("Spawned class {} as '{}'", cname, ename), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Spawned class {} as '{}'", cname, ename),
+                    &self.ctx,
+                );
                 Ok(json!({ "entity_id": id.to_string(), "name": ename, "class": cname }))
             }
             "engine.list_materials" => {
@@ -820,15 +1202,27 @@ impl McpServer {
             "engine.set_camera" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("set_camera");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Moved editor camera", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator
+                    .record_activity(agent_id, name, "Moved editor camera", &self.ctx);
                 Ok(json!({ "queued": true }))
             }
             "engine.pie_control" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("pie_control");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Updated PIE playback state", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Updated PIE playback state",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.apply_filter" => {
@@ -842,7 +1236,9 @@ impl McpServer {
                 let mut lights = Vec::new();
                 let mut actors = Vec::new();
                 for e in w.entities.values() {
-                    if e.tags.iter().any(|t| t == "CharacterVisual" || t == "ImportedPart")
+                    if e.tags
+                        .iter()
+                        .any(|t| t == "CharacterVisual" || t == "ImportedPart")
                         || (e.parent.is_some() && e.tags.contains("NoSave"))
                     {
                         continue;
@@ -866,7 +1262,14 @@ impl McpServer {
                     }
                 }
                 let bps: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
-                let mats: Vec<String> = self.ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
+                let mats: Vec<String> = self
+                    .ctx
+                    .materials
+                    .read()
+                    .list()
+                    .into_iter()
+                    .map(|m| m.name.clone())
+                    .collect();
                 Ok(json!({
                     "level": w.level_name,
                     "entity_count": actors.len() + lights.len(),
@@ -877,124 +1280,234 @@ impl McpServer {
                     "latest_frame": self.ctx.profiler.latest()
                 }))
             }
-            "engine.audio_list_patches" => {
-                Ok(json!({
-                    "default_patches": [
-                        "MS_Impact_Rock", "MS_Impact_Metal", "MS_Impact_Wood", "MS_Impact_Glass",
-                        "MS_Footstep_Concrete", "MS_Footstep_Wood", "MS_Footstep_Metal", "MS_Footstep_Grass", "MS_Footstep_Water",
-                        "MS_Glass_Shatter", "MS_Door_Creak", "MS_Tire_Skid",
-                        "MS_Wind_Gust", "MS_Rain_Loop", "MS_Thunder_Clap", "MS_Ocean_Waves", "MS_Fire_Crackle", "MS_Ambience_Urban",
-                        "MS_Combat_Punch", "MS_Combat_Kick", "MS_Energy_Blast", "MS_Shockwave", "MS_Projectile_Whiz",
-                        "MS_SciFi_Laser", "MS_Ambient_Cathedral_Pad", "MS_Explosion_Cinematic",
-                        "MS_Horror_Drone", "MS_Gothic_Bell", "MS_Plucked_String", "MS_Analog_Sub_Bass",
-                        "MS_UI_Click", "MS_UI_Notify"
-                    ],
-                    "buses": ["Master", "SFX", "Music", "Ambient", "UI", "Voice", "Foley", "Vehicle"],
-                    "snapshots": ["Default", "Combat", "Stealth", "Underwater", "Cathedral", "PauseMenu"],
-                    "music_states": ["Explore", "Tension", "Combat", "Boss"]
-                }))
-            }
+            "engine.audio_list_patches" => Ok(json!({
+                "default_patches": [
+                    "MS_Impact_Rock", "MS_Impact_Metal", "MS_Impact_Wood", "MS_Impact_Glass",
+                    "MS_Footstep_Concrete", "MS_Footstep_Wood", "MS_Footstep_Metal", "MS_Footstep_Grass", "MS_Footstep_Water",
+                    "MS_Glass_Shatter", "MS_Door_Creak", "MS_Tire_Skid",
+                    "MS_Wind_Gust", "MS_Rain_Loop", "MS_Thunder_Clap", "MS_Ocean_Waves", "MS_Fire_Crackle", "MS_Ambience_Urban",
+                    "MS_Combat_Punch", "MS_Combat_Kick", "MS_Energy_Blast", "MS_Shockwave", "MS_Projectile_Whiz",
+                    "MS_SciFi_Laser", "MS_Ambient_Cathedral_Pad", "MS_Explosion_Cinematic",
+                    "MS_Horror_Drone", "MS_Gothic_Bell", "MS_Plucked_String", "MS_Analog_Sub_Bass",
+                    "MS_UI_Click", "MS_UI_Notify"
+                ],
+                "buses": ["Master", "SFX", "Music", "Ambient", "UI", "Voice", "Foley", "Vehicle"],
+                "snapshots": ["Default", "Combat", "Stealth", "Underwater", "Cathedral", "PauseMenu"],
+                "music_states": ["Explore", "Tension", "Combat", "Boss"]
+            })),
             "engine.audio_play_patch" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("audio_play_patch");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                let p = args.get("patch").and_then(|v| v.as_str()).unwrap_or("MS_SciFi_Laser");
-                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::PlayEvent {
-                    event_id: p.to_string(),
-                    position: None,
-                    velocity: Vec3::ZERO,
-                    gain: args.get("gain").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
-                    pitch: args.get("pitch").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
-                    tag: None,
-                });
-                self.coordinator.record_activity(agent_id, name, format!("Played MetaSound '{}'", p), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                let p = args
+                    .get("patch")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("MS_SciFi_Laser");
+                self.ctx
+                    .audio_commands
+                    .push(engine_core::audio_types::AudioCommand::PlayEvent {
+                        event_id: p.to_string(),
+                        position: None,
+                        velocity: Vec3::ZERO,
+                        gain: args.get("gain").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                        pitch: args.get("pitch").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32,
+                        tag: None,
+                    });
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Played MetaSound '{}'", p),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "patch": p }))
             }
             "engine.audio_set_bus" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("audio_set_bus");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Updated Submix Audio Bus", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Updated Submix Audio Bus",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "bus": args.get("bus") }))
             }
             "engine.audio_set_snapshot" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("audio_set_snapshot");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                let pr = args.get("preset").and_then(|v| v.as_str()).unwrap_or("Default");
-                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::SetSnapshot {
-                    name: pr.to_string(),
-                    blend_time_s: 0.4,
-                });
-                self.coordinator.record_activity(agent_id, name, format!("Switched Audio Snapshot -> {}", pr), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                let pr = args
+                    .get("preset")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Default");
+                self.ctx
+                    .audio_commands
+                    .push(engine_core::audio_types::AudioCommand::SetSnapshot {
+                        name: pr.to_string(),
+                        blend_time_s: 0.4,
+                    });
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Switched Audio Snapshot -> {}", pr),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "preset": pr }))
             }
             "engine.audio_set_music_state" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("audio_set_music_state");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                let st = args.get("state").and_then(|v| v.as_str()).unwrap_or("Explore");
-                self.ctx.audio_commands.push(engine_core::audio_types::AudioCommand::SetMusicState {
-                    state: st.to_string(),
-                });
-                self.coordinator.record_activity(agent_id, name, "Updated Interactive Music Director", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                let st = args
+                    .get("state")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Explore");
+                self.ctx.audio_commands.push(
+                    engine_core::audio_types::AudioCommand::SetMusicState {
+                        state: st.to_string(),
+                    },
+                );
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Updated Interactive Music Director",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.set_post_process" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("set_post_process");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Updated Post-Processing (FXAA/Bloom/SSAO)", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Updated Post-Processing (FXAA/Bloom/SSAO)",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.set_material_textures" => {
-                let mname = args.get("material").and_then(|v| v.as_str()).unwrap_or("default");
+                let mname = args
+                    .get("material")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("default");
                 let mat_opt = self.ctx.materials.read().get(mname).cloned();
                 if let Some(mut m) = mat_opt {
-                    if let Some(p) = args.get("albedo_texture").and_then(|v| v.as_str()) { m.albedo_texture = Some(p.into()); }
-                    if let Some(p) = args.get("normal_texture").and_then(|v| v.as_str()) { m.normal_texture = Some(p.into()); }
-                    if let Some(p) = args.get("metallic_roughness_texture").and_then(|v| v.as_str()) { m.metallic_roughness_texture = Some(p.into()); }
-                    if let Some(p) = args.get("emissive_texture").and_then(|v| v.as_str()) { m.emissive_texture = Some(p.into()); }
+                    if let Some(p) = args.get("albedo_texture").and_then(|v| v.as_str()) {
+                        m.albedo_texture = Some(p.into());
+                    }
+                    if let Some(p) = args.get("normal_texture").and_then(|v| v.as_str()) {
+                        m.normal_texture = Some(p.into());
+                    }
+                    if let Some(p) = args
+                        .get("metallic_roughness_texture")
+                        .and_then(|v| v.as_str())
+                    {
+                        m.metallic_roughness_texture = Some(p.into());
+                    }
+                    if let Some(p) = args.get("emissive_texture").and_then(|v| v.as_str()) {
+                        m.emissive_texture = Some(p.into());
+                    }
                     self.ctx.materials.write().insert(m);
                 }
                 let mut payload = args.clone();
                 payload["action"] = json!("set_material_textures");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, format!("Updated PBR texture maps on '{}'", mname), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Updated PBR texture maps on '{}'", mname),
+                    &self.ctx,
+                );
                 Ok(json!({ "updated": mname }))
             }
             "engine.physics_explode" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("physics_explode");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Detonated physics explosion", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Detonated physics explosion",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.terrain_sculpt" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("terrain_sculpt");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, "Sculpted Landscape terrain", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Sculpted Landscape terrain",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.anim_set_state" => {
                 let st = args.get("state").and_then(|v| v.as_str()).unwrap_or("Idle");
-                self.coordinator.pending_editor_actions.write().push_back(json!({
-                    "action": "bp_play_animation",
-                    "state": st
-                }));
-                self.coordinator.record_activity(agent_id, name, format!("Set anim state -> {}", st), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({
+                        "action": "bp_play_animation",
+                        "state": st
+                    }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Set anim state -> {}", st),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "state": st }))
             }
             "engine.sequencer_play" => {
                 let mut payload = args.clone();
                 payload["action"] = json!("sequencer_play");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
                 Ok(json!({ "queued": true }))
             }
             "engine.project_save" => {
-                self.coordinator.pending_editor_actions.write().push_back(json!({ "action": "project_save" }));
-                self.coordinator.record_activity(agent_id, name, "Requested live project save", &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(json!({ "action": "project_save" }));
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    "Requested live project save",
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true }))
             }
             "engine.spawn_lab_scene" => {
@@ -1004,13 +1517,25 @@ impl McpServer {
                     .unwrap_or(engine_world::lab_scenes::LabSceneKind::LevelDesignLaboratory);
                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                 let summary = engine_world::lab_scenes::build_lab_scene(&self.ctx, kind, scale);
-                self.coordinator.record_activity(agent_id, name, format!("Built lab '{}'", summary.scene), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Built lab '{}'", summary.scene),
+                    &self.ctx,
+                );
                 Ok(serde_json::to_value(summary)?)
             }
             "engine.spawn_spline_road" => {
-                let rname = args.get("name").and_then(|v| v.as_str()).unwrap_or("Spline_Road");
+                let rname = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Spline_Road");
                 let width = args.get("width").and_then(|v| v.as_f64()).unwrap_or(5.0) as f32;
-                let mut sp = engine_world::spline::Spline::new(rname, engine_world::spline::SplineKind::CatmullRom, false);
+                let mut sp = engine_world::spline::Spline::new(
+                    rname,
+                    engine_world::spline::SplineKind::CatmullRom,
+                    false,
+                );
                 if let Some(pts) = args.get("points").and_then(|v| v.as_array()) {
                     for p in pts {
                         sp.add_point(parse_vec3(Some(p), Vec3::ZERO), width, 0.0);
@@ -1025,16 +1550,33 @@ impl McpServer {
                 let mesh_key = format!("spline_{}", rname);
                 self.ctx.insert_mesh(mesh_key.clone(), mesh);
                 let id = self.ctx.world.write().spawn(
-                    Entity::new(rname).with_class("SplineMesh").with_mesh(mesh_key, "rock"),
+                    Entity::new(rname)
+                        .with_class("SplineMesh")
+                        .with_mesh(mesh_key, "rock"),
                 );
-                self.coordinator.record_activity(agent_id, name, format!("Spawned spline road '{}'", rname), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Spawned spline road '{}'", rname),
+                    &self.ctx,
+                );
                 Ok(json!({ "entity_id": id.to_string(), "arc_length_m": sp.arc_length(32) }))
             }
             "engine.run_pcg_scatter" => {
-                let tag = args.get("asset_tag").and_then(|v| v.as_str()).unwrap_or("tree_pine");
-                let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).min(200) as usize;
+                let tag = args
+                    .get("asset_tag")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("tree_pine");
+                let count = args
+                    .get("count")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(20)
+                    .min(200) as usize;
                 let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
-                let spacing = args.get("min_spacing").and_then(|v| v.as_f64()).unwrap_or(3.0) as f32;
+                let spacing = args
+                    .get("min_spacing")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(3.0) as f32;
                 let rule = engine_world::pcg::PcgScatterRule {
                     asset_tag: tag.into(),
                     seed,
@@ -1056,12 +1598,23 @@ impl McpServer {
                             }),
                     );
                 }
-                self.coordinator.record_activity(agent_id, name, format!("PCG scattered {} '{}'", pts.len(), tag), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("PCG scattered {} '{}'", pts.len(), tag),
+                    &self.ctx,
+                );
                 Ok(json!({ "scattered": pts.len(), "asset_tag": tag, "seed": seed }))
             }
             "engine.create_material_instance" => {
-                let inst_name = args.get("name").and_then(|v| v.as_str()).unwrap_or("MI_Custom");
-                let parent_name = args.get("parent").and_then(|v| v.as_str()).unwrap_or("metal");
+                let inst_name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("MI_Custom");
+                let parent_name = args
+                    .get("parent")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("metal");
                 let wetness = args.get("wetness").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let damage = args.get("damage").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let parent = self
@@ -1084,32 +1637,66 @@ impl McpServer {
                 }
                 let resolved = inst.resolve(&parent, wetness, damage);
                 self.ctx.materials.write().insert(resolved.clone());
-                self.coordinator.record_activity(agent_id, name, format!("Created MaterialInstance '{}'", inst_name), &self.ctx);
-                Ok(json!({ "material": resolved.name, "roughness": resolved.roughness, "metallic": resolved.metallic }))
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Created MaterialInstance '{}'", inst_name),
+                    &self.ctx,
+                );
+                Ok(
+                    json!({ "material": resolved.name, "roughness": resolved.roughness, "metallic": resolved.metallic }),
+                )
             }
             "engine.spawn_visual_lab" => {
-                let lab_name = args.get("lab").and_then(|v| v.as_str()).unwrap_or("lighting");
+                let lab_name = args
+                    .get("lab")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("lighting");
                 let kind = engine_world::visual_labs::VisualLabKind::from_name(lab_name)
                     .unwrap_or(engine_world::visual_labs::VisualLabKind::LightingLaboratory);
                 self.ctx.undo.write().push_snapshot(&self.ctx.world.read());
                 let sum = engine_world::visual_labs::build_visual_lab(&self.ctx, kind);
-                self.coordinator.record_activity(agent_id, name, format!("Loaded visual lab '{}'", sum.scene), &self.ctx);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Loaded visual lab '{}'", sum.scene),
+                    &self.ctx,
+                );
                 Ok(serde_json::to_value(sum)?)
             }
             "engine.set_tone_mapper" => {
-                let tm = args.get("tone_mapper").and_then(|v| v.as_str()).unwrap_or("aces");
+                let tm = args
+                    .get("tone_mapper")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("aces");
                 let mut payload = args.clone();
                 payload["action"] = json!("set_tone_mapper");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, format!("Set tone mapper -> {}", tm), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Set tone mapper -> {}", tm),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "tone_mapper": tm }))
             }
             "engine.set_quality_profile" => {
                 let tier = args.get("tier").and_then(|v| v.as_str()).unwrap_or("high");
                 let mut payload = args.clone();
                 payload["action"] = json!("set_quality_profile");
-                self.coordinator.pending_editor_actions.write().push_back(payload);
-                self.coordinator.record_activity(agent_id, name, format!("Set quality tier -> {}", tier), &self.ctx);
+                self.coordinator
+                    .pending_editor_actions
+                    .write()
+                    .push_back(payload);
+                self.coordinator.record_activity(
+                    agent_id,
+                    name,
+                    format!("Set quality tier -> {}", tier),
+                    &self.ctx,
+                );
                 Ok(json!({ "queued": true, "tier": tier }))
             }
             "engine.discover_capabilities" => {
@@ -1138,15 +1725,28 @@ impl McpServer {
                 use engine_core::asset_governance::AssetQuery;
                 let q = AssetQuery {
                     text_contains: args.get("text").and_then(|v| v.as_str()).map(String::from),
-                    asset_type: args.get("asset_type").and_then(|v| v.as_str()).map(String::from),
+                    asset_type: args
+                        .get("asset_type")
+                        .and_then(|v| v.as_str())
+                        .map(String::from),
                     required_tags: args
                         .get("tags")
                         .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        })
                         .unwrap_or_default(),
                     max_memory_bytes: args.get("max_memory_bytes").and_then(|v| v.as_u64()),
-                    commercial_only: args.get("commercial_only").and_then(|v| v.as_bool()).unwrap_or(false),
-                    package_id: args.get("package_id").and_then(|v| v.as_str()).map(String::from),
+                    commercial_only: args
+                        .get("commercial_only")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    package_id: args
+                        .get("package_id")
+                        .and_then(|v| v.as_str())
+                        .map(String::from),
                     limit: args.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize,
                 };
                 let catalog = self.ctx.asset_catalog.read();
@@ -1194,15 +1794,16 @@ impl McpServer {
                     .get("mesh_name")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow::anyhow!("Missing 'mesh_name'"))?;
-                let mesh = self
-                    .ctx
-                    .get_mesh_shared(mesh_name)
-                    .ok_or_else(|| anyhow::anyhow!("Mesh '{}' not found in EngineContext", mesh_name))?;
+                let mesh = self.ctx.get_mesh_shared(mesh_name).ok_or_else(|| {
+                    anyhow::anyhow!("Mesh '{}' not found in EngineContext", mesh_name)
+                })?;
                 let report = engine_assets::interchange::analyze_mesh(&mesh);
                 Ok(serde_json::to_value(report)?)
             }
             "engine.blueprint_validate_graph" => {
-                use engine_scripting::blueprint_ext::{validate_graph_with_plugins, BlueprintNodeRegistry};
+                use engine_scripting::blueprint_ext::{
+                    validate_graph_with_plugins, BlueprintNodeRegistry,
+                };
                 use std::collections::HashSet;
                 let bp_name = args
                     .get("blueprint_name")
@@ -1211,7 +1812,11 @@ impl McpServer {
                 let enabled: HashSet<String> = args
                     .get("enabled_plugins")
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 let bps = self.blueprints.read();
                 let graph = bps
@@ -1229,21 +1834,57 @@ impl McpServer {
                     AbilityCost, AbilityDefinition, AbilitySystemComponent, AttributeDef,
                     AttributeSet, EffectContainer,
                 };
-                let ab_name = args.get("ability_name").and_then(|v| v.as_str()).unwrap_or("SimulatedAbility");
-                let cost = args.get("cost_amount").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
-                let actor_res = args.get("actor_resource").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32;
-                let base_dmg = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(30.0) as f32;
-                let target_hp = args.get("target_health").and_then(|v| v.as_f64()).unwrap_or(100.0) as f32;
-                let target_armor = args.get("target_armor").and_then(|v| v.as_f64()).unwrap_or(25.0) as f32;
+                let ab_name = args
+                    .get("ability_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("SimulatedAbility");
+                let cost = args
+                    .get("cost_amount")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(20.0) as f32;
+                let actor_res = args
+                    .get("actor_resource")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(100.0) as f32;
+                let base_dmg = args
+                    .get("base_damage")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(30.0) as f32;
+                let target_hp = args
+                    .get("target_health")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(100.0) as f32;
+                let target_armor = args
+                    .get("target_armor")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(25.0) as f32;
 
                 let reg = GameplayTagRegistry::new();
                 let mut actor_tags = GameplayTagContainer::default();
                 let mut target_tags = GameplayTagContainer::default();
                 let mut actor_attrs = AttributeSet::default();
-                actor_attrs.define(AttributeDef { id: "Resource".into(), base_value: actor_res, min_value: 0.0, max_value: 1000.0, regen_per_sec: 0.0 });
+                actor_attrs.define(AttributeDef {
+                    id: "Resource".into(),
+                    base_value: actor_res,
+                    min_value: 0.0,
+                    max_value: 1000.0,
+                    regen_per_sec: 0.0,
+                });
                 let mut target_attrs = AttributeSet::default();
-                target_attrs.define(AttributeDef { id: "Health".into(), base_value: target_hp, min_value: 0.0, max_value: 10000.0, regen_per_sec: 0.0 });
-                target_attrs.define(AttributeDef { id: "Armor".into(), base_value: target_armor, min_value: 0.0, max_value: 1000.0, regen_per_sec: 0.0 });
+                target_attrs.define(AttributeDef {
+                    id: "Health".into(),
+                    base_value: target_hp,
+                    min_value: 0.0,
+                    max_value: 10000.0,
+                    regen_per_sec: 0.0,
+                });
+                target_attrs.define(AttributeDef {
+                    id: "Armor".into(),
+                    base_value: target_armor,
+                    min_value: 0.0,
+                    max_value: 1000.0,
+                    regen_per_sec: 0.0,
+                });
                 let mut actor_eff = EffectContainer::default();
                 let mut target_eff = EffectContainer::default();
                 let mut asc = AbilitySystemComponent::default();
@@ -1253,7 +1894,10 @@ impl McpServer {
                     cooldown_sec: 1.0,
                     global_cooldown_sec: 0.0,
                     max_charges: 1,
-                    costs: vec![AbilityCost { attribute_id: "Resource".into(), amount: cost }],
+                    costs: vec![AbilityCost {
+                        attribute_id: "Resource".into(),
+                        amount: cost,
+                    }],
                     required_tags: vec![],
                     blocking_tags: vec![],
                     activation_tags: vec![],
@@ -1291,7 +1935,9 @@ impl McpServer {
                     ItemCapabilityFlags, ItemDefinition, ProjectItemCatalog, SocketAttachmentSpec,
                 };
                 let data_dir = std::path::PathBuf::from(
-                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                    args.get("data_dir")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Content/Data"),
                 );
                 let items_path = data_dir.join("items.json");
                 let mut catalog = if items_path.exists() {
@@ -1304,15 +1950,37 @@ impl McpServer {
                         world_placements: Vec::new(),
                     }
                 };
-                let item_id = args.get("item_id").and_then(|v| v.as_str()).unwrap_or("wpn.new_item");
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("New Item");
-                let category = args.get("category").and_then(|v| v.as_str()).unwrap_or("Weapon");
-                let weight_kg = args.get("weight_kg").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
-                let base_damage = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(28.0) as f32;
-                let socket_bone = args.get("socket_bone").and_then(|v| v.as_str()).unwrap_or("RightHand");
-                let equip_slot = args.get("equip_slot").and_then(|v| v.as_str()).map(String::from).or_else(|| {
-                    (category.eq_ignore_ascii_case("Weapon")).then(|| "MainHand".to_string())
-                });
+                let item_id = args
+                    .get("item_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("wpn.new_item");
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("New Item");
+                let category = args
+                    .get("category")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Weapon");
+                let weight_kg = args
+                    .get("weight_kg")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(2.0) as f32;
+                let base_damage = args
+                    .get("base_damage")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(28.0) as f32;
+                let socket_bone = args
+                    .get("socket_bone")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("RightHand");
+                let equip_slot = args
+                    .get("equip_slot")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .or_else(|| {
+                        (category.eq_ignore_ascii_case("Weapon")).then(|| "MainHand".to_string())
+                    });
 
                 let mut def = ItemDefinition::simple(item_id, name, weight_kg, 1);
                 def.category = category.to_string();
@@ -1357,7 +2025,9 @@ impl McpServer {
                     UniversalAbilityAsset,
                 };
                 let data_dir = std::path::PathBuf::from(
-                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                    args.get("data_dir")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Content/Data"),
                 );
                 let ab_path = data_dir.join("abilities_universal.json");
                 let mut list: Vec<UniversalAbilityAsset> = if ab_path.exists() {
@@ -1368,13 +2038,34 @@ impl McpServer {
                 } else {
                     Vec::new()
                 };
-                let ab_id = args.get("ability_id").and_then(|v| v.as_str()).unwrap_or("ability.custom");
-                let display_name = args.get("display_name").and_then(|v| v.as_str()).unwrap_or("Custom Ability");
-                let base_damage = args.get("base_damage").and_then(|v| v.as_f64()).unwrap_or(45.0) as f32;
-                let cooldown_sec = args.get("cooldown_sec").and_then(|v| v.as_f64()).unwrap_or(3.0) as f32;
-                let cost_attr = args.get("cost_attribute").and_then(|v| v.as_str()).unwrap_or("Energy");
-                let cost_amt = args.get("cost_amount").and_then(|v| v.as_f64()).unwrap_or(20.0) as f32;
-                let radius = args.get("aoe_radius_m").and_then(|v| v.as_f64()).unwrap_or(4.5) as f32;
+                let ab_id = args
+                    .get("ability_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ability.custom");
+                let display_name = args
+                    .get("display_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Custom Ability");
+                let base_damage = args
+                    .get("base_damage")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(45.0) as f32;
+                let cooldown_sec = args
+                    .get("cooldown_sec")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(3.0) as f32;
+                let cost_attr = args
+                    .get("cost_attribute")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Energy");
+                let cost_amt = args
+                    .get("cost_amount")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(20.0) as f32;
+                let radius = args
+                    .get("aoe_radius_m")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(4.5) as f32;
 
                 let asset = UniversalAbilityAsset {
                     id: ab_id.to_string(),
@@ -1465,17 +2156,22 @@ impl McpServer {
                     find_gameplay_references, validate_gameplay_bundle, GameplayBundleView,
                 };
                 let data_dir = std::path::PathBuf::from(
-                    args.get("data_dir").and_then(|v| v.as_str()).unwrap_or("Content/Data"),
+                    args.get("data_dir")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Content/Data"),
                 );
-                let attrs: Option<AttributeSchemaAsset> = std::fs::read_to_string(data_dir.join("attributes.json"))
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok());
+                let attrs: Option<AttributeSchemaAsset> =
+                    std::fs::read_to_string(data_dir.join("attributes.json"))
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok());
                 let items = ProjectItemCatalog::load_from_file(&data_dir.join("items.json")).ok();
-                let factions = FactionRegistry::load_from_file(&data_dir.join("factions.json")).ok();
-                let mut abilities: Vec<UniversalAbilityAsset> = std::fs::read_to_string(data_dir.join("abilities_universal.json"))
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .unwrap_or_default();
+                let factions =
+                    FactionRegistry::load_from_file(&data_dir.join("factions.json")).ok();
+                let mut abilities: Vec<UniversalAbilityAsset> =
+                    std::fs::read_to_string(data_dir.join("abilities_universal.json"))
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or_default();
                 if let Ok(raw_legacy) = std::fs::read_to_string(data_dir.join("abilities.json")) {
                     if let Ok(legacy_list) = serde_json::from_str::<Vec<AttackData>>(&raw_legacy) {
                         for atk in &legacy_list {
@@ -1564,7 +2260,11 @@ impl McpServer {
                     .get("new_key")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow::anyhow!("Missing 'new_key'"))?;
-                let policy = match args.get("policy").and_then(|v| v.as_str()).unwrap_or("SwapBindings") {
+                let policy = match args
+                    .get("policy")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("SwapBindings")
+                {
                     "RejectDuplicate" => RebindConflictPolicy::RejectDuplicate,
                     "AllowDuplicate" => RebindConflictPolicy::AllowDuplicate,
                     "ReplaceExisting" => RebindConflictPolicy::ReplaceExisting,
@@ -1573,14 +2273,23 @@ impl McpServer {
                 self.ctx
                     .input_router
                     .write()
-                    .rebind_action(player_id, context_id, action_id, PhysicalInput::Key(new_key.into()), policy)
+                    .rebind_action(
+                        player_id,
+                        context_id,
+                        action_id,
+                        PhysicalInput::Key(new_key.into()),
+                        policy,
+                    )
                     .map_err(|e| anyhow::anyhow!(e))?;
                 Ok(json!({ "ok": true, "rebound": action_id, "new_key": new_key }))
             }
             "engine.create_procedural_building" => {
                 use engine_world::procedural_graph::{ProceduralBuildingSpec, RoofType};
                 use engine_world::world_generators::generate_building;
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ProceduralBuilding");
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ProceduralBuilding");
                 let footprint: Vec<[f32; 2]> = args
                     .get("footprint")
                     .and_then(|v| v.as_array())
@@ -1594,7 +2303,11 @@ impl McpServer {
                     })
                     .filter(|v: &Vec<[f32; 2]>| v.len() >= 3)
                     .unwrap_or_else(|| vec![[0.0, 0.0], [12.0, 0.0], [12.0, 10.0], [0.0, 10.0]]);
-                let roof_type = match args.get("roof_type").and_then(|v| v.as_str()).unwrap_or("gable") {
+                let roof_type = match args
+                    .get("roof_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("gable")
+                {
                     "flat" => RoofType::Flat,
                     "hip" => RoofType::Hip,
                     "pyramid" => RoofType::Pyramid,
@@ -1606,13 +2319,26 @@ impl McpServer {
                     seed: args.get("seed").and_then(|v| v.as_u64()).unwrap_or(1),
                     footprint,
                     floors: args.get("floors").and_then(|v| v.as_u64()).unwrap_or(4) as u32,
-                    floor_height: args.get("floor_height").and_then(|v| v.as_f64()).unwrap_or(3.2) as f32,
-                    wall_material: args.get("wall_material").and_then(|v| v.as_str()).unwrap_or("rock").into(),
+                    floor_height: args
+                        .get("floor_height")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(3.2) as f32,
+                    wall_material: args
+                        .get("wall_material")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("rock")
+                        .into(),
                     roof_type,
                     roof_height: 2.2,
-                    balconies_enabled: args.get("balconies_enabled").and_then(|v| v.as_bool()).unwrap_or(true),
+                    balconies_enabled: args
+                        .get("balconies_enabled")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true),
                     balcony_depth: 1.1,
-                    generate_interiors: args.get("generate_interiors").and_then(|v| v.as_bool()).unwrap_or(false),
+                    generate_interiors: args
+                        .get("generate_interiors")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
                     generate_collision: true,
                     lod_levels: 3,
                 };
@@ -1620,34 +2346,48 @@ impl McpServer {
                 let mesh_name = gen.mesh.name.clone();
                 let mat_name = gen.mesh.material_name.clone();
                 let tris = gen.mesh.triangle_count();
-                self.ctx.register_mesh_shared(mesh_name.clone(), gen.mesh, false);
+                self.ctx
+                    .register_mesh_shared(mesh_name.clone(), gen.mesh, false);
                 let mut ent = Entity::new(name);
                 ent.mesh = Some(mesh_name);
                 ent.material = Some(mat_name);
                 let id = self.ctx.world.write().spawn(ent);
-                Ok(json!({ "entity_id": id.to_string(), "triangles": tris, "semantics": gen.semantics }))
+                Ok(
+                    json!({ "entity_id": id.to_string(), "triangles": tris, "semantics": gen.semantics }),
+                )
             }
             "engine.create_procedural_vehicle" => {
                 use engine_world::procedural_graph::ProceduralVehicleSpec;
                 use engine_world::world_generators::generate_vehicle;
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ProceduralVehicle");
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ProceduralVehicle");
                 let pos = parse_vec3(args.get("position"), Vec3::ZERO);
                 let spec = ProceduralVehicleSpec {
                     schema_version: 1,
                     name: name.into(),
                     length_m: args.get("length_m").and_then(|v| v.as_f64()).unwrap_or(4.4) as f32,
                     width_m: args.get("width_m").and_then(|v| v.as_f64()).unwrap_or(1.85) as f32,
-                    height_m: args.get("height_m").and_then(|v| v.as_f64()).unwrap_or(1.38) as f32,
+                    height_m: args
+                        .get("height_m")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.38) as f32,
                     wheel_radius_m: 0.34,
                     wheel_width_m: 0.24,
-                    body_material: args.get("body_material").and_then(|v| v.as_str()).unwrap_or("metal").into(),
+                    body_material: args
+                        .get("body_material")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("metal")
+                        .into(),
                     mass_kg: 1400.0,
                     door_count: 4,
                 };
                 let veh = generate_vehicle(&spec);
                 let mesh_name = veh.body_mesh.name.clone();
                 let mat_name = veh.body_mesh.material_name.clone();
-                self.ctx.register_mesh_shared(mesh_name.clone(), veh.body_mesh, false);
+                self.ctx
+                    .register_mesh_shared(mesh_name.clone(), veh.body_mesh, false);
                 let mut ent = Entity::new(name);
                 ent.mesh = Some(mesh_name);
                 ent.material = Some(mat_name);
@@ -1663,9 +2403,18 @@ impl McpServer {
             "engine.create_parametric_object" => {
                 use engine_world::procedural_graph::{ParametricObjectKind, ProceduralObjectSpec};
                 use engine_world::world_generators::generate_parametric_object;
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("ParametricObject");
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("ParametricObject");
                 let pos = parse_vec3(args.get("position"), Vec3::ZERO);
-                let kind = match args.get("kind").and_then(|v| v.as_str()).unwrap_or("chair").to_lowercase().as_str() {
+                let kind = match args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("chair")
+                    .to_lowercase()
+                    .as_str()
+                {
                     "table" => ParametricObjectKind::Table,
                     "streetlamp" => ParametricObjectKind::StreetLamp,
                     "bench" => ParametricObjectKind::Bench,
@@ -1676,9 +2425,16 @@ impl McpServer {
                     name: name.into(),
                     kind,
                     width_m: args.get("width_m").and_then(|v| v.as_f64()).unwrap_or(0.55) as f32,
-                    height_m: args.get("height_m").and_then(|v| v.as_f64()).unwrap_or(0.95) as f32,
+                    height_m: args
+                        .get("height_m")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.95) as f32,
                     depth_m: args.get("depth_m").and_then(|v| v.as_f64()).unwrap_or(0.52) as f32,
-                    material: args.get("material").and_then(|v| v.as_str()).unwrap_or("wood").into(),
+                    material: args
+                        .get("material")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("wood")
+                        .into(),
                     generate_collision: true,
                     lod_levels: 3,
                 };
@@ -1686,7 +2442,8 @@ impl McpServer {
                 let tris = mesh.triangle_count();
                 let mesh_name = mesh.name.clone();
                 let mat_name = mesh.material_name.clone();
-                self.ctx.register_mesh_shared(mesh_name.clone(), mesh, false);
+                self.ctx
+                    .register_mesh_shared(mesh_name.clone(), mesh, false);
                 let mut ent = Entity::new(name);
                 ent.mesh = Some(mesh_name);
                 ent.material = Some(mat_name);
@@ -1695,11 +2452,23 @@ impl McpServer {
                 Ok(json!({ "entity_id": id.to_string(), "triangles": tris }))
             }
             "engine.geo_convert_wgs84_to_enu" => {
-                use engine_world::geospatial_lidar::{wgs84_to_engine_local, wgs84_to_utm, Wgs84Coord};
-                let lat = args.get("lat").and_then(|v| v.as_f64()).ok_or_else(|| anyhow::anyhow!("Missing 'lat'"))?;
-                let lon = args.get("lon").and_then(|v| v.as_f64()).ok_or_else(|| anyhow::anyhow!("Missing 'lon'"))?;
+                use engine_world::geospatial_lidar::{
+                    wgs84_to_engine_local, wgs84_to_utm, Wgs84Coord,
+                };
+                let lat = args
+                    .get("lat")
+                    .and_then(|v| v.as_f64())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'lat'"))?;
+                let lon = args
+                    .get("lon")
+                    .and_then(|v| v.as_f64())
+                    .ok_or_else(|| anyhow::anyhow!("Missing 'lon'"))?;
                 let alt = args.get("alt").and_then(|v| v.as_f64()).unwrap_or(14.0);
-                let pt = Wgs84Coord { lat_deg: lat, lon_deg: lon, alt_m: alt };
+                let pt = Wgs84Coord {
+                    lat_deg: lat,
+                    lon_deg: lon,
+                    alt_m: alt,
+                };
                 let origin = Wgs84Coord::palermo_teatro_massimo();
                 let local = wgs84_to_engine_local(pt, origin);
                 let utm = wgs84_to_utm(pt);
@@ -1710,13 +2479,27 @@ impl McpServer {
             }
             "engine.env_configure_sky_and_weather" => {
                 use engine_world::environment::{WeatherPreset, WeatherState};
-                use engine_world::time_climate::{CalendarConfig, WorldClock, WorldEnvironmentDirector};
-                let lat = args.get("latitude_deg").and_then(|v| v.as_f64()).unwrap_or(38.1157) as f32;
+                use engine_world::time_climate::{
+                    CalendarConfig, WorldClock, WorldEnvironmentDirector,
+                };
+                let lat = args
+                    .get("latitude_deg")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(38.1157) as f32;
                 let month = args.get("month").and_then(|v| v.as_u64()).unwrap_or(8) as u32;
                 let day = args.get("day").and_then(|v| v.as_u64()).unwrap_or(15) as u32;
                 let hour = args.get("hour").and_then(|v| v.as_f64()).unwrap_or(18.5);
-                let snowline = args.get("snowline_altitude_m").and_then(|v| v.as_f64()).unwrap_or(1500.0) as f32;
-                let preset = match args.get("weather").and_then(|v| v.as_str()).unwrap_or("clear").to_lowercase().as_str() {
+                let snowline = args
+                    .get("snowline_altitude_m")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1500.0) as f32;
+                let preset = match args
+                    .get("weather")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("clear")
+                    .to_lowercase()
+                    .as_str()
+                {
                     "overcast" => WeatherPreset::Overcast,
                     "rain" => WeatherPreset::HeavyRain,
                     "thunderstorm" => WeatherPreset::Thunderstorm,
@@ -1728,7 +2511,13 @@ impl McpServer {
                 let mut dir = WorldEnvironmentDirector::palermo_mediterranean();
                 dir.latitude_deg = lat;
                 dir.snowline_altitude_m = snowline;
-                dir.clock = WorldClock::new(CalendarConfig::earth_gregorian(1200.0), 2026, month, day, hour);
+                dir.clock = WorldClock::new(
+                    CalendarConfig::earth_gregorian(1200.0),
+                    2026,
+                    month,
+                    day,
+                    hour,
+                );
                 dir.base_weather = WeatherState::from_preset(preset);
                 let solar = dir.current_solar_position();
                 let sample_ground = dir.sample_weather_at(Vec3::ZERO);
@@ -1740,8 +2529,16 @@ impl McpServer {
                 }))
             }
             "engine.landscape_spawn_demo" => {
-                use engine_world::landscape_demos::{spawn_landscape_demo_into_world, LandscapeDemoKind};
-                let kind = match args.get("demo").and_then(|v| v.as_str()).unwrap_or("mediterranean").to_lowercase().as_str() {
+                use engine_world::landscape_demos::{
+                    spawn_landscape_demo_into_world, LandscapeDemoKind,
+                };
+                let kind = match args
+                    .get("demo")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("mediterranean")
+                    .to_lowercase()
+                    .as_str()
+                {
                     "terrain_lab" => LandscapeDemoKind::Demo1TerrainLab,
                     "mountain_valley" => LandscapeDemoKind::Demo3MountainValley,
                     "desert" => LandscapeDemoKind::Demo4Desert,
@@ -1756,10 +2553,24 @@ impl McpServer {
                 Ok(json!({ "status": "ok", "message": msg }))
             }
             "engine.landscape_create_world" => {
-                use engine_world::landscape_demos::{build_landscape_demo, spawn_landscape_demo_into_world, LandscapeDemoKind};
-                let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
-                let spawn_in_editor = args.get("spawn_in_editor").and_then(|v| v.as_bool()).unwrap_or(false);
-                let kind = match args.get("preset").and_then(|v| v.as_str()).unwrap_or("mediterranean").to_lowercase().as_str() {
+                use engine_world::landscape_demos::{
+                    build_landscape_demo, spawn_landscape_demo_into_world, LandscapeDemoKind,
+                };
+                let dry_run = args
+                    .get("dry_run")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let spawn_in_editor = args
+                    .get("spawn_in_editor")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let kind = match args
+                    .get("preset")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("mediterranean")
+                    .to_lowercase()
+                    .as_str()
+                {
                     "terrain_lab" => LandscapeDemoKind::Demo1TerrainLab,
                     "mountain_valley" => LandscapeDemoKind::Demo3MountainValley,
                     "desert" => LandscapeDemoKind::Demo4Desert,
@@ -1785,9 +2596,15 @@ impl McpServer {
             "engine.water_query_and_buoyancy" => {
                 use engine_world::water::WaterEngine;
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, -1.0, 0.0));
-                let sea_level = args.get("sea_level_m").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let sea_level = args
+                    .get("sea_level_m")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32;
                 let time_s = args.get("time_s").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                let vol = args.get("object_volume_m3").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let vol = args
+                    .get("object_volume_m3")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0) as f32;
                 let mut water = WaterEngine::new();
                 water.add_ocean("QueryOcean", sea_level);
                 let query = water.query_water_at(pos, time_s);
@@ -1801,8 +2618,14 @@ impl McpServer {
             }
             "engine.command_execute" => {
                 use engine_core::command::EngineCommand;
-                let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("spawn_entity");
-                let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+                let action = args
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("spawn_entity");
+                let dry_run = args
+                    .get("dry_run")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 match action {
                     "undo" => {
                         let ok = self.ctx.command_processor.write().undo(&self.ctx);
@@ -1813,9 +2636,16 @@ impl McpServer {
                         Ok(json!({ "action": "redo", "applied": ok }))
                     }
                     _ => {
-                        let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("CmdEntity").to_string();
+                        let name = args
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("CmdEntity")
+                            .to_string();
                         let mesh = args.get("mesh").and_then(|v| v.as_str()).map(String::from);
-                        let material = args.get("material").and_then(|v| v.as_str()).map(String::from);
+                        let material = args
+                            .get("material")
+                            .and_then(|v| v.as_str())
+                            .map(String::from);
                         let pos = parse_vec3(args.get("position"), Vec3::ZERO);
                         let cmd = EngineCommand::SpawnEntity {
                             name,
@@ -1836,21 +2666,38 @@ impl McpServer {
             }
             "engine.geometry_create_primitive" => {
                 use engine_core::command::EngineCommand;
-                use engine_world::geometry_kernel::{primitive_arch, primitive_dome, primitive_ellipsoid, primitive_helix};
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("KernelPrim").to_string();
-                let kind = args.get("kind").and_then(|v| v.as_str()).unwrap_or("dome").to_lowercase();
+                use engine_world::geometry_kernel::{
+                    primitive_arch, primitive_dome, primitive_ellipsoid, primitive_helix,
+                };
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("KernelPrim")
+                    .to_string();
+                let kind = args
+                    .get("kind")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("dome")
+                    .to_lowercase();
                 let r = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
-                let mat = args.get("material").and_then(|v| v.as_str()).unwrap_or("concrete").to_string();
+                let mat = args
+                    .get("material")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("concrete")
+                    .to_string();
                 let pos = parse_vec3(args.get("position"), Vec3::ZERO);
                 let mesh = match kind.as_str() {
-                    "ellipsoid" => primitive_ellipsoid(&name, Vec3::new(r, r * 0.7, r * 1.2), 12, 16),
+                    "ellipsoid" => {
+                        primitive_ellipsoid(&name, Vec3::new(r, r * 0.7, r * 1.2), 12, 16)
+                    }
                     "arch" => primitive_arch(&name, r * 2.0, r * 0.25, r * 0.5, 12),
                     "helix" => primitive_helix(&name, r, r * 0.6, 3.0, r * 0.12, 48),
                     _ => primitive_dome(&name, r, 10, 16),
                 };
                 let tris = mesh.triangle_count();
                 let mesh_name = format!("prim_{}_{}", kind, name);
-                self.ctx.register_mesh_shared(mesh_name.clone(), mesh, false);
+                self.ctx
+                    .register_mesh_shared(mesh_name.clone(), mesh, false);
                 let cmd = EngineCommand::SpawnEntity {
                     name,
                     class_name: Some("GeometryActor".into()),
@@ -1869,10 +2716,24 @@ impl McpServer {
             "engine.interaction_create_door_preset" => {
                 use engine_core::command::EngineCommand;
                 use engine_gameplay::interaction_plugins::OpeningMechanism;
-                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("InteractiveDoor").to_string();
-                let material = args.get("material").and_then(|v| v.as_str()).unwrap_or("wood").to_string();
-                let max_angle = args.get("max_angle_deg").and_then(|v| v.as_f64()).unwrap_or(110.0) as f32;
-                let req_key = args.get("required_key").and_then(|v| v.as_str()).map(String::from);
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("InteractiveDoor")
+                    .to_string();
+                let material = args
+                    .get("material")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("wood")
+                    .to_string();
+                let max_angle = args
+                    .get("max_angle_deg")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(110.0) as f32;
+                let req_key = args
+                    .get("required_key")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
                 let pos = parse_vec3(args.get("position"), Vec3::ZERO);
 
                 let mut door = OpeningMechanism::wooden_door(1, name.clone(), max_angle, req_key);
@@ -1899,7 +2760,10 @@ impl McpServer {
             }
             "engine.vfx_generate_from_prompt" => {
                 use engine_render::niagara::generate_vfx_from_prompt;
-                let prompt = args.get("prompt").and_then(|v| v.as_str()).unwrap_or("fuoco realistico con scintille");
+                let prompt = args
+                    .get("prompt")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("fuoco realistico con scintille");
                 let spawn_now = args.get("spawn").and_then(|v| v.as_bool()).unwrap_or(true);
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
                 let bundle = generate_vfx_from_prompt(prompt);
@@ -1923,9 +2787,18 @@ impl McpServer {
                 }))
             }
             "engine.vfx_optimize_budget" => {
-                use engine_render::niagara::{build_complete_vfx_preset_catalog, generate_vfx_from_prompt, optimize_vfx_gpu_cost};
-                let target_id = args.get("system_name").and_then(|v| v.as_str()).unwrap_or("NS_Fire_Campfire");
-                let reduction = args.get("reduction_01").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
+                use engine_render::niagara::{
+                    build_complete_vfx_preset_catalog, generate_vfx_from_prompt,
+                    optimize_vfx_gpu_cost,
+                };
+                let target_id = args
+                    .get("system_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("NS_Fire_Campfire");
+                let reduction = args
+                    .get("reduction_01")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.35) as f32;
                 let (_cat, systems) = build_complete_vfx_preset_catalog();
                 let mut sys = systems
                     .into_iter()
@@ -1941,24 +2814,39 @@ impl McpServer {
             }
             "engine.vfx_list_presets" => {
                 use engine_render::niagara::build_complete_vfx_preset_catalog;
-                let category_filter = args.get("category").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                let category_filter = args
+                    .get("category")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_lowercase();
                 let (catalog, _) = build_complete_vfx_preset_catalog();
                 let items: Vec<Value> = catalog
                     .values()
-                    .filter(|d| category_filter.is_empty() || d.category.label().to_lowercase().contains(&category_filter) || format!("{:?}", d.category).to_lowercase().contains(&category_filter))
-                    .map(|d| json!({
-                        "id": d.id,
-                        "display_name": d.display_name,
-                        "category": d.category.label(),
-                        "style": format!("{:?}", d.style),
-                        "cost": format!("{:?}", d.cost),
-                        "priority": format!("{:?}", d.priority),
-                    }))
+                    .filter(|d| {
+                        category_filter.is_empty()
+                            || d.category.label().to_lowercase().contains(&category_filter)
+                            || format!("{:?}", d.category)
+                                .to_lowercase()
+                                .contains(&category_filter)
+                    })
+                    .map(|d| {
+                        json!({
+                            "id": d.id,
+                            "display_name": d.display_name,
+                            "category": d.category.label(),
+                            "style": format!("{:?}", d.style),
+                            "cost": format!("{:?}", d.cost),
+                            "priority": format!("{:?}", d.priority),
+                        })
+                    })
                     .collect();
                 Ok(json!({ "total": items.len(), "presets": items }))
             }
             "engine.vfx_spawn" => {
-                let system_name = args.get("system_name").and_then(|v| v.as_str()).unwrap_or("NS_Fire_Campfire");
+                let system_name = args
+                    .get("system_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("NS_Fire_Campfire");
                 let pos = parse_vec3(args.get("position"), Vec3::new(0.0, 1.0, 0.0));
                 let scale = args.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
                 let tag = args.get("tag").and_then(|v| v.as_str()).unwrap_or("McpVfx");
@@ -1972,15 +2860,25 @@ impl McpServer {
                         "tag": tag,
                     }),
                 );
-                Ok(json!({ "spawned": system_name, "position": pos.to_array(), "scale": scale, "tag": tag }))
+                Ok(
+                    json!({ "spawned": system_name, "position": pos.to_array(), "scale": scale, "tag": tag }),
+                )
             }
             "engine.vfx_open_lab" => {
-                let lab = args.get("lab").and_then(|v| v.as_str()).unwrap_or("vfx_laboratory");
-                self.ctx.hooks.do_action("vfx.open_lab", agent_id, &json!({ "lab": lab }));
+                let lab = args
+                    .get("lab")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("vfx_laboratory");
+                self.ctx
+                    .hooks
+                    .do_action("vfx.open_lab", agent_id, &json!({ "lab": lab }));
                 Ok(json!({ "opened_vfx_lab": lab }))
             }
             "engine.reflection_schema" => {
-                let fmt = args.get("format").and_then(|v| v.as_str()).unwrap_or("json");
+                let fmt = args
+                    .get("format")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("json");
                 let reg = self.ctx.reflection.read();
                 if fmt.eq_ignore_ascii_case("markdown") {
                     Ok(json!({ "markdown": reg.generate_markdown_docs(&self.ctx) }))
@@ -2012,13 +2910,20 @@ impl McpServer {
             }
         }
     }
-
 }
 
 fn parse_vec3(v: Option<&Value>, default: Vec3) -> Vec3 {
-    let Some(arr) = v.and_then(|x| x.as_array()) else { return default; };
-    if arr.len() < 3 { return default; }
-    Vec3::new(arr[0].as_f64().unwrap_or(default.x as f64) as f32, arr[1].as_f64().unwrap_or(default.y as f64) as f32, arr[2].as_f64().unwrap_or(default.z as f64) as f32)
+    let Some(arr) = v.and_then(|x| x.as_array()) else {
+        return default;
+    };
+    if arr.len() < 3 {
+        return default;
+    }
+    Vec3::new(
+        arr[0].as_f64().unwrap_or(default.x as f64) as f32,
+        arr[1].as_f64().unwrap_or(default.y as f64) as f32,
+        arr[2].as_f64().unwrap_or(default.z as f64) as f32,
+    )
 }
 
 #[cfg(test)]
@@ -2028,13 +2933,22 @@ mod reflection_and_dedup_tests {
     #[test]
     fn video_effect_updates_are_validated_and_only_queue_supplied_values() {
         let server = McpServer::new(EngineContext::new(), Arc::new(MultiAgentCoordinator::new()));
-        for invalid in [json!({}), json!({"color_levels": -1}), json!({"crt_scanlines": "1"}), json!({"vertex_snap_grid": 1.0e40})] {
-            assert!(server.call_tool("engine.set_video_effects", &invalid).is_err());
+        for invalid in [
+            json!({}),
+            json!({"color_levels": -1}),
+            json!({"crt_scanlines": "1"}),
+            json!({"vertex_snap_grid": 1.0e40}),
+        ] {
+            assert!(server
+                .call_tool("engine.set_video_effects", &invalid)
+                .is_err());
         }
         assert!(server.coordinator.drain_editor_actions().is_empty());
 
         let effects = json!({"vertex_snap_grid": 60.0, "crt_scanlines": 0.0});
-        let reply = server.call_tool("engine.set_video_effects", &effects).unwrap();
+        let reply = server
+            .call_tool("engine.set_video_effects", &effects)
+            .unwrap();
         assert_eq!(reply, json!({"queued": true, "effects": effects}));
         assert_eq!(
             server.coordinator.drain_editor_actions(),
@@ -2047,7 +2961,9 @@ mod reflection_and_dedup_tests {
         let ctx = EngineContext::new();
         let srv = McpServer::new(ctx.clone(), Arc::new(MultiAgentCoordinator::new()));
         let manifest = srv.tools_manifest();
-        let arr = manifest.as_array().expect("tools_manifest must be an array");
+        let arr = manifest
+            .as_array()
+            .expect("tools_manifest must be an array");
         let mut seen = std::collections::HashSet::new();
         for tool in arr {
             let name = tool["name"].as_str().expect("tool must have a string name");
@@ -2060,7 +2976,9 @@ mod reflection_and_dedup_tests {
         assert!(seen.contains("engine.reflection_schema"));
         assert!(seen.contains("engine.invoke_reflected_action"));
 
-        let schema = srv.call_tool("engine.reflection_schema", &json!({})).unwrap();
+        let schema = srv
+            .call_tool("engine.reflection_schema", &json!({}))
+            .unwrap();
         assert!(schema["class_count"].as_u64().unwrap_or(0) >= 10);
 
         let spawned = srv

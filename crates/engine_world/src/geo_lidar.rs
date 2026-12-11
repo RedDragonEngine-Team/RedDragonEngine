@@ -45,8 +45,7 @@ impl GeoOrigin {
 
     /// Convert WGS84 (lat, lon) to local engine meters (X=East, Z=-North).
     pub fn to_local_xz(&self, lat: f64, lon: f64) -> [f32; 2] {
-        crate::gis_fusion::GeoOriginMetric::new(self.lat, self.lon, 0.0)
-            .wgs84_to_local_xz(lat, lon)
+        crate::gis_fusion::GeoOriginMetric::new(self.lat, self.lon, 0.0).wgs84_to_local_xz(lat, lon)
     }
 
     pub fn coordinates_to_local_xz(
@@ -193,15 +192,24 @@ pub fn import_geojson_city_with_crs(
             let height = props
                 .get("height")
                 .and_then(Value::as_f64)
-                .or_else(|| props.get("building:levels").and_then(Value::as_f64).map(|l| l * 3.4))
+                .or_else(|| {
+                    props
+                        .get("building:levels")
+                        .and_then(Value::as_f64)
+                        .map(|l| l * 3.4)
+                })
                 .unwrap_or(10.0) as f32;
             if !height.is_finite() || height <= 0.0 {
                 continue;
             }
 
             for (part_idx, polygon) in polygons.into_iter().enumerate() {
-                let Some(rings) = polygon.as_array() else { continue; };
-                let Some(outer_coords) = rings.first().and_then(Value::as_array) else { continue; };
+                let Some(rings) = polygon.as_array() else {
+                    continue;
+                };
+                let Some(outer_coords) = rings.first().and_then(Value::as_array) else {
+                    continue;
+                };
                 let mut outer = geojson_ring_to_local(outer_coords, &origin, crs);
                 if outer.len() < 3 {
                     continue;
@@ -225,11 +233,7 @@ pub fn import_geojson_city_with_crs(
                     format!("geo_mesh_{}_part_{}", name, part_idx)
                 };
                 let mut mesh = crate::parametric::extrude_profile_with_holes(
-                    &mesh_name,
-                    &outer,
-                    &holes,
-                    0.0,
-                    height,
+                    &mesh_name, &outer, &holes, 0.0, height,
                 );
                 mesh.material_name = props
                     .get("material")
@@ -276,12 +280,24 @@ pub fn import_geojson_city_with_crs(
             let width = props
                 .get("width")
                 .and_then(Value::as_f64)
-                .or_else(|| props.get("width").and_then(Value::as_str).and_then(|s| s.parse().ok()))
-                .or_else(|| props.get("lanes").and_then(Value::as_f64).map(|lanes| lanes * 3.2))
+                .or_else(|| {
+                    props
+                        .get("width")
+                        .and_then(Value::as_str)
+                        .and_then(|s| s.parse().ok())
+                })
+                .or_else(|| {
+                    props
+                        .get("lanes")
+                        .and_then(Value::as_f64)
+                        .map(|lanes| lanes * 3.2)
+                })
                 .unwrap_or(3.2)
                 .clamp(1.0, 30.0) as f32;
             for (part_idx, line) in lines.into_iter().enumerate() {
-                let Some(coordinates) = line.as_array() else { continue; };
+                let Some(coordinates) = line.as_array() else {
+                    continue;
+                };
                 let points = geojson_ring_to_local(coordinates, &origin, crs);
                 if points.len() < 2 {
                     continue;
@@ -322,7 +338,9 @@ pub fn import_geojson_city_with_crs(
                 vec![geom.get("coordinates").unwrap_or(&Value::Null)]
             };
             for (point_idx, point) in points.into_iter().enumerate() {
-                let Some(arr) = point.as_array() else { continue; };
+                let Some(arr) = point.as_array() else {
+                    continue;
+                };
                 if let (Some(x_coord), Some(y_coord)) = (
                     arr.first().and_then(Value::as_f64),
                     arr.get(1).and_then(Value::as_f64),
@@ -335,7 +353,10 @@ pub fn import_geojson_city_with_crs(
                     } else {
                         name.clone()
                     };
-                    let kind = props.get("kind").and_then(Value::as_str).unwrap_or("street_sign");
+                    let kind = props
+                        .get("kind")
+                        .and_then(Value::as_str)
+                        .unwrap_or("street_sign");
                     let entity = Entity::new(entity_name.clone())
                         .with_transform(Transform {
                             position: glam::Vec3::new(x, 1.5, z),
@@ -360,7 +381,10 @@ pub fn import_geojson_city_with_crs(
             crs.label()
         );
     }
-    ctx.logger.info("GeoImport", format!("Imported {} GeoJSON features", spawned.len()));
+    ctx.logger.info(
+        "GeoImport",
+        format!("Imported {} GeoJSON features", spawned.len()),
+    );
     Ok(spawned)
 }
 
@@ -441,7 +465,9 @@ pub fn import_lidar_xyz_to_terrain(
             (Some(x), (z + 1 < res).then_some(z + 1)),
         ];
         for (nx, nz) in neighbors {
-            let (Some(nx), Some(nz)) = (nx, nz) else { continue; };
+            let (Some(nx), Some(nz)) = (nx, nz) else {
+                continue;
+            };
             let neighbor = nz * res + nx;
             if nearest_source[neighbor] == usize::MAX {
                 nearest_source[neighbor] = source;
@@ -507,9 +533,7 @@ fn import_las_laz_to_terrain_internal(
         || [source_min_x, source_max_x, source_min_y, source_max_y]
             .iter()
             .any(|v| v.abs() > 1.0e9)
-        || [bounds.min.z, bounds.max.z]
-            .iter()
-            .any(|v| v.abs() > 1.0e6)
+        || [bounds.min.z, bounds.max.z].iter().any(|v| v.abs() > 1.0e6)
     {
         anyhow::bail!("LAS/LAZ contains invalid or unsupported coordinate bounds");
     }
@@ -526,10 +550,22 @@ fn import_las_laz_to_terrain_internal(
             .map(|(x, y)| origin.coordinates_to_local_xz(x, y, *crs))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| anyhow::anyhow!("LAS/LAZ bounds do not match {}", crs.label()))?;
-        let min_x = projected.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min) as f64;
-        let max_x = projected.iter().map(|point| point[0]).fold(f32::NEG_INFINITY, f32::max) as f64;
-        let min_z = projected.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min) as f64;
-        let max_z = projected.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max) as f64;
+        let min_x = projected
+            .iter()
+            .map(|point| point[0])
+            .fold(f32::INFINITY, f32::min) as f64;
+        let max_x = projected
+            .iter()
+            .map(|point| point[0])
+            .fold(f32::NEG_INFINITY, f32::max) as f64;
+        let min_z = projected
+            .iter()
+            .map(|point| point[1])
+            .fold(f32::INFINITY, f32::min) as f64;
+        let max_z = projected
+            .iter()
+            .map(|point| point[1])
+            .fold(f32::NEG_INFINITY, f32::max) as f64;
         (min_x, max_x, min_z, max_z)
     } else {
         (source_min_x, source_max_x, source_min_y, source_max_y)
@@ -560,8 +596,8 @@ fn import_las_laz_to_terrain_internal(
             break;
         }
         for point in chunk.points() {
-            let point = point
-                .map_err(|error| anyhow::anyhow!("invalid LAS/LAZ point record: {error}"))?;
+            let point =
+                point.map_err(|error| anyhow::anyhow!("invalid LAS/LAZ point record: {error}"))?;
             if !point.x.is_finite()
                 || !point.y.is_finite()
                 || !point.z.is_finite()
@@ -597,11 +633,18 @@ fn import_las_laz_to_terrain_internal(
         anyhow::bail!("LAS/LAZ input contained no valid points");
     }
     let use_ground = ground_count.iter().any(|count| *count > 0);
-    let counts = if use_ground { &ground_count } else { &all_count };
+    let counts = if use_ground {
+        &ground_count
+    } else {
+        &all_count
+    };
     let sums = if use_ground { &ground_sum } else { &all_sum };
     let mut terrain = Terrain::new(name, width_res, depth_res, cell_size);
     if let Some((_, crs)) = transform.as_ref() {
-        terrain.origin_xz = [((min_x + max_x) * 0.5) as f32, ((min_z + max_z) * 0.5) as f32];
+        terrain.origin_xz = [
+            ((min_x + max_x) * 0.5) as f32,
+            ((min_z + max_z) * 0.5) as f32,
+        ];
         terrain.source_crs = Some(crs.label().into());
     }
     for (index, (&sum, &count)) in sums.iter().zip(counts.iter()).enumerate() {
@@ -628,7 +671,9 @@ fn import_las_laz_to_terrain_internal(
             (Some(x), (z + 1 < depth_res).then_some(z + 1)),
         ];
         for (nx, nz) in neighbors {
-            let (Some(nx), Some(nz)) = (nx, nz) else { continue };
+            let (Some(nx), Some(nz)) = (nx, nz) else {
+                continue;
+            };
             let neighbor = nz * width_res + nx;
             if nearest_source[neighbor] == usize::MAX {
                 nearest_source[neighbor] = nearest_source[index];
@@ -679,9 +724,15 @@ mod tests {
     #[test]
     fn test_palermo_geojson_and_lidar() {
         let ctx = EngineContext::new();
-        let spawned = import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.4, &ctx).unwrap();
+        let spawned =
+            import_geojson_city(&sample_palermo_geojson(), GeoOrigin::palermo(), 0.4, &ctx)
+                .unwrap();
         assert_eq!(spawned.len(), 2);
-        assert!(ctx.world.read().find_by_name("Palazzo_Palermo_01").is_some());
+        assert!(ctx
+            .world
+            .read()
+            .find_by_name("Palazzo_Palermo_01")
+            .is_some());
 
         let lidar = "0 1.0 0\n10 2.5 0\n0 1.5 10\n10 4.0 10\n5 3.0 5\n";
         let (terrain, mesh) = import_lidar_xyz_to_terrain("MontePellegrino", lidar, 8).unwrap();
@@ -692,8 +743,7 @@ mod tests {
     #[test]
     fn geojson_import_normalizes_palermo_wgs84_and_utm33_coordinates() {
         let origin = GeoOrigin::palermo();
-        let (easting, northing) =
-            crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
+        let (easting, northing) = crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
         let wgs84 = origin
             .coordinates_to_local_xz(
                 origin.lon,
@@ -794,12 +844,14 @@ mod tests {
             let (terrain, mesh) = import_las_laz_to_terrain("ground-scan", &path, 4).unwrap();
             let _ = std::fs::remove_file(path);
             assert_eq!(terrain.width_verts, 4, "{extension}");
-            assert!(terrain
-                .heights
-                .iter()
-                .copied()
-                .fold(f32::NEG_INFINITY, f32::max)
-                < 10.0);
+            assert!(
+                terrain
+                    .heights
+                    .iter()
+                    .copied()
+                    .fold(f32::NEG_INFINITY, f32::max)
+                    < 10.0
+            );
             assert!(mesh.triangle_count() > 0);
         }
     }
@@ -809,8 +861,7 @@ mod tests {
         use las::{point::Classification, Builder, Point, Version, Writer};
 
         let origin = GeoOrigin::palermo();
-        let (easting, northing) =
-            crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
+        let (easting, northing) = crate::gis_fusion::wgs84_to_utm(origin.lat, origin.lon, 33);
         let path = std::env::temp_dir().join(format!(
             "red-dragon-lidar-utm-{}-{}.las",
             std::process::id(),
@@ -850,7 +901,10 @@ mod tests {
         )
         .unwrap();
         let _ = std::fs::remove_file(path);
-        assert_eq!(terrain.source_crs.as_deref(), Some("ETRS89 / UTM 33N / EPSG:25833"));
+        assert_eq!(
+            terrain.source_crs.as_deref(),
+            Some("ETRS89 / UTM 33N / EPSG:25833")
+        );
         assert!(terrain.origin_xz[0].abs() < 0.1);
         assert!(terrain.origin_xz[1].abs() < 0.1);
         assert_eq!(mesh.vertices.len(), 16);
@@ -874,7 +928,12 @@ mod tests {
         ));
         let header = Builder::from(Version::new(1, 2)).into_header().unwrap();
         let mut writer = Writer::new(std::fs::File::create(&path).unwrap(), header).unwrap();
-        for (x, y, z) in [(0.0, 0.0, 1.0), (10.0, 0.0, 2.0), (0.0, 2.0, 3.0), (10.0, 2.0, 4.0)] {
+        for (x, y, z) in [
+            (0.0, 0.0, 1.0),
+            (10.0, 0.0, 2.0),
+            (0.0, 2.0, 3.0),
+            (10.0, 2.0, 4.0),
+        ] {
             writer
                 .write_point(Point {
                     x,
@@ -913,12 +972,8 @@ mod tests {
                 }
             }]
         }).to_string();
-        let spawned = import_geojson_city(
-            &document,
-            GeoOrigin { lat: 0.0, lon: 0.0 },
-            0.25,
-            &ctx,
-        ).unwrap();
+        let spawned =
+            import_geojson_city(&document, GeoOrigin { lat: 0.0, lon: 0.0 }, 0.25, &ctx).unwrap();
 
         assert_eq!(spawned, ["Courtyard_part_0", "Courtyard_part_1"]);
         assert!(ctx.world.read().find_by_name("Courtyard_part_0").is_some());
@@ -931,7 +986,10 @@ mod tests {
             let a = courtyard.vertices[tri[0] as usize].position;
             let b = courtyard.vertices[tri[1] as usize].position;
             let c = courtyard.vertices[tri[2] as usize].position;
-            if (a[1] - top_y).abs() > 1e-4 || (b[1] - top_y).abs() > 1e-4 || (c[1] - top_y).abs() > 1e-4 {
+            if (a[1] - top_y).abs() > 1e-4
+                || (b[1] - top_y).abs() > 1e-4
+                || (c[1] - top_y).abs() > 1e-4
+            {
                 return false;
             }
             let center_x = (a[0] + b[0] + c[0]) / 3.0;
@@ -939,7 +997,10 @@ mod tests {
             (center_x - hole_center[0]).abs() < hole_half_extent
                 && (center_z - hole_center[1]).abs() < hole_half_extent
         });
-        assert!(!top_triangles_inside_hole, "courtyard roof cap must preserve the GeoJSON interior ring");
+        assert!(
+            !top_triangles_inside_hole,
+            "courtyard roof cap must preserve the GeoJSON interior ring"
+        );
     }
 
     #[test]
@@ -987,20 +1048,39 @@ mod tests {
             ]
         }).to_string();
         let spawned = import_geojson_city(&document, GeoOrigin::palermo(), 0.0, &ctx).unwrap();
-        assert_eq!(spawned, ["Via_Lineare", "Strade_Multiple_part_0", "Strade_Multiple_part_1"]);
-        for mesh_name in ["geo_road_Via_Lineare", "geo_road_Strade_Multiple", "geo_road_Strade_Multiple_part_1"] {
+        assert_eq!(
+            spawned,
+            [
+                "Via_Lineare",
+                "Strade_Multiple_part_0",
+                "Strade_Multiple_part_1"
+            ]
+        );
+        for mesh_name in [
+            "geo_road_Via_Lineare",
+            "geo_road_Strade_Multiple",
+            "geo_road_Strade_Multiple_part_1",
+        ] {
             let mesh = ctx.get_mesh_shared(mesh_name).unwrap();
             assert_eq!(mesh.indices.len() % 3, 0);
             assert!(mesh.triangle_count() >= 2);
             assert!(!mesh.vertices.is_empty());
-            assert!(mesh.vertices.iter().all(|vertex| vertex.position.iter().all(|c| c.is_finite())));
+            assert!(mesh
+                .vertices
+                .iter()
+                .all(|vertex| vertex.position.iter().all(|c| c.is_finite())));
         }
         let via = ctx.get_mesh_shared("geo_road_Via_Lineare").unwrap();
-        let (min_x, max_x) = via.vertices.iter().fold(
-            (f32::INFINITY, f32::NEG_INFINITY),
-            |(lo, hi), vertex| (lo.min(vertex.position[0]), hi.max(vertex.position[0])),
+        let (min_x, max_x) = via
+            .vertices
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), vertex| {
+                (lo.min(vertex.position[0]), hi.max(vertex.position[0]))
+            });
+        assert!(
+            max_x - min_x > 80.0,
+            "road ribbon should follow geographic coordinates in local meters"
         );
-        assert!(max_x - min_x > 80.0, "road ribbon should follow geographic coordinates in local meters");
     }
 
     #[test]
@@ -1016,12 +1096,15 @@ mod tests {
                     "coordinates": [[13.3610, 38.1150], [13.3620, 38.1160], [13.3630, 38.1170]]
                 }
             }]
-        }).to_string();
+        })
+        .to_string();
         let spawned = import_geojson_city(&document, GeoOrigin::palermo(), 0.0, &ctx).unwrap();
         assert_eq!(spawned, ["Lampioni_0", "Lampioni_1", "Lampioni_2"]);
         let world = ctx.world.read();
         for name in spawned {
-            let entity = world.find_by_name(&name).expect("every GeoJSON point must be present");
+            let entity = world
+                .find_by_name(&name)
+                .expect("every GeoJSON point must be present");
             assert!(entity.tags.iter().any(|tag| tag == "street_light"));
             assert!(entity.transform.position.is_finite());
         }
@@ -1031,9 +1114,21 @@ mod tests {
     fn sparse_xyz_fills_empty_cells_and_ignores_non_finite_samples() {
         let points = "0 10 0\n10 20 0\n0 30 10\n10 40 10\nNaN 900 5\n";
         let (terrain, mesh) = import_lidar_xyz_to_terrain("sparse", points, 7).unwrap();
-        assert!(mesh.vertices.iter().all(|vertex| vertex.position.iter().all(|v| v.is_finite())));
-        assert!(terrain.heights.iter().all(|height| (10.0..=40.0).contains(height)));
-        assert!(terrain.heights.iter().any(|height| (*height - 10.0).abs() < 1e-4));
-        assert!(terrain.heights.iter().any(|height| (*height - 40.0).abs() < 1e-4));
+        assert!(mesh
+            .vertices
+            .iter()
+            .all(|vertex| vertex.position.iter().all(|v| v.is_finite())));
+        assert!(terrain
+            .heights
+            .iter()
+            .all(|height| (10.0..=40.0).contains(height)));
+        assert!(terrain
+            .heights
+            .iter()
+            .any(|height| (*height - 10.0).abs() < 1e-4));
+        assert!(terrain
+            .heights
+            .iter()
+            .any(|height| (*height - 40.0).abs() < 1e-4));
     }
 }

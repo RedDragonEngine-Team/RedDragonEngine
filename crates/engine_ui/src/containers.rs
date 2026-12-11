@@ -52,8 +52,12 @@ impl ScrollViewState {
     }
 
     pub fn apply_wheel(&mut self, dx: f32, dy: f32) {
-        if self.allow_x { self.velocity[0] += dx * 18.0; }
-        if self.allow_y { self.velocity[1] += dy * 18.0; }
+        if self.allow_x {
+            self.velocity[0] += dx * 18.0;
+        }
+        if self.allow_y {
+            self.velocity[1] += dy * 18.0;
+        }
         self.scrollbar_idle_s = 0.0;
     }
 
@@ -69,12 +73,17 @@ impl ScrollViewState {
         let max = self.max_offset();
         let decay = (-self.friction * dt).exp();
         for axis in 0..2 {
-            let allowed = if axis == 0 { self.allow_x } else { self.allow_y };
+            let allowed = if axis == 0 {
+                self.allow_x
+            } else {
+                self.allow_y
+            };
             if !allowed {
                 self.velocity[axis] = 0.0;
                 continue;
             }
-            self.offset[axis] = (self.offset[axis] + self.velocity[axis] * dt).clamp(0.0, max[axis]);
+            self.offset[axis] =
+                (self.offset[axis] + self.velocity[axis] * dt).clamp(0.0, max[axis]);
             self.velocity[axis] *= decay;
             if self.velocity[axis].abs() < 0.5 {
                 self.velocity[axis] = 0.0;
@@ -83,7 +92,8 @@ impl ScrollViewState {
         if let Some(snap) = self.snap_interval_y {
             if snap > 1.0 && self.velocity[1] == 0.0 {
                 let target = (self.offset[1] / snap).round() * snap;
-                self.offset[1] += (target.clamp(0.0, max[1]) - self.offset[1]) * (dt * 12.0).min(1.0);
+                self.offset[1] +=
+                    (target.clamp(0.0, max[1]) - self.offset[1]) * (dt * 12.0).min(1.0);
             }
         }
         if self.velocity[0] == 0.0 && self.velocity[1] == 0.0 {
@@ -163,12 +173,26 @@ impl WindowManager {
     }
 
     pub fn move_window(&mut self, id: u64, dx: f32, dy: f32, bounds: UiRect) {
-        if let Some(w) = self.windows.iter_mut().find(|w| w.id == id && w.movable && w.state == WindowState::Normal) {
-            w.rect.x = (w.rect.x + dx).clamp(bounds.x, (bounds.x + bounds.width - w.rect.width).max(bounds.x));
-            w.rect.y = (w.rect.y + dy).clamp(bounds.y, (bounds.y + bounds.height - w.rect.height).max(bounds.y));
+        if let Some(w) = self
+            .windows
+            .iter_mut()
+            .find(|w| w.id == id && w.movable && w.state == WindowState::Normal)
+        {
+            w.rect.x = (w.rect.x + dx).clamp(
+                bounds.x,
+                (bounds.x + bounds.width - w.rect.width).max(bounds.x),
+            );
+            w.rect.y = (w.rect.y + dy).clamp(
+                bounds.y,
+                (bounds.y + bounds.height - w.rect.height).max(bounds.y),
+            );
             if self.snap_margin_px > 0.0 {
-                if (w.rect.x - bounds.x).abs() <= self.snap_margin_px { w.rect.x = bounds.x; }
-                if (w.rect.y - bounds.y).abs() <= self.snap_margin_px { w.rect.y = bounds.y; }
+                if (w.rect.x - bounds.x).abs() <= self.snap_margin_px {
+                    w.rect.x = bounds.x;
+                }
+                if (w.rect.y - bounds.y).abs() <= self.snap_margin_px {
+                    w.rect.y = bounds.y;
+                }
             }
         }
     }
@@ -240,7 +264,12 @@ impl DialogStack {
     }
 
     pub fn on_escape(&mut self, focus: &mut FocusManager) -> bool {
-        if self.entries.last().map(|e| e.close_on_escape).unwrap_or(false) {
+        if self
+            .entries
+            .last()
+            .map(|e| e.close_on_escape)
+            .unwrap_or(false)
+        {
             self.pop(focus);
             true
         } else {
@@ -265,7 +294,14 @@ pub struct TooltipController {
 
 impl Default for TooltipController {
     fn default() -> Self {
-        Self { hover_delay_s: 0.35, hide_delay_s: 0.12, pinned: false, active_target: None, hover_timer_s: 0.0, visible: false }
+        Self {
+            hover_delay_s: 0.35,
+            hide_delay_s: 0.12,
+            pinned: false,
+            active_target: None,
+            hover_timer_s: 0.0,
+            visible: false,
+        }
     }
 }
 
@@ -288,7 +324,13 @@ impl TooltipController {
     }
 
     /// Auto-places a tooltip near `(cursor_x, cursor_y)` while staying strictly inside `viewport`.
-    pub fn place_in_bounds(cursor_x: f32, cursor_y: f32, width: f32, height: f32, viewport: UiRect) -> UiRect {
+    pub fn place_in_bounds(
+        cursor_x: f32,
+        cursor_y: f32,
+        width: f32,
+        height: f32,
+        viewport: UiRect,
+    ) -> UiRect {
         let mut x = cursor_x + 14.0;
         let mut y = cursor_y + 14.0;
         if x + width > viewport.x + viewport.width {
@@ -297,7 +339,12 @@ impl TooltipController {
         if y + height > viewport.y + viewport.height {
             y = (cursor_y - height - 10.0).max(viewport.y);
         }
-        UiRect { x, y, width, height }
+        UiRect {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 }
 
@@ -334,7 +381,14 @@ pub struct MultiLayerProgress {
 
 impl MultiLayerProgress {
     pub fn new(max: f32) -> Self {
-        Self { max: max.max(1.0), current: max, recoverable: max, delayed_trail: max, shield: 0.0, trail_speed: 35.0 }
+        Self {
+            max: max.max(1.0),
+            current: max,
+            recoverable: max,
+            delayed_trail: max,
+            shield: 0.0,
+            trail_speed: 35.0,
+        }
     }
 
     pub fn apply_damage(&mut self, amount: f32, recoverable_ratio: f32) {
@@ -344,7 +398,9 @@ impl MultiLayerProgress {
         let rem = dmg - shield_abs;
         let prev = self.current;
         self.current = (self.current - rem).max(0.0);
-        self.recoverable = (self.current + (prev - self.current) * recoverable_ratio.clamp(0.0, 1.0)).min(self.max);
+        self.recoverable = (self.current
+            + (prev - self.current) * recoverable_ratio.clamp(0.0, 1.0))
+        .min(self.max);
     }
 
     pub fn tick(&mut self, dt_s: f32) {
@@ -401,7 +457,11 @@ impl LoadingPipelineTracker {
             done += s.completed_units.min(t);
             total += t;
         }
-        if total == 0 { None } else { Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32) }
+        if total == 0 {
+            None
+        } else {
+            Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
+        }
     }
 
     pub fn has_error(&self) -> bool {
@@ -465,7 +525,15 @@ impl UiTimerService {
         let key = id.into();
         self.timers.insert(
             key.clone(),
-            UiTimerEntry { id: key, domain, mode, elapsed_s: 0.0, paused: false, laps: Vec::new(), completed: false },
+            UiTimerEntry {
+                id: key,
+                domain,
+                mode,
+                elapsed_s: 0.0,
+                paused: false,
+                laps: Vec::new(),
+                completed: false,
+            },
         );
     }
 
@@ -514,7 +582,12 @@ impl ShapePathBuilder {
 
     pub fn trapezoid(top_width: f32, bottom_width: f32, height: f32) -> Vec<[f32; 2]> {
         let dx = (bottom_width - top_width) * 0.5;
-        vec![[dx.max(0.0), 0.0], [dx.max(0.0) + top_width, 0.0], [bottom_width, height], [0.0, height]]
+        vec![
+            [dx.max(0.0), 0.0],
+            [dx.max(0.0) + top_width, 0.0],
+            [bottom_width, height],
+            [0.0, height],
+        ]
     }
 
     pub fn star(cx: f32, cy: f32, outer_r: f32, inner_r: f32, points: usize) -> Vec<[f32; 2]> {
@@ -551,13 +624,25 @@ pub struct CompoundPath {
 
 impl CompoundPath {
     pub fn hit_test_local(&self, x: f32, y: f32) -> bool {
-        let rect = UiRect { x: 0.0, y: 0.0, width: 1.0, height: 1.0 };
-        let in_outer = crate::ShapeKind::Polygon { points: self.outer.clone() }.hit_test_point(rect, x, y);
+        let rect = UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        };
+        let in_outer = crate::ShapeKind::Polygon {
+            points: self.outer.clone(),
+        }
+        .hit_test_point(rect, x, y);
         if !in_outer {
             return false;
         }
         for hole in &self.holes {
-            if (crate::ShapeKind::Polygon { points: hole.clone() }).hit_test_point(rect, x, y) {
+            if (crate::ShapeKind::Polygon {
+                points: hole.clone(),
+            })
+            .hit_test_point(rect, x, y)
+            {
                 return false;
             }
         }

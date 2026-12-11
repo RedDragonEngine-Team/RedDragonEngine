@@ -231,7 +231,11 @@ impl NiagaraComponentInstance {
         self.system_name = asset.name.clone();
         self.world_pos = if pos.is_finite() { pos } else { Vec3::ZERO };
         self.direction = Vec3::Z;
-        self.scale = if scale.is_finite() { scale.clamp(0.05, 50.0) } else { 1.0 };
+        self.scale = if scale.is_finite() {
+            scale.clamp(0.05, 50.0)
+        } else {
+            1.0
+        };
         self.params = params;
         self.priority = priority;
         self.lod_tier = VfxLodTier::High;
@@ -317,7 +321,12 @@ impl Default for VfxController {
         let blast = VfxEffectComposition::preset_cinematic_energy_blast();
         compositions.insert(blast.id.clone(), blast);
 
-        Self { library, preset_catalog, compositions, ..Self::empty() }
+        Self {
+            library,
+            preset_catalog,
+            compositions,
+            ..Self::empty()
+        }
     }
 }
 
@@ -356,7 +365,10 @@ impl VfxController {
         asset: NiagaraSystemAsset,
         path: &std::path::Path,
     ) -> anyhow::Result<()> {
-        anyhow::ensure!(!asset_id.trim().is_empty(), "missing Niagara asset identifier");
+        anyhow::ensure!(
+            !asset_id.trim().is_empty(),
+            "missing Niagara asset identifier"
+        );
         anyhow::ensure!(
             !self.project_assets.contains_key(&asset_id)
                 && !self.project_assets.contains_key(&asset.name)
@@ -364,7 +376,8 @@ impl VfxController {
                 && (asset_id == asset.name || !self.library.contains_key(&asset_id)),
             "duplicate Niagara asset identifier or system name"
         );
-        self.project_assets.insert(asset_id, (asset.name.clone(), path.to_owned()));
+        self.project_assets
+            .insert(asset_id, (asset.name.clone(), path.to_owned()));
         self.library.insert(asset.name.clone(), asset);
         Ok(())
     }
@@ -376,7 +389,10 @@ impl VfxController {
     }
 
     pub fn active_instance_count(&self) -> usize {
-        self.instances.iter().filter(|i| i.active && !i.pooled).count()
+        self.instances
+            .iter()
+            .filter(|i| i.active && !i.pooled)
+            .count()
     }
 
     pub fn pooled_instance_count(&self) -> usize {
@@ -405,11 +421,13 @@ impl VfxController {
                 entity_name,
                 socket_name,
                 local_offset,
-            } = &instance.attachment else {
+            } = &instance.attachment
+            else {
                 continue;
             };
             if let Some(entity) = world.find_by_name(entity_name) {
-                let base = socket_position(entity, socket_name).unwrap_or(entity.transform.position);
+                let base =
+                    socket_position(entity, socket_name).unwrap_or(entity.transform.position);
                 instance.world_pos = base + entity.transform.rotation * *local_offset;
             }
         }
@@ -418,7 +436,11 @@ impl VfxController {
     /// Cleanly destroys or detaches effects owned by a destroyed entity or scene unload (§24).
     pub fn cleanup_for_destroyed_entity(&mut self, entity_name: &str) {
         for inst in &mut self.instances {
-            if let VfxAttachmentTarget::EntitySocket { entity_name: ref owner, .. } = inst.attachment {
+            if let VfxAttachmentTarget::EntitySocket {
+                entity_name: ref owner,
+                ..
+            } = inst.attachment
+            {
                 if owner == entity_name {
                     inst.active = false;
                     inst.pooled = true;
@@ -455,7 +477,9 @@ impl VfxController {
         tag: impl Into<String>,
         override_params: Option<NiagaraUserParams>,
     ) -> Option<u64> {
-        let system_name = self.project_assets.get(system_name)
+        let system_name = self
+            .project_assets
+            .get(system_name)
             .map_or(system_name, |(name, _)| name.as_str());
         let asset = self.library.get(system_name)?.clone();
         let prio = self
@@ -655,8 +679,9 @@ impl VfxController {
                 });
             }
             if hitstop > 0.001 && !self.accessibility.reduced_motion {
-                self.cinematic_cues
-                    .push(VfxCinematicCue::Hitstop { duration_s: hitstop });
+                self.cinematic_cues.push(VfxCinematicCue::Hitstop {
+                    duration_s: hitstop,
+                });
             }
         }
     }
@@ -735,7 +760,9 @@ impl VfxController {
         intensity: f32,
     ) -> Option<u64> {
         let sys = match ev {
-            CombatAnimVfxEvent::AttackStart | CombatAnimVfxEvent::WeaponSwing => "NS_Anime_SwordTrail",
+            CombatAnimVfxEvent::AttackStart | CombatAnimVfxEvent::WeaponSwing => {
+                "NS_Anime_SwordTrail"
+            }
             CombatAnimVfxEvent::AttackActive => "NS_Anime_SpeedLines",
             CombatAnimVfxEvent::Hit => "NS_Hit_Punch",
             CombatAnimVfxEvent::Block => "NS_Anime_EnergyShield",
@@ -747,7 +774,13 @@ impl VfxController {
             CombatAnimVfxEvent::SkillRelease => "NS_Anime_SpiritBlast",
             CombatAnimVfxEvent::Footstep => "NS_Smoke_Dust",
         };
-        let id = self.spawn_system_at_location(sys, world_pos, intensity.clamp(0.5, 2.5), format!("Combat_{:?}", ev), None)?;
+        let id = self.spawn_system_at_location(
+            sys,
+            world_pos,
+            intensity.clamp(0.5, 2.5),
+            format!("Combat_{:?}", ev),
+            None,
+        )?;
         if let Some(inst) = self.instances.iter_mut().find(|i| i.id == id) {
             inst.direction = direction.normalize_or_zero();
         }
@@ -762,9 +795,13 @@ impl VfxController {
         for inst in &mut self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
                 match param {
-                    "Intensity" | "User.Intensity" => inst.params.intensity = value.clamp(0.0, 20.0),
+                    "Intensity" | "User.Intensity" => {
+                        inst.params.intensity = value.clamp(0.0, 20.0)
+                    }
                     "Radius" | "User.Radius" => inst.params.radius = value.clamp(0.01, 50.0),
-                    "SpawnRate" | "User.SpawnRate" => inst.params.spawn_rate_scale = value.clamp(0.0, 10.0),
+                    "SpawnRate" | "User.SpawnRate" => {
+                        inst.params.spawn_rate_scale = value.clamp(0.0, 10.0)
+                    }
                     "Scale" | "User.Scale" => inst.scale = value.clamp(0.05, 50.0),
                     other => {
                         inst.params.custom_floats.insert(other.into(), value);
@@ -794,7 +831,13 @@ impl VfxController {
         }
     }
 
-    pub fn set_instance_playback(&mut self, tag_or_sys: &str, play: bool, pause: bool, stop_destroy: bool) {
+    pub fn set_instance_playback(
+        &mut self,
+        tag_or_sys: &str,
+        play: bool,
+        pause: bool,
+        stop_destroy: bool,
+    ) {
         for inst in &mut self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
                 if stop_destroy {
@@ -814,7 +857,10 @@ impl VfxController {
     pub fn trigger_burst_on(&mut self, tag_or_sys: &str, count: Option<u32>) {
         let mut rng = self.rng;
         for inst in &mut self.instances {
-            if !inst.pooled && inst.active && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
+            if !inst.pooled
+                && inst.active
+                && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys)
+            {
                 inst.trigger_manual_burst(count, &mut rng);
             }
         }
@@ -825,7 +871,10 @@ impl VfxController {
         for inst in &mut self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
                 for em in &mut inst.emitters {
-                    if emitter_name.is_empty() || emitter_name == "*" || em.asset.name == emitter_name {
+                    if emitter_name.is_empty()
+                        || emitter_name == "*"
+                        || em.asset.name == emitter_name
+                    {
                         em.asset.enabled = enabled;
                     }
                 }
@@ -866,44 +915,66 @@ impl VfxController {
         }
     }
 
-    pub fn set_instance_collision_enabled(&mut self, tag_or_sys: &str, enabled: bool, restitution: f32) {
+    pub fn set_instance_collision_enabled(
+        &mut self,
+        tag_or_sys: &str,
+        enabled: bool,
+        restitution: f32,
+    ) {
         for inst in &mut self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
                 for em in &mut inst.emitters {
                     if enabled {
-                        let has_col = em.asset.modules.iter().any(|m| matches!(m, NiagaraModuleScript::GroundCollisionBounce { .. }));
+                        let has_col = em.asset.modules.iter().any(|m| {
+                            matches!(m, NiagaraModuleScript::GroundCollisionBounce { .. })
+                        });
                         if !has_col {
-                            em.asset.modules.push(NiagaraModuleScript::GroundCollisionBounce {
-                                floor_y: 0.02,
-                                restitution: restitution.clamp(0.0, 0.98),
-                                export_to_bp: true,
-                            });
+                            em.asset
+                                .modules
+                                .push(NiagaraModuleScript::GroundCollisionBounce {
+                                    floor_y: 0.02,
+                                    restitution: restitution.clamp(0.0, 0.98),
+                                    export_to_bp: true,
+                                });
                         }
                     } else {
-                        em.asset.modules.retain(|m| !matches!(m, NiagaraModuleScript::GroundCollisionBounce { .. }));
+                        em.asset.modules.retain(|m| {
+                            !matches!(m, NiagaraModuleScript::GroundCollisionBounce { .. })
+                        });
                     }
                 }
             }
         }
     }
 
-    pub fn set_instance_vector_field_turbulence(&mut self, tag_or_sys: &str, strength: f32, frequency: f32) {
+    pub fn set_instance_vector_field_turbulence(
+        &mut self,
+        tag_or_sys: &str,
+        strength: f32,
+        frequency: f32,
+    ) {
         for inst in &mut self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
                 for em in &mut inst.emitters {
                     let mut updated = false;
                     for m in &mut em.asset.modules {
-                        if let NiagaraModuleScript::CurlNoiseTurbulence { strength: s, frequency: f } = m {
+                        if let NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength: s,
+                            frequency: f,
+                        } = m
+                        {
                             *s = strength.clamp(0.0, 50.0);
                             *f = frequency.clamp(0.05, 25.0);
                             updated = true;
                         }
                     }
                     if !updated && strength > 0.001 {
-                        em.asset.modules.push(NiagaraModuleScript::CurlNoiseTurbulence {
-                            strength: strength.clamp(0.0, 50.0),
-                            frequency: frequency.clamp(0.05, 25.0),
-                        });
+                        em.asset
+                            .modules
+                            .push(NiagaraModuleScript::CurlNoiseTurbulence {
+                                strength: strength.clamp(0.0, 50.0),
+                                frequency: frequency.clamp(0.05, 25.0),
+                            });
                     }
                 }
             }
@@ -913,7 +984,11 @@ impl VfxController {
     pub fn get_instance_status(&self, tag_or_sys: &str) -> (bool, usize, f32) {
         for inst in &self.instances {
             if !inst.pooled && (inst.tag == tag_or_sys || inst.system_name == tag_or_sys) {
-                return (inst.active && !inst.paused, inst.particle_count(), inst.elapsed);
+                return (
+                    inst.active && !inst.paused,
+                    inst.particle_count(),
+                    inst.elapsed,
+                );
             }
         }
         (false, 0, 0.0)
@@ -972,7 +1047,8 @@ impl VfxController {
             let lod_mul = inst.lod_tier.spawn_rate_multiplier();
             let access_mul = access.effective_density(inst.priority);
             // Rain dampens fire emission slightly while boosting steam/smoke (§7)!
-            let is_fire_sys = inst.system_name.contains("Fire") || inst.system_name.contains("Brazier");
+            let is_fire_sys =
+                inst.system_name.contains("Fire") || inst.system_name.contains("Brazier");
             let rain_fire_damp = if is_fire_sys {
                 (1.0 - env.rain_intensity_01 * 0.45).clamp(0.35, 1.0)
             } else {
@@ -1006,7 +1082,9 @@ impl VfxController {
                     let rgba8 = pack_rgba8(em.asset.start_color);
                     if !em.burst_fired && em.asset.burst_count > 0 {
                         em.burst_fired = true;
-                        let count = ((em.asset.burst_count as f32) * spawn_scale).round().max(1.0) as usize;
+                        let count = ((em.asset.burst_count as f32) * spawn_scale)
+                            .round()
+                            .max(1.0) as usize;
                         let room = em.asset.max_particles.saturating_sub(em.soa.len());
                         em.soa.spawn_shaped(
                             count.min(room),
@@ -1046,7 +1124,8 @@ impl VfxController {
                         }
                     }
                     if em.asset.topology == EmitterRenderTopology::RibbonTrail {
-                        em.ribbon.push_sample(inst_pos, em.asset.start_size * inst_scale * 2.0);
+                        em.ribbon
+                            .push_sample(inst_pos, em.asset.start_size * inst_scale * 2.0);
                     }
                 }
                 em.ribbon.update(eff_dt);
@@ -1060,7 +1139,8 @@ impl VfxController {
                 em.forces_scratch.clear();
                 em.collisions_scratch.clear();
                 if em.asset.gravity.length_squared() > 1e-5 {
-                    em.forces_scratch.push(VfxForceField::Gravity(em.asset.gravity));
+                    em.forces_scratch
+                        .push(VfxForceField::Gravity(em.asset.gravity));
                 }
                 if em.asset.drag > 1e-4 || env.wind_velocity.length_squared() > 1e-4 {
                     let wind_factor = if is_fire_sys
@@ -1093,7 +1173,10 @@ impl VfxController {
                 let mut max_ev = 0usize;
                 for m in &em.asset.modules {
                     match *m {
-                        NiagaraModuleScript::CurlNoiseTurbulence { strength, frequency } => {
+                        NiagaraModuleScript::CurlNoiseTurbulence {
+                            strength,
+                            frequency,
+                        } => {
                             em.forces_scratch.push(VfxForceField::CurlTurbulence {
                                 frequency,
                                 strength,
@@ -1178,7 +1261,9 @@ impl VfxController {
                 active_eff += 1;
                 for em in &inst.emitters {
                     ram_b += em.soa.estimated_ram_bytes();
-                    if em.asset.dynamic_light_intensity > 0.05 && inst.lod_tier.allows_dynamic_lights() {
+                    if em.asset.dynamic_light_intensity > 0.05
+                        && inst.lod_tier.allows_dynamic_lights()
+                    {
                         lights_n += 1;
                     }
                 }
@@ -1196,10 +1281,12 @@ impl VfxController {
         self.budget.telemetry.vram_bytes = active_part * 4 * std::mem::size_of::<Vertex>();
         self.budget.telemetry.collisions_resolved = collisions_this_frame;
         self.budget.telemetry.dynamic_lights_active = lights_n.min(self.budget.max_dynamic_lights);
-        self.budget.telemetry.shader_cache_hits =
-            super::graph::VfxCompilerCache::global().hits.load(std::sync::atomic::Ordering::Relaxed);
-        self.budget.telemetry.shader_cache_misses =
-            super::graph::VfxCompilerCache::global().misses.load(std::sync::atomic::Ordering::Relaxed);
+        self.budget.telemetry.shader_cache_hits = super::graph::VfxCompilerCache::global()
+            .hits
+            .load(std::sync::atomic::Ordering::Relaxed);
+        self.budget.telemetry.shader_cache_misses = super::graph::VfxCompilerCache::global()
+            .misses
+            .load(std::sync::atomic::Ordering::Relaxed);
         let _ = self.budget.apply_progressive_degradation();
     }
 
@@ -1227,9 +1314,9 @@ impl VfxController {
                         (c[1] * inst.params.color[1]).clamp(0.0, 1.5),
                         (c[2] * inst.params.color[2]).clamp(0.0, 1.5),
                     ],
-                    intensity: self
-                        .accessibility
-                        .effective_emissive(em.asset.dynamic_light_intensity * inst.params.intensity * flicker),
+                    intensity: self.accessibility.effective_emissive(
+                        em.asset.dynamic_light_intensity * inst.params.intensity * flicker,
+                    ),
                     radius: (3.2 * inst.scale + inst.params.radius * 2.5).clamp(1.5, 18.0),
                 });
                 if out.len() >= self.budget.max_dynamic_lights {
@@ -1287,12 +1374,16 @@ impl VfxController {
                     EmitterBlendMode::Additive => (&mut *add_verts, &mut *add_idx),
                 };
 
-                if em.asset.topology == EmitterRenderTopology::RibbonTrail && em.ribbon.nodes.len() >= 2 {
+                if em.asset.topology == EmitterRenderTopology::RibbonTrail
+                    && em.ribbon.nodes.len() >= 2
+                {
                     em.ribbon.append_ribbon_geometry(cam_pos, verts, indices);
                 }
 
                 let stretch = em.asset.modules.iter().find_map(|m| match m {
-                    NiagaraModuleScript::AlignToVelocity { stretch_factor } => Some(*stretch_factor),
+                    NiagaraModuleScript::AlignToVelocity { stretch_factor } => {
+                        Some(*stretch_factor)
+                    }
                     _ => None,
                 });
 
@@ -1304,7 +1395,8 @@ impl VfxController {
                     let pos = Vec3::new(em.soa.pos_x[i], em.soa.pos_y[i], em.soa.pos_z[i]);
                     let vel = Vec3::new(em.soa.vel_x[i], em.soa.vel_y[i], em.soa.vel_z[i]);
                     let t = (em.soa.age[i] / em.soa.lifetime[i].max(0.001)).clamp(0.0, 1.0);
-                    let size = (em.asset.start_size + (em.asset.end_size - em.asset.start_size) * t)
+                    let size = (em.asset.start_size
+                        + (em.asset.end_size - em.asset.start_size) * t)
                         * inst.scale;
                     let color = [
                         ((c0[0] + (c1[0] - c0[0]) * t) * inst.params.color[0] * intensity).min(2.5),
@@ -1350,11 +1442,12 @@ impl VfxController {
                             );
                         }
                         EmitterRenderTopology::ElectricBeam => {
-                            let end = pos + if vel.length_squared() > 0.25 {
-                                vel.normalize() * (size * 4.5).max(0.6)
-                            } else {
-                                Vec3::Y * (size * 4.0).max(0.6)
-                            };
+                            let end = pos
+                                + if vel.length_squared() > 0.25 {
+                                    vel.normalize() * (size * 4.5).max(0.6)
+                                } else {
+                                    Vec3::Y * (size * 4.0).max(0.6)
+                                };
                             let segs = generate_lightning_bolt(
                                 pos,
                                 end,
@@ -1367,19 +1460,29 @@ impl VfxController {
                         }
                         topo => {
                             let shader_id = match topo {
-                                EmitterRenderTopology::RealisticFire => vfx_shader_mode::REALISTIC_FIRE,
-                                EmitterRenderTopology::VelocityStreak => vfx_shader_mode::SPARK_STREAK,
-                                EmitterRenderTopology::RibbonTrail => vfx_shader_mode::ANIME_RIBBON_SLASH,
-                                EmitterRenderTopology::SurfaceDecal => vfx_shader_mode::SURFACE_DECAL,
-                                EmitterRenderTopology::SpeedLineWedge => vfx_shader_mode::SPEEDLINE_DISTORTION,
+                                EmitterRenderTopology::RealisticFire => {
+                                    vfx_shader_mode::REALISTIC_FIRE
+                                }
+                                EmitterRenderTopology::VelocityStreak => {
+                                    vfx_shader_mode::SPARK_STREAK
+                                }
+                                EmitterRenderTopology::RibbonTrail => {
+                                    vfx_shader_mode::ANIME_RIBBON_SLASH
+                                }
+                                EmitterRenderTopology::SurfaceDecal => {
+                                    vfx_shader_mode::SURFACE_DECAL
+                                }
+                                EmitterRenderTopology::SpeedLineWedge => {
+                                    vfx_shader_mode::SPEEDLINE_DISTORTION
+                                }
                                 _ => vfx_shader_mode::SOFT_VOLUMETRIC,
                             };
                             let r = cam_right * size;
-                            let u = if let Some(sf) = stretch.or(
-                                (topo == EmitterRenderTopology::VelocityStreak
+                            let u = if let Some(sf) = stretch
+                                .or((topo == EmitterRenderTopology::VelocityStreak
                                     || topo == EmitterRenderTopology::SpeedLineWedge)
-                                    .then_some(2.6),
-                            ) {
+                                    .then_some(2.6))
+                            {
                                 let vdir = vel.normalize_or_zero();
                                 if vdir.length_squared() > 0.05 {
                                     vdir * (size * sf)
@@ -1389,7 +1492,11 @@ impl VfxController {
                             } else {
                                 cam_up * size
                             };
-                            let nrm = [shader_id, em.soa.temperature_k[i] * 0.001, (em.soa.seed[i] & 255) as f32 / 255.0];
+                            let nrm = [
+                                shader_id,
+                                em.soa.temperature_k[i] * 0.001,
+                                (em.soa.seed[i] & 255) as f32 / 255.0,
+                            ];
                             let base = verts.len() as u32;
                             for (p_corner, uv) in [
                                 (pos - r - u, [0.0, 1.0]),
@@ -1404,7 +1511,14 @@ impl VfxController {
                                     color,
                                 });
                             }
-                            indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+                            indices.extend_from_slice(&[
+                                base,
+                                base + 1,
+                                base + 2,
+                                base,
+                                base + 2,
+                                base + 3,
+                            ]);
                         }
                     }
                 }
@@ -1444,7 +1558,12 @@ impl VfxController {
     }
 
     /// Builds separated `(alpha_mesh, additive_mesh)` directly for `pipeline_vfx_alpha` + `pipeline_vfx_additive`.
-    pub fn build_dual_vfx_meshes(&self, cam_pos: Vec3, cam_right: Vec3, cam_up: Vec3) -> (MeshData, MeshData) {
+    pub fn build_dual_vfx_meshes(
+        &self,
+        cam_pos: Vec3,
+        cam_right: Vec3,
+        cam_up: Vec3,
+    ) -> (MeshData, MeshData) {
         let mut alpha_v = Vec::new();
         let mut alpha_i = Vec::new();
         let mut add_v = Vec::new();

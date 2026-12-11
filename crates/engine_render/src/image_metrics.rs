@@ -64,7 +64,11 @@ pub fn compute_ssim_rgba8(a: &[u8], b: &[u8]) -> f32 {
     let c2 = (0.03 * 255.0) * (0.03 * 255.0);
     let num = (2.0 * mu_x * mu_y + c1) * (2.0 * cov_xy + c2);
     let den = (mu_x * mu_x + mu_y * mu_y + c1) * (var_x + var_y + c2);
-    if den <= 1e-12 { 1.0 } else { (num / den).clamp(0.0, 1.0) as f32 }
+    if den <= 1e-12 {
+        1.0
+    } else {
+        (num / den).clamp(0.0, 1.0) as f32
+    }
 }
 
 #[cfg(test)]

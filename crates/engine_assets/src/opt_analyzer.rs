@@ -28,8 +28,11 @@ pub fn select_lod_by_screen_coverage(
     if thresholds.is_empty() {
         return 0;
     }
-    let half_tan = (fov_y_deg.clamp(10.0, 150.0).to_radians() * 0.5).tan().max(0.01);
-    let projected_fraction = (bounding_radius_m.max(0.01) / (distance_m.max(0.05) * half_tan)).clamp(0.0, 2.0);
+    let half_tan = (fov_y_deg.clamp(10.0, 150.0).to_radians() * 0.5)
+        .tan()
+        .max(0.01);
+    let projected_fraction =
+        (bounding_radius_m.max(0.01) / (distance_m.max(0.05) * half_tan)).clamp(0.0, 2.0);
 
     let mut desired = thresholds.len();
     for (i, &thr) in thresholds.iter().enumerate() {
@@ -75,7 +78,11 @@ pub struct HlodCluster {
 }
 
 /// Groups static scene objects into spatial HLOD clusters (`cluster_size_m`) for proxy baking & draw-call reduction.
-pub fn build_hlod_clusters(items: &[HlodStaticItem], cluster_size_m: f32, min_items: usize) -> Vec<HlodCluster> {
+pub fn build_hlod_clusters(
+    items: &[HlodStaticItem],
+    cluster_size_m: f32,
+    min_items: usize,
+) -> Vec<HlodCluster> {
     let size = cluster_size_m.max(10.0);
     let mut buckets: BTreeMap<(i32, i32), Vec<&HlodStaticItem>> = BTreeMap::new();
     for it in items {
@@ -160,7 +167,8 @@ pub fn run_optimization_analyzer(
                 category: "OversizedTexture".into(),
                 severity: FindingSeverity::Warning,
                 measured_cost: format!("{}x{} ({} mips)", t.width, t.height, t.mip_count),
-                recommendation: "Downscale to 2048x2048 or enable mip streaming unless hero asset".into(),
+                recommendation: "Downscale to 2048x2048 or enable mip streaming unless hero asset"
+                    .into(),
                 quality_risk: "Low at normal viewing distances".into(),
             });
         }
@@ -169,8 +177,13 @@ pub fn run_optimization_analyzer(
                 asset_or_target: t.name.clone(),
                 category: "MissingMipmaps".into(),
                 severity: FindingSeverity::Critical,
-                measured_cost: format!("{}x{} with only {} mip level(s)", t.width, t.height, t.mip_count),
-                recommendation: "Generate full mipmap chain to prevent texture aliasing & VRAM cache thrashing".into(),
+                measured_cost: format!(
+                    "{}x{} with only {} mip level(s)",
+                    t.width, t.height, t.mip_count
+                ),
+                recommendation:
+                    "Generate full mipmap chain to prevent texture aliasing & VRAM cache thrashing"
+                        .into(),
                 quality_risk: "None (improves visual stability)".into(),
             });
         }
@@ -179,7 +192,10 @@ pub fn run_optimization_analyzer(
                 asset_or_target: t.name.clone(),
                 category: "UncompressedTexture".into(),
                 severity: FindingSeverity::Warning,
-                measured_cost: format!("Uncompressed RGBA8 (~{:.1} MB)", (t.width as f64 * t.height as f64 * 4.0) / 1_048_576.0),
+                measured_cost: format!(
+                    "Uncompressed RGBA8 (~{:.1} MB)",
+                    (t.width as f64 * t.height as f64 * 4.0) / 1_048_576.0
+                ),
                 recommendation: "Cook to BC1/BC4/BC5 (.etex) for 75%–87.5% VRAM reduction".into(),
                 quality_risk: "Minimal with sRGB/Normal-aware BCn compression".into(),
             });
@@ -200,7 +216,10 @@ pub fn run_optimization_analyzer(
         }
         // Detect duplicate content hashes across different logical paths
         let mut by_hash: HashMap<&str, usize> = HashMap::new();
-        for rec in cat.query(&engine_core::asset_governance::AssetQuery { limit: 10_000, ..Default::default() }) {
+        for rec in cat.query(&engine_core::asset_governance::AssetQuery {
+            limit: 10_000,
+            ..Default::default()
+        }) {
             *by_hash.entry(rec.content_hash_hex.as_str()).or_insert(0) += 1;
         }
         let dup_groups = by_hash.values().filter(|&&c| c > 1).count();
@@ -210,7 +229,9 @@ pub fn run_optimization_analyzer(
                 category: "DuplicateContentHash".into(),
                 severity: FindingSeverity::Warning,
                 measured_cost: format!("{} duplicate content hash group(s)", dup_groups),
-                recommendation: "Consolidate duplicate assets via Redirectors to reduce RAM/VRAM & package size".into(),
+                recommendation:
+                    "Consolidate duplicate assets via Redirectors to reduce RAM/VRAM & package size"
+                        .into(),
                 quality_risk: "None (identical content)".into(),
             });
         }
@@ -260,13 +281,44 @@ impl GuidedImportPreset {
     ];
 
     /// Builds a deterministic, guided import & cooking plan with incremental `blake3` DDC key (`WS22`).
-    pub fn build_plan(self, asset_name: &str, source_triangles: usize, max_tex_dim: u32) -> GuidedImportExecutionPlan {
+    pub fn build_plan(
+        self,
+        asset_name: &str,
+        source_triangles: usize,
+        max_tex_dim: u32,
+    ) -> GuidedImportExecutionPlan {
         let (meshlets, lods, impostor, vt, bcn, cap_res, skel) = match self {
-            Self::PhotorealArchitecture => (true, 4, source_triangles >= 15_000, max_tex_dim >= 4096, "BC7_SRGB + BC5_NORMAL", 4096, false),
-            Self::SkeletalCharacter => (true, 4, false, max_tex_dim >= 4096, "BC7_SRGB + BC5_MICRO_NORMAL", 4096, true),
-            Self::AlphaMaskedFoliage => (true, 4, true, false, "BC7_ALPHA_COVERAGE_MIPS", 2048, false),
+            Self::PhotorealArchitecture => (
+                true,
+                4,
+                source_triangles >= 15_000,
+                max_tex_dim >= 4096,
+                "BC7_SRGB + BC5_NORMAL",
+                4096,
+                false,
+            ),
+            Self::SkeletalCharacter => (
+                true,
+                4,
+                false,
+                max_tex_dim >= 4096,
+                "BC7_SRGB + BC5_MICRO_NORMAL",
+                4096,
+                true,
+            ),
+            Self::AlphaMaskedFoliage => {
+                (true, 4, true, false, "BC7_ALPHA_COVERAGE_MIPS", 2048, false)
+            }
             Self::StylizedAnime => (true, 3, false, false, "BC7_CRISP_RAMP_SDF", 2048, true),
-            Self::HeroVehicle => (true, 4, true, max_tex_dim >= 4096, "BC7_CLEARCOAT + BC5_FLAKES", 4096, false),
+            Self::HeroVehicle => (
+                true,
+                4,
+                true,
+                max_tex_dim >= 4096,
+                "BC7_CLEARCOAT + BC5_FLAKES",
+                4096,
+                false,
+            ),
             Self::LargeTerrain => (true, 5, false, true, "RVT_BC7_BC5_STREAMED", 8192, false),
         };
         let key_payload = format!("{self:?}:{asset_name}:{source_triangles}:{max_tex_dim}:v31");
@@ -294,15 +346,37 @@ mod tests {
     fn test_screen_space_lod_with_hysteresis_and_hlod_clusters() {
         let thresholds = [0.40, 0.15, 0.05];
         // Close object (r=2m, d=3m, fov=60) -> high screen coverage -> LOD 0
-        assert_eq!(select_lod_by_screen_coverage(2.0, 3.0, 60.0, &thresholds, 0), 0);
+        assert_eq!(
+            select_lod_by_screen_coverage(2.0, 3.0, 60.0, &thresholds, 0),
+            0
+        );
         // Very far object (r=1m, d=200m) -> tiny coverage -> LOD 3
-        assert_eq!(select_lod_by_screen_coverage(1.0, 200.0, 60.0, &thresholds, 0), 3);
+        assert_eq!(
+            select_lod_by_screen_coverage(1.0, 200.0, 60.0, &thresholds, 0),
+            3
+        );
 
         let items = vec![
-            HlodStaticItem { entity_id: 1, position: [10.0, 0.0, 10.0], triangle_count: 1200 },
-            HlodStaticItem { entity_id: 2, position: [18.0, 0.0, 15.0], triangle_count: 800 },
-            HlodStaticItem { entity_id: 3, position: [22.0, 0.0, 12.0], triangle_count: 500 },
-            HlodStaticItem { entity_id: 4, position: [500.0, 0.0, 500.0], triangle_count: 1000 },
+            HlodStaticItem {
+                entity_id: 1,
+                position: [10.0, 0.0, 10.0],
+                triangle_count: 1200,
+            },
+            HlodStaticItem {
+                entity_id: 2,
+                position: [18.0, 0.0, 15.0],
+                triangle_count: 800,
+            },
+            HlodStaticItem {
+                entity_id: 3,
+                position: [22.0, 0.0, 12.0],
+                triangle_count: 500,
+            },
+            HlodStaticItem {
+                entity_id: 4,
+                position: [500.0, 0.0, 500.0],
+                triangle_count: 1000,
+            },
         ];
         let clusters = build_hlod_clusters(&items, 50.0, 2);
         assert_eq!(clusters.len(), 1);

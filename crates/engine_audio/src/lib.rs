@@ -38,12 +38,29 @@ use std::path::Path;
 /// Legacy linear MetaSound node enum kept for 100% backward compatibility.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum MetaSoundNode {
-    SineOsc { freq_hz: f32, gain: f32 },
-    Noise { gain: f32 },
-    Adsr { attack_s: f32, decay_s: f32, sustain: f32, release_s: f32 },
-    LowPass { cutoff_hz: f32 },
-    Gain { multiplier: f32 },
-    SampleBuffer { name: String, looping: bool },
+    SineOsc {
+        freq_hz: f32,
+        gain: f32,
+    },
+    Noise {
+        gain: f32,
+    },
+    Adsr {
+        attack_s: f32,
+        decay_s: f32,
+        sustain: f32,
+        release_s: f32,
+    },
+    LowPass {
+        cutoff_hz: f32,
+    },
+    Gain {
+        multiplier: f32,
+    },
+    SampleBuffer {
+        name: String,
+        looping: bool,
+    },
 }
 
 /// Legacy linear MetaSound graph wrapper (backward-compatible).
@@ -59,36 +76,68 @@ pub struct MetaSoundGraph {
 impl MetaSoundGraph {
     pub fn impact_for_surface(surface: PhysicalSurfaceType) -> Self {
         let (freq, noise_gain, decay, cutoff) = match surface {
-            PhysicalSurfaceType::Metal | PhysicalSurfaceType::Iron | PhysicalSurfaceType::Aluminum
-            | PhysicalSurfaceType::StructuralSteel | PhysicalSurfaceType::HighStrengthSteel => (680.0, 0.25, 0.35, 6500.0),
+            PhysicalSurfaceType::Metal
+            | PhysicalSurfaceType::Iron
+            | PhysicalSurfaceType::Aluminum
+            | PhysicalSurfaceType::StructuralSteel
+            | PhysicalSurfaceType::HighStrengthSteel => (680.0, 0.25, 0.35, 6500.0),
             PhysicalSurfaceType::Copper => (520.0, 0.30, 0.28, 5200.0),
-            PhysicalSurfaceType::Wood | PhysicalSurfaceType::WoodLight | PhysicalSurfaceType::WoodHard => (210.0, 0.35, 0.14, 1800.0),
-            PhysicalSurfaceType::Plastic | PhysicalSurfaceType::Polycarbonate => (390.0, 0.20, 0.10, 3200.0),
+            PhysicalSurfaceType::Wood
+            | PhysicalSurfaceType::WoodLight
+            | PhysicalSurfaceType::WoodHard => (210.0, 0.35, 0.14, 1800.0),
+            PhysicalSurfaceType::Plastic | PhysicalSurfaceType::Polycarbonate => {
+                (390.0, 0.20, 0.10, 3200.0)
+            }
             PhysicalSurfaceType::SoftPlastic => (300.0, 0.28, 0.12, 2600.0),
             PhysicalSurfaceType::Paper => (120.0, 0.55, 0.08, 4500.0),
             PhysicalSurfaceType::Cardboard => (150.0, 0.48, 0.13, 2100.0),
-            PhysicalSurfaceType::Dirt | PhysicalSurfaceType::Sand | PhysicalSurfaceType::Gravel | PhysicalSurfaceType::Grass => (95.0, 0.65, 0.16, 900.0),
+            PhysicalSurfaceType::Dirt
+            | PhysicalSurfaceType::Sand
+            | PhysicalSurfaceType::Gravel
+            | PhysicalSurfaceType::Grass => (95.0, 0.65, 0.16, 900.0),
             PhysicalSurfaceType::Mud => (70.0, 0.72, 0.22, 700.0),
             PhysicalSurfaceType::Snow | PhysicalSurfaceType::Ice => (240.0, 0.50, 0.20, 1700.0),
             PhysicalSurfaceType::Fluid | PhysicalSurfaceType::Water => (320.0, 0.50, 0.28, 2200.0),
-            PhysicalSurfaceType::Rock | PhysicalSurfaceType::Stone | PhysicalSurfaceType::Marble
-            | PhysicalSurfaceType::Tuff | PhysicalSurfaceType::Concrete | PhysicalSurfaceType::ReinforcedConcrete
-            | PhysicalSurfaceType::Brick | PhysicalSurfaceType::Ceramic | PhysicalSurfaceType::Asphalt
+            PhysicalSurfaceType::Rock
+            | PhysicalSurfaceType::Stone
+            | PhysicalSurfaceType::Marble
+            | PhysicalSurfaceType::Tuff
+            | PhysicalSurfaceType::Concrete
+            | PhysicalSurfaceType::ReinforcedConcrete
+            | PhysicalSurfaceType::Brick
+            | PhysicalSurfaceType::Ceramic
+            | PhysicalSurfaceType::Asphalt
             | PhysicalSurfaceType::AsphaltWet => (145.0, 0.55, 0.18, 1600.0),
-            PhysicalSurfaceType::Glass | PhysicalSurfaceType::TemperedGlass | PhysicalSurfaceType::LaminatedGlass => (1850.0, 0.45, 0.26, 9500.0),
-            PhysicalSurfaceType::Flesh | PhysicalSurfaceType::Leather | PhysicalSurfaceType::Fabric
+            PhysicalSurfaceType::Glass
+            | PhysicalSurfaceType::TemperedGlass
+            | PhysicalSurfaceType::LaminatedGlass => (1850.0, 0.45, 0.26, 9500.0),
+            PhysicalSurfaceType::Flesh
+            | PhysicalSurfaceType::Leather
+            | PhysicalSurfaceType::Fabric
             | PhysicalSurfaceType::FoamPadding => (110.0, 0.30, 0.10, 800.0),
-            PhysicalSurfaceType::Rubber | PhysicalSurfaceType::TireRubber => (165.0, 0.12, 0.15, 1100.0),
-            PhysicalSurfaceType::CarbonFiber | PhysicalSurfaceType::Fiberglass => (520.0, 0.28, 0.22, 4400.0),
+            PhysicalSurfaceType::Rubber | PhysicalSurfaceType::TireRubber => {
+                (165.0, 0.12, 0.15, 1100.0)
+            }
+            PhysicalSurfaceType::CarbonFiber | PhysicalSurfaceType::Fiberglass => {
+                (520.0, 0.28, 0.22, 4400.0)
+            }
             _ => (260.0, 0.25, 0.15, 2500.0),
         };
         Self {
             name: format!("impact_{:?}", surface).to_lowercase(),
             duration_s: decay + 0.08,
             nodes: vec![
-                MetaSoundNode::SineOsc { freq_hz: freq, gain: 0.6 },
+                MetaSoundNode::SineOsc {
+                    freq_hz: freq,
+                    gain: 0.6,
+                },
                 MetaSoundNode::Noise { gain: noise_gain },
-                MetaSoundNode::Adsr { attack_s: 0.003, decay_s: decay, sustain: 0.0, release_s: 0.05 },
+                MetaSoundNode::Adsr {
+                    attack_s: 0.003,
+                    decay_s: decay,
+                    sustain: 0.0,
+                    release_s: 0.05,
+                },
                 MetaSoundNode::LowPass { cutoff_hz: cutoff },
                 MetaSoundNode::Gain { multiplier: 0.8 },
             ],
@@ -97,7 +146,11 @@ impl MetaSoundGraph {
         }
     }
 
-    pub fn render_mono(&self, sample_rate: u32, samples_lib: &HashMap<String, Vec<f32>>) -> Vec<f32> {
+    pub fn render_mono(
+        &self,
+        sample_rate: u32,
+        samples_lib: &HashMap<String, Vec<f32>>,
+    ) -> Vec<f32> {
         let total = (self.duration_s * sample_rate as f32).max(1.0) as usize;
         let mut buf = vec![0.0_f32; total];
         let mut rng_state: u32 = 0x1234_5678;
@@ -120,12 +173,19 @@ impl MetaSoundGraph {
                         if !src.is_empty() {
                             for (i, s) in buf.iter_mut().enumerate() {
                                 let idx = if *looping { i % src.len() } else { i };
-                                if idx < src.len() { *s += src[idx]; }
+                                if idx < src.len() {
+                                    *s += src[idx];
+                                }
                             }
                         }
                     }
                 }
-                MetaSoundNode::Adsr { attack_s, decay_s, sustain, release_s } => {
+                MetaSoundNode::Adsr {
+                    attack_s,
+                    decay_s,
+                    sustain,
+                    release_s,
+                } => {
                     let dur = self.duration_s.max(0.001);
                     for (i, s) in buf.iter_mut().enumerate() {
                         let t = i as f32 / sample_rate as f32;
@@ -205,7 +265,11 @@ impl AudioEngine {
             hound::SampleFormat::Float => reader.samples::<f32>().filter_map(Result::ok).collect(),
             hound::SampleFormat::Int => {
                 let max = (1i64 << (spec.bits_per_sample - 1)) as f32;
-                reader.samples::<i32>().filter_map(Result::ok).map(|v| v as f32 / max).collect()
+                reader
+                    .samples::<i32>()
+                    .filter_map(Result::ok)
+                    .map(|v| v as f32 / max)
+                    .collect()
             }
         };
         self.samples.insert(name.into(), samples);
@@ -244,7 +308,13 @@ mod tests {
         pad.set_param("Pitch", 220.0);
         pad.set_param("Cutoff", 4000.0);
         let b2 = pad.render_stereo(sr, &samples);
-        let diff: f32 = b1.left.iter().zip(b2.left.iter()).take(4096).map(|(a, b)| (a - b).abs()).sum();
+        let diff: f32 = b1
+            .left
+            .iter()
+            .zip(b2.left.iter())
+            .take(4096)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
         assert!(diff > 10.0);
 
         let tmp = std::env::temp_dir().join("test_metasound_laser.wav");
@@ -259,8 +329,16 @@ mod tests {
         // 1. Spatial 3D: Pan, Occlusion LPF, Doppler
         let mut spatial = SpatialAudioEngine::default();
         spatial.update_listener(Vec3::ZERO, Vec3::X, Vec3::ZERO);
-        let open = spatial.evaluate(&SpatialParams { position: Vec3::new(8.0, 0.0, 0.0), occlusion: 0.0, ..Default::default() });
-        let occluded = spatial.evaluate(&SpatialParams { position: Vec3::new(8.0, 0.0, 0.0), occlusion: 0.9, ..Default::default() });
+        let open = spatial.evaluate(&SpatialParams {
+            position: Vec3::new(8.0, 0.0, 0.0),
+            occlusion: 0.0,
+            ..Default::default()
+        });
+        let occluded = spatial.evaluate(&SpatialParams {
+            position: Vec3::new(8.0, 0.0, 0.0),
+            occlusion: 0.9,
+            ..Default::default()
+        });
         assert!(open.gain_r > open.gain_l);
         assert!(occluded.lowpass_hz < open.lowpass_hz && occluded.gain_r < open.gain_r);
 
@@ -288,7 +366,9 @@ mod tests {
         let mut saw_bar = false;
         for _ in 0..150 {
             let (_, bar) = director.update(0.02);
-            if bar { saw_bar = true; }
+            if bar {
+                saw_bar = true;
+            }
         }
         assert!(saw_bar && director.state == MusicState::Combat);
         assert!(director.stem_weights[2] > 0.5);
@@ -302,8 +382,20 @@ mod tests {
         // 6. True 3-Band Biquad EQ frequency shaping
         let mut buf = MetaSoundPatch::preset_scifi_laser().render_stereo(44_100, &HashMap::new());
         let before = buf.left.clone();
-        mixer::apply_3band_eq(&mut buf, BusEq { low_db: 6.0, mid_db: -6.0, high_db: 6.0 });
-        let eq_diff: f32 = before.iter().zip(buf.left.iter()).take(2048).map(|(a, b)| (a - b).abs()).sum();
+        mixer::apply_3band_eq(
+            &mut buf,
+            BusEq {
+                low_db: 6.0,
+                mid_db: -6.0,
+                high_db: 6.0,
+            },
+        );
+        let eq_diff: f32 = before
+            .iter()
+            .zip(buf.left.iter())
+            .take(2048)
+            .map(|(a, b)| (a - b).abs())
+            .sum();
         assert!(eq_diff > 5.0);
     }
 }

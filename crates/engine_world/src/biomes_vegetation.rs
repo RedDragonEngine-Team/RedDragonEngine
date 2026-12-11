@@ -70,7 +70,11 @@ impl BiomeAsset {
                 wind_strength: 0.35,
                 min_altitude_m: 0.0,
                 max_altitude_m: 600.0,
-                species_ids: vec!["tree.olive".into(), "bush.maquis".into(), "rock.limestone".into()],
+                species_ids: vec![
+                    "tree.olive".into(),
+                    "bush.maquis".into(),
+                    "rock.limestone".into(),
+                ],
                 ambient_audio_tag: "amb.mediterranean.cicadas".into(),
                 ambient_vfx_tag: "vfx.dust.warm".into(),
                 fog_density: 0.002,
@@ -102,7 +106,11 @@ impl BiomeAsset {
                 wind_strength: 0.45,
                 min_altitude_m: 0.0,
                 max_altitude_m: 400.0,
-                species_ids: vec!["tree.palm".into(), "bush.fern".into(), "grass.tropical".into()],
+                species_ids: vec![
+                    "tree.palm".into(),
+                    "bush.fern".into(),
+                    "grass.tropical".into(),
+                ],
                 ambient_audio_tag: "amb.tropical.jungle".into(),
                 ambient_vfx_tag: "vfx.pollen.humid".into(),
                 fog_density: 0.004,
@@ -118,7 +126,11 @@ impl BiomeAsset {
                 wind_strength: 0.65,
                 min_altitude_m: -50.0,
                 max_altitude_m: 900.0,
-                species_ids: vec!["plant.cactus".into(), "tree.palm_oasis".into(), "rock.sandstone".into()],
+                species_ids: vec![
+                    "plant.cactus".into(),
+                    "tree.palm_oasis".into(),
+                    "rock.sandstone".into(),
+                ],
                 ambient_audio_tag: "amb.desert.wind".into(),
                 ambient_vfx_tag: "vfx.sand.blowing".into(),
                 fog_density: 0.008,
@@ -208,10 +220,19 @@ pub struct BiomeMap {
 
 impl BiomeMap {
     pub fn new(default: BiomeAsset) -> Self {
-        Self { default_biome: Some(default), regions: Vec::new() }
+        Self {
+            default_biome: Some(default),
+            regions: Vec::new(),
+        }
     }
 
-    pub fn add_region(&mut self, biome: BiomeAsset, center_xz: [f32; 2], radius_m: f32, blend_margin_m: f32) {
+    pub fn add_region(
+        &mut self,
+        biome: BiomeAsset,
+        center_xz: [f32; 2],
+        radius_m: f32,
+        blend_margin_m: f32,
+    ) {
         self.regions.push(BiomeRegion {
             biome,
             center_xz,
@@ -279,28 +300,64 @@ impl VegetationSpeciesAsset {
     pub fn preset(id: &str) -> Self {
         match id {
             "tree.olive" => Self {
-                id: id.into(), mesh_id: "veg_olive".into(), min_scale: 0.8, max_scale: 1.3,
-                min_spacing_m: 6.5, min_altitude_m: 2.0, max_altitude_m: 500.0, max_slope_deg: 28.0,
-                wind_resistance: 0.8, fire_resistance: 0.4, lod_distances_m: [45.0, 120.0, 300.0],
-                cull_distance_m: 650.0, has_collision: true,
+                id: id.into(),
+                mesh_id: "veg_olive".into(),
+                min_scale: 0.8,
+                max_scale: 1.3,
+                min_spacing_m: 6.5,
+                min_altitude_m: 2.0,
+                max_altitude_m: 500.0,
+                max_slope_deg: 28.0,
+                wind_resistance: 0.8,
+                fire_resistance: 0.4,
+                lod_distances_m: [45.0, 120.0, 300.0],
+                cull_distance_m: 650.0,
+                has_collision: true,
             },
             "tree.palm" | "tree.palm_oasis" => Self {
-                id: id.into(), mesh_id: "veg_palm".into(), min_scale: 0.85, max_scale: 1.4,
-                min_spacing_m: 5.5, min_altitude_m: 0.2, max_altitude_m: 150.0, max_slope_deg: 25.0,
-                wind_resistance: 0.55, fire_resistance: 0.25, lod_distances_m: [50.0, 140.0, 350.0],
-                cull_distance_m: 700.0, has_collision: true,
+                id: id.into(),
+                mesh_id: "veg_palm".into(),
+                min_scale: 0.85,
+                max_scale: 1.4,
+                min_spacing_m: 5.5,
+                min_altitude_m: 0.2,
+                max_altitude_m: 150.0,
+                max_slope_deg: 25.0,
+                wind_resistance: 0.55,
+                fire_resistance: 0.25,
+                lod_distances_m: [50.0, 140.0, 350.0],
+                cull_distance_m: 700.0,
+                has_collision: true,
             },
             "tree.pine" => Self {
-                id: id.into(), mesh_id: "veg_pine".into(), min_scale: 0.8, max_scale: 1.5,
-                min_spacing_m: 5.0, min_altitude_m: 10.0, max_altitude_m: 2200.0, max_slope_deg: 35.0,
-                wind_resistance: 0.75, fire_resistance: 0.30, lod_distances_m: [60.0, 160.0, 400.0],
-                cull_distance_m: 900.0, has_collision: true,
+                id: id.into(),
+                mesh_id: "veg_pine".into(),
+                min_scale: 0.8,
+                max_scale: 1.5,
+                min_spacing_m: 5.0,
+                min_altitude_m: 10.0,
+                max_altitude_m: 2200.0,
+                max_slope_deg: 35.0,
+                wind_resistance: 0.75,
+                fire_resistance: 0.30,
+                lod_distances_m: [60.0, 160.0, 400.0],
+                cull_distance_m: 900.0,
+                has_collision: true,
             },
             _ => Self {
-                id: id.into(), mesh_id: "veg_bush".into(), min_scale: 0.6, max_scale: 1.25,
-                min_spacing_m: 1.8, min_altitude_m: -2.0, max_altitude_m: 1500.0, max_slope_deg: 40.0,
-                wind_resistance: 0.25, fire_resistance: 0.15, lod_distances_m: [25.0, 70.0, 140.0],
-                cull_distance_m: 220.0, has_collision: false,
+                id: id.into(),
+                mesh_id: "veg_bush".into(),
+                min_scale: 0.6,
+                max_scale: 1.25,
+                min_spacing_m: 1.8,
+                min_altitude_m: -2.0,
+                max_altitude_m: 1500.0,
+                max_slope_deg: 40.0,
+                wind_resistance: 0.25,
+                fire_resistance: 0.15,
+                lod_distances_m: [25.0, 70.0, 140.0],
+                cull_distance_m: 220.0,
+                has_collision: false,
             },
         }
     }
@@ -384,8 +441,12 @@ impl VegetationField {
         seed: u64,
         exclusion_centers: &[(Vec3, f32)],
     ) -> usize {
-        let Some(sp) = self.species.get(species_idx as usize).cloned() else { return 0; };
-        let Some(tile) = landscape.tiles.get(&tile_coord) else { return 0; };
+        let Some(sp) = self.species.get(species_idx as usize).cloned() else {
+            return 0;
+        };
+        let Some(tile) = landscape.tiles.get(&tile_coord) else {
+            return 0;
+        };
         let (ox, oz) = tile.origin_xz();
         let sz = tile.size_m;
 
@@ -395,7 +456,9 @@ impl VegetationField {
             ^ ((tile_coord.y as i64 as u64).wrapping_mul(0xBF58476D1CE4E5B9))
             ^ (species_idx as u64).wrapping_mul(0x94D049BB133111EB);
         let mut next_u64 = || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             state
         };
 
@@ -413,17 +476,25 @@ impl VegetationField {
             if wy < sp.min_altitude_m || wy > sp.max_altitude_m {
                 continue;
             }
-            let ix = ((rx * (tile.verts_per_side - 1) as f32) as usize).min(tile.verts_per_side - 1);
-            let iz = ((rz * (tile.verts_per_side - 1) as f32) as usize).min(tile.verts_per_side - 1);
+            let ix =
+                ((rx * (tile.verts_per_side - 1) as f32) as usize).min(tile.verts_per_side - 1);
+            let iz =
+                ((rz * (tile.verts_per_side - 1) as f32) as usize).min(tile.verts_per_side - 1);
             if tile.sample_slope_deg(ix, iz) > sp.max_slope_deg {
                 continue;
             }
-            if exclusion_centers.iter().any(|(c, r)| (wx - c.x).powi(2) + (wz - c.z).powi(2) < r * r) {
+            if exclusion_centers
+                .iter()
+                .any(|(c, r)| (wx - c.x).powi(2) + (wz - c.z).powi(2) < r * r)
+            {
                 continue;
             }
             // Enforce min spacing for sparse assets (trees/rocks), skip O(N) check for ultra-dense grass.
             if sp.min_spacing_m > 2.0 && accepted_xz.len() < 1024 {
-                if accepted_xz.iter().any(|&(ax, az)| (wx - ax).powi(2) + (wz - az).powi(2) < min_sp2) {
+                if accepted_xz
+                    .iter()
+                    .any(|&(ax, az)| (wx - ax).powi(2) + (wz - az).powi(2) < min_sp2)
+                {
                     continue;
                 }
                 accepted_xz.push((wx, wz));
@@ -432,19 +503,25 @@ impl VegetationField {
             let yaw = (((next_u64() >> 24) & 0xFFFF) as f32 / 65535.0) * std::f32::consts::TAU;
             let sc_t = ((next_u64() >> 24) & 0xFFFF) as f32 / 65535.0;
             let scale = sp.min_scale + (sp.max_scale - sp.min_scale) * sc_t;
-            let chunk = IVec2::new((wx / self.chunk_size_m).floor() as i32, (wz / self.chunk_size_m).floor() as i32);
+            let chunk = IVec2::new(
+                (wx / self.chunk_size_m).floor() as i32,
+                (wz / self.chunk_size_m).floor() as i32,
+            );
             let id = self.next_id;
             self.next_id += 1;
-            self.chunks.entry(chunk).or_default().push(PackedVegetationInstance {
-                instance_id: id,
-                pos_x: wx,
-                pos_y: wy,
-                pos_z: wz,
-                yaw_rad: yaw,
-                scale,
-                species_idx,
-                flags: 0,
-            });
+            self.chunks
+                .entry(chunk)
+                .or_default()
+                .push(PackedVegetationInstance {
+                    instance_id: id,
+                    pos_x: wx,
+                    pos_y: wy,
+                    pos_z: wz,
+                    yaw_rad: yaw,
+                    scale,
+                    species_idx,
+                    flags: 0,
+                });
             spawned += 1;
         }
         spawned
@@ -453,7 +530,11 @@ impl VegetationField {
     /// Distance + Spatial Chunk culling with HLOD/Impostor bucketing (§10.5).
     pub fn cull_for_camera(&self, camera_pos: Vec3, density_scale: f32) -> VegetationCullStats {
         let mut stats = VegetationCullStats::default();
-        let max_cull = self.species.iter().map(|s| s.cull_distance_m).fold(200.0f32, f32::max);
+        let max_cull = self
+            .species
+            .iter()
+            .map(|s| s.cull_distance_m)
+            .fold(200.0f32, f32::max);
         let chunk_radius = (max_cull / self.chunk_size_m).ceil() as i32 + 1;
         let cam_chunk = IVec2::new(
             (camera_pos.x / self.chunk_size_m).floor() as i32,
@@ -463,7 +544,9 @@ impl VegetationField {
 
         for (coord, list) in &self.chunks {
             stats.total_instances += list.len();
-            if (coord.x - cam_chunk.x).abs() > chunk_radius || (coord.y - cam_chunk.y).abs() > chunk_radius {
+            if (coord.x - cam_chunk.x).abs() > chunk_radius
+                || (coord.y - cam_chunk.y).abs() > chunk_radius
+            {
                 stats.culled_instances += list.len();
                 continue;
             }
@@ -473,7 +556,8 @@ impl VegetationField {
                     continue;
                 }
                 let sp = &self.species[inst.species_idx as usize];
-                let d = ((inst.pos_x - camera_pos.x).powi(2) + (inst.pos_z - camera_pos.z).powi(2)).sqrt();
+                let d = ((inst.pos_x - camera_pos.x).powi(2) + (inst.pos_z - camera_pos.z).powi(2))
+                    .sqrt();
                 let cull_d = sp.cull_distance_m * d_scale;
                 if d > cull_d {
                     stats.culled_instances += 1;
@@ -493,7 +577,10 @@ impl VegetationField {
     /// interactive ECS `Entity` (e.g. when cut or burned), preserving stable identity!
     pub fn promote_instance_to_entity(&mut self, instance_id: u64) -> Option<Entity> {
         for list in self.chunks.values_mut() {
-            if let Some(inst) = list.iter_mut().find(|i| i.instance_id == instance_id && i.is_active()) {
+            if let Some(inst) = list
+                .iter_mut()
+                .find(|i| i.instance_id == instance_id && i.is_active())
+            {
                 inst.flags |= PackedVegetationInstance::FLAG_PROMOTED;
                 self.promoted_ids.insert(instance_id);
                 let sp = &self.species[inst.species_idx as usize];
@@ -557,7 +644,15 @@ pub fn generate_parametric_tree_mesh(spec: &ProceduralTreeSpec) -> MeshData {
     let segs = 7usize;
 
     // Trunk cone
-    push_cone(&mut verts, &mut indices, 0.0, spec.trunk_height_m, spec.trunk_radius_m, segs, [0.36, 0.25, 0.15, 1.0]);
+    push_cone(
+        &mut verts,
+        &mut indices,
+        0.0,
+        spec.trunk_height_m,
+        spec.trunk_radius_m,
+        segs,
+        [0.36, 0.25, 0.15, 1.0],
+    );
     // Layered crown
     let layers = spec.crown_layers.clamp(1, 6);
     for l in 0..layers {
@@ -565,7 +660,15 @@ pub fn generate_parametric_tree_mesh(spec: &ProceduralTreeSpec) -> MeshData {
         let base_y = spec.trunk_height_m * (0.45 + 0.45 * t);
         let h = spec.trunk_height_m * (0.65 - 0.12 * t);
         let r = spec.crown_radius_m * (1.0 - 0.22 * t);
-        push_cone(&mut verts, &mut indices, base_y, h, r, segs, spec.foliage_color);
+        push_cone(
+            &mut verts,
+            &mut indices,
+            base_y,
+            h,
+            r,
+            segs,
+            spec.foliage_color,
+        );
     }
 
     let mut mesh = MeshData::new(format!("proc_tree_{}", spec.species_name), verts, indices);
@@ -574,13 +677,31 @@ pub fn generate_parametric_tree_mesh(spec: &ProceduralTreeSpec) -> MeshData {
     mesh
 }
 
-fn push_cone(verts: &mut Vec<Vertex>, indices: &mut Vec<u32>, base_y: f32, height: f32, radius: f32, segs: usize, color: [f32; 4]) {
+fn push_cone(
+    verts: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    base_y: f32,
+    height: f32,
+    radius: f32,
+    segs: usize,
+    color: [f32; 4],
+) {
     let start = verts.len() as u32;
-    verts.push(Vertex { position: [0.0, base_y + height, 0.0], normal: [0.0, 1.0, 0.0], uv: [0.5, 1.0], color });
+    verts.push(Vertex {
+        position: [0.0, base_y + height, 0.0],
+        normal: [0.0, 1.0, 0.0],
+        uv: [0.5, 1.0],
+        color,
+    });
     for i in 0..segs {
         let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
         let (s, c) = a.sin_cos();
-        verts.push(Vertex { position: [c * radius, base_y, s * radius], normal: [c, 0.35, s], uv: [i as f32 / segs as f32, 0.0], color });
+        verts.push(Vertex {
+            position: [c * radius, base_y, s * radius],
+            normal: [c, 0.35, s],
+            uv: [i as f32 / segs as f32, 0.0],
+            color,
+        });
     }
     for i in 0..segs {
         let a = start + 1 + i as u32;

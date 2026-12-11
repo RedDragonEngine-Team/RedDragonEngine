@@ -107,7 +107,11 @@ pub fn apply_import_options(bundle: &mut ImportedAssetBundle, opts: &ImportOptio
                 let p = rot * (Vec3::from_array(v.position) * scale);
                 let n = (rot * Vec3::from_array(v.normal)).normalize_or_zero();
                 v.position = p.to_array();
-                v.normal = if n.length_squared() > 0.001 { n.to_array() } else { [0.0, 1.0, 0.0] };
+                v.normal = if n.length_squared() > 0.001 {
+                    n.to_array()
+                } else {
+                    [0.0, 1.0, 0.0]
+                };
             }
             for t in &mut mesh.tangents {
                 let tv = (rot * Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
@@ -126,7 +130,8 @@ pub fn apply_import_options(bundle: &mut ImportedAssetBundle, opts: &ImportOptio
     if has_xform {
         let xf = Mat4::from_scale_rotation_translation(Vec3::splat(scale), rot, Vec3::ZERO);
         for inst in &mut bundle.node_instances {
-            inst.world_matrix = (xf * Mat4::from_cols_array_2d(&inst.world_matrix)).to_cols_array_2d();
+            inst.world_matrix =
+                (xf * Mat4::from_cols_array_2d(&inst.world_matrix)).to_cols_array_2d();
         }
         for l in &mut bundle.punctual_lights {
             let p = rot * (Vec3::from_array(l.world_position) * scale);
@@ -176,7 +181,10 @@ pub fn import_model_with_texture_options(
                 let glb = convert_fbx_via_blender(path)?;
                 let mut b = import_gltf_model(&glb)?;
                 b.source_path = path.display().to_string();
-                b.warnings.push(format!("Auto-converted Binary FBX via Blender -> {}", glb.display()));
+                b.warnings.push(format!(
+                    "Auto-converted Binary FBX via Blender -> {}",
+                    glb.display()
+                ));
                 b
             }
         }
@@ -194,7 +202,10 @@ pub fn import_model_with_texture_options(
         if report.is_valid() && report.degenerate_triangles > 0 {
             let removed = interchange::remove_degenerate_triangles(mesh);
             if removed > 0 {
-                bundle.warnings.push(format!("[{}] Removed {removed} degenerate base triangles", mesh.name));
+                bundle.warnings.push(format!(
+                    "[{}] Removed {removed} degenerate base triangles",
+                    mesh.name
+                ));
                 report = interchange::analyze_mesh(mesh);
             }
         }
@@ -202,7 +213,9 @@ pub fn import_model_with_texture_options(
             bundle.warnings.push(format!("[{}] {warning}", mesh.name));
         }
         for error in report.errors {
-            bundle.warnings.push(format!("[{}] ERROR: {error}", mesh.name));
+            bundle
+                .warnings
+                .push(format!("[{}] ERROR: {error}", mesh.name));
         }
     }
     for skel in &bundle.skeletons {
@@ -344,7 +357,8 @@ pub fn spawn_imported_gltf_lights(
         .max(1e-4);
     let mut count = 0usize;
     for (idx, l) in lights.iter().enumerate() {
-        let mut ent = engine_core::world::Entity::new(format!("{name_prefix}__light_{idx}_{}", l.name));
+        let mut ent =
+            engine_core::world::Entity::new(format!("{name_prefix}__light_{idx}_{}", l.name));
         ent.active = l.enabled;
         ent.transform.position = root_xform.transform_point3(Vec3::from_array(l.world_position));
         let emit_dir = root_xform
@@ -412,7 +426,10 @@ pub fn import_model(path: &Path) -> Result<ImportedAssetBundle> {
         "obj" => import_obj(path),
         "fbx" => import_fbx(path),
         "stl" => import_stl(path),
-        other => anyhow::bail!("Unsupported 3D asset format '.{}' (supported: gltf, glb, obj, fbx, stl)", other),
+        other => anyhow::bail!(
+            "Unsupported 3D asset format '.{}' (supported: gltf, glb, obj, fbx, stl)",
+            other
+        ),
     }
 }
 
@@ -445,7 +462,9 @@ pub fn import_model_into_context(path: &Path, ctx: &EngineContext) -> Result<Imp
 }
 
 pub fn import_gltf(path: &Path) -> Result<ImportedAssetBundle> {
-    let directory = cooked::DerivedDataCache::default_local().root_dir.join("gltf_images");
+    let directory = cooked::DerivedDataCache::default_local()
+        .root_dir
+        .join("gltf_images");
     import_gltf_with_texture_dir(path, &directory)
 }
 
@@ -465,12 +484,19 @@ fn read_raw_gltf_json(path: &Path) -> Option<serde_json::Value> {
 }
 
 /// Import a glTF/GLB and place its decoded textures in the caller's asset directory.
-pub fn import_gltf_with_texture_dir(path: &Path, texture_dir: &Path) -> Result<ImportedAssetBundle> {
+pub fn import_gltf_with_texture_dir(
+    path: &Path,
+    texture_dir: &Path,
+) -> Result<ImportedAssetBundle> {
     import_gltf_with_options(path, texture_dir, GltfImportOptions::default())
 }
 
 /// Mandato 34 WS22: glTF/GLB import with explicit [`GltfImportOptions`].
-pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImportOptions) -> Result<ImportedAssetBundle> {
+pub fn import_gltf_with_options(
+    path: &Path,
+    texture_dir: &Path,
+    opts: GltfImportOptions,
+) -> Result<ImportedAssetBundle> {
     let (doc, buffers, images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF/GLB '{}'", path.display()))?;
     let raw_json = read_raw_gltf_json(path);
@@ -499,7 +525,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             diag.extensions_supported.push(s.clone());
         } else {
             diag.extensions_unsupported.push(s.clone());
-            warnings.push(format!("glTF extension '{s}' is not natively supported by the runtime importer"));
+            warnings.push(format!(
+                "glTF extension '{s}' is not natively supported by the runtime importer"
+            ));
         }
         diag.extensions_used.push(s);
     }
@@ -513,7 +541,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
     let mut material_uv_sets = Vec::new();
     for (i, mat) in doc.materials().enumerate() {
         let pbr = mat.pbr_metallic_roughness();
-        let name = mat.name().map(String::from).unwrap_or_else(|| format!("gltf_mat_{}", i));
+        let name = mat
+            .name()
+            .map(String::from)
+            .unwrap_or_else(|| format!("gltf_mat_{}", i));
         let low = name.to_lowercase();
         let has_mr_tex = pbr.metallic_roughness_texture().is_some();
         let is_metal_named = low.contains("metal")
@@ -527,7 +558,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         m.base_color = pbr.base_color_factor();
         m.linear_color_factors = true;
         m.emissive = mat.emissive_factor();
-        m.emissive_strength = if m.emissive.iter().any(|&value| value > 0.0) { 1.0 } else { 0.0 };
+        m.emissive_strength = if m.emissive.iter().any(|&value| value > 0.0) {
+            1.0
+        } else {
+            0.0
+        };
         m.alpha_cutoff = mat.alpha_cutoff().unwrap_or(0.5).clamp(0.0, 1.0);
         m.double_sided = mat.double_sided();
         m.blend_mode = match mat.alpha_mode() {
@@ -535,7 +570,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             gltf::material::AlphaMode::Mask => MaterialBlendMode::Masked,
             gltf::material::AlphaMode::Blend => MaterialBlendMode::Translucent,
         };
-        m.opacity = if m.blend_mode == MaterialBlendMode::Opaque { 1.0 } else { m.base_color[3] };
+        m.opacity = if m.blend_mode == MaterialBlendMode::Opaque {
+            1.0
+        } else {
+            m.base_color[3]
+        };
 
         let mut selected_uv = None;
         let mut bind = |texture: gltf::Texture<'_>, uv, semantic, force_opaque, slot: usize| {
@@ -550,25 +589,41 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             if slot < 4 {
                 m.texture_samplers[slot] = Some(gltf_images::material_sampler(texture.sampler()));
             }
-            images.texture_path(texture.source().index(), force_opaque).map(Some)
+            images
+                .texture_path(texture.source().index(), force_opaque)
+                .map(Some)
         };
         if let Some(info) = pbr.base_color_texture() {
             let force_opaque = m.blend_mode == MaterialBlendMode::Opaque;
-            m.albedo_texture = bind(info.texture(), info.tex_coord(), "base color", force_opaque, 0)?;
+            m.albedo_texture = bind(
+                info.texture(),
+                info.tex_coord(),
+                "base color",
+                force_opaque,
+                0,
+            )?;
         }
         if let Some(info) = mat.normal_texture() {
             m.pbr_ext.normal_scale = info.scale();
             m.normal_texture = bind(info.texture(), info.tex_coord(), "normal", false, 1)?;
         }
         if let Some(info) = pbr.metallic_roughness_texture() {
-            m.metallic_roughness_texture = bind(info.texture(), info.tex_coord(), "metallic/roughness", false, 2)?;
+            m.metallic_roughness_texture = bind(
+                info.texture(),
+                info.tex_coord(),
+                "metallic/roughness",
+                false,
+                2,
+            )?;
         }
         if let Some(info) = mat.emissive_texture() {
             m.emissive_texture = bind(info.texture(), info.tex_coord(), "emissive", false, 3)?;
         }
         if let Some(info) = mat.occlusion_texture() {
             m.pbr_ext.occlusion_strength = info.strength();
-            m.pbr_ext.occlusion_texture = images.texture_path(info.texture().source().index(), false).ok();
+            m.pbr_ext.occlusion_texture = images
+                .texture_path(info.texture().source().index(), false)
+                .ok();
         }
         material_uv_sets.push(selected_uv.unwrap_or(0));
 
@@ -579,23 +634,42 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 if exts.contains_key("KHR_materials_unlit") {
                     is_unlit = true;
                 }
-                if let Some(es) = exts.get("KHR_materials_emissive_strength").and_then(|v| v.get("emissiveStrength")).and_then(|v| v.as_f64()) {
+                if let Some(es) = exts
+                    .get("KHR_materials_emissive_strength")
+                    .and_then(|v| v.get("emissiveStrength"))
+                    .and_then(|v| v.as_f64())
+                {
                     m.emissive_strength = es as f32;
                 }
                 if let Some(cc) = exts.get("KHR_materials_clearcoat") {
-                    m.pbr_ext.clearcoat = cc.get("clearcoatFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                    m.pbr_ext.clearcoat_roughness = cc.get("clearcoatRoughnessFactor").and_then(|v| v.as_f64()).unwrap_or(0.08) as f32;
+                    m.pbr_ext.clearcoat = cc
+                        .get("clearcoatFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
+                    m.pbr_ext.clearcoat_roughness = cc
+                        .get("clearcoatRoughnessFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.08) as f32;
                 }
                 if let Some(tr) = exts.get("KHR_materials_transmission") {
-                    m.pbr_ext.transmission = tr.get("transmissionFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.transmission = tr
+                        .get("transmissionFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
                     if m.pbr_ext.transmission > 0.05 && m.blend_mode == MaterialBlendMode::Opaque {
                         m.blend_mode = MaterialBlendMode::Translucent;
                         m.opacity = (1.0 - m.pbr_ext.transmission * 0.72).clamp(0.15, 0.95);
                     }
                 }
                 if let Some(vol) = exts.get("KHR_materials_volume") {
-                    m.pbr_ext.thickness = vol.get("thicknessFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                    m.pbr_ext.attenuation_distance = vol.get("attenuationDistance").and_then(|v| v.as_f64()).unwrap_or(1_000_000.0) as f32;
+                    m.pbr_ext.thickness = vol
+                        .get("thicknessFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
+                    m.pbr_ext.attenuation_distance =
+                        vol.get("attenuationDistance")
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(1_000_000.0) as f32;
                     if let Some(ac) = vol.get("attenuationColor").and_then(|v| v.as_array()) {
                         if ac.len() >= 3 {
                             m.pbr_ext.attenuation_color = [
@@ -606,7 +680,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                         }
                     }
                 }
-                if let Some(ior) = exts.get("KHR_materials_ior").and_then(|v| v.get("ior")).and_then(|v| v.as_f64()) {
+                if let Some(ior) = exts
+                    .get("KHR_materials_ior")
+                    .and_then(|v| v.get("ior"))
+                    .and_then(|v| v.as_f64())
+                {
                     m.pbr_ext.ior = (ior as f32).clamp(1.0, 2.5);
                 }
                 if let Some(sh) = exts.get("KHR_materials_sheen") {
@@ -619,19 +697,41 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                             ];
                         }
                     }
-                    m.pbr_ext.sheen_roughness = sh.get("sheenRoughnessFactor").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+                    m.pbr_ext.sheen_roughness = sh
+                        .get("sheenRoughnessFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.5) as f32;
                 }
                 if let Some(ir) = exts.get("KHR_materials_iridescence") {
-                    m.pbr_ext.iridescence = ir.get("iridescenceFactor").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                    m.pbr_ext.iridescence_ior = ir.get("iridescenceIor").and_then(|v| v.as_f64()).unwrap_or(1.3) as f32;
-                    m.pbr_ext.iridescence_thickness_nm = ir.get("iridescenceThicknessMaximum").and_then(|v| v.as_f64()).unwrap_or(400.0) as f32;
+                    m.pbr_ext.iridescence = ir
+                        .get("iridescenceFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
+                    m.pbr_ext.iridescence_ior = ir
+                        .get("iridescenceIor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.3) as f32;
+                    m.pbr_ext.iridescence_thickness_nm =
+                        ir.get("iridescenceThicknessMaximum")
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(400.0) as f32;
                 }
                 if let Some(an) = exts.get("KHR_materials_anisotropy") {
-                    m.pbr_ext.anisotropy = an.get("anisotropyStrength").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                    m.pbr_ext.anisotropy_rotation = an.get("anisotropyRotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                    m.pbr_ext.anisotropy = an
+                        .get("anisotropyStrength")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
+                    m.pbr_ext.anisotropy_rotation = an
+                        .get("anisotropyRotation")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0) as f32;
                 }
                 if let Some(sp) = exts.get("KHR_materials_specular") {
-                    m.pbr_ext.specular_factor = (sp.get("specularFactor").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32).clamp(0.0, 1.0);
+                    m.pbr_ext.specular_factor = (sp
+                        .get("specularFactor")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.0) as f32)
+                        .clamp(0.0, 1.0);
                     if let Some(sc) = sp.get("specularColorFactor").and_then(|v| v.as_array()) {
                         if sc.len() >= 3 {
                             m.pbr_ext.specular_color = [
@@ -652,28 +752,42 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             {
                 if let Some(off) = tt.get("offset").and_then(|v| v.as_array()) {
                     if off.len() >= 2 {
-                        m.pbr_ext.uv_offset = [off[0].as_f64().unwrap_or(0.0) as f32, off[1].as_f64().unwrap_or(0.0) as f32];
+                        m.pbr_ext.uv_offset = [
+                            off[0].as_f64().unwrap_or(0.0) as f32,
+                            off[1].as_f64().unwrap_or(0.0) as f32,
+                        ];
                     }
                 }
                 if let Some(sc) = tt.get("scale").and_then(|v| v.as_array()) {
                     if sc.len() >= 2 {
-                        m.pbr_ext.uv_scale = [sc[0].as_f64().unwrap_or(1.0) as f32, sc[1].as_f64().unwrap_or(1.0) as f32];
+                        m.pbr_ext.uv_scale = [
+                            sc[0].as_f64().unwrap_or(1.0) as f32,
+                            sc[1].as_f64().unwrap_or(1.0) as f32,
+                        ];
                     }
                 }
-                m.pbr_ext.uv_rotation = tt.get("rotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                m.pbr_ext.uv_rotation =
+                    tt.get("rotation").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             }
         }
 
-
         // Prevent glTF 2.0 default metallicFactor=1.0 / Phong-converted plastic sheen on character skin, hair & clothes!
-        if low.contains("skin") || low.contains("body") || low.contains("face") || low.contains("head") {
+        if low.contains("skin")
+            || low.contains("body")
+            || low.contains("face")
+            || low.contains("head")
+        {
             m.metallic = 0.0;
             m.roughness = pbr.roughness_factor().clamp(0.58, 0.85);
             m.shading_model = engine_core::material::MaterialShadingModel::Subsurface;
         } else if low.contains("eye") && !low.contains("lash") && !low.contains("brow") {
             m.metallic = 0.0;
             m.roughness = 0.08;
-        } else if low.contains("hair") || low.contains("lash") || low.contains("brow") || low.contains("beard") {
+        } else if low.contains("hair")
+            || low.contains("lash")
+            || low.contains("brow")
+            || low.contains("beard")
+        {
             m.metallic = 0.0;
             m.roughness = pbr.roughness_factor().clamp(0.64, 0.88);
         } else if low.contains("shirt")
@@ -709,7 +823,8 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
     for node in doc.nodes() {
         if let (Some(mesh), Some(skin)) = (node.mesh(), node.skin()) {
             let size = skin.joints().count();
-            skin_palette_sizes.entry(mesh.index())
+            skin_palette_sizes
+                .entry(mesh.index())
                 .and_modify(|previous| *previous = (*previous).min(size))
                 .or_insert(size);
         }
@@ -719,7 +834,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
     let mut node_parent: HashMap<usize, usize> = HashMap::new();
     let mut node_local_mat: HashMap<usize, Mat4> = HashMap::new();
     for node in doc.nodes() {
-        node_local_mat.insert(node.index(), Mat4::from_cols_array_2d(&node.transform().matrix()));
+        node_local_mat.insert(
+            node.index(),
+            Mat4::from_cols_array_2d(&node.transform().matrix()),
+        );
         for child in node.children() {
             node_parent.insert(child.index(), node.index());
         }
@@ -755,8 +873,14 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 .map(|it| it.map(|m| Mat4::from_cols_array_2d(&m)).collect())
                 .unwrap_or_default();
             let joints: Vec<usize> = skin.joints().map(|n| n.index()).collect();
-            let max_ibm_t = ibms.iter().map(|m| m.w_axis.truncate().length()).fold(0.0f32, f32::max);
-            let max_joint_t = joints.iter().map(|&n| world_mat_of(n).w_axis.truncate().length()).fold(0.0f32, f32::max);
+            let max_ibm_t = ibms
+                .iter()
+                .map(|m| m.w_axis.truncate().length())
+                .fold(0.0f32, f32::max);
+            let max_joint_t = joints
+                .iter()
+                .map(|&n| world_mat_of(n).w_axis.truncate().length())
+                .fold(0.0f32, f32::max);
             let degenerate_collapsed_rig = max_ibm_t > 0.05 && max_joint_t < 1e-3;
             if degenerate_collapsed_rig {
                 warnings.push(format!(
@@ -780,8 +904,16 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
     for node in doc.nodes() {
         if let Some(mesh) = node.mesh() {
             let skinned = node.skin().is_some();
-            let wm = if skinned { Mat4::IDENTITY } else { world_mat_of(node.index()) };
-            mesh_instances.entry(mesh.index()).or_default().push((wm, skinned, node.skin().map(|s| s.index())));
+            let wm = if skinned {
+                Mat4::IDENTITY
+            } else {
+                world_mat_of(node.index())
+            };
+            mesh_instances.entry(mesh.index()).or_default().push((
+                wm,
+                skinned,
+                node.skin().map(|s| s.index()),
+            ));
         }
     }
     let instanceable = |m: &Mat4| -> bool {
@@ -791,13 +923,19 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         }
         let (s, r, t) = m.to_scale_rotation_translation();
         let back = Mat4::from_scale_rotation_translation(s, r, t);
-        back.abs_diff_eq(*m, 1e-3 * m.to_cols_array().iter().fold(1.0f32, |a, v| a.max(v.abs())))
+        back.abs_diff_eq(
+            *m,
+            1e-3 * m.to_cols_array().iter().fold(1.0f32, |a, v| a.max(v.abs())),
+        )
     };
     let mut node_instances: Vec<GltfNodeInstance> = Vec::new();
 
     let mut meshes = Vec::new();
     for (mi, mesh) in doc.meshes().enumerate() {
-        let base_name = mesh.name().map(String::from).unwrap_or_else(|| format!("gltf_mesh_{}", mi));
+        let base_name = mesh
+            .name()
+            .map(String::from)
+            .unwrap_or_else(|| format!("gltf_mesh_{}", mi));
         let mut instances = mesh_instances
             .get(&mi)
             .cloned()
@@ -811,7 +949,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 .partition(|(m, skinned, _)| !*skinned && instanceable(m));
             if !inst.is_empty() {
                 shared_instance_mats = inst.iter().map(|(m, _, _)| *m).collect();
-                instances = std::iter::once((Mat4::IDENTITY, false, None)).chain(baked).collect();
+                instances = std::iter::once((Mat4::IDENTITY, false, None))
+                    .chain(baked)
+                    .collect();
             }
         }
         let shared_slot = !shared_instance_mats.is_empty();
@@ -819,7 +959,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
 
         for (inst_i, (world_mat, is_skinned, skin_idx)) in instances.into_iter().enumerate() {
             let is_shared_copy = shared_slot && inst_i == 0;
-            let rest_mats = if is_skinned { skin_idx.and_then(|s| skin_rest_mats.get(&s)) } else { None };
+            let rest_mats = if is_skinned {
+                skin_idx.and_then(|s| skin_rest_mats.get(&s))
+            } else {
+                None
+            };
             let apply_xform = !is_skinned && world_mat != Mat4::IDENTITY;
             let det = world_mat.determinant();
             let flip_winding = apply_xform && det < 0.0;
@@ -845,10 +989,17 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     .read_normals()
                     .map(|it| it.collect())
                     .unwrap_or_else(|| vec![[0.0, 1.0, 0.0]; positions.len()]);
-                let uv_set = prim.material().index().and_then(|i| material_uv_sets.get(i)).copied().unwrap_or(0);
+                let uv_set = prim
+                    .material()
+                    .index()
+                    .and_then(|i| material_uv_sets.get(i))
+                    .copied()
+                    .unwrap_or(0);
                 let tex_coords = reader.read_tex_coords(uv_set);
                 if tex_coords.is_none() && uv_set != 0 {
-                    warnings.push(format!("Mesh '{base_name}' primitive {pi} is missing TEXCOORD_{uv_set}"));
+                    warnings.push(format!(
+                        "Mesh '{base_name}' primitive {pi} is missing TEXCOORD_{uv_set}"
+                    ));
                 }
                 let raw_uvs: Vec<[f32; 2]> = tex_coords
                     .map(|t| t.into_f32().collect())
@@ -860,24 +1011,31 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 if !uv1.is_empty() {
                     diag.uv1_primitives += 1;
                 }
-                let colors: Option<Vec<[f32; 4]>> = reader
-                    .read_colors(0)
-                    .map(|c| c.into_rgba_f32().collect());
+                let colors: Option<Vec<[f32; 4]>> =
+                    reader.read_colors(0).map(|c| c.into_rgba_f32().collect());
 
                 // Apply KHR_texture_transform from assigned material if non-identity
                 let (uv_off, uv_sc, uv_rot) = prim
                     .material()
                     .index()
                     .and_then(|idx| materials.get(idx))
-                    .map(|m| (m.pbr_ext.uv_offset, m.pbr_ext.uv_scale, m.pbr_ext.uv_rotation))
+                    .map(|m| {
+                        (
+                            m.pbr_ext.uv_offset,
+                            m.pbr_ext.uv_scale,
+                            m.pbr_ext.uv_rotation,
+                        )
+                    })
                     .unwrap_or(([0.0, 0.0], [1.0, 1.0], 0.0));
-                let has_uv_xform = uv_off != [0.0, 0.0] || uv_sc != [1.0, 1.0] || uv_rot.abs() > 1e-6;
+                let has_uv_xform =
+                    uv_off != [0.0, 0.0] || uv_sc != [1.0, 1.0] || uv_rot.abs() > 1e-6;
                 let (sin_r, cos_r) = uv_rot.sin_cos();
 
-                let force_opaque = prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
+                let force_opaque =
+                    prim.material().alpha_mode() == gltf::material::AlphaMode::Opaque;
                 // Rest-pose skinning source data (joints/weights) when baking skinned meshes.
-                let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> = rest_mats.and_then(|_| {
-                    match (reader.read_joints(0), reader.read_weights(0)) {
+                let rest_skin: Option<(Vec<[u16; 4]>, Vec<[f32; 4]>)> =
+                    rest_mats.and_then(|_| match (reader.read_joints(0), reader.read_weights(0)) {
                         (Some(j), Some(w)) => {
                             let jv: Vec<[u16; 4]> = j.into_u16().collect();
                             let wv: Vec<[f32; 4]> = w.into_f32().collect();
@@ -888,8 +1046,7 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                             }
                         }
                         _ => None,
-                    }
-                });
+                    });
                 let mut rest_skin_mats_per_vert: Vec<Mat4> = Vec::new();
                 let mut rest_neg_det_count: usize = 0;
                 if rest_skin.is_some() {
@@ -897,19 +1054,24 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 }
                 let vertices: Vec<Vertex> = (0..positions.len())
                     .map(|i| {
-                        let mut color = colors.as_ref().and_then(|c| c.get(i).copied()).unwrap_or([1.0; 4]);
+                        let mut color = colors
+                            .as_ref()
+                            .and_then(|c| c.get(i).copied())
+                            .unwrap_or([1.0; 4]);
                         if force_opaque {
                             color[3] = 1.0;
                         }
                         let mut pos = Vec3::from_array(positions[i]);
-                        let mut norm = Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
+                        let mut norm =
+                            Vec3::from_array(*normals.get(i).unwrap_or(&[0.0, 1.0, 0.0]));
                         if let (Some(mats), Some((js, ws))) = (rest_mats, rest_skin.as_ref()) {
                             let (j, w) = (js[i.min(js.len() - 1)], ws[i.min(ws.len() - 1)]);
                             let wsum = (w[0] + w[1] + w[2] + w[3]).max(1e-6);
                             let mut m = Mat4::ZERO;
                             for k in 0..4 {
                                 if w[k] > 0.0 {
-                                    m += *mats.get(j[k] as usize).unwrap_or(&Mat4::IDENTITY) * (w[k] / wsum);
+                                    m += *mats.get(j[k] as usize).unwrap_or(&Mat4::IDENTITY)
+                                        * (w[k] / wsum);
                                 }
                             }
                             if m == Mat4::ZERO {
@@ -920,7 +1082,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                             }
                             rest_skin_mats_per_vert.push(m);
                             pos = m.transform_point3(pos);
-                            norm = m.inverse().transpose().transform_vector3(norm).normalize_or_zero();
+                            norm = m
+                                .inverse()
+                                .transpose()
+                                .transform_vector3(norm)
+                                .normalize_or_zero();
                             if norm.length_squared() < 1e-6 {
                                 norm = Vec3::Y;
                             }
@@ -964,9 +1130,14 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
 
                 let mut skin_weights = Vec::new();
                 if rest_skin.is_none() {
-                    if let (Some(joints), Some(weights)) = (reader.read_joints(0), reader.read_weights(0)) {
+                    if let (Some(joints), Some(weights)) =
+                        (reader.read_joints(0), reader.read_weights(0))
+                    {
                         for (j, w) in joints.into_u16().zip(weights.into_f32()) {
-                            skin_weights.push(SkinWeight { joints: j, weights: w });
+                            skin_weights.push(SkinWeight {
+                                joints: j,
+                                weights: w,
+                            });
                         }
                     }
                 } else {
@@ -983,7 +1154,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 }
                 let tri_count = indices.len() / 3;
                 diag.unique_triangles += tri_count;
-                diag.instanced_triangles += if is_shared_copy { tri_count * shared_instance_mats.len() } else { tri_count };
+                diag.instanced_triangles += if is_shared_copy {
+                    tri_count * shared_instance_mats.len()
+                } else {
+                    tri_count
+                };
                 let mut md = MeshData::new(mesh_label, vertices, indices);
                 md.skin_weights = skin_weights;
                 md.uv1 = uv1;
@@ -994,11 +1169,15 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                         .enumerate()
                         .map(|(i, t)| {
                             if let Some(sm) = rest_skin_mats_per_vert.get(i) {
-                                let tv = sm.transform_vector3(Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
+                                let tv = sm
+                                    .transform_vector3(Vec3::new(t[0], t[1], t[2]))
+                                    .normalize_or_zero();
                                 let w_sign = if sm.determinant() < 0.0 { -t[3] } else { t[3] };
                                 [tv.x, tv.y, tv.z, w_sign]
                             } else if apply_xform {
-                                let tv = world_mat.transform_vector3(Vec3::new(t[0], t[1], t[2])).normalize_or_zero();
+                                let tv = world_mat
+                                    .transform_vector3(Vec3::new(t[0], t[1], t[2]))
+                                    .normalize_or_zero();
                                 let w_sign = if flip_winding { -t[3] } else { t[3] };
                                 [tv.x, tv.y, tv.z, w_sign]
                             } else {
@@ -1014,8 +1193,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
 
                 // Import glTF Morph Targets (`WS03`)
                 for (ti, (pos_d, norm_d, _tan_d)) in reader.read_morph_targets().enumerate() {
-                    let position_deltas: Vec<[f32; 3]> = pos_d.map(|it| it.collect()).unwrap_or_default();
-                    let normal_deltas: Vec<[f32; 3]> = norm_d.map(|it| it.collect()).unwrap_or_default();
+                    let position_deltas: Vec<[f32; 3]> =
+                        pos_d.map(|it| it.collect()).unwrap_or_default();
+                    let normal_deltas: Vec<[f32; 3]> =
+                        norm_d.map(|it| it.collect()).unwrap_or_default();
                     if !position_deltas.is_empty() || !normal_deltas.is_empty() {
                         md.morph_targets.push(engine_core::mesh::MorphTargetDelta {
                             name: format!("Morph_{ti}"),
@@ -1028,7 +1209,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
 
                 if let Some(&size) = skin_palette_sizes.get(&mi).filter(|_| rest_skin.is_none()) {
                     if md.skin_weights.is_empty() {
-                        warnings.push(format!("[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing", md.name));
+                        warnings.push(format!(
+                            "[{}] ERROR: skin is bound but JOINTS_0/WEIGHTS_0 is missing",
+                            md.name
+                        ));
                     } else {
                         let invalid = interchange::count_invalid_bone_influences(&md, size);
                         if invalid > 0 {
@@ -1051,7 +1235,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
         if shared_slot && !shared_names.is_empty() {
             diag.preserved_node_instances += shared_instance_mats.len();
             for m in &shared_instance_mats {
-                node_instances.push(GltfNodeInstance { mesh_names: shared_names.clone(), world_matrix: m.to_cols_array_2d() });
+                node_instances.push(GltfNodeInstance {
+                    mesh_names: shared_names.clone(),
+                    world_matrix: m.to_cols_array_2d(),
+                });
             }
         }
     }
@@ -1084,7 +1271,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     .get(&node.index())
                     .and_then(|p_node| local_map.get(p_node).copied());
                 Bone {
-                    name: node.name().map(String::from).unwrap_or_else(|| format!("Bone_{}", bi)),
+                    name: node
+                        .name()
+                        .map(String::from)
+                        .unwrap_or_else(|| format!("Bone_{}", bi)),
                     parent: parent_bone,
                     local_bind_pose: BoneTransform {
                         translation: Vec3::from_array(t),
@@ -1109,7 +1299,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             .unwrap_or(Mat4::IDENTITY);
 
         skeletons.push(Skeleton {
-            name: skin.name().map(String::from).unwrap_or_else(|| format!("Skeleton_{}", si)),
+            name: skin
+                .name()
+                .map(String::from)
+                .unwrap_or_else(|| format!("Skeleton_{}", si)),
             bones,
             root_transform,
         });
@@ -1119,7 +1312,10 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
     let mut animations = Vec::new();
     let base_skel = skeletons.first();
     for (ai, anim) in doc.animations().enumerate() {
-        let clip_name = anim.name().map(String::from).unwrap_or_else(|| format!("Anim_{}", ai));
+        let clip_name = anim
+            .name()
+            .map(String::from)
+            .unwrap_or_else(|| format!("Anim_{}", ai));
         let mut per_bone_t: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
         let mut per_bone_r: HashMap<usize, Vec<(f32, Quat)>> = HashMap::new();
         let mut per_bone_s: HashMap<usize, Vec<(f32, Vec3)>> = HashMap::new();
@@ -1131,7 +1327,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 continue;
             };
             let reader = ch.reader(|b| Some(&buffers[b.index()]));
-            let Some(times_iter) = reader.read_inputs() else { continue };
+            let Some(times_iter) = reader.read_inputs() else {
+                continue;
+            };
             let times: Vec<f32> = times_iter.collect();
             if let Some(&last_t) = times.last() {
                 max_time = max_time.max(last_t);
@@ -1139,19 +1337,30 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
             if let Some(outputs) = reader.read_outputs() {
                 match outputs {
                     gltf::animation::util::ReadOutputs::Translations(it) => {
-                        let pairs: Vec<(f32, Vec3)> = times.iter().copied().zip(it.map(Vec3::from_array)).collect();
+                        let pairs: Vec<(f32, Vec3)> = times
+                            .iter()
+                            .copied()
+                            .zip(it.map(Vec3::from_array))
+                            .collect();
                         per_bone_t.insert(bone_idx, pairs);
                     }
                     gltf::animation::util::ReadOutputs::Rotations(rot) => {
                         let pairs: Vec<(f32, Quat)> = times
                             .iter()
                             .copied()
-                            .zip(rot.into_f32().map(|q| Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()))
+                            .zip(
+                                rot.into_f32()
+                                    .map(|q| Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()),
+                            )
                             .collect();
                         per_bone_r.insert(bone_idx, pairs);
                     }
                     gltf::animation::util::ReadOutputs::Scales(it) => {
-                        let pairs: Vec<(f32, Vec3)> = times.iter().copied().zip(it.map(Vec3::from_array)).collect();
+                        let pairs: Vec<(f32, Vec3)> = times
+                            .iter()
+                            .copied()
+                            .zip(it.map(Vec3::from_array))
+                            .collect();
                         per_bone_s.insert(bone_idx, pairs);
                     }
                     _ => {}
@@ -1178,13 +1387,21 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                 .unwrap_or_default();
             let mut kfs = Vec::with_capacity(sample_count + 1);
             for si in 0..=sample_count {
-                let t = if sample_count > 0 { (si as f32 / sample_count as f32) * max_time } else { 0.0 };
+                let t = if sample_count > 0 {
+                    (si as f32 / sample_count as f32) * max_time
+                } else {
+                    0.0
+                };
                 let tr = sample_vec3(per_bone_t.get(&bi), t, bind.translation);
                 let rot = sample_quat(per_bone_r.get(&bi), t, bind.rotation);
                 let sc = sample_vec3(per_bone_s.get(&bi), t, bind.scale);
                 kfs.push(Keyframe {
                     time: t,
-                    transform: BoneTransform { translation: tr, rotation: rot, scale: sc },
+                    transform: BoneTransform {
+                        translation: tr,
+                        rotation: rot,
+                        scale: sc,
+                    },
                 });
             }
             tracks.insert(bi, kfs);
@@ -1232,7 +1449,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     };
                     let li = li_u64 as usize;
                     let Some(ldef) = defs.get(li) else {
-                        warnings.push(format!("Node {ni} references out-of-bounds KHR_lights_punctual index {li}"));
+                        warnings.push(format!(
+                            "Node {ni} references out-of-bounds KHR_lights_punctual index {li}"
+                        ));
                         continue;
                     };
                     let ltype = ldef.get("type").and_then(|v| v.as_str()).unwrap_or("point");
@@ -1241,7 +1460,9 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                         "point" => engine_core::world::LightKind::Point,
                         "spot" => engine_core::world::LightKind::Spot,
                         other => {
-                            warnings.push(format!("Unsupported KHR_lights_punctual type '{other}' on light {li}"));
+                            warnings.push(format!(
+                                "Unsupported KHR_lights_punctual type '{other}' on light {li}"
+                            ));
                             continue;
                         }
                     };
@@ -1261,7 +1482,11 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                         lin_to_srgb(lin_col[1] / peak),
                         lin_to_srgb(lin_col[2] / peak),
                     ];
-                    let raw_intensity = (ldef.get("intensity").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32).max(0.0)
+                    let raw_intensity = (ldef
+                        .get("intensity")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.0) as f32)
+                        .max(0.0)
                         * peak
                         * scale_mult;
                     let authored_range = ldef
@@ -1289,20 +1514,30 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     let mut outer_deg = 45.0f32;
                     if kind == engine_core::world::LightKind::Spot {
                         if let Some(sp) = ldef.get("spot") {
-                            let inner_rad = sp.get("innerConeAngle").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                            let inner_rad = sp
+                                .get("innerConeAngle")
+                                .and_then(|v| v.as_f64())
+                                .unwrap_or(0.0) as f32;
                             let outer_rad = sp
                                 .get("outerConeAngle")
                                 .and_then(|v| v.as_f64())
-                                .unwrap_or(std::f64::consts::FRAC_PI_4) as f32;
+                                .unwrap_or(std::f64::consts::FRAC_PI_4)
+                                as f32;
                             outer_deg = outer_rad.to_degrees().clamp(1.0, 89.5);
-                            inner_deg = inner_rad.to_degrees().clamp(0.0, (outer_deg - 0.5).max(0.0));
+                            inner_deg = inner_rad
+                                .to_degrees()
+                                .clamp(0.0, (outer_deg - 0.5).max(0.0));
                         }
                     }
 
                     let mut comp = match kind {
-                        engine_core::world::LightKind::Directional => engine_core::world::LightComponent::directional(),
-                        engine_core::world::LightKind::Point | engine_core::world::LightKind::Spot => {
-                            let mut c = engine_core::world::LightComponent::point(srgb_col, 1.0, 12.0);
+                        engine_core::world::LightKind::Directional => {
+                            engine_core::world::LightComponent::directional()
+                        }
+                        engine_core::world::LightKind::Point
+                        | engine_core::world::LightKind::Spot => {
+                            let mut c =
+                                engine_core::world::LightComponent::point(srgb_col, 1.0, 12.0);
                             c.kind = kind;
                             c
                         }
@@ -1314,32 +1549,39 @@ pub fn import_gltf_with_options(path: &Path, texture_dir: &Path, opts: GltfImpor
                     comp.cast_shadows = kind == engine_core::world::LightKind::Directional;
 
                     match opts.light_import_mode {
-                        GltfLightImportMode::ImportAllPhysical | GltfLightImportMode::ImportDisabled => {
+                        GltfLightImportMode::ImportAllPhysical
+                        | GltfLightImportMode::ImportDisabled => {
                             comp.physical_mode = true;
                             match kind {
                                 engine_core::world::LightKind::Directional => {
-                                    comp.photometric_unit = engine_core::world::LightPhotometricUnit::Lux;
+                                    comp.photometric_unit =
+                                        engine_core::world::LightPhotometricUnit::Lux;
                                     // If authored intensity is tiny Blender/glTF scene units (< 50), preserve sensible Lux floor;
                                     // per glTF 2.0 spec, directional `intensity` is in lux (lm/m^2).
                                     comp.intensity = raw_intensity;
                                     comp.radius = 500.0;
                                 }
                                 _ => {
-                                    comp.photometric_unit = engine_core::world::LightPhotometricUnit::Candela;
+                                    comp.photometric_unit =
+                                        engine_core::world::LightPhotometricUnit::Candela;
                                     // Per glTF 2.0 spec, point/spot `intensity` is luminous intensity in candela (lm/sr).
                                     comp.intensity = raw_intensity;
                                     comp.radius = match authored_range {
                                         Some(r) => (r * axis_scale).clamp(0.5, 500.0),
-                                        None => ((raw_intensity * 0.01 / 0.005).sqrt()).clamp(4.0, 150.0),
+                                        None => ((raw_intensity * 0.01 / 0.005).sqrt())
+                                            .clamp(4.0, 150.0),
                                     };
                                 }
                             }
                         }
                         GltfLightImportMode::ConvertNormalizedScene => {
                             comp.physical_mode = false;
-                            comp.photometric_unit = engine_core::world::LightPhotometricUnit::Unitless;
+                            comp.photometric_unit =
+                                engine_core::world::LightPhotometricUnit::Unitless;
                             comp.intensity = match kind {
-                                engine_core::world::LightKind::Directional => (raw_intensity / 25_000.0).clamp(0.5, 6.0),
+                                engine_core::world::LightKind::Directional => {
+                                    (raw_intensity / 25_000.0).clamp(0.5, 6.0)
+                                }
                                 _ => (raw_intensity / 100.0).clamp(0.35, 12.0),
                             };
                             comp.radius = authored_range
@@ -1398,12 +1640,18 @@ pub fn normalize_bone_name(name: &str) -> String {
         .or_else(|| after_ns.strip_prefix("bip01_"))
         .or_else(|| after_ns.strip_prefix("valvebiped.bip01_"))
         .unwrap_or(after_ns);
-    stripped.chars().filter(|c| c.is_ascii_alphanumeric()).collect()
+    stripped
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect()
 }
 
 /// Imports animation-only glTF/GLB clips (e.g. Mixamo `FastRun.glb`, `PistolIdle.glb`, `Shooting.glb`)
 /// and retargets their channels by normalized bone name directly onto `target_skel`.
-pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) -> Result<Vec<AnimationClip>> {
+pub fn import_gltf_animations_for_skeleton(
+    path: &Path,
+    target_skel: &Skeleton,
+) -> Result<Vec<AnimationClip>> {
     let (doc, buffers, _images) = gltf::import(path)
         .with_context(|| format!("Failed to import glTF animation '{}'", path.display()))?;
 
@@ -1438,7 +1686,9 @@ pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) 
                 continue;
             };
             let reader = ch.reader(|b| Some(&buffers[b.index()]));
-            let Some(times_iter) = reader.read_inputs() else { continue };
+            let Some(times_iter) = reader.read_inputs() else {
+                continue;
+            };
             let times: Vec<f32> = times_iter.collect();
             if let Some(&last_t) = times.last() {
                 max_time = max_time.max(last_t);
@@ -1446,7 +1696,14 @@ pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) 
             if let Some(outputs) = reader.read_outputs() {
                 match outputs {
                     gltf::animation::util::ReadOutputs::Translations(it) => {
-                        per_bone_t.insert(bone_idx, times.iter().copied().zip(it.map(Vec3::from_array)).collect());
+                        per_bone_t.insert(
+                            bone_idx,
+                            times
+                                .iter()
+                                .copied()
+                                .zip(it.map(Vec3::from_array))
+                                .collect(),
+                        );
                     }
                     gltf::animation::util::ReadOutputs::Rotations(rot) => {
                         per_bone_r.insert(
@@ -1454,12 +1711,23 @@ pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) 
                             times
                                 .iter()
                                 .copied()
-                                .zip(rot.into_f32().map(|q| Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()))
+                                .zip(
+                                    rot.into_f32().map(|q| {
+                                        Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()
+                                    }),
+                                )
                                 .collect(),
                         );
                     }
                     gltf::animation::util::ReadOutputs::Scales(it) => {
-                        per_bone_s.insert(bone_idx, times.iter().copied().zip(it.map(Vec3::from_array)).collect());
+                        per_bone_s.insert(
+                            bone_idx,
+                            times
+                                .iter()
+                                .copied()
+                                .zip(it.map(Vec3::from_array))
+                                .collect(),
+                        );
                     }
                     _ => {}
                 }
@@ -1485,13 +1753,21 @@ pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) 
                 .unwrap_or_default();
             let mut kfs = Vec::with_capacity(sample_count + 1);
             for si in 0..=sample_count {
-                let t = if sample_count > 0 { (si as f32 / sample_count as f32) * max_time } else { 0.0 };
+                let t = if sample_count > 0 {
+                    (si as f32 / sample_count as f32) * max_time
+                } else {
+                    0.0
+                };
                 let tr = sample_vec3(per_bone_t.get(&bi), t, bind.translation);
                 let rot = sample_quat(per_bone_r.get(&bi), t, bind.rotation);
                 let sc = sample_vec3(per_bone_s.get(&bi), t, bind.scale);
                 kfs.push(Keyframe {
                     time: t,
-                    transform: BoneTransform { translation: tr, rotation: rot, scale: sc },
+                    transform: BoneTransform {
+                        translation: tr,
+                        rotation: rot,
+                        scale: sc,
+                    },
                 });
             }
             tracks.insert(bi, kfs);
@@ -1512,8 +1788,12 @@ pub fn import_gltf_animations_for_skeleton(path: &Path, target_skel: &Skeleton) 
 
 fn sample_vec3(keys: Option<&Vec<(f32, Vec3)>>, time: f32, fallback: Vec3) -> Vec3 {
     let Some(ks) = keys else { return fallback };
-    if ks.is_empty() { return fallback; }
-    if ks.len() == 1 || time <= ks[0].0 { return ks[0].1; }
+    if ks.is_empty() {
+        return fallback;
+    }
+    if ks.len() == 1 || time <= ks[0].0 {
+        return ks[0].1;
+    }
     for w in ks.windows(2) {
         if time >= w[0].0 && time <= w[1].0 {
             let a = (time - w[0].0) / (w[1].0 - w[0].0).max(1e-5);
@@ -1525,8 +1805,12 @@ fn sample_vec3(keys: Option<&Vec<(f32, Vec3)>>, time: f32, fallback: Vec3) -> Ve
 
 fn sample_quat(keys: Option<&Vec<(f32, Quat)>>, time: f32, fallback: Quat) -> Quat {
     let Some(ks) = keys else { return fallback };
-    if ks.is_empty() { return fallback; }
-    if ks.len() == 1 || time <= ks[0].0 { return ks[0].1; }
+    if ks.is_empty() {
+        return fallback;
+    }
+    if ks.len() == 1 || time <= ks[0].0 {
+        return ks[0].1;
+    }
     for w in ks.windows(2) {
         if time >= w[0].0 && time <= w[1].0 {
             let a = (time - w[0].0) / (w[1].0 - w[0].0).max(1e-5);
@@ -1541,7 +1825,8 @@ pub mod fbx_stl_loader;
 pub mod obj_loader;
 
 pub use fbx_stl_loader::{
-    convert_fbx_via_blender, find_blender_executable, import_fbx, import_stl, load_texture_with_mipmaps,
+    convert_fbx_via_blender, find_blender_executable, import_fbx, import_stl,
+    load_texture_with_mipmaps,
 };
 pub use obj_loader::{import_obj, merge_meshes_by_material};
 
@@ -1561,27 +1846,70 @@ mod tests {
             bundle.meshes.len(),
             bundle.materials.len(),
             bundle.skeletons.len(),
-            bundle.animations.iter().map(|a| (&a.name, a.duration, a.tracks.len())).collect::<Vec<_>>()
+            bundle
+                .animations
+                .iter()
+                .map(|a| (&a.name, a.duration, a.tracks.len()))
+                .collect::<Vec<_>>()
         );
         for m in &bundle.meshes {
             let a = m.aabb();
-            println!("  mesh={} verts={} sw={} mat={} aabb=({:?}..{:?})", m.name, m.vertices.len(), m.skin_weights.len(), m.material_name, a.min, a.max);
+            println!(
+                "  mesh={} verts={} sw={} mat={} aabb=({:?}..{:?})",
+                m.name,
+                m.vertices.len(),
+                m.skin_weights.len(),
+                m.material_name,
+                a.min,
+                a.max
+            );
         }
         let skel = &bundle.skeletons[0];
         println!("  skel={} bones={}", skel.name, skel.bones.len());
-        let idle = bundle.animations.iter().find(|a| a.name.to_lowercase().contains("idle")).unwrap();
-        let poses: Vec<BoneTransform> = skel.bones.iter().enumerate().map(|(i, b)| idle.sample_bone(i, 0.5, b.local_bind_pose)).collect();
+        let idle = bundle
+            .animations
+            .iter()
+            .find(|a| a.name.to_lowercase().contains("idle"))
+            .unwrap();
+        let poses: Vec<BoneTransform> = skel
+            .bones
+            .iter()
+            .enumerate()
+            .map(|(i, b)| idle.sample_bone(i, 0.5, b.local_bind_pose))
+            .collect();
         let mats = skel.compute_skin_matrices(&poses);
         let skinned = engine_animation::apply_cpu_skinning(&bundle.meshes[0], &mats);
         let sa = skinned.aabb();
-        println!("  SKINNED Body aabb=({:?}..{:?}) height={:.3}", sa.min, sa.max, sa.max.y - sa.min.y);
-        if let Some(shoes) = bundle.meshes.iter().find(|m| m.name.to_lowercase().contains("shoe")) {
+        println!(
+            "  SKINNED Body aabb=({:?}..{:?}) height={:.3}",
+            sa.min,
+            sa.max,
+            sa.max.y - sa.min.y
+        );
+        if let Some(shoes) = bundle
+            .meshes
+            .iter()
+            .find(|m| m.name.to_lowercase().contains("shoe"))
+        {
             for clip in &bundle.animations {
-                let p: Vec<BoneTransform> = skel.bones.iter().enumerate().map(|(i, b)| clip.sample_bone(i, clip.duration * 0.5, b.local_bind_pose)).collect();
+                let p: Vec<BoneTransform> = skel
+                    .bones
+                    .iter()
+                    .enumerate()
+                    .map(|(i, b)| clip.sample_bone(i, clip.duration * 0.5, b.local_bind_pose))
+                    .collect();
                 let m = skel.compute_skin_matrices(&p);
                 let sv = engine_animation::apply_cpu_skinning_vertices(shoes, &m);
-                let my = sv.iter().map(|v| v.position[1]).fold(f32::INFINITY, f32::min);
-                assert!(my.abs() < 0.25, "Remy shoes in '{}' should remain grounded, got min_y={:.4}", clip.name, my);
+                let my = sv
+                    .iter()
+                    .map(|v| v.position[1])
+                    .fold(f32::INFINITY, f32::min);
+                assert!(
+                    my.abs() < 0.25,
+                    "Remy shoes in '{}' should remain grounded, got min_y={:.4}",
+                    clip.name,
+                    my
+                );
             }
         }
         assert!(!bundle.meshes.is_empty());
@@ -1592,22 +1920,54 @@ mod tests {
         for fname in ["FastRun.glb", "PistolIdle.glb", "Shooting.glb"] {
             let cp = remy_dir.join(fname);
             if cp.exists() {
-                let extra = import_gltf_animations_for_skeleton(&cp, skel).expect("import companion clip");
-                assert!(!extra.is_empty(), "{} should contain at least 1 animation clip", fname);
-                assert!(extra[0].tracks.len() >= 40, "{} should retarget >= 40 Remy bones, got {}", fname, extra[0].tracks.len());
-                assert!(extra[0].duration > 0.1, "{} duration should be > 0.1s", fname);
+                let extra =
+                    import_gltf_animations_for_skeleton(&cp, skel).expect("import companion clip");
+                assert!(
+                    !extra.is_empty(),
+                    "{} should contain at least 1 animation clip",
+                    fname
+                );
+                assert!(
+                    extra[0].tracks.len() >= 40,
+                    "{} should retarget >= 40 Remy bones, got {}",
+                    fname,
+                    extra[0].tracks.len()
+                );
+                assert!(
+                    extra[0].duration > 0.1,
+                    "{} duration should be > 0.1s",
+                    fname
+                );
             }
         }
     }
 
     #[test]
     fn test_import_options_and_asset_classification() {
-        assert_eq!(classify_asset_path(Path::new("hero.fbx")), ImportedAssetKind::Model3D);
-        assert_eq!(classify_asset_path(Path::new("albedo.png")), ImportedAssetKind::TexturePbr);
-        assert_eq!(classify_asset_path(Path::new("footstep.wav")), ImportedAssetKind::Audio);
-        assert_eq!(classify_asset_path(Path::new("palermo.geojson")), ImportedAssetKind::GeoLidar);
-        assert_eq!(classify_asset_path(Path::new("survey.las")), ImportedAssetKind::GeoLidar);
-        assert_eq!(classify_asset_path(Path::new("survey.laz")), ImportedAssetKind::GeoLidar);
+        assert_eq!(
+            classify_asset_path(Path::new("hero.fbx")),
+            ImportedAssetKind::Model3D
+        );
+        assert_eq!(
+            classify_asset_path(Path::new("albedo.png")),
+            ImportedAssetKind::TexturePbr
+        );
+        assert_eq!(
+            classify_asset_path(Path::new("footstep.wav")),
+            ImportedAssetKind::Audio
+        );
+        assert_eq!(
+            classify_asset_path(Path::new("palermo.geojson")),
+            ImportedAssetKind::GeoLidar
+        );
+        assert_eq!(
+            classify_asset_path(Path::new("survey.las")),
+            ImportedAssetKind::GeoLidar
+        );
+        assert_eq!(
+            classify_asset_path(Path::new("survey.laz")),
+            ImportedAssetKind::GeoLidar
+        );
 
         let mut bundle = ImportedAssetBundle {
             source_path: "test.obj".into(),
@@ -1628,7 +1988,10 @@ mod tests {
         };
         apply_import_options(&mut bundle, &opts);
         let aabb = bundle.meshes[0].aabb();
-        assert!((aabb.max.x - 1.0).abs() < 1e-3, "Scaled cube half-extent should be 1.0");
+        assert!(
+            (aabb.max.x - 1.0).abs() < 1e-3,
+            "Scaled cube half-extent should be 1.0"
+        );
     }
 
     #[test]
@@ -1638,11 +2001,29 @@ mod tests {
             return;
         }
         let mut bundle = import_obj(&p).expect("import Sponza OBJ");
-        apply_import_options(&mut bundle, &ImportOptions { uniform_scale: 0.01, ..Default::default() });
+        apply_import_options(
+            &mut bundle,
+            &ImportOptions {
+                uniform_scale: 0.01,
+                ..Default::default()
+            },
+        );
         let merged = merge_meshes_by_material(bundle.meshes, "Sponza");
-        let tex_count = bundle.materials.iter().filter(|m| m.albedo_texture.is_some()).count();
-        assert!(merged.len() >= 15 && merged.len() <= 40, "Expected ~25 batched Sponza material meshes, got {}", merged.len());
-        assert!(tex_count >= 15, "Expected Sponza diffuse TGA textures resolved, got {}", tex_count);
+        let tex_count = bundle
+            .materials
+            .iter()
+            .filter(|m| m.albedo_texture.is_some())
+            .count();
+        assert!(
+            merged.len() >= 15 && merged.len() <= 40,
+            "Expected ~25 batched Sponza material meshes, got {}",
+            merged.len()
+        );
+        assert!(
+            tex_count >= 15,
+            "Expected Sponza diffuse TGA textures resolved, got {}",
+            tex_count
+        );
     }
 
     #[test]
@@ -1653,14 +2034,34 @@ mod tests {
             return;
         }
         let bundle = import_gltf(&glb).expect("import Zombie.glb");
-        assert!(!bundle.meshes.is_empty(), "Zombie.glb should contain skinned meshes");
-        assert!(!bundle.skeletons.is_empty(), "Zombie.glb should contain a Mixamo skeleton");
+        assert!(
+            !bundle.meshes.is_empty(),
+            "Zombie.glb should contain skinned meshes"
+        );
+        assert!(
+            !bundle.skeletons.is_empty(),
+            "Zombie.glb should contain a Mixamo skeleton"
+        );
         let skel = &bundle.skeletons[0];
-        for fname in ["ZombieIdle.glb", "ZombieWalk.glb", "ZombieAttack.glb", "ZombieDeath.glb"] {
+        for fname in [
+            "ZombieIdle.glb",
+            "ZombieWalk.glb",
+            "ZombieAttack.glb",
+            "ZombieDeath.glb",
+        ] {
             let cp = dir.join(fname);
-            let extra = import_gltf_animations_for_skeleton(&cp, skel).expect("import Zombie animation");
-            assert!(!extra.is_empty(), "{} should contain at least 1 clip", fname);
-            assert!(extra[0].tracks.len() >= 40, "{} should retarget >= 40 Zombie bones", fname);
+            let extra =
+                import_gltf_animations_for_skeleton(&cp, skel).expect("import Zombie animation");
+            assert!(
+                !extra.is_empty(),
+                "{} should contain at least 1 clip",
+                fname
+            );
+            assert!(
+                extra[0].tracks.len() >= 40,
+                "{} should retarget >= 40 Zombie bones",
+                fname
+            );
         }
     }
 }

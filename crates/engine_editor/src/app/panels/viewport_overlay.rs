@@ -1,6 +1,9 @@
 //! Central 3D Viewport Overlay: Perspective/Lit/GI/Landscape Pills, 3D Gizmos, Corner Axes, Project Browser & Toast.
 
-use crate::{gizmo, landscape_tools, project_browser, theme, ue5_panels, ui_designer, DraggedAsset, EditorApp, GizmoTool, PlaceActorKind};
+use crate::{
+    gizmo, landscape_tools, project_browser, theme, ue5_panels, ui_designer, DraggedAsset,
+    EditorApp, GizmoTool, PlaceActorKind,
+};
 use egui::Color32;
 use engine_core::world::LightComponent;
 use engine_render::view_mode::ViewportMode;
@@ -9,8 +12,8 @@ use glam::{Quat, Vec3};
 
 impl EditorApp {
     pub(crate) fn draw_viewport_overlay_and_modals(&mut self, ui_ctx: &egui::Context) {
-            // 7. CENTRAL 3D VIEWPORT OPENING + VIEWPORT TAB HEADER + OVERLAY TOOLBARS + 3D GIZMOS + CORNER AXES
-            egui::CentralPanel::default()
+        // 7. CENTRAL 3D VIEWPORT OPENING + VIEWPORT TAB HEADER + OVERLAY TOOLBARS + 3D GIZMOS + CORNER AXES
+        egui::CentralPanel::default()
                 .frame(egui::Frame::none())
                 .show(ui_ctx, |ui| {
                     let full_rect = ui.max_rect();

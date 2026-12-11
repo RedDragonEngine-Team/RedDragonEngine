@@ -53,7 +53,10 @@ fn clip_convex_cell(faces: &mut Vec<(Vec3, Vec<Vec3>)>, n: Vec3, d: f32) {
             for i in 0..clipped.len() {
                 let a = clipped[i];
                 let b = clipped[(i + 1) % clipped.len()];
-                if (n.dot(a) - d).abs() < 2e-4 && (n.dot(b) - d).abs() < 2e-4 && a.distance_squared(b) > 1e-8 {
+                if (n.dot(a) - d).abs() < 2e-4
+                    && (n.dot(b) - d).abs() < 2e-4
+                    && a.distance_squared(b) > 1e-8
+                {
                     cap_edges.push((b, a));
                 }
             }
@@ -91,12 +94,60 @@ fn clip_convex_cell(faces: &mut Vec<(Vec3, Vec<Vec3>)>, n: Vec3, d: f32) {
 fn initial_box_faces(h: Vec3) -> Vec<(Vec3, Vec<Vec3>)> {
     let (x, y, z) = (h.x, h.y, h.z);
     vec![
-        (Vec3::X, vec![Vec3::new(x, -y, -z), Vec3::new(x, y, -z), Vec3::new(x, y, z), Vec3::new(x, -y, z)]),
-        (-Vec3::X, vec![Vec3::new(-x, -y, z), Vec3::new(-x, y, z), Vec3::new(-x, y, -z), Vec3::new(-x, -y, -z)]),
-        (Vec3::Y, vec![Vec3::new(-x, y, -z), Vec3::new(-x, y, z), Vec3::new(x, y, z), Vec3::new(x, y, -z)]),
-        (-Vec3::Y, vec![Vec3::new(-x, -y, z), Vec3::new(-x, -y, -z), Vec3::new(x, -y, -z), Vec3::new(x, -y, z)]),
-        (Vec3::Z, vec![Vec3::new(-x, -y, z), Vec3::new(x, -y, z), Vec3::new(x, y, z), Vec3::new(-x, y, z)]),
-        (-Vec3::Z, vec![Vec3::new(x, -y, -z), Vec3::new(-x, -y, -z), Vec3::new(-x, y, -z), Vec3::new(x, y, -z)]),
+        (
+            Vec3::X,
+            vec![
+                Vec3::new(x, -y, -z),
+                Vec3::new(x, y, -z),
+                Vec3::new(x, y, z),
+                Vec3::new(x, -y, z),
+            ],
+        ),
+        (
+            -Vec3::X,
+            vec![
+                Vec3::new(-x, -y, z),
+                Vec3::new(-x, y, z),
+                Vec3::new(-x, y, -z),
+                Vec3::new(-x, -y, -z),
+            ],
+        ),
+        (
+            Vec3::Y,
+            vec![
+                Vec3::new(-x, y, -z),
+                Vec3::new(-x, y, z),
+                Vec3::new(x, y, z),
+                Vec3::new(x, y, -z),
+            ],
+        ),
+        (
+            -Vec3::Y,
+            vec![
+                Vec3::new(-x, -y, z),
+                Vec3::new(-x, -y, -z),
+                Vec3::new(x, -y, -z),
+                Vec3::new(x, -y, z),
+            ],
+        ),
+        (
+            Vec3::Z,
+            vec![
+                Vec3::new(-x, -y, z),
+                Vec3::new(x, -y, z),
+                Vec3::new(x, y, z),
+                Vec3::new(-x, y, z),
+            ],
+        ),
+        (
+            -Vec3::Z,
+            vec![
+                Vec3::new(x, -y, -z),
+                Vec3::new(-x, -y, -z),
+                Vec3::new(-x, y, -z),
+                Vec3::new(x, y, -z),
+            ],
+        ),
     ]
 }
 
@@ -229,8 +280,11 @@ impl GeometryCollection {
     /// Applies an impact impulse at `local_pos`, breaking nearby bonds and returning newly detached shard IDs.
     pub fn apply_impact(&mut self, local_pos: Vec3, impulse_n: f32, radius_m: f32) -> Vec<u32> {
         let mut newly_detached = Vec::new();
-        let shard_pos: std::collections::HashMap<u32, Vec3> =
-            self.shards.iter().map(|s| (s.shard_id, s.center_of_mass)).collect();
+        let shard_pos: std::collections::HashMap<u32, Vec3> = self
+            .shards
+            .iter()
+            .map(|s| (s.shard_id, s.center_of_mass))
+            .collect();
 
         for b in &mut self.bonds {
             if b.broken {
@@ -253,9 +307,10 @@ impl GeometryCollection {
             if self.detached_shards.contains(&s.shard_id) {
                 continue;
             }
-            let has_intact = self.bonds.iter().any(|b| {
-                !b.broken && (b.shard_a == s.shard_id || b.shard_b == s.shard_id)
-            });
+            let has_intact = self
+                .bonds
+                .iter()
+                .any(|b| !b.broken && (b.shard_a == s.shard_id || b.shard_b == s.shard_id));
             if !has_intact {
                 self.detached_shards.push(s.shard_id);
                 newly_detached.push(s.shard_id);

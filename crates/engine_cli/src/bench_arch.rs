@@ -16,7 +16,9 @@ use engine_core::project::ProjectManifest;
 use engine_core::world::{Entity, EntityId, Transform, World};
 use engine_core::EngineContext;
 use engine_gameplay::vehicle_hierarchy::HighFidelityVehiclePrefab;
-use engine_scripting::{BlueprintGraph, BlueprintLink, BlueprintNode, BlueprintNodeKind, BlueprintVariable, PinType};
+use engine_scripting::{
+    BlueprintGraph, BlueprintLink, BlueprintNode, BlueprintNodeKind, BlueprintVariable, PinType,
+};
 use glam::{Quat, Vec3};
 #[cfg(feature = "plugin_prerendered_bg")]
 use plugin_prerendered_bg::PreRenderedBgPlugin;
@@ -32,7 +34,16 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     // 1. ECS / World Scaling & Lookups (10,000 entities, 3-level hierarchy)
     // -------------------------------------------------------------------------
     let mut world = World::new("ArchBenchWorld");
-    let tags_pool = ["Enemy", "Vehicle", "Interactable", "StaticProp", "Destructible", "AudioEmitter", "VfxAnchor", "Navigation"];
+    let tags_pool = [
+        "Enemy",
+        "Vehicle",
+        "Interactable",
+        "StaticProp",
+        "Destructible",
+        "AudioEmitter",
+        "VfxAnchor",
+        "Navigation",
+    ];
     let mut ids: Vec<EntityId> = Vec::with_capacity(10_000);
 
     let t_spawn = Instant::now();
@@ -44,7 +55,11 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
             ent.tags.insert("Dynamic".into());
         }
         ent.transform = Transform {
-            position: Vec3::new((i % 100) as f32 * 1.5, ((i / 100) % 10) as f32, (i / 100) as f32 * 1.5),
+            position: Vec3::new(
+                (i % 100) as f32 * 1.5,
+                ((i / 100) % 10) as f32,
+                (i / 100) as f32 * 1.5,
+            ),
             rotation: Quat::from_rotation_y((i as f32) * 0.01),
             scale: Vec3::ONE,
         };
@@ -155,7 +170,9 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     let t_hooks = Instant::now();
     for _ in 0..20_000usize {
         let th = Instant::now();
-        msg_ctx.hooks.do_action("engine.tick", "bench", &tick_payload);
+        msg_ctx
+            .hooks
+            .do_action("engine.tick", "bench", &tick_payload);
         hook_samples_us.push(th.elapsed().as_secs_f64() as f32 * 1_000_000.0);
     }
     let hooks_20k_ms = t_hooks.elapsed().as_secs_f64() * 1000.0;
@@ -163,8 +180,14 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
 
     let t_events = Instant::now();
     for i in 0..5_000usize {
-        let topic = if i % 4 == 0 { "physics.impact" } else { "world.ambient" };
-        msg_ctx.events.publish(topic, "bench", json!({ "i": i, "energy": 125.0 }));
+        let topic = if i % 4 == 0 {
+            "physics.impact"
+        } else {
+            "world.ambient"
+        };
+        msg_ctx
+            .events
+            .publish(topic, "bench", json!({ "i": i, "energy": 125.0 }));
         if i % 25 == 24 {
             let _ = msg_ctx.events.drain_topic("physics.impact");
         }
@@ -224,8 +247,12 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
         for &(sname, scat) in &scope_names {
             prof_ctx.profiler.record_scope(sname, scat, 0.12);
         }
-        prof_ctx.profiler.set_render_batch_stats(180, 250_000, 24, 900);
-        prof_ctx.profiler.set_world_stats(2_500, 300, 12_000 + (frame % 100));
+        prof_ctx
+            .profiler
+            .set_render_batch_stats(180, 250_000, 24, 900);
+        prof_ctx
+            .profiler
+            .set_world_stats(2_500, 300, 12_000 + (frame % 100));
         let _ = prof_ctx.profiler.end_frame();
     }
     let profiler_1k_frames_ms = t_prof.elapsed().as_secs_f64() * 1000.0;
@@ -260,8 +287,14 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     let scare_payload = json!({ "intensity": 0.8 });
     for _ in 0..5_000usize {
         plug_mgr.update_all(&plug_ctx, 1.0 / 60.0);
-        plug_ctx.hooks.do_action("horror.TriggerScare", "bench", &scare_payload);
-        plug_ctx.hooks.do_action("prerendered.activate_zone", "bench", &json!({ "zone": "Hall" }));
+        plug_ctx
+            .hooks
+            .do_action("horror.TriggerScare", "bench", &scare_payload);
+        plug_ctx.hooks.do_action(
+            "prerendered.activate_zone",
+            "bench",
+            &json!({ "zone": "Hall" }),
+        );
     }
     let disabled_plugins_5k_frames_ms = t_plug.elapsed().as_secs_f64() * 1000.0;
 
@@ -272,7 +305,18 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     let mut manifest = ProjectManifest::new("ArchBenchProj", "Blank");
     manifest.custom_root_dir = Some(tmp_proj_dir.clone());
     manifest.init_on_disk()?;
-    for group in ["Animations", "Audio", "Blueprints", "Characters", "Data", "Maps", "Materials", "Meshes", "Textures", "VFX"] {
+    for group in [
+        "Animations",
+        "Audio",
+        "Blueprints",
+        "Characters",
+        "Data",
+        "Maps",
+        "Materials",
+        "Meshes",
+        "Textures",
+        "VFX",
+    ] {
         for sub in 0..4 {
             manifest.create_content_folder(&format!("{}/Sub_{:02}", group, sub))?;
         }
@@ -292,7 +336,8 @@ pub fn run_architecture_benchmarks(write_path: Option<&std::path::Path>) -> Resu
     for i in 0..25usize {
         let prefab = HighFidelityVehiclePrefab::build_reference_automobile();
         let mut ent = Entity::new(format!("Vehicle_{:02}", i));
-        ent.components.insert("VehiclePrefabState".into(), serde_json::to_value(&prefab)?);
+        ent.components
+            .insert("VehiclePrefabState".into(), serde_json::to_value(&prefab)?);
         veh_world.spawn(ent);
     }
     let t_veh = Instant::now();
@@ -395,12 +440,16 @@ fn bench_packaged_mesh_load(dir: &std::path::Path) -> Result<Value> {
         let cooked = engine_assets::cooked::read_packaged_meshes(dir)?;
         cooked_ms.push(t.elapsed().as_secs_f32() * 1000.0);
         let t = Instant::now();
-        let legacy: BTreeMap<String, MeshData> = serde_json::from_slice(&std::fs::read(&json_file)?)?;
+        let legacy: BTreeMap<String, MeshData> =
+            serde_json::from_slice(&std::fs::read(&json_file)?)?;
         json_ms.push(t.elapsed().as_secs_f32() * 1000.0);
         let cooked = cooked.expect("fixture manifest was just written");
         ensure!(cooked.keys().eq(legacy.keys()));
         for (alias, mesh) in &cooked {
-            ensure!(mesh.vertices.len() == legacy[alias].vertices.len() && mesh.indices == legacy[alias].indices);
+            ensure!(
+                mesh.vertices.len() == legacy[alias].vertices.len()
+                    && mesh.indices == legacy[alias].indices
+            );
         }
     }
     let mut cooked_bytes = 0;
@@ -423,10 +472,18 @@ fn bench_incremental_ecs() -> Vec<Value> {
     const ENTITIES: usize = 2_500;
     const FRAMES: usize = 240;
     let mut results = Vec::new();
-    for (profile, dynamic) in [("static", 0), ("mixed", ENTITIES / 10), ("dynamic", ENTITIES)] {
+    for (profile, dynamic) in [
+        ("static", 0),
+        ("mixed", ENTITIES / 10),
+        ("dynamic", ENTITIES),
+    ] {
         let mut world = World::new(profile);
         let ids = world.spawn_batch((0..ENTITIES).map(|id| {
-            let x = if profile == "dynamic" { (id % 10) as f32 * 0.1 } else { (id % 50) as f32 };
+            let x = if profile == "dynamic" {
+                (id % 10) as f32 * 0.1
+            } else {
+                (id % 50) as f32
+            };
             Entity::new(format!("Actor{id}"))
                 .with_tag("Actor")
                 .with_transform(Transform::from_xyz(x, 0.0, (id / 50) as f32))
@@ -447,7 +504,10 @@ fn bench_incremental_ecs() -> Vec<Value> {
         for frame in 0..FRAMES {
             let t = Instant::now();
             for (i, &id) in ids[..dynamic].iter().enumerate() {
-                world.set_transform(id, Transform::from_xyz(i as f32 * 0.1, frame as f32 * 0.01 + 1.0, 0.0));
+                world.set_transform(
+                    id,
+                    Transform::from_xyz(i as f32 * 0.1, frame as f32 * 0.01 + 1.0, 0.0),
+                );
             }
             mutate_ms.push(t.elapsed().as_secs_f32() * 1000.0);
             let t = Instant::now();
@@ -468,7 +528,13 @@ fn bench_incremental_ecs() -> Vec<Value> {
             let did = ids[frame % ENTITIES];
             assert!(world.typed_components.remove::<u32>(did).is_some());
             world.typed_components.insert(did, frame as u32);
-            let sum: u64 = world.typed_components.column::<u32>().unwrap().iter().map(|(_, v)| u64::from(*v)).sum();
+            let sum: u64 = world
+                .typed_components
+                .column::<u32>()
+                .unwrap()
+                .iter()
+                .map(|(_, v)| u64::from(*v))
+                .sum();
             std::hint::black_box(sum);
             component_ms.push(t.elapsed().as_secs_f32() * 1000.0);
             let t = Instant::now();
@@ -506,9 +572,16 @@ fn bench_scheduler_activity() -> Vec<Value> {
             } else {
                 SystemFrequency::EveryFrame
             };
-            scheduler.add_system("measure", ScheduleStage::Update, 0, frequency, None, |step| {
-                std::hint::black_box(step.frame_number);
-            });
+            scheduler.add_system(
+                "measure",
+                ScheduleStage::Update,
+                0,
+                frequency,
+                None,
+                |step| {
+                    std::hint::black_box(step.frame_number);
+                },
+            );
             if mode == "disabled" {
                 scheduler.set_system_enabled("measure", false);
             }
@@ -517,7 +590,9 @@ fn bench_scheduler_activity() -> Vec<Value> {
         let mut callback_count = 0;
         for _ in 0..SAMPLES {
             let frame = Instant::now();
-            callback_count += scheduler.tick_frame_with_report(&ctx, 1.0 / 60.0).systems_run;
+            callback_count += scheduler
+                .tick_frame_with_report(&ctx, 1.0 / 60.0)
+                .systems_run;
             timings_ms.push(frame.elapsed().as_secs_f32() * 1000.0);
         }
         results.push(json!({
@@ -532,9 +607,11 @@ fn bench_scheduler_activity() -> Vec<Value> {
 
 fn build_benchmark_blueprint_graph() -> BlueprintGraph {
     let mut bp = BlueprintGraph::new("BP_ArchBenchmarkActor");
-    bp.var_defs.push(BlueprintVariable::new("Energy", PinType::Float));
+    bp.var_defs
+        .push(BlueprintVariable::new("Energy", PinType::Float));
     bp.variables.insert("Energy".into(), json!(10.0));
-    bp.var_defs.push(BlueprintVariable::new("TickCount", PinType::Float));
+    bp.var_defs
+        .push(BlueprintVariable::new("TickCount", PinType::Float));
     bp.variables.insert("TickCount".into(), json!(0.0));
 
     let mut add_node = |title: &str, kind: BlueprintNodeKind| -> Uuid {
@@ -553,7 +630,12 @@ fn build_benchmark_blueprint_graph() -> BlueprintGraph {
 
     let n_tick = add_node("Event Tick", BlueprintNodeKind::EventTick);
     let n_seq = add_node("Sequence", BlueprintNodeKind::Sequence { count: 2 });
-    let n_get_e = add_node("Get Energy", BlueprintNodeKind::GetVariable { name: "Energy".into() });
+    let n_get_e = add_node(
+        "Get Energy",
+        BlueprintNodeKind::GetVariable {
+            name: "Energy".into(),
+        },
+    );
     let n_c1 = add_node("Const 1.5", BlueprintNodeKind::ConstFloat(1.5));
     let n_c2 = add_node("Const 0.98", BlueprintNodeKind::ConstFloat(0.98));
     let n_c3 = add_node("Const 0.25", BlueprintNodeKind::ConstFloat(0.25));
@@ -565,15 +647,32 @@ fn build_benchmark_blueprint_graph() -> BlueprintGraph {
     let n_add2 = add_node("Add trig", BlueprintNodeKind::MathAdd);
     let n_mul2 = add_node("Decay", BlueprintNodeKind::MathMul);
     let n_lerp = add_node("Lerp", BlueprintNodeKind::MathLerp);
-    let n_clamp = add_node("Clamp", BlueprintNodeKind::MathClamp { min: 0.0, max: 500.0 });
+    let n_clamp = add_node(
+        "Clamp",
+        BlueprintNodeKind::MathClamp {
+            min: 0.0,
+            max: 500.0,
+        },
+    );
     let n_abs = add_node("Abs", BlueprintNodeKind::MathAbs);
     let n_min = add_node("Min", BlueprintNodeKind::MathMin);
     let n_max = add_node("Max", BlueprintNodeKind::MathMax);
     let n_gt = add_node("Compare > 0", BlueprintNodeKind::CompareGreater);
     let n_zero = add_node("Const 0", BlueprintNodeKind::ConstFloat(0.0));
     let n_branch = add_node("Branch", BlueprintNodeKind::Branch);
-    let n_set_e = add_node("Set Energy", BlueprintNodeKind::SetVariable { name: "Energy".into() });
-    let n_inc = add_node("Inc TickCount", BlueprintNodeKind::IncrementVar { name: "TickCount".into(), delta: 1.0 });
+    let n_set_e = add_node(
+        "Set Energy",
+        BlueprintNodeKind::SetVariable {
+            name: "Energy".into(),
+        },
+    );
+    let n_inc = add_node(
+        "Inc TickCount",
+        BlueprintNodeKind::IncrementVar {
+            name: "TickCount".into(),
+            delta: 1.0,
+        },
+    );
     let n_flip = add_node("FlipFlop", BlueprintNodeKind::FlipFlop);
 
     let mut link = |from_node: Uuid, from_pin: &str, to_node: Uuid, to_pin: &str| {

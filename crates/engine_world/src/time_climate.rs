@@ -131,8 +131,18 @@ impl CalendarConfig {
             hours_per_day: 24,
             days_per_week: 7,
             month_names: vec![
-                "January", "February", "March", "April", "May", "June",
-                "July", "August", "September", "October", "November", "December",
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
             ]
             .into_iter()
             .map(String::from)
@@ -165,8 +175,7 @@ impl CalendarConfig {
     }
 
     pub fn is_leap_year(&self, year: i32) -> bool {
-        self.enable_gregorian_leap_years
-            && (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
+        self.enable_gregorian_leap_years && (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))
     }
 
     pub fn days_in_month(&self, year: i32, month_idx: usize) -> u32 {
@@ -190,14 +199,21 @@ impl CalendarConfig {
 pub struct WorldClock {
     pub calendar: CalendarConfig,
     pub year: i32,
-    pub month_idx: usize, // 0-based
+    pub month_idx: usize,  // 0-based
     pub day_of_month: u32, // 1-based
-    pub hour_of_day: f64, // 0.0..hours_per_day
+    pub hour_of_day: f64,  // 0.0..hours_per_day
 }
 
 impl WorldClock {
-    pub fn new(calendar: CalendarConfig, year: i32, month_1based: u32, day_1based: u32, hour: f64) -> Self {
-        let month_idx = (month_1based.saturating_sub(1) as usize).min(calendar.month_days.len().saturating_sub(1));
+    pub fn new(
+        calendar: CalendarConfig,
+        year: i32,
+        month_1based: u32,
+        day_1based: u32,
+        hour: f64,
+    ) -> Self {
+        let month_idx = (month_1based.saturating_sub(1) as usize)
+            .min(calendar.month_days.len().saturating_sub(1));
         Self {
             calendar,
             year,
@@ -246,7 +262,8 @@ impl WorldClock {
         if self.calendar.season_names.is_empty() {
             return "Default";
         }
-        let frac = (self.day_of_year().saturating_sub(1) as f32) / (self.calendar.days_in_year(self.year) as f32);
+        let frac = (self.day_of_year().saturating_sub(1) as f32)
+            / (self.calendar.days_in_year(self.year) as f32);
         let idx = ((frac * self.calendar.season_names.len() as f32).floor() as usize)
             .min(self.calendar.season_names.len() - 1);
         &self.calendar.season_names[idx]
@@ -300,9 +317,11 @@ pub fn compute_solar_position(
     let lat = latitude_deg.clamp(-89.9, 89.9).to_radians();
     let hour_angle = (hour_fraction - 0.5) * TAU;
 
-    let sin_elev = (lat.sin() * decl.sin() + lat.cos() * decl.cos() * hour_angle.cos()).clamp(-1.0, 1.0);
+    let sin_elev =
+        (lat.sin() * decl.sin() + lat.cos() * decl.cos() * hour_angle.cos()).clamp(-1.0, 1.0);
     let elev = sin_elev.asin();
-    let cos_az = ((decl.sin() - lat.sin() * sin_elev) / (lat.cos() * elev.cos()).max(1e-4)).clamp(-1.0, 1.0);
+    let cos_az =
+        ((decl.sin() - lat.sin() * sin_elev) / (lat.cos() * elev.cos()).max(1e-4)).clamp(-1.0, 1.0);
     let mut az = cos_az.acos();
     if hour_angle > 0.0 {
         az = TAU - az;
@@ -323,7 +342,8 @@ pub fn compute_solar_position(
         DayPhase::Daytime
     };
 
-    let dir = Vec3::new(elev.cos() * az.sin(), elev.sin(), -elev.cos() * az.cos()).normalize_or_zero();
+    let dir =
+        Vec3::new(elev.cos() * az.sin(), elev.sin(), -elev.cos() * az.cos()).normalize_or_zero();
     SolarPosition {
         elevation_deg: elev_deg,
         azimuth_deg: az.to_degrees(),
@@ -361,7 +381,12 @@ impl WeatherFront {
 
     /// Smooth `0.0..=1.0` blend weight of this moving front at `world_pos`.
     pub fn weight_at(&self, world_pos: Vec3) -> f32 {
-        let d = Vec3::new(self.position[0] - world_pos.x, 0.0, self.position[2] - world_pos.z).length();
+        let d = Vec3::new(
+            self.position[0] - world_pos.x,
+            0.0,
+            self.position[2] - world_pos.z,
+        )
+        .length();
         if d <= self.radius_m {
             1.0
         } else if d >= self.radius_m + self.falloff_m.max(1.0) {
@@ -421,8 +446,26 @@ impl WorldEnvironmentDirector {
             snowline_altitude_m: 1500.0,
             fronts: Vec::new(),
             celestials: vec![
-                CelestialBody { name: "Sun".into(), is_sun: true, orbital_period_days: 365.25, phase_offset: 0.0, color: [1.0, 0.95, 0.85], intensity: 1.0, apparent_radius_deg: 0.53, casts_shadows: true },
-                CelestialBody { name: "Moon".into(), is_sun: false, orbital_period_days: 29.53, phase_offset: 0.25, color: [0.75, 0.82, 1.0], intensity: 0.18, apparent_radius_deg: 0.52, casts_shadows: false },
+                CelestialBody {
+                    name: "Sun".into(),
+                    is_sun: true,
+                    orbital_period_days: 365.25,
+                    phase_offset: 0.0,
+                    color: [1.0, 0.95, 0.85],
+                    intensity: 1.0,
+                    apparent_radius_deg: 0.53,
+                    casts_shadows: true,
+                },
+                CelestialBody {
+                    name: "Moon".into(),
+                    is_sun: false,
+                    orbital_period_days: 29.53,
+                    phase_offset: 0.25,
+                    color: [0.75, 0.82, 1.0],
+                    intensity: 0.18,
+                    apparent_radius_deg: 0.52,
+                    casts_shadows: false,
+                },
             ],
             accessibility: EnvironmentAccessibility::default(),
         }
@@ -504,15 +547,36 @@ mod tests {
         let palermo_noon = compute_solar_position(38.12, 172, 365, 0.5, 23.44);
         assert!(palermo_noon.elevation_deg > 65.0 && palermo_noon.phase == DayPhase::Daytime);
         let arctic_midnight = compute_solar_position(78.0, 172, 365, 0.0, 23.44);
-        assert!(arctic_midnight.elevation_deg > 0.0, "Arctic summer solstice must exhibit Midnight Sun");
+        assert!(
+            arctic_midnight.elevation_deg > 0.0,
+            "Arctic summer solstice must exhibit Midnight Sun"
+        );
 
         // Demo 6: Fantasy 30h calendar with 2 red moons & 5 seasons
         let mut fantasy = WorldClock::new(CalendarConfig::fantasy_custom(), 1000, 1, 1, 29.0);
         fantasy.advance_hours(2.0);
         assert_eq!(fantasy.day_of_month, 2);
         assert!((fantasy.hour_of_day - 1.0).abs() < 1e-4);
-        let red_moon_a = CelestialBody { name: "CrimsonA".into(), is_sun: false, orbital_period_days: 14.0, phase_offset: 0.0, color: [1.0, 0.2, 0.2], intensity: 0.3, apparent_radius_deg: 1.5, casts_shadows: false };
-        let red_moon_b = CelestialBody { name: "CrimsonB".into(), is_sun: false, orbital_period_days: 40.0, phase_offset: 0.5, color: [0.9, 0.1, 0.3], intensity: 0.2, apparent_radius_deg: 0.9, casts_shadows: false };
+        let red_moon_a = CelestialBody {
+            name: "CrimsonA".into(),
+            is_sun: false,
+            orbital_period_days: 14.0,
+            phase_offset: 0.0,
+            color: [1.0, 0.2, 0.2],
+            intensity: 0.3,
+            apparent_radius_deg: 1.5,
+            casts_shadows: false,
+        };
+        let red_moon_b = CelestialBody {
+            name: "CrimsonB".into(),
+            is_sun: false,
+            orbital_period_days: 40.0,
+            phase_offset: 0.5,
+            color: [0.9, 0.1, 0.3],
+            intensity: 0.2,
+            apparent_radius_deg: 0.9,
+            casts_shadows: false,
+        };
         assert!((compute_moon_phase(7.0, &red_moon_a) - 0.5).abs() < 1e-4);
         assert!(compute_moon_phase(7.0, &red_moon_b) > 0.6);
     }
@@ -536,13 +600,19 @@ mod tests {
         // Advance 50 seconds -> storm front moves +1000m right over the city!
         dir.tick(50.0);
         let city_w = dir.sample_weather_at(Vec3::ZERO);
-        assert!(city_w.rain_intensity > 0.85, "Approaching storm front must drench city");
+        assert!(
+            city_w.rain_intensity > 0.85,
+            "Approaching storm front must drench city"
+        );
         assert_eq!(city_w.snow_intensity, 0.0);
 
         // Same storm at mountain peak (y = 1800m >= 1500m snowline) -> converts rain into SNOW!
         let mtn_w = dir.sample_weather_at(Vec3::new(0.0, 1800.0, 0.0));
         assert_eq!(mtn_w.rain_intensity, 0.0);
-        assert!(mtn_w.snow_intensity > 0.85, "Precipitation above 1500m must fall as snow");
+        assert!(
+            mtn_w.snow_intensity > 0.85,
+            "Precipitation above 1500m must fall as snow"
+        );
 
         // Persistence roundtrip (§36)
         let saved = serde_json::to_string(&dir).unwrap();
@@ -564,10 +634,20 @@ mod tests {
         let t0 = Instant::now();
         let mut accum = 0.0f32;
         for i in 0..10_000 {
-            accum += dir.sample_weather_at(Vec3::new((i % 200) as f32 * 10.0, (i % 20) as f32 * 100.0, 0.0)).rain_intensity;
+            accum += dir
+                .sample_weather_at(Vec3::new(
+                    (i % 200) as f32 * 10.0,
+                    (i % 20) as f32 * 100.0,
+                    0.0,
+                ))
+                .rain_intensity;
         }
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
         assert!(accum.is_finite());
-        assert!(ms < 50.0, "10,000 localized weather samples over 20 fronts took {:.2}ms", ms);
+        assert!(
+            ms < 50.0,
+            "10,000 localized weather samples over 20 fronts took {:.2}ms",
+            ms
+        );
     }
 }

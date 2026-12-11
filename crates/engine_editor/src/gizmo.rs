@@ -252,8 +252,18 @@ pub fn apply_gizmo_drag_ex(
                 _ => None,
             };
             if let Some(normal) = plane_normal {
-                let (o1, d1) = camera.screen_ray(prev_mouse.x - vp.left(), prev_mouse.y - vp.top(), vp.width(), vp.height());
-                let (o2, d2) = camera.screen_ray(curr_mouse.x - vp.left(), curr_mouse.y - vp.top(), vp.width(), vp.height());
+                let (o1, d1) = camera.screen_ray(
+                    prev_mouse.x - vp.left(),
+                    prev_mouse.y - vp.top(),
+                    vp.width(),
+                    vp.height(),
+                );
+                let (o2, d2) = camera.screen_ray(
+                    curr_mouse.x - vp.left(),
+                    curr_mouse.y - vp.top(),
+                    vp.width(),
+                    vp.height(),
+                );
                 if let (Some(h1), Some(h2)) = (
                     ray_plane_intersect(o1, d1, *position, normal),
                     ray_plane_intersect(o2, d2, *position, normal),
@@ -292,7 +302,9 @@ pub fn apply_gizmo_drag_ex(
                 GizmoHandle::CenterFree => cam_fwd,
             };
             // Real circular angular drag around the projected 3D gizmo center!
-            let angle = if let Some([ox, oy]) = camera.project_to_screen(*position, vp.width(), vp.height()) {
+            let angle = if let Some([ox, oy]) =
+                camera.project_to_screen(*position, vp.width(), vp.height())
+            {
                 let center = Pos2::new(vp.left() + ox, vp.top() + oy);
                 let v0 = prev_mouse - center;
                 let v1 = curr_mouse - center;
@@ -367,9 +379,24 @@ pub fn draw_gizmo(
     let p_min = s * 0.22;
     let p_max = s * 0.56;
     let planes = [
-        (Vec3::X, Vec3::Y, GizmoHandle::PlaneXY, Color32::from_rgba_unmultiplied(235, 200, 50, 95)),
-        (Vec3::X, Vec3::Z, GizmoHandle::PlaneXZ, Color32::from_rgba_unmultiplied(70, 210, 190, 95)),
-        (Vec3::Y, Vec3::Z, GizmoHandle::PlaneYZ, Color32::from_rgba_unmultiplied(150, 110, 240, 95)),
+        (
+            Vec3::X,
+            Vec3::Y,
+            GizmoHandle::PlaneXY,
+            Color32::from_rgba_unmultiplied(235, 200, 50, 95),
+        ),
+        (
+            Vec3::X,
+            Vec3::Z,
+            GizmoHandle::PlaneXZ,
+            Color32::from_rgba_unmultiplied(70, 210, 190, 95),
+        ),
+        (
+            Vec3::Y,
+            Vec3::Z,
+            GizmoHandle::PlaneYZ,
+            Color32::from_rgba_unmultiplied(150, 110, 240, 95),
+        ),
     ];
     for (u, v, handle, fill) in planes {
         if let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
@@ -387,7 +414,14 @@ pub fn draw_gizmo(
             painter.add(Shape::convex_polygon(
                 vec![p0, p1, p2, p3],
                 fcol,
-                Stroke::new(1.2_f32, if is_act { Color32::WHITE } else { Color32::from_rgba_unmultiplied(255, 255, 255, 110) }),
+                Stroke::new(
+                    1.2_f32,
+                    if is_act {
+                        Color32::WHITE
+                    } else {
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 110)
+                    },
+                ),
             ));
         }
     }
@@ -400,11 +434,19 @@ pub fn draw_gizmo(
     ];
     for (dir, handle, col, lbl) in axes {
         if let Some(end) = proj(pos + dir) {
-            let draw_col = if active == Some(handle) { Color32::YELLOW } else { col };
+            let draw_col = if active == Some(handle) {
+                Color32::YELLOW
+            } else {
+                col
+            };
             painter.line_segment([origin, end], Stroke::new(3.0_f32, draw_col));
             match tool {
                 GizmoTool::Scale => {
-                    painter.rect_filled(Rect::from_center_size(end, egui::vec2(9.0, 9.0)), 1.5, draw_col);
+                    painter.rect_filled(
+                        Rect::from_center_size(end, egui::vec2(9.0, 9.0)),
+                        1.5,
+                        draw_col,
+                    );
                 }
                 _ => {
                     painter.circle_filled(end, 5.5, draw_col);
@@ -426,7 +468,11 @@ pub fn draw_gizmo(
     } else {
         Color32::WHITE
     };
-    painter.circle_filled(origin, 5.5, Color32::from_rgba_unmultiplied(25, 28, 34, 210));
+    painter.circle_filled(
+        origin,
+        5.5,
+        Color32::from_rgba_unmultiplied(25, 28, 34, 210),
+    );
     painter.circle_stroke(origin, 6.0, Stroke::new(1.8_f32, center_col));
 
     // 4. Live coordinate HUD badge while dragging
@@ -441,7 +487,11 @@ pub fn draw_gizmo(
             pos.z
         );
         let bg_rect = Rect::from_min_size(badge_pos, egui::vec2(215.0, 22.0));
-        painter.rect_filled(bg_rect, 4.0, Color32::from_rgba_unmultiplied(15, 16, 20, 230));
+        painter.rect_filled(
+            bg_rect,
+            4.0,
+            Color32::from_rgba_unmultiplied(15, 16, 20, 230),
+        );
         painter.rect_stroke(bg_rect, 4.0, Stroke::new(1.0_f32, theme::UE5_ACCENT));
         painter.text(
             bg_rect.center(),
@@ -495,8 +545,17 @@ pub fn draw_gizmo_ex(
         let segs = 48;
         for (u, v, handle, col, lbl) in rings {
             let is_act = active == Some(handle);
-            let base_col = if is_act { Color32::from_rgb(255, 226, 68) } else { col };
-            let back_col = Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), if is_act { 175 } else { 88 });
+            let base_col = if is_act {
+                Color32::from_rgb(255, 226, 68)
+            } else {
+                col
+            };
+            let back_col = Color32::from_rgba_unmultiplied(
+                base_col.r(),
+                base_col.g(),
+                base_col.b(),
+                if is_act { 175 } else { 88 },
+            );
             let mut prev: Option<(Pos2, bool)> = None;
             let mut label_pt: Option<Pos2> = None;
             let mut best_front = f32::NEG_INFINITY;
@@ -510,13 +569,20 @@ pub fn draw_gizmo_ex(
                 if let (Some((p0, f0)), Some(p1)) = (prev, cur) {
                     let front = f0 || is_front;
                     let stroke_w = if is_act {
-                        if front { 3.8_f32 } else { 2.2_f32 }
+                        if front {
+                            3.8_f32
+                        } else {
+                            2.2_f32
+                        }
                     } else if front {
                         2.8_f32
                     } else {
                         1.4_f32
                     };
-                    painter.line_segment([p0, p1], Stroke::new(stroke_w, if front { base_col } else { back_col }));
+                    painter.line_segment(
+                        [p0, p1],
+                        Stroke::new(stroke_w, if front { base_col } else { back_col }),
+                    );
                 }
                 if let Some(sp) = cur {
                     if facing > best_front {
@@ -538,8 +604,16 @@ pub fn draw_gizmo_ex(
         }
 
         // Subtle center pivot dot
-        painter.circle_filled(origin, 3.6, Color32::from_rgba_unmultiplied(24, 28, 36, 220));
-        painter.circle_stroke(origin, 4.2, Stroke::new(1.4_f32, Color32::from_rgb(215, 220, 230)));
+        painter.circle_filled(
+            origin,
+            3.6,
+            Color32::from_rgba_unmultiplied(24, 28, 36, 220),
+        );
+        painter.circle_stroke(
+            origin,
+            4.2,
+            Stroke::new(1.4_f32, Color32::from_rgb(215, 220, 230)),
+        );
 
         // Live Euler Rotation HUD badge while dragging
         if let Some(h) = active {
@@ -553,7 +627,11 @@ pub fn draw_gizmo_ex(
                 roll.to_degrees(),
             );
             let bg_rect = Rect::from_min_size(badge_pos, egui::vec2(236.0, 22.0));
-            painter.rect_filled(bg_rect, 4.0, Color32::from_rgba_unmultiplied(15, 16, 20, 235));
+            painter.rect_filled(
+                bg_rect,
+                4.0,
+                Color32::from_rgba_unmultiplied(15, 16, 20, 235),
+            );
             painter.rect_stroke(bg_rect, 4.0, Stroke::new(1.0_f32, theme::UE5_ACCENT));
             painter.text(
                 bg_rect.center(),

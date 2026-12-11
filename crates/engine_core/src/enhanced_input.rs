@@ -126,23 +126,108 @@ impl InputActionValue {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InputKey {
     // Keyboard (Full A-Z, 0-9, Navigation, Modifiers, F1-F12)
-    KeyA, KeyB, KeyC, KeyD, KeyE, KeyF, KeyG, KeyH, KeyI, KeyJ, KeyK, KeyL, KeyM,
-    KeyN, KeyO, KeyP, KeyQ, KeyR, KeyS, KeyT, KeyU, KeyV, KeyW, KeyX, KeyY, KeyZ,
-    Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
-    Space, Enter, Escape, Tab, Backspace, Delete, Insert, Home, End, PageUp, PageDown,
-    ShiftLeft, ShiftRight, ControlLeft, ControlRight, AltLeft, AltRight,
-    ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
-    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    KeyA,
+    KeyB,
+    KeyC,
+    KeyD,
+    KeyE,
+    KeyF,
+    KeyG,
+    KeyH,
+    KeyI,
+    KeyJ,
+    KeyK,
+    KeyL,
+    KeyM,
+    KeyN,
+    KeyO,
+    KeyP,
+    KeyQ,
+    KeyR,
+    KeyS,
+    KeyT,
+    KeyU,
+    KeyV,
+    KeyW,
+    KeyX,
+    KeyY,
+    KeyZ,
+    Digit0,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
+    Space,
+    Enter,
+    Escape,
+    Tab,
+    Backspace,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    ShiftLeft,
+    ShiftRight,
+    ControlLeft,
+    ControlRight,
+    AltLeft,
+    AltRight,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
     // Mouse
-    MouseLeft, MouseRight, MouseMiddle, MouseX1, MouseX2,
-    MouseAxisX, MouseAxisY, MouseAxis2D, MouseWheel,
+    MouseLeft,
+    MouseRight,
+    MouseMiddle,
+    MouseX1,
+    MouseX2,
+    MouseAxisX,
+    MouseAxisY,
+    MouseAxis2D,
+    MouseWheel,
     // Gamepad
-    GamepadA, GamepadB, GamepadX, GamepadY,
-    GamepadLB, GamepadRB, GamepadLT, GamepadRT,
-    GamepadStart, GamepadBack, GamepadLStickBtn, GamepadRStickBtn,
-    GamepadDPadUp, GamepadDPadDown, GamepadDPadLeft, GamepadDPadRight,
-    GamepadLeftStickX, GamepadLeftStickY, GamepadLeftStick2D,
-    GamepadRightStickX, GamepadRightStickY, GamepadRightStick2D,
+    GamepadA,
+    GamepadB,
+    GamepadX,
+    GamepadY,
+    GamepadLB,
+    GamepadRB,
+    GamepadLT,
+    GamepadRT,
+    GamepadStart,
+    GamepadBack,
+    GamepadLStickBtn,
+    GamepadRStickBtn,
+    GamepadDPadUp,
+    GamepadDPadDown,
+    GamepadDPadLeft,
+    GamepadDPadRight,
+    GamepadLeftStickX,
+    GamepadLeftStickY,
+    GamepadLeftStick2D,
+    GamepadRightStickX,
+    GamepadRightStickY,
+    GamepadRightStick2D,
     // Virtual / UI / AI / Test
     Virtual(String),
 }
@@ -159,15 +244,32 @@ impl InputKey {
         let trimmed = name.trim();
         let lower = trimmed.to_ascii_lowercase();
         match lower.as_str() {
-            "a" | "keya" => Self::KeyA, "b" | "keyb" => Self::KeyB, "c" | "keyc" => Self::KeyC,
-            "d" | "keyd" => Self::KeyD, "e" | "keye" => Self::KeyE, "f" | "keyf" => Self::KeyF,
-            "g" | "keyg" => Self::KeyG, "h" | "keyh" => Self::KeyH, "i" | "keyi" => Self::KeyI,
-            "j" | "keyj" => Self::KeyJ, "k" | "keyk" => Self::KeyK, "l" | "keyl" => Self::KeyL,
-            "m" | "keym" => Self::KeyM, "n" | "keyn" => Self::KeyN, "o" | "keyo" => Self::KeyO,
-            "p" | "keyp" => Self::KeyP, "q" | "keyq" => Self::KeyQ, "r" | "keyr" => Self::KeyR,
-            "s" | "keys" => Self::KeyS, "t" | "keyt" => Self::KeyT, "u" | "keyu" => Self::KeyU,
-            "v" | "keyv" => Self::KeyV, "w" | "keyw" => Self::KeyW, "x" | "keyx" => Self::KeyX,
-            "y" | "keyy" => Self::KeyY, "z" | "keyz" => Self::KeyZ,
+            "a" | "keya" => Self::KeyA,
+            "b" | "keyb" => Self::KeyB,
+            "c" | "keyc" => Self::KeyC,
+            "d" | "keyd" => Self::KeyD,
+            "e" | "keye" => Self::KeyE,
+            "f" | "keyf" => Self::KeyF,
+            "g" | "keyg" => Self::KeyG,
+            "h" | "keyh" => Self::KeyH,
+            "i" | "keyi" => Self::KeyI,
+            "j" | "keyj" => Self::KeyJ,
+            "k" | "keyk" => Self::KeyK,
+            "l" | "keyl" => Self::KeyL,
+            "m" | "keym" => Self::KeyM,
+            "n" | "keyn" => Self::KeyN,
+            "o" | "keyo" => Self::KeyO,
+            "p" | "keyp" => Self::KeyP,
+            "q" | "keyq" => Self::KeyQ,
+            "r" | "keyr" => Self::KeyR,
+            "s" | "keys" => Self::KeyS,
+            "t" | "keyt" => Self::KeyT,
+            "u" | "keyu" => Self::KeyU,
+            "v" | "keyv" => Self::KeyV,
+            "w" | "keyw" => Self::KeyW,
+            "x" | "keyx" => Self::KeyX,
+            "y" | "keyy" => Self::KeyY,
+            "z" | "keyz" => Self::KeyZ,
             "0" | "digit0" => Self::Digit0,
             "1" | "digit1" => Self::Digit1,
             "2" | "digit2" => Self::Digit2,
@@ -199,9 +301,18 @@ impl InputKey {
             "down" | "arrowdown" => Self::ArrowDown,
             "left" | "arrowleft" => Self::ArrowLeft,
             "right" | "arrowright" => Self::ArrowRight,
-            "f1" => Self::F1, "f2" => Self::F2, "f3" => Self::F3, "f4" => Self::F4,
-            "f5" => Self::F5, "f6" => Self::F6, "f7" => Self::F7, "f8" => Self::F8,
-            "f9" => Self::F9, "f10" => Self::F10, "f11" => Self::F11, "f12" => Self::F12,
+            "f1" => Self::F1,
+            "f2" => Self::F2,
+            "f3" => Self::F3,
+            "f4" => Self::F4,
+            "f5" => Self::F5,
+            "f6" => Self::F6,
+            "f7" => Self::F7,
+            "f8" => Self::F8,
+            "f9" => Self::F9,
+            "f10" => Self::F10,
+            "f11" => Self::F11,
+            "f12" => Self::F12,
             "mouseleft" | "lmb" => Self::MouseLeft,
             "mouseright" | "rmb" => Self::MouseRight,
             "mousemiddle" | "mmb" => Self::MouseMiddle,
@@ -223,26 +334,106 @@ impl InputKey {
             "gamepadback" => Self::GamepadBack,
             "gamepadleftstick2d" => Self::GamepadLeftStick2D,
             "gamepadrightstick2d" => Self::GamepadRightStick2D,
-            _ => Self::Virtual(trimmed.strip_prefix("Virtual:").unwrap_or(trimmed).to_string()),
+            _ => Self::Virtual(
+                trimmed
+                    .strip_prefix("Virtual:")
+                    .unwrap_or(trimmed)
+                    .to_string(),
+            ),
         }
     }
 
     pub fn common_key_names() -> &'static [&'static str] {
         &[
-            "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ",
-            "KeyK", "KeyL", "KeyM", "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT",
-            "KeyU", "KeyV", "KeyW", "KeyX", "KeyY", "KeyZ",
-            "Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9",
-            "Space", "Enter", "Escape", "Tab", "Backspace", "Delete",
-            "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
-            "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-            "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
-            "MouseLeft", "MouseRight", "MouseMiddle", "MouseX1", "MouseX2",
-            "MouseAxisX", "MouseAxisY", "MouseAxis2D", "MouseWheel",
-            "GamepadA", "GamepadB", "GamepadX", "GamepadY", "GamepadLB", "GamepadRB",
-            "GamepadLT", "GamepadRT", "GamepadStart", "GamepadBack",
-            "GamepadDPadUp", "GamepadDPadDown", "GamepadDPadLeft", "GamepadDPadRight",
-            "GamepadLeftStick2D", "GamepadRightStick2D",
+            "KeyA",
+            "KeyB",
+            "KeyC",
+            "KeyD",
+            "KeyE",
+            "KeyF",
+            "KeyG",
+            "KeyH",
+            "KeyI",
+            "KeyJ",
+            "KeyK",
+            "KeyL",
+            "KeyM",
+            "KeyN",
+            "KeyO",
+            "KeyP",
+            "KeyQ",
+            "KeyR",
+            "KeyS",
+            "KeyT",
+            "KeyU",
+            "KeyV",
+            "KeyW",
+            "KeyX",
+            "KeyY",
+            "KeyZ",
+            "Digit0",
+            "Digit1",
+            "Digit2",
+            "Digit3",
+            "Digit4",
+            "Digit5",
+            "Digit6",
+            "Digit7",
+            "Digit8",
+            "Digit9",
+            "Space",
+            "Enter",
+            "Escape",
+            "Tab",
+            "Backspace",
+            "Delete",
+            "ShiftLeft",
+            "ShiftRight",
+            "ControlLeft",
+            "ControlRight",
+            "AltLeft",
+            "AltRight",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+            "F1",
+            "F2",
+            "F3",
+            "F4",
+            "F5",
+            "F6",
+            "F7",
+            "F8",
+            "F9",
+            "F10",
+            "F11",
+            "F12",
+            "MouseLeft",
+            "MouseRight",
+            "MouseMiddle",
+            "MouseX1",
+            "MouseX2",
+            "MouseAxisX",
+            "MouseAxisY",
+            "MouseAxis2D",
+            "MouseWheel",
+            "GamepadA",
+            "GamepadB",
+            "GamepadX",
+            "GamepadY",
+            "GamepadLB",
+            "GamepadRB",
+            "GamepadLT",
+            "GamepadRT",
+            "GamepadStart",
+            "GamepadBack",
+            "GamepadDPadUp",
+            "GamepadDPadDown",
+            "GamepadDPadLeft",
+            "GamepadDPadRight",
+            "GamepadLeftStick2D",
+            "GamepadRightStick2D",
         ]
     }
 }
@@ -284,7 +475,8 @@ impl Default for InputModifierContext {
 /// Extensible Rust trait for custom `InputModifier` implementations registered at runtime.
 pub trait InputModifierTrait: Send + Sync {
     fn name(&self) -> &str;
-    fn modify_raw(&self, current: InputActionValue, ctx: &InputModifierContext) -> InputActionValue;
+    fn modify_raw(&self, current: InputActionValue, ctx: &InputModifierContext)
+        -> InputActionValue;
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -350,7 +542,11 @@ impl InputModifier {
             }
         };
         let out_v = match self {
-            Self::DeadZone { lower_threshold, upper_threshold, kind } => {
+            Self::DeadZone {
+                lower_threshold,
+                upper_threshold,
+                kind,
+            } => {
                 let lo = lower_threshold.clamp(0.0, 0.99);
                 let hi = upper_threshold.clamp(lo + 1e-4, 1.0);
                 match kind {
@@ -569,18 +765,32 @@ impl InputTrigger {
     ) -> TriggerState {
         let mag = value.magnitude();
         match self {
-            Self::Down { actuation_threshold } => {
+            Self::Down {
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 st.was_actuated = act;
-                if act { TriggerState::Triggered } else { TriggerState::None }
+                if act {
+                    TriggerState::Triggered
+                } else {
+                    TriggerState::None
+                }
             }
-            Self::Pressed { actuation_threshold } => {
+            Self::Pressed {
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 let fired = act && !st.was_actuated;
                 st.was_actuated = act;
-                if fired { TriggerState::Triggered } else { TriggerState::None }
+                if fired {
+                    TriggerState::Triggered
+                } else {
+                    TriggerState::None
+                }
             }
-            Self::Released { actuation_threshold } => {
+            Self::Released {
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 let fired = !act && st.was_actuated;
                 st.was_actuated = act;
@@ -592,7 +802,11 @@ impl InputTrigger {
                     TriggerState::None
                 }
             }
-            Self::Hold { hold_time_threshold, is_one_shot, actuation_threshold } => {
+            Self::Hold {
+                hold_time_threshold,
+                is_one_shot,
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 if act {
                     st.held_duration += dt;
@@ -618,7 +832,10 @@ impl InputTrigger {
                     TriggerState::None
                 }
             }
-            Self::HoldAndRelease { hold_time_threshold, actuation_threshold } => {
+            Self::HoldAndRelease {
+                hold_time_threshold,
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 if act {
                     st.held_duration += dt;
@@ -628,10 +845,17 @@ impl InputTrigger {
                     let fired = st.was_actuated && st.held_duration >= *hold_time_threshold;
                     st.held_duration = 0.0;
                     st.was_actuated = false;
-                    if fired { TriggerState::Triggered } else { TriggerState::None }
+                    if fired {
+                        TriggerState::Triggered
+                    } else {
+                        TriggerState::None
+                    }
                 }
             }
-            Self::Tap { tap_release_time_threshold, actuation_threshold } => {
+            Self::Tap {
+                tap_release_time_threshold,
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 if act {
                     st.held_duration += dt;
@@ -645,10 +869,19 @@ impl InputTrigger {
                     let fired = st.was_actuated && st.held_duration <= *tap_release_time_threshold;
                     st.held_duration = 0.0;
                     st.was_actuated = false;
-                    if fired { TriggerState::Triggered } else { TriggerState::None }
+                    if fired {
+                        TriggerState::Triggered
+                    } else {
+                        TriggerState::None
+                    }
                 }
             }
-            Self::Pulse { interval, trigger_limit, trigger_on_start, actuation_threshold } => {
+            Self::Pulse {
+                interval,
+                trigger_limit,
+                trigger_on_start,
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 if !act {
                     st.was_actuated = false;
@@ -705,7 +938,10 @@ impl InputTrigger {
                     TriggerState::None
                 }
             }
-            Self::DoubleTap { max_interval, actuation_threshold } => {
+            Self::DoubleTap {
+                max_interval,
+                actuation_threshold,
+            } => {
                 let act = mag >= *actuation_threshold;
                 let just_pressed = act && !st.was_actuated;
                 st.was_actuated = act;
@@ -866,8 +1102,13 @@ impl InputMappingContext {
         }
     }
 
-    pub fn map(&mut self, action_name: impl Into<String>, key: InputKey) -> &mut InputActionMapping {
-        self.mappings.push(InputActionMapping::new(action_name, key));
+    pub fn map(
+        &mut self,
+        action_name: impl Into<String>,
+        key: InputKey,
+    ) -> &mut InputActionMapping {
+        self.mappings
+            .push(InputActionMapping::new(action_name, key));
         self.mappings.last_mut().unwrap()
     }
 }
@@ -998,51 +1239,76 @@ impl EnhancedInputSubsystem {
 
         let mut ia_jump = InputAction::new("IA_Jump", InputValueType::Bool);
         ia_jump.description = "Salto (Space / Gamepad A)".into();
-        ia_jump.triggers.push(InputTrigger::Pressed { actuation_threshold: 0.5 });
+        ia_jump.triggers.push(InputTrigger::Pressed {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_jump);
 
         let mut ia_sprint = InputAction::new("IA_Sprint", InputValueType::Bool);
         ia_sprint.description = "Corsa / Sprint (Shift)".into();
-        ia_sprint.triggers.push(InputTrigger::Down { actuation_threshold: 0.5 });
+        ia_sprint.triggers.push(InputTrigger::Down {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_sprint);
 
         let mut ia_fire = InputAction::new("IA_Fire", InputValueType::Bool);
         ia_fire.description = "Sparo / Attacco primario (MouseLeft / RT)".into();
-        ia_fire.triggers.push(InputTrigger::Pressed { actuation_threshold: 0.5 });
+        ia_fire.triggers.push(InputTrigger::Pressed {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_fire);
 
         let mut ia_aim = InputAction::new("IA_Aim", InputValueType::Bool);
         ia_aim.description = "Mira arma (MouseRight / LT)".into();
-        ia_aim.triggers.push(InputTrigger::Down { actuation_threshold: 0.5 });
+        ia_aim.triggers.push(InputTrigger::Down {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_aim);
 
         let mut ia_interact = InputAction::new("IA_Interact", InputValueType::Bool);
         ia_interact.description = "Interazione contesto (E / F / Gamepad X)".into();
-        ia_interact.triggers.push(InputTrigger::Pressed { actuation_threshold: 0.5 });
+        ia_interact.triggers.push(InputTrigger::Pressed {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_interact);
 
         let mut ia_pause = InputAction::new("IA_Pause", InputValueType::Bool);
         ia_pause.trigger_when_paused = true;
         ia_pause.description = "Pausa / Menu (Escape / Start)".into();
-        ia_pause.triggers.push(InputTrigger::Pressed { actuation_threshold: 0.5 });
+        ia_pause.triggers.push(InputTrigger::Pressed {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(ia_pause);
 
         let mut imc_base = InputMappingContext::new("IMC_BaseGameplay");
-        imc_base.description = "Contesto gameplay base UE5 (WASD, Mouse, Jump, Sprint, Fire, Aim, Interact)".into();
+        imc_base.description =
+            "Contesto gameplay base UE5 (WASD, Mouse, Jump, Sprint, Fire, Aim, Interact)".into();
         // WASD -> Axis2D (D=+X, A=-X, W=+Y via Swizzle YXZ, S=-Y via Swizzle YXZ + Negate)
         imc_base.map("IA_Move", InputKey::KeyD);
         imc_base
             .map("IA_Move", InputKey::KeyA)
             .modifiers
-            .push(InputModifier::Negate { x: true, y: false, z: false });
+            .push(InputModifier::Negate {
+                x: true,
+                y: false,
+                z: false,
+            });
         imc_base
             .map("IA_Move", InputKey::KeyW)
             .modifiers
-            .push(InputModifier::SwizzleAxis { order: SwizzleOrder::YXZ });
+            .push(InputModifier::SwizzleAxis {
+                order: SwizzleOrder::YXZ,
+            });
         {
             let m = imc_base.map("IA_Move", InputKey::KeyS);
-            m.modifiers.push(InputModifier::SwizzleAxis { order: SwizzleOrder::YXZ });
-            m.modifiers.push(InputModifier::Negate { x: false, y: true, z: false });
+            m.modifiers.push(InputModifier::SwizzleAxis {
+                order: SwizzleOrder::YXZ,
+            });
+            m.modifiers.push(InputModifier::Negate {
+                x: false,
+                y: true,
+                z: false,
+            });
         }
         imc_base.map("IA_Move", InputKey::GamepadLeftStick2D);
         imc_base.map("IA_Look", InputKey::MouseAxis2D);
@@ -1061,7 +1327,8 @@ impl EnhancedInputSubsystem {
         sys.register_context(imc_base);
 
         let mut imc_ui = InputMappingContext::new("IMC_UI");
-        imc_ui.description = "Contesto menu & inventario (priorità alta, consuma input gameplay)".into();
+        imc_ui.description =
+            "Contesto menu & inventario (priorità alta, consuma input gameplay)".into();
         imc_ui.map("IA_Pause", InputKey::Escape);
         imc_ui.map("IA_Interact", InputKey::Enter);
         sys.register_context(imc_ui);
@@ -1084,11 +1351,13 @@ impl EnhancedInputSubsystem {
     }
 
     pub fn register_custom_modifier(&mut self, modifier: Arc<dyn InputModifierTrait>) {
-        self.custom_modifiers.insert(modifier.name().to_string(), modifier);
+        self.custom_modifiers
+            .insert(modifier.name().to_string(), modifier);
     }
 
     pub fn register_custom_trigger(&mut self, trigger: Arc<dyn InputTriggerTrait>) {
-        self.custom_triggers.insert(trigger.name().to_string(), trigger);
+        self.custom_triggers
+            .insert(trigger.name().to_string(), trigger);
     }
 
     /// UE5 `AddMappingContext(Context, Priority)`: activates or updates priority of a context.
@@ -1279,7 +1548,8 @@ impl EnhancedInputSubsystem {
                     .entry(mapping.action_name.as_str())
                     .and_modify(|c| *c += 1)
                     .or_insert(0);
-                let slot = InputRebindingProfile::make_slot_key(ctx_name, &mapping.action_name, m_idx);
+                let slot =
+                    InputRebindingProfile::make_slot_key(ctx_name, &mapping.action_name, m_idx);
                 let effective_key = self
                     .rebindings
                     .key_overrides
@@ -1333,9 +1603,17 @@ impl EnhancedInputSubsystem {
                 .actions
                 .get(name)
                 .map(|a| {
-                    if a.triggers.iter().any(|t| matches!(t, InputTrigger::Combo { .. })) {
+                    if a.triggers
+                        .iter()
+                        .any(|t| matches!(t, InputTrigger::Combo { .. }))
+                    {
                         2
-                    } else if a.triggers.iter().any(|t| matches!(t, InputTrigger::ChordAction { .. } | InputTrigger::ChordBlocker { .. })) {
+                    } else if a.triggers.iter().any(|t| {
+                        matches!(
+                            t,
+                            InputTrigger::ChordAction { .. } | InputTrigger::ChordBlocker { .. }
+                        )
+                    }) {
                         1
                     } else {
                         0
@@ -1374,11 +1652,10 @@ impl EnhancedInputSubsystem {
                 .apply(val, &mod_ctx, &self.custom_modifiers);
             }
             if let Some(&sens) = self.rebindings.sensitivity_overrides.get(&aname) {
-                val = InputModifier::Scalar { scale: [sens, sens, sens] }.apply(
-                    val,
-                    &mod_ctx,
-                    &self.custom_modifiers,
-                );
+                val = InputModifier::Scalar {
+                    scale: [sens, sens, sens],
+                }
+                .apply(val, &mod_ctx, &self.custom_modifiers);
             }
 
             // Collect effective triggers (mapping triggers + action triggers; default = Down)
@@ -1398,10 +1675,18 @@ impl EnhancedInputSubsystem {
             // Combine trigger chain (UE5 implicit/explicit semantics: all must pass if multiple)
             let mut combined = TriggerState::Triggered;
             for (i, tr) in triggers.iter().enumerate() {
-                let s = tr.evaluate(val, &mut t_states[i], dt, &self.action_states, &self.custom_triggers);
+                let s = tr.evaluate(
+                    val,
+                    &mut t_states[i],
+                    dt,
+                    &self.action_states,
+                    &self.custom_triggers,
+                );
                 combined = match (combined, s) {
                     (TriggerState::None, _) | (_, TriggerState::None) => TriggerState::None,
-                    (TriggerState::Ongoing, _) | (_, TriggerState::Ongoing) => TriggerState::Ongoing,
+                    (TriggerState::Ongoing, _) | (_, TriggerState::Ongoing) => {
+                        TriggerState::Ongoing
+                    }
                     (TriggerState::Triggered, TriggerState::Triggered) => TriggerState::Triggered,
                 };
             }
@@ -1419,21 +1704,29 @@ impl EnhancedInputSubsystem {
                 (TriggerState::Ongoing, TriggerState::Ongoing) => {
                     (TriggerEvent::Ongoing, prev.elapsed_seconds + dt, 0.0)
                 }
-                (TriggerState::Ongoing, TriggerState::Triggered) => {
-                    (TriggerEvent::Triggered, prev.elapsed_seconds + dt, prev.triggered_seconds + dt)
-                }
+                (TriggerState::Ongoing, TriggerState::Triggered) => (
+                    TriggerEvent::Triggered,
+                    prev.elapsed_seconds + dt,
+                    prev.triggered_seconds + dt,
+                ),
                 (TriggerState::Ongoing, TriggerState::None) => {
                     (TriggerEvent::Canceled, prev.elapsed_seconds, 0.0)
                 }
-                (TriggerState::Triggered, TriggerState::Triggered) => {
-                    (TriggerEvent::Triggered, prev.elapsed_seconds + dt, prev.triggered_seconds + dt)
-                }
-                (TriggerState::Triggered, TriggerState::Ongoing) => {
-                    (TriggerEvent::Ongoing, prev.elapsed_seconds + dt, prev.triggered_seconds)
-                }
-                (TriggerState::Triggered, TriggerState::None) => {
-                    (TriggerEvent::Completed, prev.elapsed_seconds, prev.triggered_seconds)
-                }
+                (TriggerState::Triggered, TriggerState::Triggered) => (
+                    TriggerEvent::Triggered,
+                    prev.elapsed_seconds + dt,
+                    prev.triggered_seconds + dt,
+                ),
+                (TriggerState::Triggered, TriggerState::Ongoing) => (
+                    TriggerEvent::Ongoing,
+                    prev.elapsed_seconds + dt,
+                    prev.triggered_seconds,
+                ),
+                (TriggerState::Triggered, TriggerState::None) => (
+                    TriggerEvent::Completed,
+                    prev.elapsed_seconds,
+                    prev.triggered_seconds,
+                ),
             };
 
             let next = ActionInstanceState {
@@ -1503,7 +1796,11 @@ mod tests {
         assert!((curved - (-0.25)).abs() < 1e-4);
 
         let world = InputModifier::ToWorldSpace
-            .apply(InputActionValue::Axis3D(Vec3::new(0.0, 1.0, 0.0)), &ctx, &empty)
+            .apply(
+                InputActionValue::Axis3D(Vec3::new(0.0, 1.0, 0.0)),
+                &ctx,
+                &empty,
+            )
             .as_vec3();
         assert!((world.x - 1.0).abs() < 1e-4 && world.z.abs() < 1e-4);
     }
@@ -1542,7 +1839,9 @@ mod tests {
 
         // ChordAction: IA_ShiftMod + IA_Ultimate
         let mut a_mod = InputAction::new("IA_ShiftMod", InputValueType::Bool);
-        a_mod.triggers.push(InputTrigger::Down { actuation_threshold: 0.5 });
+        a_mod.triggers.push(InputTrigger::Down {
+            actuation_threshold: 0.5,
+        });
         sys.register_action(a_mod);
 
         let mut a_chord = InputAction::new("IA_Ultimate", InputValueType::Bool);
@@ -1555,8 +1854,14 @@ mod tests {
         let mut a_combo = InputAction::new("IA_SecretCombo", InputValueType::Bool);
         a_combo.triggers.push(InputTrigger::Combo {
             steps: vec![
-                ComboStep { action_name: "IA_QuickDodge".into(), time_to_press_next_key: 0.5 },
-                ComboStep { action_name: "IA_Ultimate".into(), time_to_press_next_key: 0.5 },
+                ComboStep {
+                    action_name: "IA_QuickDodge".into(),
+                    time_to_press_next_key: 0.5,
+                },
+                ComboStep {
+                    action_name: "IA_Ultimate".into(),
+                    time_to_press_next_key: 0.5,
+                },
             ],
         });
         sys.register_action(a_combo);
@@ -1573,33 +1878,60 @@ mod tests {
         // Hold test: 0.3s -> Started/Ongoing, +0.3s -> Triggered once, +0.3s -> Completed (one-shot)
         sys.set_digital(InputKey::KeyE, true);
         sys.evaluate(0.3, false, mctx);
-        assert_eq!(sys.action_state("IA_Heavy").unwrap().event, TriggerEvent::Started);
+        assert_eq!(
+            sys.action_state("IA_Heavy").unwrap().event,
+            TriggerEvent::Started
+        );
         sys.evaluate(0.3, false, mctx);
-        assert_eq!(sys.action_state("IA_Heavy").unwrap().event, TriggerEvent::Triggered);
+        assert_eq!(
+            sys.action_state("IA_Heavy").unwrap().event,
+            TriggerEvent::Triggered
+        );
         sys.evaluate(0.3, false, mctx);
-        assert_eq!(sys.action_state("IA_Heavy").unwrap().event, TriggerEvent::Completed);
+        assert_eq!(
+            sys.action_state("IA_Heavy").unwrap().event,
+            TriggerEvent::Completed
+        );
         sys.set_digital(InputKey::KeyE, false);
         sys.evaluate(0.016, false, mctx);
 
         // Pulse test: start fires #1, after 0.25s fires #2, after 0.25s hits limit -> Completed
         sys.set_digital(InputKey::KeyF, true);
         sys.evaluate(0.05, false, mctx);
-        assert_eq!(sys.action_state("IA_Burst").unwrap().event, TriggerEvent::Triggered);
+        assert_eq!(
+            sys.action_state("IA_Burst").unwrap().event,
+            TriggerEvent::Triggered
+        );
         sys.evaluate(0.25, false, mctx);
-        assert_eq!(sys.action_state("IA_Burst").unwrap().event, TriggerEvent::Triggered);
+        assert_eq!(
+            sys.action_state("IA_Burst").unwrap().event,
+            TriggerEvent::Triggered
+        );
         sys.evaluate(0.25, false, mctx);
-        assert_eq!(sys.action_state("IA_Burst").unwrap().event, TriggerEvent::Completed);
+        assert_eq!(
+            sys.action_state("IA_Burst").unwrap().event,
+            TriggerEvent::Completed
+        );
         sys.set_digital(InputKey::KeyF, false);
         sys.evaluate(0.016, false, mctx);
 
         // Tap + Chord + Combo test!
         sys.set_digital(InputKey::Space, true);
         sys.evaluate(0.1, false, mctx);
-        assert_eq!(sys.action_state("IA_QuickDodge").unwrap().event, TriggerEvent::Started);
+        assert_eq!(
+            sys.action_state("IA_QuickDodge").unwrap().event,
+            TriggerEvent::Started
+        );
         sys.set_digital(InputKey::Space, false);
         sys.evaluate(0.05, false, mctx);
-        assert_eq!(sys.action_state("IA_QuickDodge").unwrap().event, TriggerEvent::Triggered);
-        assert_eq!(sys.action_state("IA_SecretCombo").unwrap().event, TriggerEvent::Started);
+        assert_eq!(
+            sys.action_state("IA_QuickDodge").unwrap().event,
+            TriggerEvent::Triggered
+        );
+        assert_eq!(
+            sys.action_state("IA_SecretCombo").unwrap().event,
+            TriggerEvent::Started
+        );
 
         // Chord fails without ShiftLeft
         sys.set_digital(InputKey::KeyR, true);
@@ -1610,7 +1942,10 @@ mod tests {
         sys.set_digital(InputKey::ShiftLeft, true);
         sys.evaluate(0.05, false, mctx);
         assert!(sys.is_action_triggered("IA_Ultimate"));
-        assert_eq!(sys.action_state("IA_SecretCombo").unwrap().event, TriggerEvent::Triggered);
+        assert_eq!(
+            sys.action_state("IA_SecretCombo").unwrap().event,
+            TriggerEvent::Triggered
+        );
     }
 
     #[test]
@@ -1626,19 +1961,27 @@ mod tests {
         sys.rebind_action_key("IMC_BaseGameplay", "IA_Jump", 0, InputKey::KeyG);
         sys.set_digital(InputKey::Space, true);
         sys.evaluate(0.016, false, mctx);
-        assert!(!sys.is_action_triggered("IA_Jump"), "Space should no longer trigger rebound IA_Jump");
+        assert!(
+            !sys.is_action_triggered("IA_Jump"),
+            "Space should no longer trigger rebound IA_Jump"
+        );
         sys.set_digital(InputKey::Space, false);
 
         sys.set_digital(InputKey::KeyG, true);
         sys.evaluate(0.016, false, mctx);
-        assert!(sys.is_action_triggered("IA_Jump"), "Rebound KeyG must trigger IA_Jump");
+        assert!(
+            sys.is_action_triggered("IA_Jump"),
+            "Rebound KeyG must trigger IA_Jump"
+        );
     }
 
     #[test]
     fn entering_pause_does_not_dispatch_a_phantom_release() {
         let mut input = EnhancedInputSubsystem::default();
         let mut release = InputAction::new("Release", InputValueType::Bool);
-        release.triggers.push(InputTrigger::Released { actuation_threshold: 0.5 });
+        release.triggers.push(InputTrigger::Released {
+            actuation_threshold: 0.5,
+        });
         input.register_action(release);
         let mut pause = InputAction::new("Pause", InputValueType::Bool);
         pause.trigger_when_paused = true;
@@ -1658,8 +2001,14 @@ mod tests {
         input.set_digital(InputKey::Escape, true);
         let events = input.evaluate(0.016, true, modifiers);
         assert_eq!(
-            events.iter().map(|event| (event.action_name.as_str(), event.event)).collect::<Vec<_>>(),
-            [("Pause", TriggerEvent::Started), ("Pause", TriggerEvent::Triggered)]
+            events
+                .iter()
+                .map(|event| (event.action_name.as_str(), event.event))
+                .collect::<Vec<_>>(),
+            [
+                ("Pause", TriggerEvent::Started),
+                ("Pause", TriggerEvent::Triggered)
+            ]
         );
         assert!(input.action_state("Release").is_none());
     }

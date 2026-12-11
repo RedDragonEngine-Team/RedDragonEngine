@@ -8,8 +8,8 @@
 //!   generating exact `dirty_gpu_slots` for partial SSBO upload!
 //! - Full rebuilds (initial load / scene switch / bulk spawn): caches per-mesh local AABB once per unique mesh name.
 
-use crate::gpu_driven::GpuInstanceRecord;
 use super::gpu_driven_pass::{GpuLodDraw, GpuObjectData};
+use crate::gpu_driven::GpuInstanceRecord;
 use ash::vk;
 use engine_core::world::EntityId;
 use glam::{Mat4, Vec3};
@@ -61,7 +61,10 @@ pub(super) struct FrameEnvironment {
 }
 
 impl PersistentLightScene {
-    pub(super) fn environment(&self, defaults: &crate::view_mode::RenderSettings) -> FrameEnvironment {
+    pub(super) fn environment(
+        &self,
+        defaults: &crate::view_mode::RenderSettings,
+    ) -> FrameEnvironment {
         let mut environment = FrameEnvironment {
             sun_direction: defaults.sun_direction,
             sun_color: defaults.sun_color,
@@ -276,7 +279,12 @@ impl RenderSceneCache {
     ) {
         self.gpu_instances.push(GpuInstanceRecord {
             model_cols: model.to_cols_array_2d(),
-            bound_sphere: [world_center[0], world_center[1], world_center[2], world_radius],
+            bound_sphere: [
+                world_center[0],
+                world_center[1],
+                world_center[2],
+                world_radius,
+            ],
             lod_distances: [20.0, 50.0, 120.0, 300.0],
             mesh_id: mesh_id.0,
             material_id: material_id.0,

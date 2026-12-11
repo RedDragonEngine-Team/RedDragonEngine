@@ -240,7 +240,8 @@ impl Default for RenderSettings {
             rt_enabled: false,
             anti_tiling_enabled: true,
             rtx_production_mode: crate::vulkan_renderer::rtx_production::RtxProductionMode::Raster,
-            rtx_ray_budget: crate::vulkan_renderer::rtx_production::RayBudgetPreset::Performance1Spp,
+            rtx_ray_budget:
+                crate::vulkan_renderer::rtx_production::RayBudgetPreset::Performance1Spp,
             rtx_temporal_denoise: true,
             rtx_height_fog_enabled: false,
             hdri_rotation_deg: 0.0,
@@ -286,13 +287,27 @@ impl RenderSettings {
 
     pub fn ablation_bitmask(&self) -> u32 {
         let mut mask = 0u32;
-        if self.normal_maps_enabled { mask |= 1 << 0; }
-        if self.contact_shadows_enabled { mask |= 1 << 1; }
-        if self.ssr_enabled && self.raster_detail.reflections { mask |= 1 << 2; }
-        if self.gi_enabled { mask |= 1 << 3; }
-        if self.rt_enabled { mask |= 1 << 4; }
-        if self.anti_tiling_enabled { mask |= 1 << 5; }
-        if self.show_editor_floor_grid && !self.photometric_calibration_mode { mask |= 1 << 6; }
+        if self.normal_maps_enabled {
+            mask |= 1 << 0;
+        }
+        if self.contact_shadows_enabled {
+            mask |= 1 << 1;
+        }
+        if self.ssr_enabled && self.raster_detail.reflections {
+            mask |= 1 << 2;
+        }
+        if self.gi_enabled {
+            mask |= 1 << 3;
+        }
+        if self.rt_enabled {
+            mask |= 1 << 4;
+        }
+        if self.anti_tiling_enabled {
+            mask |= 1 << 5;
+        }
+        if self.show_editor_floor_grid && !self.photometric_calibration_mode {
+            mask |= 1 << 6;
+        }
         mask
     }
     pub fn apply_video_effects(&mut self, effects: &VideoEffects) {
@@ -322,10 +337,18 @@ impl RenderSettings {
     }
 }
 
-fn default_one() -> f32 { 1.0 }
-fn default_ao() -> f32 { 0.65 }
-fn default_fog() -> f32 { 0.008 }
-fn default_true() -> bool { true }
+fn default_one() -> f32 {
+    1.0
+}
+fn default_ao() -> f32 {
+    0.65
+}
+fn default_fog() -> f32 {
+    0.008
+}
+fn default_true() -> bool {
+    true
+}
 
 #[cfg(test)]
 mod tests {
@@ -335,7 +358,10 @@ mod tests {
     fn rtx_height_fog_is_opt_in_for_saved_projects() {
         let mut render = RenderSettings::default();
         for (json, enabled) in [
-            (r#"{"fog_density":0.022,"rtx_height_fog_enabled":true}"#, true),
+            (
+                r#"{"fog_density":0.022,"rtx_height_fog_enabled":true}"#,
+                true,
+            ),
             (r#"{"fog_density":0.022}"#, false),
         ] {
             let project: EngineSettings = serde_json::from_str(json).unwrap();

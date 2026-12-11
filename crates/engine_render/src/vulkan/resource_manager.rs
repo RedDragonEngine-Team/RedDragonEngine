@@ -8,17 +8,28 @@
 
 use anyhow::{Context, Result};
 use ash::vk;
-use gpu_allocator::vulkan::{Allocation, AllocationCreateDesc, AllocationScheme, Allocator, AllocatorCreateDesc};
+use gpu_allocator::vulkan::{
+    Allocation, AllocationCreateDesc, AllocationScheme, Allocator, AllocatorCreateDesc,
+};
 use gpu_allocator::MemoryLocation;
 
-/// Makes preceding mesh copies visible to vertex and index fetches on this graphics queue.
+/// Makes preceding staging copies visible to vertex/index fetches, compute shaders, and AS builds.
 pub(super) unsafe fn mesh_transfer_barrier(device: &ash::Device, cmd: vk::CommandBuffer) {
     let barriers = [vk::MemoryBarrier::default()
         .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-        .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::INDEX_READ)];
+        .dst_access_mask(
+            vk::AccessFlags::VERTEX_ATTRIBUTE_READ
+                | vk::AccessFlags::INDEX_READ
+                | vk::AccessFlags::SHADER_READ,
+        )];
     device.cmd_pipeline_barrier(
-        cmd, vk::PipelineStageFlags::TRANSFER, vk::PipelineStageFlags::VERTEX_INPUT,
-        vk::DependencyFlags::empty(), &barriers, &[], &[],
+        cmd,
+        vk::PipelineStageFlags::TRANSFER,
+        vk::PipelineStageFlags::VERTEX_INPUT | vk::PipelineStageFlags::COMPUTE_SHADER,
+        vk::DependencyFlags::empty(),
+        &barriers,
+        &[],
+        &[],
     );
 }
 
@@ -157,11 +168,13 @@ impl VulkanMemoryManager {
         bytes: &[u8],
         usage: vk::BufferUsageFlags,
     ) -> Result<AllocatedBuffer> {
-        let size = (bytes.len() as vk::DeviceSize).max(16);
+        let zero_pad = [0u8; 16];
+        let src_bytes: &[u8] = if bytes.is_empty() { &zero_pad } else { bytes };
+        let size = (src_bytes.len() as vk::DeviceSize).max(16);
         let staging = self.create_host_buffer(
             device,
             "staging_upload",
-            bytes,
+            src_bytes,
             vk::BufferUsageFlags::TRANSFER_SRC,
         )?;
 
@@ -195,9 +208,13 @@ impl VulkanMemoryManager {
         )?[0];
         device.begin_command_buffer(
             cmd,
-            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
-        let region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(bytes.len() as vk::DeviceSize)];
+        let region = [vk::BufferCopy::default()
+            .src_offset(0)
+            .dst_offset(0)
+            .size(src_bytes.len() as vk::DeviceSize)];
         device.cmd_copy_buffer(cmd, staging.buffer, buffer, &region);
         mesh_transfer_barrier(device, cmd);
         device.end_command_buffer(cmd)?;
@@ -290,7 +307,11 @@ impl VulkanMemoryManager {
             vk::BufferUsageFlags::TRANSFER_SRC,
         )?;
 
-        let alloc_gpu_buf = |mgr: &mut Self, name: &str, size: vk::DeviceSize, usage: vk::BufferUsageFlags| -> Result<AllocatedBuffer> {
+        let alloc_gpu_buf = |mgr: &mut Self,
+                             name: &str,
+                             size: vk::DeviceSize,
+                             usage: vk::BufferUsageFlags|
+         -> Result<AllocatedBuffer> {
             let buffer = device.create_buffer(
                 &vk::BufferCreateInfo::default()
                     .size(size)
@@ -333,10 +354,17 @@ impl VulkanMemoryManager {
         )?[0];
         device.begin_command_buffer(
             cmd,
-            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
-        let vb_region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(vb_bytes.len() as vk::DeviceSize)];
-        let ib_region = [vk::BufferCopy::default().src_offset(0).dst_offset(0).size(ib_bytes.len() as vk::DeviceSize)];
+        let vb_region = [vk::BufferCopy::default()
+            .src_offset(0)
+            .dst_offset(0)
+            .size(vb_bytes.len() as vk::DeviceSize)];
+        let ib_region = [vk::BufferCopy::default()
+            .src_offset(0)
+            .dst_offset(0)
+            .size(ib_bytes.len() as vk::DeviceSize)];
         device.cmd_copy_buffer(cmd, staging_vb.buffer, gpu_vb.buffer, &vb_region);
         device.cmd_copy_buffer(cmd, staging_ib.buffer, gpu_ib.buffer, &ib_region);
         mesh_transfer_barrier(device, cmd);
@@ -409,12 +437,22 @@ impl VulkanMemoryManager {
         srgb: bool,
     ) -> Result<AllocatedImage> {
         let vk_format = match tex.format {
-            engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb if srgb => vk::Format::BC1_RGBA_SRGB_BLOCK,
+            engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb if srgb => {
+                vk::Format::BC1_RGBA_SRGB_BLOCK
+            }
             engine_assets::texture_bcn::BcnFormat::Bc1RgbaSrgb => vk::Format::BC1_RGBA_UNORM_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc4Unorm => vk::Format::BC4_UNORM_BLOCK,
             engine_assets::texture_bcn::BcnFormat::Bc5Unorm => vk::Format::BC5_UNORM_BLOCK,
         };
-        self.create_sampled_mip_image(device, command_pool, queue, name, [tex.width, tex.height], vk_format, &tex.mips)
+        self.create_sampled_mip_image(
+            device,
+            command_pool,
+            queue,
+            name,
+            [tex.width, tex.height],
+            vk_format,
+            &tex.mips,
+        )
     }
 
     /// Uploads a complete CPU-generated mip chain, including uncompressed RGBA8.
@@ -446,7 +484,11 @@ impl VulkanMemoryManager {
                             .base_array_layer(0)
                             .layer_count(1),
                     )
-                    .image_extent(vk::Extent3D { width: mw, height: mh, depth: 1 }),
+                    .image_extent(vk::Extent3D {
+                        width: mw,
+                        height: mh,
+                        depth: 1,
+                    }),
             );
         }
 
@@ -461,7 +503,11 @@ impl VulkanMemoryManager {
             &vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(vk_format)
-                .extent(vk::Extent3D { width, height, depth: 1 })
+                .extent(vk::Extent3D {
+                    width,
+                    height,
+                    depth: 1,
+                })
                 .mip_levels(mip_levels)
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
@@ -499,7 +545,8 @@ impl VulkanMemoryManager {
         )?[0];
         device.begin_command_buffer(
             cmd,
-            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
         let full_range = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -613,7 +660,11 @@ impl VulkanMemoryManager {
     }
 
     /// Immediately destroys an `AllocatedImage` and returns its sub-allocation to `gpu-allocator`.
-    pub(crate) unsafe fn free_image_immediate(&mut self, device: &ash::Device, mut img: AllocatedImage) {
+    pub(crate) unsafe fn free_image_immediate(
+        &mut self,
+        device: &ash::Device,
+        mut img: AllocatedImage,
+    ) {
         if img.view != vk::ImageView::null() {
             device.destroy_image_view(img.view, None);
         }
@@ -633,7 +684,11 @@ impl VulkanMemoryManager {
     }
 
     /// Immediately destroys a buffer and returns its sub-allocation to `gpu-allocator`.
-    pub(crate) unsafe fn free_buffer_immediate(&mut self, device: &ash::Device, mut buf: AllocatedBuffer) {
+    pub(crate) unsafe fn free_buffer_immediate(
+        &mut self,
+        device: &ash::Device,
+        mut buf: AllocatedBuffer,
+    ) {
         device.destroy_buffer(buf.buffer, None);
         if let Some(alloc) = buf.allocation.take() {
             let sz = alloc.size();

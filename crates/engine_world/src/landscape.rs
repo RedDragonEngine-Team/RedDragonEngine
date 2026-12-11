@@ -146,7 +146,10 @@ pub struct SparseVoxelOverlay {
 
 impl SparseVoxelOverlay {
     pub fn new(voxel_size_m: f32) -> Self {
-        Self { voxel_size_m: voxel_size_m.max(0.25), voxels: HashMap::new() }
+        Self {
+            voxel_size_m: voxel_size_m.max(0.25),
+            voxels: HashMap::new(),
+        }
     }
 
     /// Carves a spherical cavity (cave, tunnel segment, explosion crater) in 3D space.
@@ -173,8 +176,14 @@ impl SparseVoxelOverlay {
     }
 
     /// Carves a 3D tunnel along a spline (caves, underground passages, road tunnels).
-    pub fn carve_tunnel_along_spline(&mut self, spline: &Spline, radius: f32, step_m: f32) -> usize {
-        let steps = ((spline.arc_length(32) / step_m.max(self.voxel_size_m * 0.5)).ceil() as usize).clamp(4, 256);
+    pub fn carve_tunnel_along_spline(
+        &mut self,
+        spline: &Spline,
+        radius: f32,
+        step_m: f32,
+    ) -> usize {
+        let steps = ((spline.arc_length(32) / step_m.max(self.voxel_size_m * 0.5)).ceil() as usize)
+            .clamp(4, 256);
         let samples = spline.sample_frames(steps);
         let mut total = 0;
         for s in samples {
@@ -267,7 +276,12 @@ pub struct TerrainLayer {
 }
 
 impl TerrainLayer {
-    pub fn new(id: u64, name: impl Into<String>, kind: TerrainLayerKind, blend_mode: LayerBlendMode) -> Self {
+    pub fn new(
+        id: u64,
+        name: impl Into<String>,
+        kind: TerrainLayerKind,
+        blend_mode: LayerBlendMode,
+    ) -> Self {
         Self {
             id,
             name: name.into(),
@@ -286,7 +300,10 @@ impl TerrainLayer {
         if self.locked || !value.is_finite() {
             return;
         }
-        self.tile_deltas.entry(tile).or_default().insert(vert_idx, value);
+        self.tile_deltas
+            .entry(tile)
+            .or_default()
+            .insert(vert_idx, value);
         self.version += 1;
     }
 
@@ -294,14 +311,26 @@ impl TerrainLayer {
         if self.locked || !delta.is_finite() {
             return;
         }
-        let entry = self.tile_deltas.entry(tile).or_default().entry(vert_idx).or_insert(0.0);
+        let entry = self
+            .tile_deltas
+            .entry(tile)
+            .or_default()
+            .entry(vert_idx)
+            .or_insert(0.0);
         *entry += delta;
         self.version += 1;
     }
 
     pub fn estimated_bytes(&self) -> usize {
-        self.tile_deltas.values().map(|m| m.len() * 16).sum::<usize>()
-            + self.tile_masks.values().map(|m| m.len() * 16).sum::<usize>()
+        self.tile_deltas
+            .values()
+            .map(|m| m.len() * 16)
+            .sum::<usize>()
+            + self
+                .tile_masks
+                .values()
+                .map(|m| m.len() * 16)
+                .sum::<usize>()
     }
 }
 
@@ -684,7 +713,10 @@ impl LandscapeTile {
     }
 
     pub fn origin_xz(&self) -> (f32, f32) {
-        (self.coord.x as f32 * self.size_m, self.coord.y as f32 * self.size_m)
+        (
+            self.coord.x as f32 * self.size_m,
+            self.coord.y as f32 * self.size_m,
+        )
     }
 
     pub fn vertex_world_pos(&self, ix: usize, iz: usize) -> Vec3 {
@@ -720,8 +752,10 @@ impl LandscapeTile {
         let zd = iz.saturating_sub(1);
         let zu = (iz + 1).min(v - 1);
         let cs = self.cell_size();
-        let dx = (self.heights[iz * v + xr] - self.heights[iz * v + xl]) / ((xr - xl).max(1) as f32 * cs);
-        let dz = (self.heights[zu * v + ix] - self.heights[zd * v + ix]) / ((zu - zd).max(1) as f32 * cs);
+        let dx = (self.heights[iz * v + xr] - self.heights[iz * v + xl])
+            / ((xr - xl).max(1) as f32 * cs);
+        let dz = (self.heights[zu * v + ix] - self.heights[zd * v + ix])
+            / ((zu - zd).max(1) as f32 * cs);
         (dx * dx + dz * dz).sqrt().atan().to_degrees()
     }
 
@@ -759,7 +793,10 @@ impl LandscapeTile {
                 verts.push(Vertex {
                     position: p.to_array(),
                     normal: [0.0, 1.0, 0.0],
-                    uv: [ix as f32 / (self.verts_per_side - 1) as f32, iz as f32 / (self.verts_per_side - 1) as f32],
+                    uv: [
+                        ix as f32 / (self.verts_per_side - 1) as f32,
+                        iz as f32 / (self.verts_per_side - 1) as f32,
+                    ],
                     color: col,
                 });
             }
@@ -773,7 +810,14 @@ impl LandscapeTile {
                 indices.extend_from_slice(&[a, c, b, b, c, d]);
             }
         }
-        let mut mesh = MeshData::new(format!("landscape_tile_{}_{}_lod{}", self.coord.x, self.coord.y, lod), verts, indices);
+        let mut mesh = MeshData::new(
+            format!(
+                "landscape_tile_{}_{}_lod{}",
+                self.coord.x, self.coord.y, lod
+            ),
+            verts,
+            indices,
+        );
         mesh.recalculate_normals();
         mesh
     }
@@ -804,24 +848,89 @@ impl LandscapeEngine {
             redo_stack: Vec::new(),
             next_layer_id: 1,
         };
-        eng.add_layer("BaseHeightmap", TerrainLayerKind::BaseHeightmap, LayerBlendMode::Replace);
-        eng.add_layer("ManualSculpt", TerrainLayerKind::SculptDelta, LayerBlendMode::Add);
-        eng.add_layer("RuntimeDeformations", TerrainLayerKind::RuntimeDeformation, LayerBlendMode::Add);
+        eng.add_layer(
+            "BaseHeightmap",
+            TerrainLayerKind::BaseHeightmap,
+            LayerBlendMode::Replace,
+        );
+        eng.add_layer(
+            "ManualSculpt",
+            TerrainLayerKind::SculptDelta,
+            LayerBlendMode::Add,
+        );
+        eng.add_layer(
+            "RuntimeDeformations",
+            TerrainLayerKind::RuntimeDeformation,
+            LayerBlendMode::Add,
+        );
         eng
     }
 
     pub fn default_auto_material_rules() -> Vec<AutoMaterialRule> {
         vec![
-            AutoMaterialRule { material: LandscapeMaterialId::Seabed, min_height_m: -500.0, max_height_m: -0.5, min_slope_deg: 0.0, max_slope_deg: 90.0, min_moisture: 0.0, priority: 10 },
-            AutoMaterialRule { material: LandscapeMaterialId::Sand, min_height_m: -0.5, max_height_m: 3.5, min_slope_deg: 0.0, max_slope_deg: 28.0, min_moisture: 0.0, priority: 20 },
-            AutoMaterialRule { material: LandscapeMaterialId::Grass, min_height_m: 3.0, max_height_m: 120.0, min_slope_deg: 0.0, max_slope_deg: 32.0, min_moisture: 0.0, priority: 30 },
-            AutoMaterialRule { material: LandscapeMaterialId::Rock, min_height_m: -500.0, max_height_m: 4000.0, min_slope_deg: 32.0, max_slope_deg: 90.0, min_moisture: 0.0, priority: 40 },
-            AutoMaterialRule { material: LandscapeMaterialId::Snow, min_height_m: 120.0, max_height_m: 4000.0, min_slope_deg: 0.0, max_slope_deg: 45.0, min_moisture: 0.0, priority: 50 },
-            AutoMaterialRule { material: LandscapeMaterialId::Mud, min_height_m: -0.5, max_height_m: 60.0, min_slope_deg: 0.0, max_slope_deg: 20.0, min_moisture: 0.75, priority: 60 },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Seabed,
+                min_height_m: -500.0,
+                max_height_m: -0.5,
+                min_slope_deg: 0.0,
+                max_slope_deg: 90.0,
+                min_moisture: 0.0,
+                priority: 10,
+            },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Sand,
+                min_height_m: -0.5,
+                max_height_m: 3.5,
+                min_slope_deg: 0.0,
+                max_slope_deg: 28.0,
+                min_moisture: 0.0,
+                priority: 20,
+            },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Grass,
+                min_height_m: 3.0,
+                max_height_m: 120.0,
+                min_slope_deg: 0.0,
+                max_slope_deg: 32.0,
+                min_moisture: 0.0,
+                priority: 30,
+            },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Rock,
+                min_height_m: -500.0,
+                max_height_m: 4000.0,
+                min_slope_deg: 32.0,
+                max_slope_deg: 90.0,
+                min_moisture: 0.0,
+                priority: 40,
+            },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Snow,
+                min_height_m: 120.0,
+                max_height_m: 4000.0,
+                min_slope_deg: 0.0,
+                max_slope_deg: 45.0,
+                min_moisture: 0.0,
+                priority: 50,
+            },
+            AutoMaterialRule {
+                material: LandscapeMaterialId::Mud,
+                min_height_m: -0.5,
+                max_height_m: 60.0,
+                min_slope_deg: 0.0,
+                max_slope_deg: 20.0,
+                min_moisture: 0.75,
+                priority: 60,
+            },
         ]
     }
 
-    pub fn add_layer(&mut self, name: impl Into<String>, kind: TerrainLayerKind, blend: LayerBlendMode) -> u64 {
+    pub fn add_layer(
+        &mut self,
+        name: impl Into<String>,
+        kind: TerrainLayerKind,
+        blend: LayerBlendMode,
+    ) -> u64 {
         let id = self.next_layer_id;
         self.next_layer_id += 1;
         self.layers.push(TerrainLayer::new(id, name, kind, blend));
@@ -831,7 +940,9 @@ impl LandscapeEngine {
     pub fn ensure_tile(&mut self, coord: IVec2, custom_verts: Option<usize>) -> &mut LandscapeTile {
         let v = custom_verts.unwrap_or(self.config.default_tile_verts);
         let sz = self.config.tile_size_m;
-        self.tiles.entry(coord).or_insert_with(|| LandscapeTile::new(coord, v, sz))
+        self.tiles
+            .entry(coord)
+            .or_insert_with(|| LandscapeTile::new(coord, v, sz))
     }
 
     pub fn world_to_tile_coord(&self, wx: f32, wz: f32) -> IVec2 {
@@ -843,7 +954,9 @@ impl LandscapeEngine {
 
     /// Re-composites a single dirty tile from all visible layers in order.
     pub fn recomposite_tile(&mut self, coord: IVec2) {
-        let Some(tile) = self.tiles.get_mut(&coord) else { return; };
+        let Some(tile) = self.tiles.get_mut(&coord) else {
+            return;
+        };
         let n = tile.heights.len();
         tile.heights.fill(0.0);
 
@@ -851,7 +964,9 @@ impl LandscapeEngine {
             if !layer.visible || layer.opacity <= 0.0 {
                 continue;
             }
-            let Some(deltas) = layer.tile_deltas.get(&coord) else { continue; };
+            let Some(deltas) = layer.tile_deltas.get(&coord) else {
+                continue;
+            };
             let masks = layer.tile_masks.get(&coord);
             for (&idx, &val) in deltas {
                 if idx >= n {
@@ -869,7 +984,11 @@ impl LandscapeEngine {
                     LayerBlendMode::Maximum => cur.max(cur + (val - cur) * w),
                     LayerBlendMode::Lerp | LayerBlendMode::Masked => cur + (val - cur) * w,
                     LayerBlendMode::HeightBlend => {
-                        if val > cur { cur + (val - cur) * w } else { cur }
+                        if val > cur {
+                            cur + (val - cur) * w
+                        } else {
+                            cur
+                        }
                     }
                 }
                 .clamp(self.config.min_height_m, self.config.max_height_m);
@@ -883,7 +1002,9 @@ impl LandscapeEngine {
     /// Evaluates auto-material rules across a tile (preserving any wetness).
     pub fn apply_auto_materials_to_tile(&mut self, coord: IVec2) {
         let rules = self.auto_material_rules.clone();
-        let Some(tile) = self.tiles.get_mut(&coord) else { return; };
+        let Some(tile) = self.tiles.get_mut(&coord) else {
+            return;
+        };
         let v = tile.verts_per_side;
         for iz in 0..v {
             for ix in 0..v {
@@ -912,7 +1033,13 @@ impl LandscapeEngine {
     }
 
     /// Paints a specific material directly onto the terrain within `radius_m` (§7.4).
-    pub fn paint_material(&mut self, wx: f32, wz: f32, radius_m: f32, mat: LandscapeMaterialId) -> usize {
+    pub fn paint_material(
+        &mut self,
+        wx: f32,
+        wz: f32,
+        radius_m: f32,
+        mat: LandscapeMaterialId,
+    ) -> usize {
         let r = radius_m.max(0.5);
         let min_t = self.world_to_tile_coord(wx - r, wz - r);
         let max_t = self.world_to_tile_coord(wx + r, wz + r);
@@ -939,14 +1066,21 @@ impl LandscapeEngine {
     }
 
     /// Applies any of the 26+ Sculpting Brushes non-destructively onto `layer_id` with Undo/Redo (§5–§6).
-    pub fn apply_brush(&mut self, layer_id: u64, center: Vec3, params: &SculptBrushParams) -> usize {
+    pub fn apply_brush(
+        &mut self,
+        layer_id: u64,
+        center: Vec3,
+        params: &SculptBrushParams,
+    ) -> usize {
         // Volumetric voxel brushes operate on tile SparseVoxelOverlay directly!
         match params.kind {
             SculptBrushKind::DigVoxel | SculptBrushKind::Cave | SculptBrushKind::Tunnel => {
                 let tc = self.world_to_tile_coord(center.x, center.z);
                 let tile = self.ensure_tile(tc, None);
                 tile.representation = TerrainRepresentation::HybridVoxel;
-                let vox = tile.voxels.get_or_insert_with(|| SparseVoxelOverlay::new(0.5));
+                let vox = tile
+                    .voxels
+                    .get_or_insert_with(|| SparseVoxelOverlay::new(0.5));
                 let n = vox.carve_sphere(center, params.radius_m);
                 tile.dirty_mesh = true;
                 tile.dirty_collision = true;
@@ -957,7 +1091,9 @@ impl LandscapeEngine {
                 let tc = self.world_to_tile_coord(center.x, center.z);
                 let tile = self.ensure_tile(tc, None);
                 tile.representation = TerrainRepresentation::HybridVoxel;
-                let vox = tile.voxels.get_or_insert_with(|| SparseVoxelOverlay::new(0.5));
+                let vox = tile
+                    .voxels
+                    .get_or_insert_with(|| SparseVoxelOverlay::new(0.5));
                 let n = vox.add_solid_sphere(center, params.radius_m);
                 tile.dirty_mesh = true;
                 tile.dirty_collision = true;
@@ -986,15 +1122,27 @@ impl LandscapeEngine {
                 }
 
                 // Special erosion brushes delegate directly to our existing erosion algorithms!
-                if matches!(params.kind, SculptBrushKind::HydraulicErosion | SculptBrushKind::ThermalErosion) {
+                if matches!(
+                    params.kind,
+                    SculptBrushKind::HydraulicErosion | SculptBrushKind::ThermalErosion
+                ) {
                     let tile = self.tiles.get(&tc).unwrap();
                     let v = tile.verts_per_side;
                     let mut tmp = Terrain::new("tile_erode", v, v, tile.cell_size());
                     tmp.heights = tile.heights.clone();
                     if params.kind == SculptBrushKind::HydraulicErosion {
-                        apply_hydraulic_erosion(&mut tmp, (params.strength * 200.0).max(50.0) as usize, params.seed);
+                        apply_hydraulic_erosion(
+                            &mut tmp,
+                            (params.strength * 200.0).max(50.0) as usize,
+                            params.seed,
+                        );
                     } else {
-                        apply_thermal_erosion(&mut tmp, (params.strength * 8.0).max(2.0) as usize, 0.45, 0.15);
+                        apply_thermal_erosion(
+                            &mut tmp,
+                            (params.strength * 8.0).max(2.0) as usize,
+                            0.45,
+                            0.15,
+                        );
                     }
                     let heights_copy = tmp.heights;
                     let mut prev = Vec::new();
@@ -1002,7 +1150,10 @@ impl LandscapeEngine {
                     for idx in 0..heights_copy.len() {
                         let diff = heights_copy[idx] - tile.heights[idx];
                         if diff.abs() > 1e-4 {
-                            let old = self.layers[layer_idx].tile_deltas.get(&tc).and_then(|m| m.get(&idx).copied());
+                            let old = self.layers[layer_idx]
+                                .tile_deltas
+                                .get(&tc)
+                                .and_then(|m| m.get(&idx).copied());
                             let new_v = old.unwrap_or(0.0) + diff;
                             prev.push((idx, old));
                             next.push((idx, Some(new_v)));
@@ -1011,7 +1162,12 @@ impl LandscapeEngine {
                         }
                     }
                     if !prev.is_empty() {
-                        self.push_undo(LayerStrokeUndo { layer_id, tile: tc, previous_values: prev, new_values: next });
+                        self.push_undo(LayerStrokeUndo {
+                            layer_id,
+                            tile: tc,
+                            previous_values: prev,
+                            new_values: next,
+                        });
                         affected_tiles.push(tc);
                     }
                     continue;
@@ -1033,34 +1189,55 @@ impl LandscapeEngine {
                             continue;
                         }
                         if let Some(min_h) = params.min_altitude_m {
-                            if p.y < min_h { continue; }
+                            if p.y < min_h {
+                                continue;
+                            }
                         }
                         if let Some(max_h) = params.max_altitude_m {
-                            if p.y > max_h { continue; }
+                            if p.y > max_h {
+                                continue;
+                            }
                         }
                         if let Some(max_s) = params.max_slope_deg {
-                            if tile.sample_slope_deg(ix, iz) > max_s { continue; }
+                            if tile.sample_slope_deg(ix, iz) > max_s {
+                                continue;
+                            }
                         }
 
                         let norm = dist / r;
                         let f = params.falloff.eval(norm) * params.opacity.clamp(0.0, 1.0);
                         let delta = match params.kind {
                             SculptBrushKind::Raise | SculptBrushKind::Hill => params.strength * f,
-                            SculptBrushKind::Lower | SculptBrushKind::Valley => -params.strength * f,
-                            SculptBrushKind::Mountain | SculptBrushKind::Ridge => params.strength * f * (1.0 - norm * 0.5),
-                            SculptBrushKind::Plateau => params.strength * FalloffCurve::FlatPlateau.eval(norm),
-                            SculptBrushKind::Canyon | SculptBrushKind::Riverbed => -params.strength * FalloffCurve::FlatPlateau.eval(norm),
+                            SculptBrushKind::Lower | SculptBrushKind::Valley => {
+                                -params.strength * f
+                            }
+                            SculptBrushKind::Mountain | SculptBrushKind::Ridge => {
+                                params.strength * f * (1.0 - norm * 0.5)
+                            }
+                            SculptBrushKind::Plateau => {
+                                params.strength * FalloffCurve::FlatPlateau.eval(norm)
+                            }
+                            SculptBrushKind::Canyon | SculptBrushKind::Riverbed => {
+                                -params.strength * FalloffCurve::FlatPlateau.eval(norm)
+                            }
                             SculptBrushKind::Crater | SculptBrushKind::Volcano => {
-                                let rim = (-(norm - 0.78).powi(2) / 0.025).exp() * params.strength * 0.45;
-                                let bowl = -((1.0 - (norm / 0.72).min(1.0)).powi(2)) * params.strength;
+                                let rim =
+                                    (-(norm - 0.78).powi(2) / 0.025).exp() * params.strength * 0.45;
+                                let bowl =
+                                    -((1.0 - (norm / 0.72).min(1.0)).powi(2)) * params.strength;
                                 if params.kind == SculptBrushKind::Volcano {
                                     params.strength * 1.4 * f + bowl * 0.45 + rim
                                 } else {
                                     bowl + rim
                                 }
                             }
-                            SculptBrushKind::Flatten | SculptBrushKind::FlattenToHeight | SculptBrushKind::Level | SculptBrushKind::Beach | SculptBrushKind::RoadCarve => {
-                                (params.target_height_m - p.y) * (params.strength * f).clamp(0.0, 1.0)
+                            SculptBrushKind::Flatten
+                            | SculptBrushKind::FlattenToHeight
+                            | SculptBrushKind::Level
+                            | SculptBrushKind::Beach
+                            | SculptBrushKind::RoadCarve => {
+                                (params.target_height_m - p.y)
+                                    * (params.strength * f).clamp(0.0, 1.0)
                             }
                             SculptBrushKind::Terrace => {
                                 let step = params.terrace_step_m.max(0.5);
@@ -1072,20 +1249,32 @@ impl LandscapeEngine {
                                 let xr = (ix + 1).min(v - 1);
                                 let zd = iz.saturating_sub(1);
                                 let zu = (iz + 1).min(v - 1);
-                                let avg = 0.25 * (tile.heights[iz * v + xl] + tile.heights[iz * v + xr] + tile.heights[zd * v + ix] + tile.heights[zu * v + ix]);
+                                let avg = 0.25
+                                    * (tile.heights[iz * v + xl]
+                                        + tile.heights[iz * v + xr]
+                                        + tile.heights[zd * v + ix]
+                                        + tile.heights[zu * v + ix]);
                                 (avg - p.y) * (params.strength * f).clamp(0.0, 1.0)
                             }
                             SculptBrushKind::Sharpen | SculptBrushKind::Cliff => {
                                 let xl = ix.saturating_sub(1);
                                 let xr = (ix + 1).min(v - 1);
-                                let avg = 0.5 * (tile.heights[iz * v + xl] + tile.heights[iz * v + xr]);
+                                let avg =
+                                    0.5 * (tile.heights[iz * v + xl] + tile.heights[iz * v + xr]);
                                 (p.y - avg) * (params.strength * f * 0.35)
                             }
-                            SculptBrushKind::Noise | SculptBrushKind::Dune | SculptBrushKind::WindErosion => {
-                                let wave = ((p.x * 0.17 + params.seed as f32).sin() * (p.z * 0.13).cos()) * params.strength * f;
+                            SculptBrushKind::Noise
+                            | SculptBrushKind::Dune
+                            | SculptBrushKind::WindErosion => {
+                                let wave = ((p.x * 0.17 + params.seed as f32).sin()
+                                    * (p.z * 0.13).cos())
+                                    * params.strength
+                                    * f;
                                 wave
                             }
-                            SculptBrushKind::Ramp | SculptBrushKind::Slope | SculptBrushKind::Shoreline => {
+                            SculptBrushKind::Ramp
+                            | SculptBrushKind::Slope
+                            | SculptBrushKind::Shoreline => {
                                 let ramp_h = params.target_height_m + (dx / r) * params.strength;
                                 (ramp_h - p.y) * f.clamp(0.0, 1.0)
                             }
@@ -1093,7 +1282,10 @@ impl LandscapeEngine {
                         };
 
                         if delta.abs() > 1e-5 {
-                            let old = self.layers[layer_idx].tile_deltas.get(&tc).and_then(|m| m.get(&idx).copied());
+                            let old = self.layers[layer_idx]
+                                .tile_deltas
+                                .get(&tc)
+                                .and_then(|m| m.get(&idx).copied());
                             let new_v = old.unwrap_or(0.0) + delta;
                             prev.push((idx, old));
                             next.push((idx, Some(new_v)));
@@ -1103,7 +1295,12 @@ impl LandscapeEngine {
                     }
                 }
                 if !prev.is_empty() {
-                    self.push_undo(LayerStrokeUndo { layer_id, tile: tc, previous_values: prev, new_values: next });
+                    self.push_undo(LayerStrokeUndo {
+                        layer_id,
+                        tile: tc,
+                        previous_values: prev,
+                        new_values: next,
+                    });
                     affected_tiles.push(tc);
                 }
             }
@@ -1116,7 +1313,13 @@ impl LandscapeEngine {
     }
 
     /// Carves a road or river bed non-destructively along a `Spline` onto a dedicated layer (§6, §14.1, §19).
-    pub fn carve_spline_into_layer(&mut self, layer_id: u64, spline: &Spline, depth_m: f32, step_m: f32) -> usize {
+    pub fn carve_spline_into_layer(
+        &mut self,
+        layer_id: u64,
+        spline: &Spline,
+        depth_m: f32,
+        step_m: f32,
+    ) -> usize {
         let steps = ((spline.arc_length(32) / step_m.max(1.0)).ceil() as usize).clamp(4, 256);
         let samples = spline.sample_frames(steps);
         let mut total = 0;
@@ -1224,13 +1427,19 @@ impl LandscapeEngine {
     }
 
     pub fn undo(&mut self) -> bool {
-        let Some(rec) = self.undo_stack.pop_back() else { return false; };
+        let Some(rec) = self.undo_stack.pop_back() else {
+            return false;
+        };
         if let Some(layer) = self.layers.iter_mut().find(|l| l.id == rec.layer_id) {
             let map = layer.tile_deltas.entry(rec.tile).or_default();
             for &(idx, old) in &rec.previous_values {
                 match old {
-                    Some(v) => { map.insert(idx, v); }
-                    None => { map.remove(&idx); }
+                    Some(v) => {
+                        map.insert(idx, v);
+                    }
+                    None => {
+                        map.remove(&idx);
+                    }
                 }
             }
             layer.version += 1;
@@ -1242,13 +1451,19 @@ impl LandscapeEngine {
     }
 
     pub fn redo(&mut self) -> bool {
-        let Some(rec) = self.redo_stack.pop() else { return false; };
+        let Some(rec) = self.redo_stack.pop() else {
+            return false;
+        };
         if let Some(layer) = self.layers.iter_mut().find(|l| l.id == rec.layer_id) {
             let map = layer.tile_deltas.entry(rec.tile).or_default();
             for &(idx, new_v) in &rec.new_values {
                 match new_v {
-                    Some(v) => { map.insert(idx, v); }
-                    None => { map.remove(&idx); }
+                    Some(v) => {
+                        map.insert(idx, v);
+                    }
+                    None => {
+                        map.remove(&idx);
+                    }
                 }
             }
             layer.version += 1;
@@ -1262,7 +1477,10 @@ impl LandscapeEngine {
     /// Queries world height at `(wx, wz)`.
     pub fn sample_height(&self, wx: f32, wz: f32) -> f32 {
         let tc = self.world_to_tile_coord(wx, wz);
-        self.tiles.get(&tc).map(|t| t.sample_local_height(wx, wz)).unwrap_or(0.0)
+        self.tiles
+            .get(&tc)
+            .map(|t| t.sample_local_height(wx, wz))
+            .unwrap_or(0.0)
     }
 
     /// Queries dominant physical terrain properties at `(wx, wz)` for gameplay/audio/VFX/vehicles (§8).
@@ -1271,8 +1489,10 @@ impl LandscapeEngine {
         if let Some(tile) = self.tiles.get(&tc) {
             let (ox, oz) = tile.origin_xz();
             let cs = tile.cell_size();
-            let ix = (((wx - ox) / cs).round() as isize).clamp(0, (tile.verts_per_side - 1) as isize) as usize;
-            let iz = (((wz - oz) / cs).round() as isize).clamp(0, (tile.verts_per_side - 1) as isize) as usize;
+            let ix = (((wx - ox) / cs).round() as isize)
+                .clamp(0, (tile.verts_per_side - 1) as isize) as usize;
+            let iz = (((wz - oz) / cs).round() as isize)
+                .clamp(0, (tile.verts_per_side - 1) as isize) as usize;
             let idx = iz * tile.verts_per_side + ix;
             return tile.material_ids[idx].physical_props(tile.wetness[idx]);
         }

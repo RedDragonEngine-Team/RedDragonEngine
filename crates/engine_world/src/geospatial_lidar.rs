@@ -99,7 +99,8 @@ pub fn wgs84_to_utm(c: Wgs84Coord) -> UtmCoord {
             + (15.0 * WGS84_E2.powi(2) / 256.0) * (4.0 * lat).sin());
 
     let easting = k0 * n * (a + (1.0 - t + c_val) * a.powi(3) / 6.0) + 500_000.0;
-    let mut northing = k0 * (m + n * lat.tan() * (a.powi(2) / 2.0 + (5.0 - t + 9.0 * c_val) * a.powi(4) / 24.0));
+    let mut northing =
+        k0 * (m + n * lat.tan() * (a.powi(2) / 2.0 + (5.0 - t + 9.0 * c_val) * a.powi(4) / 24.0));
     if c.lat_deg < 0.0 {
         northing += 10_000_000.0;
     }
@@ -197,7 +198,13 @@ impl PointCloudChunkedStore {
     }
 
     /// Reconstructs a `Terrain` DTM strictly from `LidarClass::Ground` points (ignoring buildings/trees!).
-    pub fn reconstruct_terrain_dtm(&self, name: &str, width_verts: usize, depth_verts: usize, cell_size: f32) -> Terrain {
+    pub fn reconstruct_terrain_dtm(
+        &self,
+        name: &str,
+        width_verts: usize,
+        depth_verts: usize,
+        cell_size: f32,
+    ) -> Terrain {
         let mut terrain = Terrain::new(name, width_verts, depth_verts, cell_size);
         let mut accum = vec![(0.0f32, 0u32); terrain.heights.len()];
         let half_w = (terrain.width_verts as f32 - 1.0) * terrain.cell_size * 0.5;
@@ -210,7 +217,11 @@ impl PointCloudChunkedStore {
                 }
                 let gx = ((p.position[0] + half_w) / terrain.cell_size).round() as isize;
                 let gz = ((p.position[2] + half_d) / terrain.cell_size).round() as isize;
-                if gx >= 0 && gx < terrain.width_verts as isize && gz >= 0 && gz < terrain.depth_verts as isize {
+                if gx >= 0
+                    && gx < terrain.width_verts as isize
+                    && gz >= 0
+                    && gz < terrain.depth_verts as isize
+                {
                     let idx = terrain.idx(gx as usize, gz as usize);
                     accum[idx].0 += p.position[1];
                     accum[idx].1 += 1;
@@ -231,7 +242,12 @@ impl PointCloudChunkedStore {
 // ============================================================================
 
 /// Applies deterministic thermal erosion (talus-angle material slumping) to `Terrain`.
-pub fn apply_thermal_erosion(terrain: &mut Terrain, iterations: usize, talus_slope: f32, rate: f32) {
+pub fn apply_thermal_erosion(
+    terrain: &mut Terrain,
+    iterations: usize,
+    talus_slope: f32,
+    rate: f32,
+) {
     let w = terrain.width_verts;
     let d = terrain.depth_verts;
     let talus = talus_slope * terrain.cell_size;

@@ -4,7 +4,8 @@
 use crate::containers::{
     CompoundPath, DialogEntry, DialogStack, FlipCardState, LoadingPipelineTracker, LoadingStage,
     LoadingStageKind, ManagedWindow, MultiLayerProgress, ScrollViewState, ShapePathBuilder,
-    TimeDomain, TimerMode, TooltipController, UiTimerService, WindowKind, WindowManager, WindowState,
+    TimeDomain, TimerMode, TooltipController, UiTimerService, WindowKind, WindowManager,
+    WindowState,
 };
 use crate::genre_widgets::{
     build_fighting_hud, build_fps_tps_hud, build_high_density_mmo_style_hud, HudLayoutEditor,
@@ -18,7 +19,8 @@ use crate::headless::{
 };
 use crate::interaction::FocusManager;
 use crate::media::{
-    AudioTrackMetadata, MediaPlaybackStatus, MusicPlayerController, SubtitleCue, VideoPlayerController,
+    AudioTrackMetadata, MediaPlaybackStatus, MusicPlayerController, SubtitleCue,
+    VideoPlayerController,
 };
 use crate::paint::UiPaintCompiler;
 use crate::style::{
@@ -57,9 +59,15 @@ fn test_headless_controls_behaviors_selection_and_slots() {
     btn.repeat_interval_s = 0.1;
     btn.long_press_threshold_s = 0.4;
     assert_eq!(btn.on_press(), vec![ButtonEvent::Pressed]);
-    assert_eq!(btn.on_release(true), vec![ButtonEvent::Released, ButtonEvent::Clicked]);
+    assert_eq!(
+        btn.on_release(true),
+        vec![ButtonEvent::Released, ButtonEvent::Clicked]
+    );
     assert_eq!(btn.on_press(), vec![ButtonEvent::Pressed]);
-    assert_eq!(btn.on_release(true), vec![ButtonEvent::Released, ButtonEvent::DoubleClicked]);
+    assert_eq!(
+        btn.on_release(true),
+        vec![ButtonEvent::Released, ButtonEvent::DoubleClicked]
+    );
     btn.on_press();
     let ticks = btn.tick(0.45);
     assert!(ticks.contains(&ButtonEvent::LongPressed));
@@ -68,9 +76,27 @@ fn test_headless_controls_behaviors_selection_and_slots() {
     // HeadlessSelect: search + navigate + confirm
     let mut select = HeadlessSelect::new(
         vec![
-            SelectOption { id: "a".into(), label: "Vulkan".into(), group: None, disabled: false, icon: None },
-            SelectOption { id: "b".into(), label: "Metal".into(), group: None, disabled: true, icon: None },
-            SelectOption { id: "c".into(), label: "Vulkan 1.3".into(), group: None, disabled: false, icon: None },
+            SelectOption {
+                id: "a".into(),
+                label: "Vulkan".into(),
+                group: None,
+                disabled: false,
+                icon: None,
+            },
+            SelectOption {
+                id: "b".into(),
+                label: "Metal".into(),
+                group: None,
+                disabled: true,
+                icon: None,
+            },
+            SelectOption {
+                id: "c".into(),
+                label: "Vulkan 1.3".into(),
+                group: None,
+                disabled: false,
+                icon: None,
+            },
         ],
         false,
     );
@@ -104,7 +130,11 @@ fn test_headless_controls_behaviors_selection_and_slots() {
     assert_eq!(input.display_text(), "********");
 
     // HeadlessTabs, Accordion, Stepper
-    let mut tabs = HeadlessTabs { tab_ids: vec!["A".into(), "B".into(), "C".into()], active_index: 0, closable: true };
+    let mut tabs = HeadlessTabs {
+        tab_ids: vec!["A".into(), "B".into(), "C".into()],
+        active_index: 0,
+        closable: true,
+    };
     assert!(tabs.reorder(0, 2));
     assert_eq!(tabs.tab_ids, vec!["B", "C", "A"]);
     assert_eq!(tabs.close(2).as_deref(), Some("A"));
@@ -116,8 +146,18 @@ fn test_headless_controls_behaviors_selection_and_slots() {
 
     let mut stepper = HeadlessStepper {
         steps: vec![
-            WizardStep { id: "1".into(), title: "Basics".into(), optional: false, status: StepStatus::Active },
-            WizardStep { id: "2".into(), title: "Finish".into(), optional: false, status: StepStatus::Pending },
+            WizardStep {
+                id: "1".into(),
+                title: "Basics".into(),
+                optional: false,
+                status: StepStatus::Active,
+            },
+            WizardStep {
+                id: "2".into(),
+                title: "Finish".into(),
+                optional: false,
+                status: StepStatus::Pending,
+            },
         ],
         current: 0,
     };
@@ -136,8 +176,14 @@ fn test_30_widget_states_and_compiled_css_stylesheet_specificity() {
     let mut sheet = CompiledStyleSheet::default();
     // Low specificity: widget type only
     sheet.add_rule(
-        StyleSelector { widget_type: Some("Button".into()), ..Default::default() },
-        StateStyleOverride { background: Some(UiColor::rgba(0.2, 0.2, 0.2, 1.0)), ..Default::default() },
+        StyleSelector {
+            widget_type: Some("Button".into()),
+            ..Default::default()
+        },
+        StateStyleOverride {
+            background: Some(UiColor::rgba(0.2, 0.2, 0.2, 1.0)),
+            ..Default::default()
+        },
     );
     // Higher specificity: class + COOLDOWN state + Primary variant
     sheet.add_rule(
@@ -148,7 +194,11 @@ fn test_30_widget_states_and_compiled_css_stylesheet_specificity() {
             size: Some(ControlSize::Medium),
             ..Default::default()
         },
-        StateStyleOverride { background: Some(UiColor::rgba(0.1, 0.1, 0.4, 0.5)), opacity: Some(0.6), ..Default::default() },
+        StateStyleOverride {
+            background: Some(UiColor::rgba(0.1, 0.1, 0.4, 0.5)),
+            opacity: Some(0.6),
+            ..Default::default()
+        },
     );
     let base = ResolvedVisualStyle {
         background: UiColor::BLACK,
@@ -186,17 +236,31 @@ fn test_typography_font_atlas_bidi_wrapping_and_motion_effects() {
     assert_eq!(runs[0].direction, TextDirection::Ltr); // Digits appear on left in RTL visual order
 
     // Line wrapping respects max width
-    let wrapped = wrap_text(&mut atlas, 0, "RedDragonEngine retained UI typography engine", 16.0, 140.0);
+    let wrapped = wrap_text(
+        &mut atlas,
+        0,
+        "RedDragonEngine retained UI typography engine",
+        16.0,
+        140.0,
+    );
     assert!(wrapped.len() >= 2);
 
-    let wave = TextMotionEffect::Wave { amplitude_px: 4.0, frequency: 0.5, speed: 6.0 };
+    let wave = TextMotionEffect::Wave {
+        amplitude_px: 4.0,
+        frequency: 0.5,
+        speed: 6.0,
+    };
     assert!(wave.sample_offset(2, 0.25)[1].abs() > 0.01);
 }
 
 #[test]
 fn test_containers_windows_dialogs_loading_timers_and_compound_shapes() {
     // ScrollView inertia + scroll_to_index + auto-hide
-    let mut sv = ScrollViewState { content_size: [300.0, 2000.0], viewport_size: [300.0, 400.0], ..Default::default() };
+    let mut sv = ScrollViewState {
+        content_size: [300.0, 2000.0],
+        viewport_size: [300.0, 400.0],
+        ..Default::default()
+    };
     sv.apply_wheel(0.0, 10.0);
     sv.tick(0.016);
     assert!(sv.offset[1] > 0.0);
@@ -206,13 +270,35 @@ fn test_containers_windows_dialogs_loading_timers_and_compound_shapes() {
     // WindowManager: Z-order, maximize, restore, close
     let mut wm = WindowManager::default();
     wm.snap_margin_px = 8.0;
-    let vp = UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 };
+    let vp = UiRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1280.0,
+        height: 720.0,
+    };
     let w1 = wm.open_window(ManagedWindow {
-        id: 1, title: "Terminal".into(), kind: WindowKind::Floating,
-        rect: UiRect { x: 50.0, y: 50.0, width: 400.0, height: 300.0 },
-        restore_rect: UiRect { x: 50.0, y: 50.0, width: 400.0, height: 300.0 },
-        min_size: [200.0, 150.0], state: WindowState::Normal, z_order: 0,
-        movable: true, resizable: true, closable: true, open: true,
+        id: 1,
+        title: "Terminal".into(),
+        kind: WindowKind::Floating,
+        rect: UiRect {
+            x: 50.0,
+            y: 50.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        restore_rect: UiRect {
+            x: 50.0,
+            y: 50.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        min_size: [200.0, 150.0],
+        state: WindowState::Normal,
+        z_order: 0,
+        movable: true,
+        resizable: true,
+        closable: true,
+        open: true,
     });
     wm.maximize(w1, vp);
     assert_eq!(wm.windows[0].rect.width, 1280.0);
@@ -225,10 +311,22 @@ fn test_containers_windows_dialogs_loading_timers_and_compound_shapes() {
     let mut focus = FocusManager::default();
     let mut dialogs = DialogStack::default();
     let dlg_id = uuid::Uuid::new_v4();
-    dialogs.push(DialogEntry { widget_id: dlg_id, title: "Confirm".into(), close_on_escape: true, close_on_outside_click: true, modal: true }, &mut focus);
+    dialogs.push(
+        DialogEntry {
+            widget_id: dlg_id,
+            title: "Confirm".into(),
+            close_on_escape: true,
+            close_on_outside_click: true,
+            modal: true,
+        },
+        &mut focus,
+    );
     assert!(!focus.modal_stack.is_empty());
     assert!(dialogs.on_escape(&mut focus));
-    assert!(focus.modal_stack.is_empty(), "Closed dialog must NEVER keep blocking gameplay input!");
+    assert!(
+        focus.modal_stack.is_empty(),
+        "Closed dialog must NEVER keep blocking gameplay input!"
+    );
 
     // Tooltip auto-clamp
     let tip = TooltipController::place_in_bounds(1260.0, 700.0, 200.0, 80.0, vp);
@@ -251,14 +349,24 @@ fn test_containers_windows_dialogs_loading_timers_and_compound_shapes() {
 
     // LoadingPipelineTracker: never fabricates percentages when total_units is None!
     let mut loader = LoadingPipelineTracker::default();
-    loader.stages.push(LoadingStage { kind: LoadingStageKind::ShaderCompilation, label: "Shaders".into(), completed_units: 3, total_units: None, error: None });
+    loader.stages.push(LoadingStage {
+        kind: LoadingStageKind::ShaderCompilation,
+        label: "Shaders".into(),
+        completed_units: 3,
+        total_units: None,
+        error: None,
+    });
     assert_eq!(loader.deterministic_progress(), None);
     loader.stages[0].total_units = Some(6);
     assert_eq!(loader.deterministic_progress(), Some(0.5));
 
     // Shared Time-Domain Timer Service
     let mut timers = UiTimerService::default();
-    timers.start("round", TimeDomain::GameplayTime, TimerMode::Countdown { duration_s: 90 });
+    timers.start(
+        "round",
+        TimeDomain::GameplayTime,
+        TimerMode::Countdown { duration_s: 90 },
+    );
     timers.start("race", TimeDomain::SimulationTime, TimerMode::Stopwatch);
     let done = timers.step_domain(TimeDomain::GameplayTime, 90.0);
     assert_eq!(done, vec!["round"]);
@@ -274,7 +382,10 @@ fn test_containers_windows_dialogs_loading_timers_and_compound_shapes() {
         holes: vec![vec![[30.0, 30.0], [70.0, 30.0], [70.0, 70.0], [30.0, 70.0]]],
     };
     assert!(donut_poly.hit_test_local(15.0, 15.0));
-    assert!(!donut_poly.hit_test_local(50.0, 50.0), "Point inside hole must NOT hit!");
+    assert!(
+        !donut_poly.hit_test_local(50.0, 50.0),
+        "Point inside hole must NOT hit!"
+    );
 }
 
 #[test]
@@ -292,40 +403,94 @@ fn test_genre_huds_hud_layout_editor_and_media_controllers() {
     assert!(mmo_tree.widgets.len() >= 55);
     let cmds = mmo_tree.build_draw_list(1920.0, 1080.0);
     let mut compiler = UiPaintCompiler::new();
-    let stats = compiler.compile(&cmds, UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 }, 1);
-    assert!(stats.draw_calls <= 6, "High-density MMO-style HUD (56+ widgets) should coalesce to <= 6 draw calls, got {}", stats.draw_calls);
+    let stats = compiler.compile(
+        &cmds,
+        UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        },
+        1,
+    );
+    assert!(
+        stats.draw_calls <= 6,
+        "High-density MMO-style HUD (56+ widgets) should coalesce to <= 6 draw calls, got {}",
+        stats.draw_calls
+    );
 
     // Live HUD Layout Editor override & reset
     let mut hud_ed = HudLayoutEditor::new("UserCustom", 8.0);
-    hud_ed.set_override("PlayerFrame_HP", HudWidgetOverride {
-        rect: UiRect { x: 103.0, y: 51.0, width: 260.0, height: 24.0 },
-        anchor: Anchor::TopLeft,
-        scale: 1.1,
-        opacity: 0.9,
-        z_index: 20,
-        visible: true,
-        locked: false,
-    });
+    hud_ed.set_override(
+        "PlayerFrame_HP",
+        HudWidgetOverride {
+            rect: UiRect {
+                x: 103.0,
+                y: 51.0,
+                width: 260.0,
+                height: 24.0,
+            },
+            anchor: Anchor::TopLeft,
+            scale: 1.1,
+            opacity: 0.9,
+            z_index: 20,
+            visible: true,
+            locked: false,
+        },
+    );
     assert_eq!(hud_ed.apply_to_tree(&mut mmo_tree), 1);
-    let pf = mmo_tree.widgets.values().find(|w| w.name == "PlayerFrame_HP").unwrap();
+    let pf = mmo_tree
+        .widgets
+        .values()
+        .find(|w| w.name == "PlayerFrame_HP")
+        .unwrap();
     assert_eq!(pf.rect.x, 104.0); // Snapped to 8px grid!
 
     // Universal Slot / Status / SkillTree views
     let slot = UniversalSlotView {
-        slot_index: 0, item_id: Some("Potion".into()), icon: None, quantity: 5, max_stack: 20,
-        rarity: ItemRarity::Epic, durability_norm: Some(0.8), cooldown_remaining_s: 2.5, cooldown_total_s: 10.0,
-        keybind_label: Some("Q".into()), locked: false, disabled: false,
+        slot_index: 0,
+        item_id: Some("Potion".into()),
+        icon: None,
+        quantity: 5,
+        max_stack: 20,
+        rarity: ItemRarity::Epic,
+        durability_norm: Some(0.8),
+        cooldown_remaining_s: 2.5,
+        cooldown_total_s: 10.0,
+        keybind_label: Some("Q".into()),
+        locked: false,
+        disabled: false,
     };
     assert!((slot.cooldown_fraction() - 0.25).abs() < 1e-4);
-    let buff = StatusEffectView { id: "haste".into(), label: "Haste".into(), kind: StatusEffectKind::Buff, stacks: 2, remaining_s: 2.0, total_s: 15.0, priority: 5 };
+    let buff = StatusEffectView {
+        id: "haste".into(),
+        label: "Haste".into(),
+        kind: StatusEffectKind::Buff,
+        stacks: 2,
+        remaining_s: 2.0,
+        total_s: 15.0,
+        priority: 5,
+    };
     assert!(buff.is_warning_flash());
-    let sk = SkillTreeNodeView { id: 1, title: "Dash".into(), rank: 1, max_rank: 3, state: SkillNodeState::Unlocked, prerequisites: vec![], position: [0.0, 0.0] };
+    let sk = SkillTreeNodeView {
+        id: 1,
+        title: "Dash".into(),
+        rank: 1,
+        max_rank: 3,
+        state: SkillNodeState::Unlocked,
+        prerequisites: vec![],
+        position: [0.0, 0.0],
+    };
     assert_eq!(sk.state, SkillNodeState::Unlocked);
 
     // Decoupled Media Controllers (Video + Music)
     let mut vid = VideoPlayerController::default();
     vid.timeline.duration_s = 10.0;
-    vid.subtitles.push(SubtitleCue { start_s: 1.0, end_s: 3.0, text: "Engine Online".into() });
+    vid.subtitles.push(SubtitleCue {
+        start_s: 1.0,
+        end_s: 3.0,
+        text: "Engine Online".into(),
+    });
     vid.play();
     vid.tick(2.0);
     assert_eq!(vid.active_subtitle(), Some("Engine Online"));
@@ -333,8 +498,20 @@ fn test_genre_huds_hud_layout_editor_and_media_controllers() {
     assert_eq!(vid.status, MediaPlaybackStatus::Ended);
 
     let mut music = MusicPlayerController::default();
-    music.playlist.push(AudioTrackMetadata { id: "t1".into(), title: "Track 1".into(), artist: "Composer".into(), cover_asset: None, duration_s: 180.0 });
-    music.playlist.push(AudioTrackMetadata { id: "t2".into(), title: "Track 2".into(), artist: "Composer".into(), cover_asset: None, duration_s: 210.0 });
+    music.playlist.push(AudioTrackMetadata {
+        id: "t1".into(),
+        title: "Track 1".into(),
+        artist: "Composer".into(),
+        cover_asset: None,
+        duration_s: 180.0,
+    });
+    music.playlist.push(AudioTrackMetadata {
+        id: "t2".into(),
+        title: "Track 2".into(),
+        artist: "Composer".into(),
+        cover_asset: None,
+        duration_s: 210.0,
+    });
     music.next_track();
     assert_eq!(music.current_track().unwrap().id, "t2");
 }

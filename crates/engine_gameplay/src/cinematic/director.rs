@@ -329,7 +329,9 @@ impl AutoDirector {
             _ => self.config.weight_180_rule * 0.5,
         };
 
-        vis + thirds_score + dist_score + continuity_score
+        vis + thirds_score
+            + dist_score
+            + continuity_score
             + cand.composition_priority * self.config.weight_composition
     }
 
@@ -385,22 +387,28 @@ impl AutoDirector {
 }
 
 /// Offline deterministic prompt-to-shotlist generator (local heuristic, zero external network calls).
-pub fn generate_shot_list_from_prompt(
-    prompt: &str,
-    subject_center: Vec3,
-) -> Vec<VirtualCamera> {
+pub fn generate_shot_list_from_prompt(prompt: &str, subject_center: Vec3) -> Vec<VirtualCamera> {
     let lower = prompt.to_ascii_lowercase();
     let mut shots = Vec::new();
     let mut id = 1_u32;
 
-    if lower.contains("establish") || lower.contains("wide") || lower.contains("city") || lower.contains("reveal") {
+    if lower.contains("establish")
+        || lower.contains("wide")
+        || lower.contains("city")
+        || lower.contains("reveal")
+    {
         let mut lens = CineLensSpec::preset_24mm_wide();
         lens.focus_distance_m = 14.0;
         shots.push(VirtualCamera::new(
             id,
             "Establishing_24mm",
             10,
-            CameraPose::look_at(subject_center + Vec3::new(10.0, 5.0, 12.0), subject_center, Vec3::Y, lens),
+            CameraPose::look_at(
+                subject_center + Vec3::new(10.0, 5.0, 12.0),
+                subject_center,
+                Vec3::Y,
+                lens,
+            ),
         ));
         id += 1;
     }
@@ -411,7 +419,12 @@ pub fn generate_shot_list_from_prompt(
             id,
             "OTS_SpeakerA_50mm",
             20,
-            CameraPose::look_at(subject_center + Vec3::new(1.8, 1.6, 2.6), subject_center + Vec3::Y * 1.5, Vec3::Y, lens),
+            CameraPose::look_at(
+                subject_center + Vec3::new(1.8, 1.6, 2.6),
+                subject_center + Vec3::Y * 1.5,
+                Vec3::Y,
+                lens,
+            ),
         ));
         id += 1;
         shots.push(VirtualCamera::new(
@@ -428,14 +441,23 @@ pub fn generate_shot_list_from_prompt(
         id += 1;
     }
 
-    if lower.contains("hero") || lower.contains("boss") || lower.contains("dramatic") || lower.contains("low") {
+    if lower.contains("hero")
+        || lower.contains("boss")
+        || lower.contains("dramatic")
+        || lower.contains("low")
+    {
         let mut lens = CineLensSpec::preset_35mm();
         lens.anamorphic_squeeze = 2.0;
         shots.push(VirtualCamera::new(
             id,
             "Hero_LowAngle_35mm_Anamorphic",
             30,
-            CameraPose::look_at(subject_center + Vec3::new(2.2, 0.45, 3.8), subject_center + Vec3::Y * 1.8, Vec3::Y, lens),
+            CameraPose::look_at(
+                subject_center + Vec3::new(2.2, 0.45, 3.8),
+                subject_center + Vec3::Y * 1.8,
+                Vec3::Y,
+                lens,
+            ),
         ));
         id += 1;
     }
@@ -445,7 +467,12 @@ pub fn generate_shot_list_from_prompt(
             id,
             "Master_35mm",
             10,
-            CameraPose::look_at(subject_center + Vec3::new(4.0, 2.2, 6.0), subject_center + Vec3::Y * 1.2, Vec3::Y, CineLensSpec::preset_35mm()),
+            CameraPose::look_at(
+                subject_center + Vec3::new(4.0, 2.2, 6.0),
+                subject_center + Vec3::Y * 1.2,
+                Vec3::Y,
+                CineLensSpec::preset_35mm(),
+            ),
         ));
     }
     shots

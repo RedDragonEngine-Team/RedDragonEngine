@@ -103,22 +103,21 @@ impl PartArticulation {
         }
     }
 
-    pub fn hinged_at(
-        axis: [f32; 3],
-        pivot_local: [f32; 3],
-        max_deg: f32,
-        motorized: bool,
-    ) -> Self {
+    pub fn hinged_at(axis: [f32; 3], pivot_local: [f32; 3], max_deg: f32, motorized: bool) -> Self {
         let mut articulation = Self::hinged(axis, max_deg, motorized);
         articulation.pivot_local = Some(pivot_local);
         articulation
     }
 
     pub fn step(&mut self, dt: f32) {
-        if self.jammed || !dt.is_finite() || dt <= 0.0
+        if self.jammed
+            || !dt.is_finite()
+            || dt <= 0.0
             || !self.speed_deg_per_sec.is_finite()
-            || !self.current_deg.is_finite() || !self.target_deg.is_finite()
-            || !self.min_deg.is_finite() || !self.max_deg.is_finite()
+            || !self.current_deg.is_finite()
+            || !self.target_deg.is_finite()
+            || !self.min_deg.is_finite()
+            || !self.max_deg.is_finite()
         {
             return;
         }
@@ -396,15 +395,27 @@ impl HighFidelityVehiclePrefab {
         });
         self.indicators.insert(
             "Handbrake".into(),
-            if handbrake { IndicatorLightMode::SolidOn } else { IndicatorLightMode::Off },
+            if handbrake {
+                IndicatorLightMode::SolidOn
+            } else {
+                IndicatorLightMode::Off
+            },
         );
         self.indicators.insert(
             "DoorOpen".into(),
-            if any_door_open { IndicatorLightMode::SolidOn } else { IndicatorLightMode::Off },
+            if any_door_open {
+                IndicatorLightMode::SolidOn
+            } else {
+                IndicatorLightMode::Off
+            },
         );
         self.indicators.insert(
             "LowEnergy".into(),
-            if energy_pct < 15.0 { IndicatorLightMode::Blinking } else { IndicatorLightMode::Off },
+            if energy_pct < 15.0 {
+                IndicatorLightMode::Blinking
+            } else {
+                IndicatorLightMode::Off
+            },
         );
         self.indicators.insert(
             "CheckEngine".into(),
@@ -417,7 +428,11 @@ impl HighFidelityVehiclePrefab {
     }
 
     pub fn set_part_open(&mut self, part_id: &str, open: bool) -> bool {
-        if let Some(p) = self.parts.iter_mut().find(|p| p.id == part_id && p.attached) {
+        if let Some(p) = self
+            .parts
+            .iter_mut()
+            .find(|p| p.id == part_id && p.attached)
+        {
             if let Some(art) = &mut p.articulation {
                 if art.jammed {
                     return false;
@@ -536,7 +551,11 @@ impl HighFidelityVehiclePrefab {
         FunctionalDamagePenalties {
             engine_torque_mult: engine_mult,
             cooling_efficiency: cooling,
-            tire_grip_mult: if tire_cnt > 0 { tire_sum / tire_cnt as f32 } else { 1.0 },
+            tire_grip_mult: if tire_cnt > 0 {
+                tire_sum / tire_cnt as f32
+            } else {
+                1.0
+            },
             steering_pull_bias: pull.clamp(-0.6, 0.6),
             headlights_working: lights_ok,
             jammed_doors: jammed,
@@ -587,7 +606,8 @@ impl HighFidelityVehiclePrefab {
     ) -> VehiclePartNode {
         let articulation = art.map(|mut articulation| {
             if articulation.pivot_local.is_none() {
-                articulation.pivot_local = Some(infer_vehicle_part_pivot(cat, pos, dim, articulation.axis));
+                articulation.pivot_local =
+                    Some(infer_vehicle_part_pivot(cat, pos, dim, articulation.axis));
             }
             articulation
         });
@@ -616,86 +636,807 @@ impl HighFidelityVehiclePrefab {
         let base = VehicleAsset::from_preset("vehicle_001_automobile", VehicleKind::Sedan);
         let panel = || Some(LayeredCompositeMaterial::car_body_panel());
         let parts = vec![
-            Self::mk_part("chassis_frame", None, Chassis, [0.0, 0.28, 0.0], [1.78, 0.22, 4.45], 420.0, MaterialKind::HighStrengthSteel, 0.004, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("hood_front", Some("chassis_frame"), Hood, [0.0, 0.82, 1.55], [1.56, 0.08, 1.25], 22.0, MaterialKind::Aluminum, 0.0012, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged_at([1.0, 0.0, 0.0], [0.0, 0.0, -0.625], 68.0, false)), Some(18_000.0), 3),
-            Self::mk_part("bumper_front", Some("chassis_frame"), Bumper, [0.0, 0.42, 2.24], [1.76, 0.34, 0.28], 9.5, MaterialKind::Polycarbonate, 0.0035, None, PhysicalSolver, None, Some(9_500.0), 3),
-            Self::mk_part("bumper_rear", Some("chassis_frame"), Bumper, [0.0, 0.44, -2.22], [1.76, 0.36, 0.28], 9.5, MaterialKind::Polycarbonate, 0.0035, None, PhysicalSolver, None, Some(9_500.0), 3),
-            Self::mk_part("trunk_lid", Some("chassis_frame"), Trunk, [0.0, 0.92, -1.78], [1.48, 0.10, 0.88], 18.0, MaterialKind::Steel, 0.001, panel(), LocalizedDamageDetail, Some(PartArticulation::hinged_at([-1.0, 0.0, 0.0], [0.0, 0.0, 0.44], 72.0, false)), Some(16_500.0), 3),
-            Self::mk_part("door_front_left", Some("chassis_frame"), Door, [-0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [0.0, 0.0, 0.53], 70.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_front_right", Some("chassis_frame"), Door, [0.89, 0.72, 0.32], [0.12, 0.88, 1.06], 28.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.0, 0.0, 0.53], 70.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_rear_left", Some("chassis_frame"), Door, [-0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [0.0, 0.0, 0.48], 68.0, false)), Some(24_000.0), 3),
-            Self::mk_part("door_rear_right", Some("chassis_frame"), Door, [0.89, 0.72, -0.68], [0.12, 0.88, 0.96], 24.0, MaterialKind::Steel, 0.001, panel(), InteractionRaycast, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.0, 0.0, 0.48], 68.0, false)), Some(24_000.0), 3),
-            Self::mk_part("windshield_front", Some("chassis_frame"), WindowGlass, [0.0, 1.12, 0.82], [1.46, 0.62, 0.01], 14.0, MaterialKind::LaminatedGlass, 0.005, Some(LayeredCompositeMaterial::laminated_windshield()), LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("rear_window", Some("chassis_frame"), WindowGlass, [0.0, 1.14, -1.25], [1.38, 0.54, 0.008], 11.0, MaterialKind::TemperedGlass, 0.004, None, LocalizedDamageDetail, None, Some(2_200.0), 3),
-            Self::mk_part("mirror_left", Some("door_front_left"), Mirror, [-0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged_at([0.0, 1.0, 0.0], [-0.09, 0.0, 0.0], 85.0, true)), Some(1_800.0), 3),
-            Self::mk_part("mirror_right", Some("door_front_right"), Mirror, [0.98, 0.98, 0.68], [0.18, 0.12, 0.14], 1.4, MaterialKind::Polycarbonate, 0.003, None, LocalizedDamageDetail, Some(PartArticulation::hinged_at([0.0, -1.0, 0.0], [0.09, 0.0, 0.0], 85.0, true)), Some(1_800.0), 3),
-            Self::mk_part("engine_i4_turbo", Some("chassis_frame"), EngineBlock, [0.0, 0.58, 1.48], [0.62, 0.56, 0.68], 145.0, MaterialKind::Aluminum, 0.012, None, LocalizedDamageDetail, None, None, 1),
-            Self::mk_part("radiator_front", Some("chassis_frame"), Radiator, [0.0, 0.56, 2.02], [0.78, 0.44, 0.08], 8.5, MaterialKind::Aluminum, 0.002, None, LocalizedDamageDetail, None, None, 1),
-            Self::mk_part("wheel_fl_tire", Some("chassis_frame"), WheelTire, [-0.82, 0.34, 1.35], [0.23, 0.68, 0.68], 11.0, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, Some(32_000.0), 3),
-            Self::mk_part("wheel_fr_tire", Some("chassis_frame"), WheelTire, [0.82, 0.34, 1.35], [0.23, 0.68, 0.68], 11.0, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, Some(32_000.0), 3),
-            Self::mk_part("wheel_rl_tire", Some("chassis_frame"), WheelTire, [-0.82, 0.34, -1.32], [0.23, 0.68, 0.68], 11.0, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, Some(32_000.0), 3),
-            Self::mk_part("wheel_rr_tire", Some("chassis_frame"), WheelTire, [0.82, 0.34, -1.32], [0.23, 0.68, 0.68], 11.0, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, Some(32_000.0), 3),
-            Self::mk_part("brake_disc_fl", Some("wheel_fl_tire"), BrakeDisc, [-0.76, 0.34, 1.35], [0.03, 0.33, 0.33], 6.5, MaterialKind::Iron, 0.024, None, LocalizedDamageDetail, None, None, 2),
-            Self::mk_part("brake_disc_fr", Some("wheel_fr_tire"), BrakeDisc, [0.76, 0.34, 1.35], [0.03, 0.33, 0.33], 6.5, MaterialKind::Iron, 0.024, None, LocalizedDamageDetail, None, None, 2),
-            Self::mk_part("headlight_left", Some("chassis_frame"), Headlight, [-0.66, 0.68, 2.15], [0.32, 0.16, 0.22], 2.4, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, Some(2_800.0), 3),
-            Self::mk_part("headlight_right", Some("chassis_frame"), Headlight, [0.66, 0.68, 2.15], [0.32, 0.16, 0.22], 2.4, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, Some(2_800.0), 3),
+            Self::mk_part(
+                "chassis_frame",
+                None,
+                Chassis,
+                [0.0, 0.28, 0.0],
+                [1.78, 0.22, 4.45],
+                420.0,
+                MaterialKind::HighStrengthSteel,
+                0.004,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "hood_front",
+                Some("chassis_frame"),
+                Hood,
+                [0.0, 0.82, 1.55],
+                [1.56, 0.08, 1.25],
+                22.0,
+                MaterialKind::Aluminum,
+                0.0012,
+                panel(),
+                LocalizedDamageDetail,
+                Some(PartArticulation::hinged_at(
+                    [1.0, 0.0, 0.0],
+                    [0.0, 0.0, -0.625],
+                    68.0,
+                    false,
+                )),
+                Some(18_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "bumper_front",
+                Some("chassis_frame"),
+                Bumper,
+                [0.0, 0.42, 2.24],
+                [1.76, 0.34, 0.28],
+                9.5,
+                MaterialKind::Polycarbonate,
+                0.0035,
+                None,
+                PhysicalSolver,
+                None,
+                Some(9_500.0),
+                3,
+            ),
+            Self::mk_part(
+                "bumper_rear",
+                Some("chassis_frame"),
+                Bumper,
+                [0.0, 0.44, -2.22],
+                [1.76, 0.36, 0.28],
+                9.5,
+                MaterialKind::Polycarbonate,
+                0.0035,
+                None,
+                PhysicalSolver,
+                None,
+                Some(9_500.0),
+                3,
+            ),
+            Self::mk_part(
+                "trunk_lid",
+                Some("chassis_frame"),
+                Trunk,
+                [0.0, 0.92, -1.78],
+                [1.48, 0.10, 0.88],
+                18.0,
+                MaterialKind::Steel,
+                0.001,
+                panel(),
+                LocalizedDamageDetail,
+                Some(PartArticulation::hinged_at(
+                    [-1.0, 0.0, 0.0],
+                    [0.0, 0.0, 0.44],
+                    72.0,
+                    false,
+                )),
+                Some(16_500.0),
+                3,
+            ),
+            Self::mk_part(
+                "door_front_left",
+                Some("chassis_frame"),
+                Door,
+                [-0.89, 0.72, 0.32],
+                [0.12, 0.88, 1.06],
+                28.0,
+                MaterialKind::Steel,
+                0.001,
+                panel(),
+                InteractionRaycast,
+                Some(PartArticulation::hinged_at(
+                    [0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.53],
+                    70.0,
+                    false,
+                )),
+                Some(24_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "door_front_right",
+                Some("chassis_frame"),
+                Door,
+                [0.89, 0.72, 0.32],
+                [0.12, 0.88, 1.06],
+                28.0,
+                MaterialKind::Steel,
+                0.001,
+                panel(),
+                InteractionRaycast,
+                Some(PartArticulation::hinged_at(
+                    [0.0, -1.0, 0.0],
+                    [0.0, 0.0, 0.53],
+                    70.0,
+                    false,
+                )),
+                Some(24_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "door_rear_left",
+                Some("chassis_frame"),
+                Door,
+                [-0.89, 0.72, -0.68],
+                [0.12, 0.88, 0.96],
+                24.0,
+                MaterialKind::Steel,
+                0.001,
+                panel(),
+                InteractionRaycast,
+                Some(PartArticulation::hinged_at(
+                    [0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.48],
+                    68.0,
+                    false,
+                )),
+                Some(24_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "door_rear_right",
+                Some("chassis_frame"),
+                Door,
+                [0.89, 0.72, -0.68],
+                [0.12, 0.88, 0.96],
+                24.0,
+                MaterialKind::Steel,
+                0.001,
+                panel(),
+                InteractionRaycast,
+                Some(PartArticulation::hinged_at(
+                    [0.0, -1.0, 0.0],
+                    [0.0, 0.0, 0.48],
+                    68.0,
+                    false,
+                )),
+                Some(24_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "windshield_front",
+                Some("chassis_frame"),
+                WindowGlass,
+                [0.0, 1.12, 0.82],
+                [1.46, 0.62, 0.01],
+                14.0,
+                MaterialKind::LaminatedGlass,
+                0.005,
+                Some(LayeredCompositeMaterial::laminated_windshield()),
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "rear_window",
+                Some("chassis_frame"),
+                WindowGlass,
+                [0.0, 1.14, -1.25],
+                [1.38, 0.54, 0.008],
+                11.0,
+                MaterialKind::TemperedGlass,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(2_200.0),
+                3,
+            ),
+            Self::mk_part(
+                "mirror_left",
+                Some("door_front_left"),
+                Mirror,
+                [-0.98, 0.98, 0.68],
+                [0.18, 0.12, 0.14],
+                1.4,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                LocalizedDamageDetail,
+                Some(PartArticulation::hinged_at(
+                    [0.0, 1.0, 0.0],
+                    [-0.09, 0.0, 0.0],
+                    85.0,
+                    true,
+                )),
+                Some(1_800.0),
+                3,
+            ),
+            Self::mk_part(
+                "mirror_right",
+                Some("door_front_right"),
+                Mirror,
+                [0.98, 0.98, 0.68],
+                [0.18, 0.12, 0.14],
+                1.4,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                LocalizedDamageDetail,
+                Some(PartArticulation::hinged_at(
+                    [0.0, -1.0, 0.0],
+                    [0.09, 0.0, 0.0],
+                    85.0,
+                    true,
+                )),
+                Some(1_800.0),
+                3,
+            ),
+            Self::mk_part(
+                "engine_i4_turbo",
+                Some("chassis_frame"),
+                EngineBlock,
+                [0.0, 0.58, 1.48],
+                [0.62, 0.56, 0.68],
+                145.0,
+                MaterialKind::Aluminum,
+                0.012,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "radiator_front",
+                Some("chassis_frame"),
+                Radiator,
+                [0.0, 0.56, 2.02],
+                [0.78, 0.44, 0.08],
+                8.5,
+                MaterialKind::Aluminum,
+                0.002,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "wheel_fl_tire",
+                Some("chassis_frame"),
+                WheelTire,
+                [-0.82, 0.34, 1.35],
+                [0.23, 0.68, 0.68],
+                11.0,
+                MaterialKind::TireRubber,
+                0.014,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                Some(32_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "wheel_fr_tire",
+                Some("chassis_frame"),
+                WheelTire,
+                [0.82, 0.34, 1.35],
+                [0.23, 0.68, 0.68],
+                11.0,
+                MaterialKind::TireRubber,
+                0.014,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                Some(32_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "wheel_rl_tire",
+                Some("chassis_frame"),
+                WheelTire,
+                [-0.82, 0.34, -1.32],
+                [0.23, 0.68, 0.68],
+                11.0,
+                MaterialKind::TireRubber,
+                0.014,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                Some(32_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "wheel_rr_tire",
+                Some("chassis_frame"),
+                WheelTire,
+                [0.82, 0.34, -1.32],
+                [0.23, 0.68, 0.68],
+                11.0,
+                MaterialKind::TireRubber,
+                0.014,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                Some(32_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "brake_disc_fl",
+                Some("wheel_fl_tire"),
+                BrakeDisc,
+                [-0.76, 0.34, 1.35],
+                [0.03, 0.33, 0.33],
+                6.5,
+                MaterialKind::Iron,
+                0.024,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "brake_disc_fr",
+                Some("wheel_fr_tire"),
+                BrakeDisc,
+                [0.76, 0.34, 1.35],
+                [0.03, 0.33, 0.33],
+                6.5,
+                MaterialKind::Iron,
+                0.024,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "headlight_left",
+                Some("chassis_frame"),
+                Headlight,
+                [-0.66, 0.68, 2.15],
+                [0.32, 0.16, 0.22],
+                2.4,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(2_800.0),
+                3,
+            ),
+            Self::mk_part(
+                "headlight_right",
+                Some("chassis_frame"),
+                Headlight,
+                [0.66, 0.68, 2.15],
+                [0.32, 0.16, 0.22],
+                2.4,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(2_800.0),
+                3,
+            ),
             // Open-Cabin Roof, Pillars & Interior Mirror (§13 — clear unobstructed 1st-person windshield!)
-            Self::mk_part("roof_panel", Some("chassis_frame"), BodyPanel, [0.0, 1.41, -0.24], [1.38, 0.05, 1.58], 26.0, MaterialKind::HighStrengthSteel, 0.0012, panel(), PhysicalSolver, None, None, 3),
-            Self::mk_part("pillar_a_left", Some("chassis_frame"), BodyPanel, [-0.70, 1.11, 0.66], [0.07, 0.54, 0.10], 4.5, MaterialKind::HighStrengthSteel, 0.002, panel(), PhysicalSolver, None, None, 3),
-            Self::mk_part("pillar_a_right", Some("chassis_frame"), BodyPanel, [0.70, 1.11, 0.66], [0.07, 0.54, 0.10], 4.5, MaterialKind::HighStrengthSteel, 0.002, panel(), PhysicalSolver, None, None, 3),
-            Self::mk_part("pillar_c_left", Some("chassis_frame"), BodyPanel, [-0.69, 1.12, -1.04], [0.09, 0.52, 0.18], 5.2, MaterialKind::HighStrengthSteel, 0.002, panel(), PhysicalSolver, None, None, 3),
-            Self::mk_part("pillar_c_right", Some("chassis_frame"), BodyPanel, [0.69, 1.12, -1.04], [0.09, 0.52, 0.18], 5.2, MaterialKind::HighStrengthSteel, 0.002, panel(), PhysicalSolver, None, None, 3),
-            Self::mk_part("rearview_mirror_interior", Some("windshield_front"), Mirror, [0.0, 1.30, 0.52], [0.22, 0.06, 0.03], 0.45, MaterialKind::Polycarbonate, 0.003, None, InteractionRaycast, None, None, 1),
+            Self::mk_part(
+                "roof_panel",
+                Some("chassis_frame"),
+                BodyPanel,
+                [0.0, 1.41, -0.24],
+                [1.38, 0.05, 1.58],
+                26.0,
+                MaterialKind::HighStrengthSteel,
+                0.0012,
+                panel(),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "pillar_a_left",
+                Some("chassis_frame"),
+                BodyPanel,
+                [-0.70, 1.11, 0.66],
+                [0.07, 0.54, 0.10],
+                4.5,
+                MaterialKind::HighStrengthSteel,
+                0.002,
+                panel(),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "pillar_a_right",
+                Some("chassis_frame"),
+                BodyPanel,
+                [0.70, 1.11, 0.66],
+                [0.07, 0.54, 0.10],
+                4.5,
+                MaterialKind::HighStrengthSteel,
+                0.002,
+                panel(),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "pillar_c_left",
+                Some("chassis_frame"),
+                BodyPanel,
+                [-0.69, 1.12, -1.04],
+                [0.09, 0.52, 0.18],
+                5.2,
+                MaterialKind::HighStrengthSteel,
+                0.002,
+                panel(),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "pillar_c_right",
+                Some("chassis_frame"),
+                BodyPanel,
+                [0.69, 1.12, -1.04],
+                [0.09, 0.52, 0.18],
+                5.2,
+                MaterialKind::HighStrengthSteel,
+                0.002,
+                panel(),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "rearview_mirror_interior",
+                Some("windshield_front"),
+                Mirror,
+                [0.0, 1.30, 0.52],
+                [0.22, 0.06, 0.03],
+                0.45,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                1,
+            ),
             // Complete Cockpit Interior (§13)
-            Self::mk_part("dashboard_main", Some("chassis_frame"), Dashboard, [0.0, 0.80, 0.66], [1.46, 0.34, 0.42], 24.0, MaterialKind::Leather, 0.005, None, InteriorWalkable, None, None, 2),
-            Self::mk_part("steering_wheel", Some("dashboard_main"), SteeringWheel, [-0.36, 0.90, 0.40], [0.35, 0.35, 0.05], 2.8, MaterialKind::Leather, 0.008, None, InteractionRaycast, None, None, 2),
-            Self::mk_part("instrument_cluster", Some("dashboard_main"), InstrumentCluster, [-0.36, 0.92, 0.58], [0.36, 0.16, 0.04], 1.6, MaterialKind::Polycarbonate, 0.003, None, InteractionRaycast, None, None, 1),
-            Self::mk_part("infotainment_screen", Some("dashboard_main"), InfotainmentDisplay, [0.10, 0.96, 0.57], [0.30, 0.17, 0.03], 1.2, MaterialKind::Glass, 0.003, None, InteractionRaycast, None, None, 0),
-            Self::mk_part("pedal_throttle", Some("chassis_frame"), Pedal, [-0.26, 0.40, 0.66], [0.05, 0.12, 0.04], 0.6, MaterialKind::Aluminum, 0.005, None, InteractionRaycast, None, None, 0),
-            Self::mk_part("pedal_brake", Some("chassis_frame"), Pedal, [-0.36, 0.40, 0.66], [0.08, 0.12, 0.04], 0.8, MaterialKind::Aluminum, 0.006, None, InteractionRaycast, None, None, 0),
-            Self::mk_part("gear_shifter", Some("chassis_frame"), GearShifter, [0.0, 0.66, 0.24], [0.08, 0.20, 0.08], 1.1, MaterialKind::Leather, 0.006, None, InteractionRaycast, None, None, 0),
-            Self::mk_part("seat_driver", Some("chassis_frame"), Seat, [-0.36, 0.56, -0.14], [0.50, 0.84, 0.54], 21.0, MaterialKind::Leather, 0.02, Some(LayeredCompositeMaterial::upholstered_seat()), InteriorWalkable, None, None, 2),
-            Self::mk_part("seat_passenger", Some("chassis_frame"), Seat, [0.36, 0.56, -0.14], [0.50, 0.84, 0.54], 21.0, MaterialKind::Leather, 0.02, Some(LayeredCompositeMaterial::upholstered_seat()), InteriorWalkable, None, None, 2),
-            Self::mk_part("seat_rear_bench", Some("chassis_frame"), Seat, [0.0, 0.58, -0.86], [1.32, 0.82, 0.56], 32.0, MaterialKind::Leather, 0.02, Some(LayeredCompositeMaterial::upholstered_seat()), InteriorWalkable, None, None, 2),
-            Self::mk_part("wipers_front", Some("windshield_front"), Wiper, [0.0, 0.86, 0.92], [1.18, 0.03, 0.05], 1.3, MaterialKind::Rubber, 0.005, None, LocalizedDamageDetail, None, None, 1),
+            Self::mk_part(
+                "dashboard_main",
+                Some("chassis_frame"),
+                Dashboard,
+                [0.0, 0.80, 0.66],
+                [1.46, 0.34, 0.42],
+                24.0,
+                MaterialKind::Leather,
+                0.005,
+                None,
+                InteriorWalkable,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "steering_wheel",
+                Some("dashboard_main"),
+                SteeringWheel,
+                [-0.36, 0.90, 0.40],
+                [0.35, 0.35, 0.05],
+                2.8,
+                MaterialKind::Leather,
+                0.008,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "instrument_cluster",
+                Some("dashboard_main"),
+                InstrumentCluster,
+                [-0.36, 0.92, 0.58],
+                [0.36, 0.16, 0.04],
+                1.6,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "infotainment_screen",
+                Some("dashboard_main"),
+                InfotainmentDisplay,
+                [0.10, 0.96, 0.57],
+                [0.30, 0.17, 0.03],
+                1.2,
+                MaterialKind::Glass,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                0,
+            ),
+            Self::mk_part(
+                "pedal_throttle",
+                Some("chassis_frame"),
+                Pedal,
+                [-0.26, 0.40, 0.66],
+                [0.05, 0.12, 0.04],
+                0.6,
+                MaterialKind::Aluminum,
+                0.005,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                0,
+            ),
+            Self::mk_part(
+                "pedal_brake",
+                Some("chassis_frame"),
+                Pedal,
+                [-0.36, 0.40, 0.66],
+                [0.08, 0.12, 0.04],
+                0.8,
+                MaterialKind::Aluminum,
+                0.006,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                0,
+            ),
+            Self::mk_part(
+                "gear_shifter",
+                Some("chassis_frame"),
+                GearShifter,
+                [0.0, 0.66, 0.24],
+                [0.08, 0.20, 0.08],
+                1.1,
+                MaterialKind::Leather,
+                0.006,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                0,
+            ),
+            Self::mk_part(
+                "seat_driver",
+                Some("chassis_frame"),
+                Seat,
+                [-0.36, 0.56, -0.14],
+                [0.50, 0.84, 0.54],
+                21.0,
+                MaterialKind::Leather,
+                0.02,
+                Some(LayeredCompositeMaterial::upholstered_seat()),
+                InteriorWalkable,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "seat_passenger",
+                Some("chassis_frame"),
+                Seat,
+                [0.36, 0.56, -0.14],
+                [0.50, 0.84, 0.54],
+                21.0,
+                MaterialKind::Leather,
+                0.02,
+                Some(LayeredCompositeMaterial::upholstered_seat()),
+                InteriorWalkable,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "seat_rear_bench",
+                Some("chassis_frame"),
+                Seat,
+                [0.0, 0.58, -0.86],
+                [1.32, 0.82, 0.56],
+                32.0,
+                MaterialKind::Leather,
+                0.02,
+                Some(LayeredCompositeMaterial::upholstered_seat()),
+                InteriorWalkable,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "wipers_front",
+                Some("windshield_front"),
+                Wiper,
+                [0.0, 0.86, 0.92],
+                [1.18, 0.03, 0.05],
+                1.3,
+                MaterialKind::Rubber,
+                0.005,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                1,
+            ),
         ];
 
         // Beltline-level coachwork hull across the cabin (`z = -0.95..+0.85`, top `Y <= 0.80m`) so the
         // windshield and side windows remain genuinely open in 1st-person cockpit and exterior views!
         let coachwork_profile = vec![
-            CoachworkStationSpec { z: -2.25, center_y: 0.60, half_width: 0.82, half_height: 0.25, roundness_power: 3.6 },
-            CoachworkStationSpec { z: -1.65, center_y: 0.68, half_width: 0.88, half_height: 0.30, roundness_power: 3.8 },
-            CoachworkStationSpec { z: -0.95, center_y: 0.56, half_width: 0.88, half_height: 0.24, roundness_power: 3.6 },
-            CoachworkStationSpec { z: 0.05, center_y: 0.55, half_width: 0.89, half_height: 0.23, roundness_power: 3.6 },
-            CoachworkStationSpec { z: 0.85, center_y: 0.60, half_width: 0.88, half_height: 0.25, roundness_power: 3.8 },
-            CoachworkStationSpec { z: 1.75, center_y: 0.63, half_width: 0.86, half_height: 0.25, roundness_power: 3.6 },
-            CoachworkStationSpec { z: 2.26, center_y: 0.52, half_width: 0.80, half_height: 0.21, roundness_power: 3.2 },
+            CoachworkStationSpec {
+                z: -2.25,
+                center_y: 0.60,
+                half_width: 0.82,
+                half_height: 0.25,
+                roundness_power: 3.6,
+            },
+            CoachworkStationSpec {
+                z: -1.65,
+                center_y: 0.68,
+                half_width: 0.88,
+                half_height: 0.30,
+                roundness_power: 3.8,
+            },
+            CoachworkStationSpec {
+                z: -0.95,
+                center_y: 0.56,
+                half_width: 0.88,
+                half_height: 0.24,
+                roundness_power: 3.6,
+            },
+            CoachworkStationSpec {
+                z: 0.05,
+                center_y: 0.55,
+                half_width: 0.89,
+                half_height: 0.23,
+                roundness_power: 3.6,
+            },
+            CoachworkStationSpec {
+                z: 0.85,
+                center_y: 0.60,
+                half_width: 0.88,
+                half_height: 0.25,
+                roundness_power: 3.8,
+            },
+            CoachworkStationSpec {
+                z: 1.75,
+                center_y: 0.63,
+                half_width: 0.86,
+                half_height: 0.25,
+                roundness_power: 3.6,
+            },
+            CoachworkStationSpec {
+                z: 2.26,
+                center_y: 0.52,
+                half_width: 0.80,
+                half_height: 0.21,
+                roundness_power: 3.2,
+            },
         ];
 
         Self {
             schema_version: 1,
             base,
-            paint: AutomotivePaintProfile::preset(AutomotiveFinishKind::MetallicFlake, [0.76, 0.11, 0.14]),
+            paint: AutomotivePaintProfile::preset(
+                AutomotiveFinishKind::MetallicFlake,
+                [0.76, 0.11, 0.14],
+            ),
             glass: GlassOpticalProfile::automotive_windshield(),
             coachwork_profile,
             parts,
             gauges: vec![
-                InstrumentGaugeSpec { id: "speedo".into(), kind: InstrumentKind::SpeedometerKmh, digital: false, min_value: 0.0, max_value: 260.0, current_value: 0.0, unit: "km/h".into() },
-                InstrumentGaugeSpec { id: "tacho".into(), kind: InstrumentKind::TachometerRpm, digital: false, min_value: 0.0, max_value: 8000.0, current_value: 850.0, unit: "RPM".into() },
-                InstrumentGaugeSpec { id: "fuel".into(), kind: InstrumentKind::FuelOrBatteryPct, digital: true, min_value: 0.0, max_value: 100.0, current_value: 85.0, unit: "%".into() },
-                InstrumentGaugeSpec { id: "temp".into(), kind: InstrumentKind::CoolantTempC, digital: true, min_value: 40.0, max_value: 130.0, current_value: 88.0, unit: "C".into() },
-                InstrumentGaugeSpec { id: "gear".into(), kind: InstrumentKind::GearIndicator, digital: true, min_value: -1.0, max_value: 6.0, current_value: 1.0, unit: "G".into() },
+                InstrumentGaugeSpec {
+                    id: "speedo".into(),
+                    kind: InstrumentKind::SpeedometerKmh,
+                    digital: false,
+                    min_value: 0.0,
+                    max_value: 260.0,
+                    current_value: 0.0,
+                    unit: "km/h".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "tacho".into(),
+                    kind: InstrumentKind::TachometerRpm,
+                    digital: false,
+                    min_value: 0.0,
+                    max_value: 8000.0,
+                    current_value: 850.0,
+                    unit: "RPM".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "fuel".into(),
+                    kind: InstrumentKind::FuelOrBatteryPct,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 100.0,
+                    current_value: 85.0,
+                    unit: "%".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "temp".into(),
+                    kind: InstrumentKind::CoolantTempC,
+                    digital: true,
+                    min_value: 40.0,
+                    max_value: 130.0,
+                    current_value: 88.0,
+                    unit: "C".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "gear".into(),
+                    kind: InstrumentKind::GearIndicator,
+                    digital: true,
+                    min_value: -1.0,
+                    max_value: 6.0,
+                    current_value: 1.0,
+                    unit: "G".into(),
+                },
             ],
             indicators: BTreeMap::new(),
             infotainment: InfotainmentUnit::default(),
             controls: InteriorControlState::default(),
             cameras: vec![
-                VehicleCameraSocket { id: "CloseChase".into(), local_pos: [0.0, 1.92, -5.1], look_dir: [0.0, -0.15, 1.0], fov_deg: 68.0, interior_view: false },
-                VehicleCameraSocket { id: "TopDownChase".into(), local_pos: [0.0, 6.8, -6.4], look_dir: [0.0, -0.66, 0.75], fov_deg: 64.0, interior_view: false },
-                VehicleCameraSocket { id: "DriverFirstPerson".into(), local_pos: [-0.36, 1.07, -0.02], look_dir: [0.07, -0.13, 1.0], fov_deg: 78.0, interior_view: true },
-                VehicleCameraSocket { id: "HoodCam".into(), local_pos: [0.0, 1.06, 0.92], look_dir: [0.0, -0.04, 1.0], fov_deg: 74.0, interior_view: false },
-                VehicleCameraSocket { id: "PassengerFirstPerson".into(), local_pos: [0.36, 1.07, -0.02], look_dir: [-0.07, -0.13, 1.0], fov_deg: 78.0, interior_view: true },
-                VehicleCameraSocket { id: "ReverseCam".into(), local_pos: [0.0, 1.28, -2.26], look_dir: [0.0, -0.18, -1.0], fov_deg: 92.0, interior_view: false },
+                VehicleCameraSocket {
+                    id: "CloseChase".into(),
+                    local_pos: [0.0, 1.92, -5.1],
+                    look_dir: [0.0, -0.15, 1.0],
+                    fov_deg: 68.0,
+                    interior_view: false,
+                },
+                VehicleCameraSocket {
+                    id: "TopDownChase".into(),
+                    local_pos: [0.0, 6.8, -6.4],
+                    look_dir: [0.0, -0.66, 0.75],
+                    fov_deg: 64.0,
+                    interior_view: false,
+                },
+                VehicleCameraSocket {
+                    id: "DriverFirstPerson".into(),
+                    local_pos: [-0.36, 1.07, -0.02],
+                    look_dir: [0.07, -0.13, 1.0],
+                    fov_deg: 78.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "HoodCam".into(),
+                    local_pos: [0.0, 1.06, 0.92],
+                    look_dir: [0.0, -0.04, 1.0],
+                    fov_deg: 74.0,
+                    interior_view: false,
+                },
+                VehicleCameraSocket {
+                    id: "PassengerFirstPerson".into(),
+                    local_pos: [0.36, 1.07, -0.02],
+                    look_dir: [-0.07, -0.13, 1.0],
+                    fov_deg: 78.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "ReverseCam".into(),
+                    local_pos: [0.0, 1.28, -2.26],
+                    look_dir: [0.0, -0.18, -1.0],
+                    fov_deg: 92.0,
+                    interior_view: false,
+                },
             ],
             mirrors: MirrorRenderConfig::default(),
             damage_lod: VehicleDamageLod::DynamicDeform0,
@@ -709,21 +1450,231 @@ impl HighFidelityVehiclePrefab {
         use VehiclePartCategory::*;
         let base = VehicleAsset::from_preset("vehicle_002_urban_bus", VehicleKind::UrbanBus);
         let mut parts = vec![
-            Self::mk_part("bus_chassis", None, Chassis, [0.0, 0.36, 0.0], [2.52, 0.32, 11.8], 3800.0, MaterialKind::StructuralSteel, 0.008, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("bus_floor_walkable", Some("bus_chassis"), BodyPanel, [0.0, 0.42, 0.2], [2.42, 0.08, 10.8], 480.0, MaterialKind::Aluminum, 0.006, None, InteriorWalkable, None, None, 3),
-            Self::mk_part("door_front_double", Some("bus_chassis"), Door, [1.26, 1.35, 4.15], [0.10, 2.15, 1.22], 65.0, MaterialKind::LaminatedGlass, 0.006, None, InteractionRaycast, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)), None, 3),
-            Self::mk_part("door_middle_double", Some("bus_chassis"), Door, [1.26, 1.35, 0.15], [0.10, 2.15, 1.25], 65.0, MaterialKind::LaminatedGlass, 0.006, None, InteractionRaycast, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)), None, 3),
-            Self::mk_part("door_rear_double", Some("bus_chassis"), Door, [1.26, 1.35, -4.05], [0.10, 2.15, 1.22], 65.0, MaterialKind::LaminatedGlass, 0.006, None, InteractionRaycast, Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)), None, 3),
-            Self::mk_part("wheelchair_ramp", Some("bus_chassis"), WheelchairRamp, [1.24, 0.38, 0.15], [0.95, 0.04, 1.10], 24.0, MaterialKind::Aluminum, 0.005, None, InteriorWalkable, Some(PartArticulation::hinged([0.0, 0.0, -1.0], 168.0, true)), None, 1),
-            Self::mk_part("windshield_panoramic", Some("bus_chassis"), WindowGlass, [0.0, 1.85, 5.86], [2.38, 1.55, 0.012], 58.0, MaterialKind::LaminatedGlass, 0.008, Some(LayeredCompositeMaterial::laminated_windshield()), LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("led_destination_front", Some("bus_chassis"), DestinationDisplay, [0.0, 2.74, 5.84], [1.65, 0.24, 0.08], 8.0, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("driver_cockpit_dash", Some("bus_chassis"), Dashboard, [-0.72, 1.12, 5.15], [1.05, 0.55, 0.62], 42.0, MaterialKind::Polycarbonate, 0.006, None, InteriorWalkable, None, None, 2),
-            Self::mk_part("driver_steering_wheel", Some("driver_cockpit_dash"), SteeringWheel, [-0.82, 1.28, 4.88], [0.46, 0.46, 0.08], 4.2, MaterialKind::Rubber, 0.01, None, InteractionRaycast, None, None, 2),
-            Self::mk_part("handrails_stanchions", Some("bus_floor_walkable"), Handrail, [0.0, 1.65, 0.0], [1.65, 2.10, 9.2], 85.0, MaterialKind::StructuralSteel, 0.004, None, InteriorWalkable, None, None, 1),
-            Self::mk_part("stop_request_buttons", Some("handrails_stanchions"), StopRequestButton, [0.55, 1.45, 0.5], [0.06, 0.10, 0.04], 0.4, MaterialKind::Polycarbonate, 0.003, None, InteractionRaycast, None, None, 0),
-            Self::mk_part("engine_rear_diesel", Some("bus_chassis"), EngineBlock, [0.0, 0.85, -5.15], [1.10, 0.92, 1.25], 640.0, MaterialKind::Iron, 0.016, None, LocalizedDamageDetail, None, None, 1),
-            Self::mk_part("headlight_left", Some("bus_chassis"), Headlight, [-0.98, 0.82, 5.88], [0.34, 0.18, 0.16], 3.2, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, Some(4_000.0), 3),
-            Self::mk_part("headlight_right", Some("bus_chassis"), Headlight, [0.98, 0.82, 5.88], [0.34, 0.18, 0.16], 3.2, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, Some(4_000.0), 3),
+            Self::mk_part(
+                "bus_chassis",
+                None,
+                Chassis,
+                [0.0, 0.36, 0.0],
+                [2.52, 0.32, 11.8],
+                3800.0,
+                MaterialKind::StructuralSteel,
+                0.008,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "bus_floor_walkable",
+                Some("bus_chassis"),
+                BodyPanel,
+                [0.0, 0.42, 0.2],
+                [2.42, 0.08, 10.8],
+                480.0,
+                MaterialKind::Aluminum,
+                0.006,
+                None,
+                InteriorWalkable,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "door_front_double",
+                Some("bus_chassis"),
+                Door,
+                [1.26, 1.35, 4.15],
+                [0.10, 2.15, 1.22],
+                65.0,
+                MaterialKind::LaminatedGlass,
+                0.006,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)),
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "door_middle_double",
+                Some("bus_chassis"),
+                Door,
+                [1.26, 1.35, 0.15],
+                [0.10, 2.15, 1.25],
+                65.0,
+                MaterialKind::LaminatedGlass,
+                0.006,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)),
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "door_rear_double",
+                Some("bus_chassis"),
+                Door,
+                [1.26, 1.35, -4.05],
+                [0.10, 2.15, 1.22],
+                65.0,
+                MaterialKind::LaminatedGlass,
+                0.006,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([0.0, 1.0, 0.0], 88.0, true)),
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "wheelchair_ramp",
+                Some("bus_chassis"),
+                WheelchairRamp,
+                [1.24, 0.38, 0.15],
+                [0.95, 0.04, 1.10],
+                24.0,
+                MaterialKind::Aluminum,
+                0.005,
+                None,
+                InteriorWalkable,
+                Some(PartArticulation::hinged([0.0, 0.0, -1.0], 168.0, true)),
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "windshield_panoramic",
+                Some("bus_chassis"),
+                WindowGlass,
+                [0.0, 1.85, 5.86],
+                [2.38, 1.55, 0.012],
+                58.0,
+                MaterialKind::LaminatedGlass,
+                0.008,
+                Some(LayeredCompositeMaterial::laminated_windshield()),
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "led_destination_front",
+                Some("bus_chassis"),
+                DestinationDisplay,
+                [0.0, 2.74, 5.84],
+                [1.65, 0.24, 0.08],
+                8.0,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "driver_cockpit_dash",
+                Some("bus_chassis"),
+                Dashboard,
+                [-0.72, 1.12, 5.15],
+                [1.05, 0.55, 0.62],
+                42.0,
+                MaterialKind::Polycarbonate,
+                0.006,
+                None,
+                InteriorWalkable,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "driver_steering_wheel",
+                Some("driver_cockpit_dash"),
+                SteeringWheel,
+                [-0.82, 1.28, 4.88],
+                [0.46, 0.46, 0.08],
+                4.2,
+                MaterialKind::Rubber,
+                0.01,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "handrails_stanchions",
+                Some("bus_floor_walkable"),
+                Handrail,
+                [0.0, 1.65, 0.0],
+                [1.65, 2.10, 9.2],
+                85.0,
+                MaterialKind::StructuralSteel,
+                0.004,
+                None,
+                InteriorWalkable,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "stop_request_buttons",
+                Some("handrails_stanchions"),
+                StopRequestButton,
+                [0.55, 1.45, 0.5],
+                [0.06, 0.10, 0.04],
+                0.4,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                0,
+            ),
+            Self::mk_part(
+                "engine_rear_diesel",
+                Some("bus_chassis"),
+                EngineBlock,
+                [0.0, 0.85, -5.15],
+                [1.10, 0.92, 1.25],
+                640.0,
+                MaterialKind::Iron,
+                0.016,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "headlight_left",
+                Some("bus_chassis"),
+                Headlight,
+                [-0.98, 0.82, 5.88],
+                [0.34, 0.18, 0.16],
+                3.2,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(4_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "headlight_right",
+                Some("bus_chassis"),
+                Headlight,
+                [0.98, 0.82, 5.88],
+                [0.34, 0.18, 0.16],
+                3.2,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(4_000.0),
+                3,
+            ),
         ];
         for (wi, w) in base.wheels.iter().enumerate() {
             parts.push(Self::mk_part(
@@ -744,23 +1695,74 @@ impl HighFidelityVehiclePrefab {
         }
 
         let coachwork_profile = vec![
-            CoachworkStationSpec { z: -5.90, center_y: 1.65, half_width: 1.24, half_height: 1.32, roundness_power: 5.5 },
-            CoachworkStationSpec { z: -3.00, center_y: 1.65, half_width: 1.26, half_height: 1.34, roundness_power: 5.8 },
-            CoachworkStationSpec { z: 3.00, center_y: 1.65, half_width: 1.26, half_height: 1.34, roundness_power: 5.8 },
-            CoachworkStationSpec { z: 5.90, center_y: 1.62, half_width: 1.23, half_height: 1.30, roundness_power: 5.2 },
+            CoachworkStationSpec {
+                z: -5.90,
+                center_y: 1.65,
+                half_width: 1.24,
+                half_height: 1.32,
+                roundness_power: 5.5,
+            },
+            CoachworkStationSpec {
+                z: -3.00,
+                center_y: 1.65,
+                half_width: 1.26,
+                half_height: 1.34,
+                roundness_power: 5.8,
+            },
+            CoachworkStationSpec {
+                z: 3.00,
+                center_y: 1.65,
+                half_width: 1.26,
+                half_height: 1.34,
+                roundness_power: 5.8,
+            },
+            CoachworkStationSpec {
+                z: 5.90,
+                center_y: 1.62,
+                half_width: 1.23,
+                half_height: 1.30,
+                roundness_power: 5.2,
+            },
         ];
 
         Self {
             schema_version: 1,
             base,
-            paint: AutomotivePaintProfile::preset(AutomotiveFinishKind::GlossClearCoat, [0.92, 0.56, 0.10]),
+            paint: AutomotivePaintProfile::preset(
+                AutomotiveFinishKind::GlossClearCoat,
+                [0.92, 0.56, 0.10],
+            ),
             glass: GlassOpticalProfile::automotive_windshield(),
             coachwork_profile,
             parts,
             gauges: vec![
-                InstrumentGaugeSpec { id: "speedo".into(), kind: InstrumentKind::SpeedometerKmh, digital: false, min_value: 0.0, max_value: 120.0, current_value: 0.0, unit: "km/h".into() },
-                InstrumentGaugeSpec { id: "tacho".into(), kind: InstrumentKind::TachometerRpm, digital: false, min_value: 0.0, max_value: 3000.0, current_value: 700.0, unit: "RPM".into() },
-                InstrumentGaugeSpec { id: "fuel".into(), kind: InstrumentKind::FuelOrBatteryPct, digital: true, min_value: 0.0, max_value: 100.0, current_value: 90.0, unit: "%".into() },
+                InstrumentGaugeSpec {
+                    id: "speedo".into(),
+                    kind: InstrumentKind::SpeedometerKmh,
+                    digital: false,
+                    min_value: 0.0,
+                    max_value: 120.0,
+                    current_value: 0.0,
+                    unit: "km/h".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "tacho".into(),
+                    kind: InstrumentKind::TachometerRpm,
+                    digital: false,
+                    min_value: 0.0,
+                    max_value: 3000.0,
+                    current_value: 700.0,
+                    unit: "RPM".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "fuel".into(),
+                    kind: InstrumentKind::FuelOrBatteryPct,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 100.0,
+                    current_value: 90.0,
+                    unit: "%".into(),
+                },
             ],
             indicators: BTreeMap::new(),
             infotainment: InfotainmentUnit {
@@ -772,10 +1774,34 @@ impl HighFidelityVehiclePrefab {
             },
             controls: InteriorControlState::default(),
             cameras: vec![
-                VehicleCameraSocket { id: "DriverCockpit".into(), local_pos: [-0.82, 1.88, 4.45], look_dir: [0.0, -0.05, 1.0], fov_deg: 80.0, interior_view: true },
-                VehicleCameraSocket { id: "PassengerCabinCenter".into(), local_pos: [0.0, 2.05, 0.5], look_dir: [0.0, -0.08, 1.0], fov_deg: 82.0, interior_view: true },
-                VehicleCameraSocket { id: "DoorBoardingCam".into(), local_pos: [1.10, 2.35, 0.15], look_dir: [0.35, -0.75, 0.0], fov_deg: 95.0, interior_view: true },
-                VehicleCameraSocket { id: "FarChase".into(), local_pos: [0.0, 3.6, -11.5], look_dir: [0.0, -0.15, 1.0], fov_deg: 68.0, interior_view: false },
+                VehicleCameraSocket {
+                    id: "DriverCockpit".into(),
+                    local_pos: [-0.82, 1.88, 4.45],
+                    look_dir: [0.0, -0.05, 1.0],
+                    fov_deg: 80.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "PassengerCabinCenter".into(),
+                    local_pos: [0.0, 2.05, 0.5],
+                    look_dir: [0.0, -0.08, 1.0],
+                    fov_deg: 82.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "DoorBoardingCam".into(),
+                    local_pos: [1.10, 2.35, 0.15],
+                    look_dir: [0.35, -0.75, 0.0],
+                    fov_deg: 95.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "FarChase".into(),
+                    local_pos: [0.0, 3.6, -11.5],
+                    look_dir: [0.0, -0.15, 1.0],
+                    fov_deg: 68.0,
+                    interior_view: false,
+                },
             ],
             mirrors: MirrorRenderConfig::default(),
             damage_lod: VehicleDamageLod::ParametricMorph1,
@@ -789,49 +1815,328 @@ impl HighFidelityVehiclePrefab {
         use VehiclePartCategory::*;
         let base = VehicleAsset::from_preset("vehicle_003_motorcycle", VehicleKind::Motorcycle);
         let parts = vec![
-            Self::mk_part("trellis_frame", None, Chassis, [0.0, 0.58, 0.05], [0.38, 0.46, 1.25], 24.0, MaterialKind::HighStrengthSteel, 0.003, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("fuel_tank_sculpted", Some("trellis_frame"), BodyPanel, [0.0, 0.86, 0.18], [0.42, 0.28, 0.58], 8.5, MaterialKind::Steel, 0.0012, Some(LayeredCompositeMaterial::car_body_panel()), LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("twin_engine_block", Some("trellis_frame"), EngineBlock, [0.0, 0.44, 0.10], [0.40, 0.42, 0.44], 58.0, MaterialKind::Aluminum, 0.010, None, LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("radiator_curved", Some("trellis_frame"), Radiator, [0.0, 0.58, 0.44], [0.38, 0.26, 0.06], 3.2, MaterialKind::Aluminum, 0.002, None, LocalizedDamageDetail, None, None, 3),
-            Self::mk_part("exhaust_titanium", Some("twin_engine_block"), Exhaust, [0.22, 0.34, -0.35], [0.12, 0.16, 0.92], 5.4, MaterialKind::StructuralSteel, 0.002, None, LocalizedDamageDetail, None, Some(12_000.0), 3),
-            Self::mk_part("front_fork_usd", Some("trellis_frame"), FrontFork, [0.0, 0.58, 0.62], [0.24, 0.72, 0.12], 11.0, MaterialKind::Aluminum, 0.005, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("rear_swingarm", Some("trellis_frame"), Swingarm, [0.0, 0.34, -0.46], [0.26, 0.14, 0.58], 7.5, MaterialKind::Aluminum, 0.006, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("chain_and_sprocket", Some("rear_swingarm"), ChainDrive, [-0.12, 0.34, -0.44], [0.03, 0.22, 0.62], 2.8, MaterialKind::HighStrengthSteel, 0.005, None, LocalizedDamageDetail, None, None, 2),
-            Self::mk_part("handlebar_assembly", Some("front_fork_usd"), Handlebar, [0.0, 0.98, 0.48], [0.76, 0.12, 0.16], 3.4, MaterialKind::Aluminum, 0.004, None, InteractionRaycast, None, None, 3),
-            Self::mk_part("tft_dash_cluster", Some("handlebar_assembly"), InstrumentCluster, [0.0, 1.04, 0.56], [0.16, 0.10, 0.03], 0.6, MaterialKind::Polycarbonate, 0.003, None, InteractionRaycast, None, None, 1),
-            Self::mk_part("rider_saddle", Some("trellis_frame"), Seat, [0.0, 0.78, -0.24], [0.32, 0.12, 0.68], 3.8, MaterialKind::Leather, 0.015, Some(LayeredCompositeMaterial::upholstered_seat()), InteractionRaycast, None, None, 3),
-            Self::mk_part("kickstand_side", Some("trellis_frame"), Kickstand, [-0.18, 0.22, -0.05], [0.04, 0.28, 0.06], 1.1, MaterialKind::StructuralSteel, 0.006, None, InteractionRaycast, Some(PartArticulation::hinged([1.0, 0.0, 0.0], 82.0, false)), None, 2),
-            Self::mk_part("wheel_front_tire", Some("front_fork_usd"), WheelTire, [0.0, 0.31, 0.72], [0.13, 0.62, 0.62], 8.5, MaterialKind::TireRubber, 0.012, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, None, 3),
-            Self::mk_part("wheel_rear_tire", Some("rear_swingarm"), WheelTire, [0.0, 0.31, -0.72], [0.18, 0.62, 0.62], 10.2, MaterialKind::TireRubber, 0.014, Some(LayeredCompositeMaterial::radial_tire_assembly()), PhysicalSolver, None, None, 3),
-            Self::mk_part("headlight_led", Some("front_fork_usd"), Headlight, [0.0, 0.84, 0.68], [0.22, 0.18, 0.14], 1.5, MaterialKind::Polycarbonate, 0.004, None, LocalizedDamageDetail, None, Some(2_000.0), 3),
+            Self::mk_part(
+                "trellis_frame",
+                None,
+                Chassis,
+                [0.0, 0.58, 0.05],
+                [0.38, 0.46, 1.25],
+                24.0,
+                MaterialKind::HighStrengthSteel,
+                0.003,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "fuel_tank_sculpted",
+                Some("trellis_frame"),
+                BodyPanel,
+                [0.0, 0.86, 0.18],
+                [0.42, 0.28, 0.58],
+                8.5,
+                MaterialKind::Steel,
+                0.0012,
+                Some(LayeredCompositeMaterial::car_body_panel()),
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "twin_engine_block",
+                Some("trellis_frame"),
+                EngineBlock,
+                [0.0, 0.44, 0.10],
+                [0.40, 0.42, 0.44],
+                58.0,
+                MaterialKind::Aluminum,
+                0.010,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "radiator_curved",
+                Some("trellis_frame"),
+                Radiator,
+                [0.0, 0.58, 0.44],
+                [0.38, 0.26, 0.06],
+                3.2,
+                MaterialKind::Aluminum,
+                0.002,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "exhaust_titanium",
+                Some("twin_engine_block"),
+                Exhaust,
+                [0.22, 0.34, -0.35],
+                [0.12, 0.16, 0.92],
+                5.4,
+                MaterialKind::StructuralSteel,
+                0.002,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(12_000.0),
+                3,
+            ),
+            Self::mk_part(
+                "front_fork_usd",
+                Some("trellis_frame"),
+                FrontFork,
+                [0.0, 0.58, 0.62],
+                [0.24, 0.72, 0.12],
+                11.0,
+                MaterialKind::Aluminum,
+                0.005,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "rear_swingarm",
+                Some("trellis_frame"),
+                Swingarm,
+                [0.0, 0.34, -0.46],
+                [0.26, 0.14, 0.58],
+                7.5,
+                MaterialKind::Aluminum,
+                0.006,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "chain_and_sprocket",
+                Some("rear_swingarm"),
+                ChainDrive,
+                [-0.12, 0.34, -0.44],
+                [0.03, 0.22, 0.62],
+                2.8,
+                MaterialKind::HighStrengthSteel,
+                0.005,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "handlebar_assembly",
+                Some("front_fork_usd"),
+                Handlebar,
+                [0.0, 0.98, 0.48],
+                [0.76, 0.12, 0.16],
+                3.4,
+                MaterialKind::Aluminum,
+                0.004,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "tft_dash_cluster",
+                Some("handlebar_assembly"),
+                InstrumentCluster,
+                [0.0, 1.04, 0.56],
+                [0.16, 0.10, 0.03],
+                0.6,
+                MaterialKind::Polycarbonate,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "rider_saddle",
+                Some("trellis_frame"),
+                Seat,
+                [0.0, 0.78, -0.24],
+                [0.32, 0.12, 0.68],
+                3.8,
+                MaterialKind::Leather,
+                0.015,
+                Some(LayeredCompositeMaterial::upholstered_seat()),
+                InteractionRaycast,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "kickstand_side",
+                Some("trellis_frame"),
+                Kickstand,
+                [-0.18, 0.22, -0.05],
+                [0.04, 0.28, 0.06],
+                1.1,
+                MaterialKind::StructuralSteel,
+                0.006,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([1.0, 0.0, 0.0], 82.0, false)),
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "wheel_front_tire",
+                Some("front_fork_usd"),
+                WheelTire,
+                [0.0, 0.31, 0.72],
+                [0.13, 0.62, 0.62],
+                8.5,
+                MaterialKind::TireRubber,
+                0.012,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "wheel_rear_tire",
+                Some("rear_swingarm"),
+                WheelTire,
+                [0.0, 0.31, -0.72],
+                [0.18, 0.62, 0.62],
+                10.2,
+                MaterialKind::TireRubber,
+                0.014,
+                Some(LayeredCompositeMaterial::radial_tire_assembly()),
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "headlight_led",
+                Some("front_fork_usd"),
+                Headlight,
+                [0.0, 0.84, 0.68],
+                [0.22, 0.18, 0.14],
+                1.5,
+                MaterialKind::Polycarbonate,
+                0.004,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(2_000.0),
+                3,
+            ),
         ];
 
         let coachwork_profile = vec![
-            CoachworkStationSpec { z: -0.75, center_y: 0.82, half_width: 0.12, half_height: 0.10, roundness_power: 2.6 },
-            CoachworkStationSpec { z: -0.25, center_y: 0.76, half_width: 0.16, half_height: 0.14, roundness_power: 2.8 },
-            CoachworkStationSpec { z: 0.18, center_y: 0.84, half_width: 0.22, half_height: 0.22, roundness_power: 2.4 },
-            CoachworkStationSpec { z: 0.58, center_y: 0.78, half_width: 0.17, half_height: 0.18, roundness_power: 2.6 },
+            CoachworkStationSpec {
+                z: -0.75,
+                center_y: 0.82,
+                half_width: 0.12,
+                half_height: 0.10,
+                roundness_power: 2.6,
+            },
+            CoachworkStationSpec {
+                z: -0.25,
+                center_y: 0.76,
+                half_width: 0.16,
+                half_height: 0.14,
+                roundness_power: 2.8,
+            },
+            CoachworkStationSpec {
+                z: 0.18,
+                center_y: 0.84,
+                half_width: 0.22,
+                half_height: 0.22,
+                roundness_power: 2.4,
+            },
+            CoachworkStationSpec {
+                z: 0.58,
+                center_y: 0.78,
+                half_width: 0.17,
+                half_height: 0.18,
+                roundness_power: 2.6,
+            },
         ];
 
         Self {
             schema_version: 1,
             base,
-            paint: AutomotivePaintProfile::preset(AutomotiveFinishKind::Pearlescent, [0.10, 0.36, 0.86]),
+            paint: AutomotivePaintProfile::preset(
+                AutomotiveFinishKind::Pearlescent,
+                [0.10, 0.36, 0.86],
+            ),
             glass: GlassOpticalProfile::automotive_windshield(),
             coachwork_profile,
             parts,
             gauges: vec![
-                InstrumentGaugeSpec { id: "speedo".into(), kind: InstrumentKind::SpeedometerKmh, digital: true, min_value: 0.0, max_value: 299.0, current_value: 0.0, unit: "km/h".into() },
-                InstrumentGaugeSpec { id: "tacho".into(), kind: InstrumentKind::TachometerRpm, digital: true, min_value: 0.0, max_value: 13000.0, current_value: 1100.0, unit: "RPM".into() },
-                InstrumentGaugeSpec { id: "gear".into(), kind: InstrumentKind::GearIndicator, digital: true, min_value: 0.0, max_value: 6.0, current_value: 1.0, unit: "G".into() },
+                InstrumentGaugeSpec {
+                    id: "speedo".into(),
+                    kind: InstrumentKind::SpeedometerKmh,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 299.0,
+                    current_value: 0.0,
+                    unit: "km/h".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "tacho".into(),
+                    kind: InstrumentKind::TachometerRpm,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 13000.0,
+                    current_value: 1100.0,
+                    unit: "RPM".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "gear".into(),
+                    kind: InstrumentKind::GearIndicator,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 6.0,
+                    current_value: 1.0,
+                    unit: "G".into(),
+                },
             ],
             indicators: BTreeMap::new(),
             infotainment: InfotainmentUnit::default(),
             controls: InteriorControlState::default(),
             cameras: vec![
-                VehicleCameraSocket { id: "HelmetFirstPerson".into(), local_pos: [0.0, 1.36, -0.08], look_dir: [0.0, -0.08, 1.0], fov_deg: 86.0, interior_view: true },
-                VehicleCameraSocket { id: "HandlebarCam".into(), local_pos: [0.0, 1.12, 0.35], look_dir: [0.0, -0.06, 1.0], fov_deg: 82.0, interior_view: true },
-                VehicleCameraSocket { id: "DynamicChase".into(), local_pos: [0.0, 1.48, -2.9], look_dir: [0.0, -0.14, 1.0], fov_deg: 72.0, interior_view: false },
+                VehicleCameraSocket {
+                    id: "HelmetFirstPerson".into(),
+                    local_pos: [0.0, 1.36, -0.08],
+                    look_dir: [0.0, -0.08, 1.0],
+                    fov_deg: 86.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "HandlebarCam".into(),
+                    local_pos: [0.0, 1.12, 0.35],
+                    look_dir: [0.0, -0.06, 1.0],
+                    fov_deg: 82.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "DynamicChase".into(),
+                    local_pos: [0.0, 1.48, -2.9],
+                    look_dir: [0.0, -0.14, 1.0],
+                    fov_deg: 72.0,
+                    interior_view: false,
+                },
             ],
             mirrors: MirrorRenderConfig::default(),
             damage_lod: VehicleDamageLod::DynamicDeform0,
@@ -843,23 +2148,168 @@ impl HighFidelityVehiclePrefab {
     pub fn build_reference_electric_scooter() -> Self {
         use VehicleColliderRole::*;
         use VehiclePartCategory::*;
-        let base = VehicleAsset::from_preset("vehicle_004_electric_scooter", VehicleKind::ElectricScooter);
+        let base =
+            VehicleAsset::from_preset("vehicle_004_electric_scooter", VehicleKind::ElectricScooter);
         let parts = vec![
-            Self::mk_part("alloy_deck_frame", None, DeckPlatform, [0.0, 0.14, 0.0], [0.19, 0.055, 0.72], 5.8, MaterialKind::Aluminum, 0.004, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("battery_pack_lithium", Some("alloy_deck_frame"), BatteryPack, [0.0, 0.125, 0.0], [0.14, 0.04, 0.48], 4.2, MaterialKind::Aluminum, 0.003, None, LocalizedDamageDetail, None, None, 2),
-            Self::mk_part("folding_stem_hinge", Some("alloy_deck_frame"), FoldingStem, [0.0, 0.62, 0.38], [0.05, 0.96, 0.05], 2.6, MaterialKind::Aluminum, 0.0035, None, InteractionRaycast, Some(PartArticulation::hinged([-1.0, 0.0, 0.0], 78.0, false)), None, 3),
-            Self::mk_part("scooter_handlebar", Some("folding_stem_hinge"), Handlebar, [0.0, 1.12, 0.36], [0.48, 0.05, 0.08], 1.1, MaterialKind::Aluminum, 0.003, None, InteractionRaycast, None, None, 3),
-            Self::mk_part("oled_stem_display", Some("scooter_handlebar"), InstrumentCluster, [0.0, 1.14, 0.37], [0.05, 0.09, 0.02], 0.2, MaterialKind::Polycarbonate, 0.002, None, InteractionRaycast, None, None, 1),
-            Self::mk_part("kickstand_compact", Some("alloy_deck_frame"), Kickstand, [-0.09, 0.09, -0.18], [0.02, 0.13, 0.03], 0.25, MaterialKind::Aluminum, 0.004, None, InteractionRaycast, Some(PartArticulation::hinged([1.0, 0.0, 0.0], 75.0, false)), None, 2),
-            Self::mk_part("wheel_front_hub", Some("folding_stem_hinge"), WheelTire, [0.0, 0.125, 0.43], [0.065, 0.25, 0.25], 2.1, MaterialKind::TireRubber, 0.008, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("wheel_rear_motor_hub", Some("alloy_deck_frame"), WheelTire, [0.0, 0.125, -0.43], [0.065, 0.25, 0.25], 3.4, MaterialKind::TireRubber, 0.008, None, PhysicalSolver, None, None, 3),
-            Self::mk_part("headlight_stem_led", Some("folding_stem_hinge"), Headlight, [0.0, 1.04, 0.40], [0.05, 0.05, 0.05], 0.15, MaterialKind::Polycarbonate, 0.002, None, LocalizedDamageDetail, None, Some(600.0), 3),
+            Self::mk_part(
+                "alloy_deck_frame",
+                None,
+                DeckPlatform,
+                [0.0, 0.14, 0.0],
+                [0.19, 0.055, 0.72],
+                5.8,
+                MaterialKind::Aluminum,
+                0.004,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "battery_pack_lithium",
+                Some("alloy_deck_frame"),
+                BatteryPack,
+                [0.0, 0.125, 0.0],
+                [0.14, 0.04, 0.48],
+                4.2,
+                MaterialKind::Aluminum,
+                0.003,
+                None,
+                LocalizedDamageDetail,
+                None,
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "folding_stem_hinge",
+                Some("alloy_deck_frame"),
+                FoldingStem,
+                [0.0, 0.62, 0.38],
+                [0.05, 0.96, 0.05],
+                2.6,
+                MaterialKind::Aluminum,
+                0.0035,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([-1.0, 0.0, 0.0], 78.0, false)),
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "scooter_handlebar",
+                Some("folding_stem_hinge"),
+                Handlebar,
+                [0.0, 1.12, 0.36],
+                [0.48, 0.05, 0.08],
+                1.1,
+                MaterialKind::Aluminum,
+                0.003,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "oled_stem_display",
+                Some("scooter_handlebar"),
+                InstrumentCluster,
+                [0.0, 1.14, 0.37],
+                [0.05, 0.09, 0.02],
+                0.2,
+                MaterialKind::Polycarbonate,
+                0.002,
+                None,
+                InteractionRaycast,
+                None,
+                None,
+                1,
+            ),
+            Self::mk_part(
+                "kickstand_compact",
+                Some("alloy_deck_frame"),
+                Kickstand,
+                [-0.09, 0.09, -0.18],
+                [0.02, 0.13, 0.03],
+                0.25,
+                MaterialKind::Aluminum,
+                0.004,
+                None,
+                InteractionRaycast,
+                Some(PartArticulation::hinged([1.0, 0.0, 0.0], 75.0, false)),
+                None,
+                2,
+            ),
+            Self::mk_part(
+                "wheel_front_hub",
+                Some("folding_stem_hinge"),
+                WheelTire,
+                [0.0, 0.125, 0.43],
+                [0.065, 0.25, 0.25],
+                2.1,
+                MaterialKind::TireRubber,
+                0.008,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "wheel_rear_motor_hub",
+                Some("alloy_deck_frame"),
+                WheelTire,
+                [0.0, 0.125, -0.43],
+                [0.065, 0.25, 0.25],
+                3.4,
+                MaterialKind::TireRubber,
+                0.008,
+                None,
+                PhysicalSolver,
+                None,
+                None,
+                3,
+            ),
+            Self::mk_part(
+                "headlight_stem_led",
+                Some("folding_stem_hinge"),
+                Headlight,
+                [0.0, 1.04, 0.40],
+                [0.05, 0.05, 0.05],
+                0.15,
+                MaterialKind::Polycarbonate,
+                0.002,
+                None,
+                LocalizedDamageDetail,
+                None,
+                Some(600.0),
+                3,
+            ),
         ];
 
         let coachwork_profile = vec![
-            CoachworkStationSpec { z: -0.36, center_y: 0.14, half_width: 0.09, half_height: 0.03, roundness_power: 4.5 },
-            CoachworkStationSpec { z: 0.00, center_y: 0.14, half_width: 0.095, half_height: 0.03, roundness_power: 4.5 },
-            CoachworkStationSpec { z: 0.36, center_y: 0.16, half_width: 0.085, half_height: 0.03, roundness_power: 4.0 },
+            CoachworkStationSpec {
+                z: -0.36,
+                center_y: 0.14,
+                half_width: 0.09,
+                half_height: 0.03,
+                roundness_power: 4.5,
+            },
+            CoachworkStationSpec {
+                z: 0.00,
+                center_y: 0.14,
+                half_width: 0.095,
+                half_height: 0.03,
+                roundness_power: 4.5,
+            },
+            CoachworkStationSpec {
+                z: 0.36,
+                center_y: 0.16,
+                half_width: 0.085,
+                half_height: 0.03,
+                roundness_power: 4.0,
+            },
         ];
 
         Self {
@@ -870,9 +2320,33 @@ impl HighFidelityVehiclePrefab {
             coachwork_profile,
             parts,
             gauges: vec![
-                InstrumentGaugeSpec { id: "speedo".into(), kind: InstrumentKind::SpeedometerKmh, digital: true, min_value: 0.0, max_value: 35.0, current_value: 0.0, unit: "km/h".into() },
-                InstrumentGaugeSpec { id: "battery".into(), kind: InstrumentKind::FuelOrBatteryPct, digital: true, min_value: 0.0, max_value: 100.0, current_value: 96.0, unit: "%".into() },
-                InstrumentGaugeSpec { id: "range".into(), kind: InstrumentKind::RangeKm, digital: true, min_value: 0.0, max_value: 45.0, current_value: 38.0, unit: "km".into() },
+                InstrumentGaugeSpec {
+                    id: "speedo".into(),
+                    kind: InstrumentKind::SpeedometerKmh,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 35.0,
+                    current_value: 0.0,
+                    unit: "km/h".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "battery".into(),
+                    kind: InstrumentKind::FuelOrBatteryPct,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 100.0,
+                    current_value: 96.0,
+                    unit: "%".into(),
+                },
+                InstrumentGaugeSpec {
+                    id: "range".into(),
+                    kind: InstrumentKind::RangeKm,
+                    digital: true,
+                    min_value: 0.0,
+                    max_value: 45.0,
+                    current_value: 38.0,
+                    unit: "km".into(),
+                },
             ],
             indicators: BTreeMap::new(),
             infotainment: InfotainmentUnit {
@@ -884,11 +2358,32 @@ impl HighFidelityVehiclePrefab {
             },
             controls: InteriorControlState::default(),
             cameras: vec![
-                VehicleCameraSocket { id: "RiderFirstPerson".into(), local_pos: [0.0, 1.68, -0.08], look_dir: [0.0, -0.14, 1.0], fov_deg: 84.0, interior_view: true },
-                VehicleCameraSocket { id: "StemDisplayCam".into(), local_pos: [0.0, 1.32, 0.15], look_dir: [0.0, -0.55, 0.85], fov_deg: 65.0, interior_view: true },
-                VehicleCameraSocket { id: "CloseChase".into(), local_pos: [0.0, 1.35, -2.1], look_dir: [0.0, -0.12, 1.0], fov_deg: 72.0, interior_view: false },
+                VehicleCameraSocket {
+                    id: "RiderFirstPerson".into(),
+                    local_pos: [0.0, 1.68, -0.08],
+                    look_dir: [0.0, -0.14, 1.0],
+                    fov_deg: 84.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "StemDisplayCam".into(),
+                    local_pos: [0.0, 1.32, 0.15],
+                    look_dir: [0.0, -0.55, 0.85],
+                    fov_deg: 65.0,
+                    interior_view: true,
+                },
+                VehicleCameraSocket {
+                    id: "CloseChase".into(),
+                    local_pos: [0.0, 1.35, -2.1],
+                    look_dir: [0.0, -0.12, 1.0],
+                    fov_deg: 72.0,
+                    interior_view: false,
+                },
             ],
-            mirrors: MirrorRenderConfig { enabled: false, ..Default::default() },
+            mirrors: MirrorRenderConfig {
+                enabled: false,
+                ..Default::default()
+            },
             damage_lod: VehicleDamageLod::ParametricMorph1,
             interior_lod: InteriorStreamingLod::FullCabin0,
         }
@@ -896,10 +2391,22 @@ impl HighFidelityVehiclePrefab {
 
     pub fn write_reference_asset_library(dir: &Path) -> Result<Vec<std::path::PathBuf>, String> {
         let items = [
-            ("vehicle_001_automobile.json", Self::build_reference_automobile()),
-            ("vehicle_002_urban_bus.json", Self::build_reference_urban_bus()),
-            ("vehicle_003_motorcycle.json", Self::build_reference_motorcycle()),
-            ("vehicle_004_electric_scooter.json", Self::build_reference_electric_scooter()),
+            (
+                "vehicle_001_automobile.json",
+                Self::build_reference_automobile(),
+            ),
+            (
+                "vehicle_002_urban_bus.json",
+                Self::build_reference_urban_bus(),
+            ),
+            (
+                "vehicle_003_motorcycle.json",
+                Self::build_reference_motorcycle(),
+            ),
+            (
+                "vehicle_004_electric_scooter.json",
+                Self::build_reference_electric_scooter(),
+            ),
         ];
         let mut paths = Vec::with_capacity(items.len());
         for (filename, asset) in items {
@@ -918,7 +2425,11 @@ pub fn articulation_pivot(part: &VehiclePartNode) -> [f32; 3] {
             return pivot;
         }
     }
-    let axis = part.articulation.as_ref().map(|art| art.axis).unwrap_or([0.0; 3]);
+    let axis = part
+        .articulation
+        .as_ref()
+        .map(|art| art.axis)
+        .unwrap_or([0.0; 3]);
     infer_vehicle_part_pivot(part.category, part.local_offset, part.dimensions, axis)
 }
 
@@ -927,7 +2438,11 @@ pub fn preferred_articulated_vehicle_part(prefab: &HighFidelityVehiclePrefab) ->
     prefab
         .parts
         .iter()
-        .find(|part| part.attached && part.category == VehiclePartCategory::Door && part.articulation.is_some())
+        .find(|part| {
+            part.attached
+                && part.category == VehiclePartCategory::Door
+                && part.articulation.is_some()
+        })
         .or_else(|| {
             prefab
                 .parts
@@ -958,7 +2473,9 @@ pub fn step_world_vehicle_prefabs(world: &mut engine_core::world::World, dt: f32
         for (&id, ent) in entities.iter() {
             if typed.get::<HighFidelityVehiclePrefab>(id).is_none() {
                 if let Some(val) = ent.components.get("VehiclePrefabState") {
-                    if let Ok(prefab) = serde_json::from_value::<HighFidelityVehiclePrefab>(val.clone()) {
+                    if let Ok(prefab) =
+                        serde_json::from_value::<HighFidelityVehiclePrefab>(val.clone())
+                    {
                         typed.insert(id, prefab);
                     }
                 }
@@ -981,7 +2498,10 @@ pub fn step_world_vehicle_prefabs(world: &mut engine_core::world::World, dt: f32
 
     {
         let tick = world.typed_components.advance_tick();
-        if let Some(col) = world.typed_components.column_mut::<HighFidelityVehiclePrefab>() {
+        if let Some(col) = world
+            .typed_components
+            .column_mut::<HighFidelityVehiclePrefab>()
+        {
             for (vid, prefab) in col.iter_mut(tick) {
                 let is_moving = prefab.parts.iter().any(|p| {
                     p.articulation
@@ -1001,7 +2521,8 @@ pub fn step_world_vehicle_prefabs(world: &mut engine_core::world::World, dt: f32
                     if axis.length_squared() < 0.5 {
                         continue;
                     }
-                    let rotation = glam::Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
+                    let rotation =
+                        glam::Quat::from_axis_angle(axis, articulation.current_deg.to_radians());
                     let pivot = glam::Vec3::from_array(articulation_pivot(part));
                     let center = glam::Vec3::from_array(part.local_offset);
                     poses.insert(
@@ -1068,7 +2589,9 @@ pub fn toggle_world_vehicle_part(
         .is_some_and(|art| art.target_deg <= art.min_deg + 1.0);
     if prefab.set_part_open(&part_id, open) {
         if let Ok(value) = serde_json::to_value(&*prefab) {
-            vehicle.components.insert("VehiclePrefabState".into(), value);
+            vehicle
+                .components
+                .insert("VehiclePrefabState".into(), value);
         }
         return Some((part_id, open));
     }
@@ -1097,7 +2620,9 @@ pub fn set_world_vehicle_driver_door_open(
     };
     if prefab.set_part_open(&part_id, open) {
         if let Ok(value) = serde_json::to_value(&*prefab) {
-            vehicle.components.insert("VehiclePrefabState".into(), value);
+            vehicle
+                .components
+                .insert("VehiclePrefabState".into(), value);
         }
         return true;
     }
@@ -1119,8 +2644,17 @@ mod tests {
         assert_eq!(articulation.pivot_local, None);
 
         let car = HighFidelityVehiclePrefab::build_reference_automobile();
-        assert_eq!(car.parts.iter().find(|part| part.id == "door_front_left")
-            .unwrap().articulation.as_ref().unwrap().pivot_local, Some([0.0, 0.0, 0.53]));
+        assert_eq!(
+            car.parts
+                .iter()
+                .find(|part| part.id == "door_front_left")
+                .unwrap()
+                .articulation
+                .as_ref()
+                .unwrap()
+                .pivot_local,
+            Some([0.0, 0.0, 0.53])
+        );
     }
 
     #[test]
@@ -1134,10 +2668,18 @@ mod tests {
         ] {
             let prefab = HighFidelityVehiclePrefab::load_from_json(&assets_dir.join(file))
                 .unwrap_or_else(|error| panic!("{file}: {error}"));
-            for part in prefab.parts.iter().filter(|part| part.articulation.is_some()) {
+            for part in prefab
+                .parts
+                .iter()
+                .filter(|part| part.articulation.is_some())
+            {
                 let pivot = part.articulation.as_ref().unwrap().pivot_local;
-                assert!(pivot.is_some_and(|pivot| pivot.iter().all(|coordinate| coordinate.is_finite())),
-                    "{file}: {} needs a finite, saved hinge pivot", part.id);
+                assert!(
+                    pivot
+                        .is_some_and(|pivot| pivot.iter().all(|coordinate| coordinate.is_finite())),
+                    "{file}: {} needs a finite, saved hinge pivot",
+                    part.id
+                );
             }
         }
     }
@@ -1159,7 +2701,10 @@ mod tests {
         let full_cnt = car.visible_parts_for_interior_lod().len();
         car.interior_lod = InteriorStreamingLod::Minimal3;
         let far_cnt = car.visible_parts_for_interior_lod().len();
-        assert!(far_cnt < full_cnt, "Far InteriorLOD must cull detailed cockpit parts");
+        assert!(
+            far_cnt < full_cnt,
+            "Far InteriorLOD must cull detailed cockpit parts"
+        );
 
         // Localized impact: dent & jam door, shatter headlight, puncture tire -> functional penalties
         let mut budget = DestructionBudgetManager::default();
@@ -1171,7 +2716,10 @@ mod tests {
 
         let pen = car.evaluate_functional_damage();
         assert!(pen.engine_torque_mult < 1.0);
-        assert!(pen.detached_parts >= 1, "Front bumper must detach above threshold");
+        assert!(
+            pen.detached_parts >= 1,
+            "Front bumper must detach above threshold"
+        );
 
         car.repair_all();
         let repaired = car.evaluate_functional_damage();
@@ -1182,45 +2730,118 @@ mod tests {
     #[test]
     fn articulated_parts_open_and_close_over_time_and_stop_when_jammed() {
         let mut car = HighFidelityVehiclePrefab::build_reference_automobile();
-        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        let art = car
+            .parts
+            .iter()
+            .find(|p| p.id == "door_front_left")
+            .unwrap()
+            .articulation
+            .as_ref()
+            .unwrap();
         let closed = art.min_deg;
         let open = art.max_deg;
         let speed = art.speed_deg_per_sec;
 
         assert!(car.set_part_open("door_front_left", true));
-        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
-        assert_eq!(art.current_deg, closed, "request must not teleport the door");
+        let art = car
+            .parts
+            .iter()
+            .find(|p| p.id == "door_front_left")
+            .unwrap()
+            .articulation
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            art.current_deg, closed,
+            "request must not teleport the door"
+        );
         assert_eq!(art.target_deg, open);
 
         car.step_articulations(0.25);
-        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        let art = car
+            .parts
+            .iter()
+            .find(|p| p.id == "door_front_left")
+            .unwrap()
+            .articulation
+            .as_ref()
+            .unwrap();
         assert!((art.current_deg - (closed + speed * 0.25)).abs() < 1e-4);
         car.step_articulations(1.0);
-        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, open);
+        assert_eq!(
+            car.parts
+                .iter()
+                .find(|p| p.id == "door_front_left")
+                .unwrap()
+                .articulation
+                .as_ref()
+                .unwrap()
+                .current_deg,
+            open
+        );
 
         assert!(car.set_part_open("door_front_left", false));
-        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, open);
+        assert_eq!(
+            car.parts
+                .iter()
+                .find(|p| p.id == "door_front_left")
+                .unwrap()
+                .articulation
+                .as_ref()
+                .unwrap()
+                .current_deg,
+            open
+        );
         car.step_articulations(0.1);
-        let art = car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap();
+        let art = car
+            .parts
+            .iter()
+            .find(|p| p.id == "door_front_left")
+            .unwrap()
+            .articulation
+            .as_ref()
+            .unwrap();
         assert!((art.current_deg - (open - speed * 0.1)).abs() < 1e-4);
 
-        let art = car.parts.iter_mut().find(|p| p.id == "door_front_left").unwrap().articulation.as_mut().unwrap();
+        let art = car
+            .parts
+            .iter_mut()
+            .find(|p| p.id == "door_front_left")
+            .unwrap()
+            .articulation
+            .as_mut()
+            .unwrap();
         art.jammed = true;
         let jammed_angle = art.current_deg;
         assert!(!car.set_part_open("door_front_left", true));
         car.step_articulations(1.0);
-        assert_eq!(car.parts.iter().find(|p| p.id == "door_front_left").unwrap().articulation.as_ref().unwrap().current_deg, jammed_angle);
+        assert_eq!(
+            car.parts
+                .iter()
+                .find(|p| p.id == "door_front_left")
+                .unwrap()
+                .articulation
+                .as_ref()
+                .unwrap()
+                .current_deg,
+            jammed_angle
+        );
     }
 
     #[test]
     fn test_write_and_load_4_vehicle_assets_in_temporary_directory() {
         // Never overwrite the repository's (possibly user-edited) vehicle assets.
-        let assets_dir = std::env::temp_dir()
-            .join(format!("red-dragon-vehicle-test-{}", uuid::Uuid::new_v4()));
-        let written = HighFidelityVehiclePrefab::write_reference_asset_library(&assets_dir).unwrap();
+        let assets_dir =
+            std::env::temp_dir().join(format!("red-dragon-vehicle-test-{}", uuid::Uuid::new_v4()));
+        let written =
+            HighFidelityVehiclePrefab::write_reference_asset_library(&assets_dir).unwrap();
         assert_eq!(written.len(), 4);
         for path in &written {
-            assert!(path.exists(), "Deliverable vehicle asset missing: {}", path.display());
+            assert!(
+                path.exists(),
+                "Deliverable vehicle asset missing: {}",
+                path.display()
+            );
             let loaded = HighFidelityVehiclePrefab::load_from_json(path).unwrap();
             assert!(!loaded.parts.is_empty());
             assert!(!loaded.cameras.is_empty());

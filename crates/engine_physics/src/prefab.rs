@@ -70,7 +70,10 @@ impl PhysicsPrefab {
     }
 
     pub fn to_ron(&self) -> Result<String> {
-        Ok(ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::default())?)
+        Ok(ron::ser::to_string_pretty(
+            self,
+            ron::ser::PrettyConfig::default(),
+        )?)
     }
 
     pub fn from_ron(text: &str) -> Result<Self> {
@@ -93,40 +96,79 @@ impl PhysicsPrefab {
     pub fn builtin_catalog() -> Vec<Self> {
         vec![
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "WoodenCrate".into(), body_kind: BodyKind::Dynamic,
-                shape: ColliderShapeDesc::Box { half_extents: [0.45, 0.45, 0.45] },
-                material: MaterialKind::WoodLight, mass_override_kg: Some(25.0),
-                ccd_enabled: false, destructible: true, layer: PhysicsLayer::Default,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "WoodenCrate".into(),
+                body_kind: BodyKind::Dynamic,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [0.45, 0.45, 0.45],
+                },
+                material: MaterialKind::WoodLight,
+                mass_override_kg: Some(25.0),
+                ccd_enabled: false,
+                destructible: true,
+                layer: PhysicsLayer::Default,
             },
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "GlassPane".into(), body_kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [1.0, 1.0, 0.02] },
-                material: MaterialKind::Glass, mass_override_kg: None,
-                ccd_enabled: false, destructible: true, layer: PhysicsLayer::Default,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "GlassPane".into(),
+                body_kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [1.0, 1.0, 0.02],
+                },
+                material: MaterialKind::Glass,
+                mass_override_kg: None,
+                ccd_enabled: false,
+                destructible: true,
+                layer: PhysicsLayer::Default,
             },
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "MetalBarrel".into(), body_kind: BodyKind::Dynamic,
-                shape: ColliderShapeDesc::CylinderY { half_height: 0.45, radius: 0.28 },
-                material: MaterialKind::Steel, mass_override_kg: Some(45.0),
-                ccd_enabled: false, destructible: false, layer: PhysicsLayer::Default,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "MetalBarrel".into(),
+                body_kind: BodyKind::Dynamic,
+                shape: ColliderShapeDesc::CylinderY {
+                    half_height: 0.45,
+                    radius: 0.28,
+                },
+                material: MaterialKind::Steel,
+                mass_override_kg: Some(45.0),
+                ccd_enabled: false,
+                destructible: false,
+                layer: PhysicsLayer::Default,
             },
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "HighSpeedProjectile".into(), body_kind: BodyKind::Dynamic,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "HighSpeedProjectile".into(),
+                body_kind: BodyKind::Dynamic,
                 shape: ColliderShapeDesc::Sphere { radius: 0.08 },
-                material: MaterialKind::Steel, mass_override_kg: Some(2.0),
-                ccd_enabled: true, destructible: false, layer: PhysicsLayer::Projectile,
+                material: MaterialKind::Steel,
+                mass_override_kg: Some(2.0),
+                ccd_enabled: true,
+                destructible: false,
+                layer: PhysicsLayer::Projectile,
             },
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "FloatingBuoy".into(), body_kind: BodyKind::Dynamic,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "FloatingBuoy".into(),
+                body_kind: BodyKind::Dynamic,
                 shape: ColliderShapeDesc::Sphere { radius: 0.40 },
-                material: MaterialKind::WoodLight, mass_override_kg: None,
-                ccd_enabled: false, destructible: false, layer: PhysicsLayer::Default,
+                material: MaterialKind::WoodLight,
+                mass_override_kg: None,
+                ccd_enabled: false,
+                destructible: false,
+                layer: PhysicsLayer::Default,
             },
             Self {
-                version: PHYSICS_PREFAB_VERSION, name: "DestructibleBrickWall".into(), body_kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [2.0, 1.2, 0.15] },
-                material: MaterialKind::Brick, mass_override_kg: None,
-                ccd_enabled: false, destructible: true, layer: PhysicsLayer::Default,
+                version: PHYSICS_PREFAB_VERSION,
+                name: "DestructibleBrickWall".into(),
+                body_kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [2.0, 1.2, 0.15],
+                },
+                material: MaterialKind::Brick,
+                mass_override_kg: None,
+                ccd_enabled: false,
+                destructible: true,
+                layer: PhysicsLayer::Default,
             },
         ]
     }

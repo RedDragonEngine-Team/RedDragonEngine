@@ -106,7 +106,12 @@ impl<K: Eq + Hash + Clone> Default for SelectionModel<K> {
 
 impl<K: Eq + Hash + Clone> SelectionModel<K> {
     pub fn new(mode: SelectionMode) -> Self {
-        Self { mode, selected: HashSet::new(), anchor: None, cursor: None }
+        Self {
+            mode,
+            selected: HashSet::new(),
+            anchor: None,
+            cursor: None,
+        }
     }
 
     pub fn select_only(&mut self, key: K) {
@@ -138,13 +143,19 @@ impl<K: Eq + Hash + Clone> SelectionModel<K> {
             self.select_only(target.clone());
             return;
         }
-        let Some(end_idx) = ordered_keys.iter().position(|k| k == target) else { return };
+        let Some(end_idx) = ordered_keys.iter().position(|k| k == target) else {
+            return;
+        };
         let start_idx = self
             .anchor
             .as_ref()
             .and_then(|a| ordered_keys.iter().position(|k| k == a))
             .unwrap_or(end_idx);
-        let (lo, hi) = if start_idx <= end_idx { (start_idx, end_idx) } else { (end_idx, start_idx) };
+        let (lo, hi) = if start_idx <= end_idx {
+            (start_idx, end_idx)
+        } else {
+            (end_idx, start_idx)
+        };
         self.selected.clear();
         for k in &ordered_keys[lo..=hi] {
             self.selected.insert(k.clone());
@@ -218,7 +229,9 @@ impl Default for HeadlessButton {
 
 impl HeadlessButton {
     pub fn on_press(&mut self) -> Vec<ButtonEvent> {
-        if self.disabled { return Vec::new(); }
+        if self.disabled {
+            return Vec::new();
+        }
         self.pressed = true;
         self.hold_duration_s = 0.0;
         self.long_press_fired = false;
@@ -227,7 +240,9 @@ impl HeadlessButton {
     }
 
     pub fn on_release(&mut self, inside: bool) -> Vec<ButtonEvent> {
-        if !self.pressed { return Vec::new(); }
+        if !self.pressed {
+            return Vec::new();
+        }
         self.pressed = false;
         let mut ev = vec![ButtonEvent::Released];
         if inside && !self.disabled && !self.long_press_fired {
@@ -250,7 +265,10 @@ impl HeadlessButton {
         self.since_last_click_s = (self.since_last_click_s + dt_s).min(10.0);
         if self.pressed && !self.disabled {
             self.hold_duration_s += dt_s;
-            if !self.long_press_fired && self.long_press_threshold_s > 0.0 && self.hold_duration_s >= self.long_press_threshold_s {
+            if !self.long_press_fired
+                && self.long_press_threshold_s > 0.0
+                && self.hold_duration_s >= self.long_press_threshold_s
+            {
                 self.long_press_fired = true;
                 ev.push(ButtonEvent::LongPressed);
             }
@@ -295,7 +313,11 @@ impl HeadlessSelect {
             open: false,
             search_query: String::new(),
             highlighted_index: 0,
-            selection: SelectionModel::new(if multi { SelectionMode::Multiple } else { SelectionMode::Single }),
+            selection: SelectionModel::new(if multi {
+                SelectionMode::Multiple
+            } else {
+                SelectionMode::Single
+            }),
         }
     }
 
@@ -311,7 +333,9 @@ impl HeadlessSelect {
 
     pub fn navigate(&mut self, delta: isize) {
         let vis = self.filtered_indices();
-        if vis.is_empty() { return; }
+        if vis.is_empty() {
+            return;
+        }
         let n = vis.len() as isize;
         let next = (self.highlighted_index as isize + delta).rem_euclid(n) as usize;
         self.highlighted_index = next;
@@ -321,7 +345,9 @@ impl HeadlessSelect {
         let vis = self.filtered_indices();
         let &opt_idx = vis.get(self.highlighted_index)?;
         let opt = &self.options[opt_idx];
-        if opt.disabled { return None; }
+        if opt.disabled {
+            return None;
+        }
         let id = opt.id.clone();
         if self.selection.mode == SelectionMode::Single {
             self.selection.select_only(id.clone());
@@ -356,7 +382,15 @@ pub struct HeadlessSlider {
 
 impl HeadlessSlider {
     pub fn new(min: f32, max: f32, value: f32) -> Self {
-        Self { min, max: max.max(min + 1e-5), value: value.clamp(min, max), range_end: None, step: 0.0, inverted: false, scale: SliderScale::Linear }
+        Self {
+            min,
+            max: max.max(min + 1e-5),
+            value: value.clamp(min, max),
+            range_end: None,
+            step: 0.0,
+            inverted: false,
+            scale: SliderScale::Linear,
+        }
     }
 
     pub fn normalized(&self) -> f32 {
@@ -369,7 +403,11 @@ impl HeadlessSlider {
             }
         }
         .clamp(0.0, 1.0);
-        if self.inverted { 1.0 - raw } else { raw }
+        if self.inverted {
+            1.0 - raw
+        } else {
+            raw
+        }
     }
 
     pub fn set_from_normalized(&mut self, t: f32) {
@@ -412,11 +450,17 @@ impl HeadlessTextInput {
     }
 
     fn byte_index_of_char(&self, char_idx: usize) -> usize {
-        self.text.char_indices().nth(char_idx).map(|(b, _)| b).unwrap_or(self.text.len())
+        self.text
+            .char_indices()
+            .nth(char_idx)
+            .map(|(b, _)| b)
+            .unwrap_or(self.text.len())
     }
 
     pub fn insert_str(&mut self, s: &str) {
-        if self.read_only || s.is_empty() { return; }
+        if self.read_only || s.is_empty() {
+            return;
+        }
         self.undo_stack.push(self.text.clone());
         self.redo_stack.clear();
         self.delete_selection_internal();
@@ -432,7 +476,9 @@ impl HeadlessTextInput {
     }
 
     pub fn backspace(&mut self) {
-        if self.read_only { return; }
+        if self.read_only {
+            return;
+        }
         self.undo_stack.push(self.text.clone());
         self.redo_stack.clear();
         if self.delete_selection_internal() {
@@ -449,7 +495,11 @@ impl HeadlessTextInput {
     fn delete_selection_internal(&mut self) -> bool {
         if let Some(anchor) = self.selection_anchor.take() {
             if anchor != self.caret_char {
-                let (lo, hi) = if anchor < self.caret_char { (anchor, self.caret_char) } else { (self.caret_char, anchor) };
+                let (lo, hi) = if anchor < self.caret_char {
+                    (anchor, self.caret_char)
+                } else {
+                    (self.caret_char, anchor)
+                };
                 let sb = self.byte_index_of_char(lo);
                 let eb = self.byte_index_of_char(hi);
                 self.text.replace_range(sb..eb, "");
@@ -462,8 +512,14 @@ impl HeadlessTextInput {
 
     pub fn selected_text(&self) -> Option<String> {
         let anchor = self.selection_anchor?;
-        if anchor == self.caret_char { return None; }
-        let (lo, hi) = if anchor < self.caret_char { (anchor, self.caret_char) } else { (self.caret_char, anchor) };
+        if anchor == self.caret_char {
+            return None;
+        }
+        let (lo, hi) = if anchor < self.caret_char {
+            (anchor, self.caret_char)
+        } else {
+            (self.caret_char, anchor)
+        };
         Some(self.text.chars().skip(lo).take(hi - lo).collect())
     }
 
@@ -477,7 +533,8 @@ impl HeadlessTextInput {
 
     pub fn undo(&mut self) -> bool {
         if let Some(prev) = self.undo_stack.pop() {
-            self.redo_stack.push(std::mem::replace(&mut self.text, prev));
+            self.redo_stack
+                .push(std::mem::replace(&mut self.text, prev));
             self.caret_char = self.char_len();
             self.selection_anchor = None;
             true
@@ -488,7 +545,8 @@ impl HeadlessTextInput {
 
     pub fn redo(&mut self) -> bool {
         if let Some(next) = self.redo_stack.pop() {
-            self.undo_stack.push(std::mem::replace(&mut self.text, next));
+            self.undo_stack
+                .push(std::mem::replace(&mut self.text, next));
             self.caret_char = self.char_len();
             self.selection_anchor = None;
             true
@@ -511,10 +569,14 @@ pub struct HeadlessTabs {
 
 impl HeadlessTabs {
     pub fn select(&mut self, idx: usize) {
-        if idx < self.tab_ids.len() { self.active_index = idx; }
+        if idx < self.tab_ids.len() {
+            self.active_index = idx;
+        }
     }
     pub fn close(&mut self, idx: usize) -> Option<String> {
-        if !self.closable || idx >= self.tab_ids.len() { return None; }
+        if !self.closable || idx >= self.tab_ids.len() {
+            return None;
+        }
         let removed = self.tab_ids.remove(idx);
         if self.active_index >= self.tab_ids.len() && !self.tab_ids.is_empty() {
             self.active_index = self.tab_ids.len() - 1;
@@ -522,7 +584,9 @@ impl HeadlessTabs {
         Some(removed)
     }
     pub fn reorder(&mut self, from: usize, to: usize) -> bool {
-        if from >= self.tab_ids.len() || to >= self.tab_ids.len() || from == to { return false; }
+        if from >= self.tab_ids.len() || to >= self.tab_ids.len() || from == to {
+            return false;
+        }
         let item = self.tab_ids.remove(from);
         self.tab_ids.insert(to, item);
         self.active_index = to;
@@ -574,7 +638,9 @@ pub struct HeadlessStepper {
 
 impl HeadlessStepper {
     pub fn next(&mut self) -> bool {
-        if self.current + 1 < self.steps.len() && self.steps[self.current + 1].status != StepStatus::Locked {
+        if self.current + 1 < self.steps.len()
+            && self.steps[self.current + 1].status != StepStatus::Locked
+        {
             self.steps[self.current].status = StepStatus::Completed;
             self.current += 1;
             self.steps[self.current].status = StepStatus::Active;

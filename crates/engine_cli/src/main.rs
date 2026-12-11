@@ -22,6 +22,9 @@ mod blueprint_file;
 mod dragonscript_cmd;
 mod project_scaffold;
 mod showcase_cmd;
+mod validate_ai_world;
+mod validate_audio;
+mod validate_decision_asset;
 mod validate_gameplay;
 mod validate_locomotion;
 mod validate_physics;
@@ -29,9 +32,6 @@ mod validate_pipeline;
 mod validate_projects;
 mod validate_render;
 mod validate_world_sim;
-mod validate_decision_asset;
-mod validate_ai_world;
-mod validate_audio;
 mod vault_cmd;
 
 use clap::{Parser, Subcommand};
@@ -237,7 +237,10 @@ enum Commands {
         out: Option<PathBuf>,
     },
     /// Trigger an event (e.g. BeginPlay or custom event) on a Blueprint.
-    BpTrigger { blueprint: String, event_name: String },
+    BpTrigger {
+        blueprint: String,
+        event_name: String,
+    },
     /// Export a Blueprint graph as JSON.
     BpExport { blueprint: String },
     /// Capture a PNG screenshot of the live Vulkan Editor viewport.
@@ -494,7 +497,8 @@ fn main() -> anyhow::Result<()> {
                     continue;
                 }
                 if let Ok(req) = serde_json::from_str::<Value>(&line) {
-                    let is_notification = req.get("id").is_none() || req.get("id") == Some(&Value::Null);
+                    let is_notification =
+                        req.get("id").is_none() || req.get("id") == Some(&Value::Null);
                     let resp = if let Some(srv) = standalone.as_ref() {
                         srv.handle_jsonrpc(&req)
                     } else {
@@ -519,7 +523,10 @@ fn main() -> anyhow::Result<()> {
             let coord = Arc::new(MultiAgentCoordinator::new());
             let server = Arc::new(McpServer::new(ctx, coord));
             server.spawn_live_tcp_bridge(&bind)?;
-            println!("Standalone Multi-Protocol AI Bridge running on http://{}", bind);
+            println!(
+                "Standalone Multi-Protocol AI Bridge running on http://{}",
+                bind
+            );
             println!("  MCP HTTP      : POST http://{}/mcp", bind);
             println!("  OpenAI Tools  : GET  http://{}/openai/tools", bind);
             println!("  Tool Call     : POST http://{}/openai/tool_call", bind);
@@ -529,29 +536,30 @@ fn main() -> anyhow::Result<()> {
                 std::thread::sleep(std::time::Duration::from_secs(60));
             }
         }
-        Commands::Status => {
-            match TcpStream::connect(&cli.addr) {
-                Ok(mut s) => {
-                    let _ = s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
-                    let mut buf = String::new();
-                    use std::io::Read;
-                    let _ = s.read_to_string(&mut buf);
-                    if let Some((_, body)) = buf.split_once("\r\n\r\n") {
-                        if let Ok(v) = serde_json::from_str::<Value>(body) {
-                            println!("{}", serde_json::to_string_pretty(&v)?);
-                        } else {
-                            println!("{}", body);
-                        }
+        Commands::Status => match TcpStream::connect(&cli.addr) {
+            Ok(mut s) => {
+                let _ = s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+                let mut buf = String::new();
+                use std::io::Read;
+                let _ = s.read_to_string(&mut buf);
+                if let Some((_, body)) = buf.split_once("\r\n\r\n") {
+                    if let Ok(v) = serde_json::from_str::<Value>(body) {
+                        println!("{}", serde_json::to_string_pretty(&v)?);
                     } else {
-                        println!("Connected to {}, raw response: {}", cli.addr, buf);
+                        println!("{}", body);
                     }
-                }
-                Err(e) => {
-                    println!("Live Editor AI Bridge is NOT running on {} ({}).", cli.addr, e);
-                    println!("Start engine-editor.exe or run `engine-cli serve-http`.");
+                } else {
+                    println!("Connected to {}, raw response: {}", cli.addr, buf);
                 }
             }
-        }
+            Err(e) => {
+                println!(
+                    "Live Editor AI Bridge is NOT running on {} ({}).",
+                    cli.addr, e
+                );
+                println!("Start engine-editor.exe or run `engine-cli serve-http`.");
+            }
+        },
         Commands::Setup { target, write } => {
             let cwd = std::env::current_dir()?;
             let cli_exe = integrations::detect_cli_exe(&cwd);
@@ -563,16 +571,38 @@ fn main() -> anyhow::Result<()> {
                 }
             } else {
                 match target.to_lowercase().as_str() {
-                    "antigravity" => println!("{}", integrations::antigravity_mcp_json(&cli_exe, &cli.addr)),
-                    "claude" | "claude-code" => println!("{}", integrations::claude_code_mcp_json(&cli_exe, &cli.addr)),
+                    "antigravity" => println!(
+                        "{}",
+                        integrations::antigravity_mcp_json(&cli_exe, &cli.addr)
+                    ),
+                    "claude" | "claude-code" => println!(
+                        "{}",
+                        integrations::claude_code_mcp_json(&cli_exe, &cli.addr)
+                    ),
                     "codex" => println!("{}", integrations::codex_config_toml(&cli_exe, &cli.addr)),
-                    "lmstudio" | "lm-studio" => println!("{}", integrations::lmstudio_mcp_json(&cli_exe, &cli.addr)),
-                    "unsloth" | "python" => println!("{}", integrations::unsloth_lmstudio_python_agent(&cli.addr)),
+                    "lmstudio" | "lm-studio" => {
+                        println!("{}", integrations::lmstudio_mcp_json(&cli_exe, &cli.addr))
+                    }
+                    "unsloth" | "python" => {
+                        println!("{}", integrations::unsloth_lmstudio_python_agent(&cli.addr))
+                    }
                     _ => {
-                        println!("=== Google Antigravity (mcp_config.json) ===\n{}\n", integrations::antigravity_mcp_json(&cli_exe, &cli.addr));
-                        println!("=== Claude Code (.mcp.json) ===\n{}\n", integrations::claude_code_mcp_json(&cli_exe, &cli.addr));
-                        println!("=== OpenAI Codex (~/.codex/config.toml) ===\n{}\n", integrations::codex_config_toml(&cli_exe, &cli.addr));
-                        println!("=== LM Studio (~/.lmstudio/mcp.json) ===\n{}\n", integrations::lmstudio_mcp_json(&cli_exe, &cli.addr));
+                        println!(
+                            "=== Google Antigravity (mcp_config.json) ===\n{}\n",
+                            integrations::antigravity_mcp_json(&cli_exe, &cli.addr)
+                        );
+                        println!(
+                            "=== Claude Code (.mcp.json) ===\n{}\n",
+                            integrations::claude_code_mcp_json(&cli_exe, &cli.addr)
+                        );
+                        println!(
+                            "=== OpenAI Codex (~/.codex/config.toml) ===\n{}\n",
+                            integrations::codex_config_toml(&cli_exe, &cli.addr)
+                        );
+                        println!(
+                            "=== LM Studio (~/.lmstudio/mcp.json) ===\n{}\n",
+                            integrations::lmstudio_mcp_json(&cli_exe, &cli.addr)
+                        );
                         println!("Tip: Run `engine-cli setup all --write` to write .mcp.json and ai_configs/* (including Unsloth/LM Studio Python agent)!");
                     }
                 }
@@ -581,7 +611,11 @@ fn main() -> anyhow::Result<()> {
         Commands::Tools { openai } => {
             let ctx = EngineContext::new();
             let srv = McpServer::new(ctx, Arc::new(MultiAgentCoordinator::new()));
-            let out = if openai { srv.openai_tools_manifest() } else { srv.tools_manifest() };
+            let out = if openai {
+                srv.openai_tools_manifest()
+            } else {
+                srv.tools_manifest()
+            };
             println!("{}", serde_json::to_string_pretty(&out)?);
         }
         Commands::Call { tool, args } => {
@@ -593,7 +627,14 @@ fn main() -> anyhow::Result<()> {
             let resp = call_live_tool(&cli.addr, "engine.get_scene_snapshot", json!({}))?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::Spawn { name, mesh, material, x, y, z } => {
+        Commands::Spawn {
+            name,
+            mesh,
+            material,
+            x,
+            y,
+            z,
+        } => {
             let resp = call_live_tool(
                 &cli.addr,
                 "engine.spawn_entity",
@@ -601,7 +642,16 @@ fn main() -> anyhow::Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::Light { kind, name, x, y, z, intensity, radius, no_shadows } => {
+        Commands::Light {
+            kind,
+            name,
+            x,
+            y,
+            z,
+            intensity,
+            radius,
+            no_shadows,
+        } => {
             let resp = call_live_tool(
                 &cli.addr,
                 "engine.spawn_light",
@@ -617,18 +667,45 @@ fn main() -> anyhow::Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::Gi { quality, sun_yaw, sun_pitch, bounce, exposure, ao } => {
+        Commands::Gi {
+            quality,
+            sun_yaw,
+            sun_pitch,
+            bounce,
+            exposure,
+            ao,
+        } => {
             let mut args = json!({ "agent_id": "engine-cli" });
-            if let Some(q) = quality { args["quality"] = json!(q); }
-            if let Some(v) = sun_yaw { args["sun_yaw"] = json!(v); }
-            if let Some(v) = sun_pitch { args["sun_pitch"] = json!(v); }
-            if let Some(v) = bounce { args["bounce_intensity"] = json!(v); }
-            if let Some(v) = exposure { args["exposure"] = json!(v); }
-            if let Some(v) = ao { args["ao_strength"] = json!(v); }
+            if let Some(q) = quality {
+                args["quality"] = json!(q);
+            }
+            if let Some(v) = sun_yaw {
+                args["sun_yaw"] = json!(v);
+            }
+            if let Some(v) = sun_pitch {
+                args["sun_pitch"] = json!(v);
+            }
+            if let Some(v) = bounce {
+                args["bounce_intensity"] = json!(v);
+            }
+            if let Some(v) = exposure {
+                args["exposure"] = json!(v);
+            }
+            if let Some(v) = ao {
+                args["ao_strength"] = json!(v);
+            }
             let resp = call_live_tool(&cli.addr, "engine.set_gi_settings", args)?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::Camera { x, y, z, tx, ty, tz, fov } => {
+        Commands::Camera {
+            x,
+            y,
+            z,
+            tx,
+            ty,
+            tz,
+            fov,
+        } => {
             let resp = call_live_tool(
                 &cli.addr,
                 "engine.set_camera",
@@ -637,15 +714,30 @@ fn main() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::Pie { state } => {
-            let start = matches!(state.to_lowercase().as_str(), "start" | "play" | "on" | "true" | "1");
-            let resp = call_live_tool(&cli.addr, "engine.pie_control", json!({ "playing": start, "pie_active": start }))?;
+            let start = matches!(
+                state.to_lowercase().as_str(),
+                "start" | "play" | "on" | "true" | "1"
+            );
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.pie_control",
+                json!({ "playing": start, "pie_active": start }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::ViewMode { mode } => {
-            let resp = call_live_tool(&cli.addr, "engine.set_viewport_mode", json!({ "mode": mode }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.set_viewport_mode",
+                json!({ "mode": mode }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::VideoEffects { vertex_snap_grid, color_levels, crt_scanlines } => {
+        Commands::VideoEffects {
+            vertex_snap_grid,
+            color_levels,
+            crt_scanlines,
+        } => {
             let mut effects = serde_json::Map::new();
             for (name, value) in [
                 ("vertex_snap_grid", vertex_snap_grid),
@@ -653,12 +745,19 @@ fn main() -> anyhow::Result<()> {
                 ("crt_scanlines", crt_scanlines),
             ] {
                 if let Some(value) = value {
-                    anyhow::ensure!(value.is_finite() && value >= 0.0, "{name} must be finite and nonnegative");
+                    anyhow::ensure!(
+                        value.is_finite() && value >= 0.0,
+                        "{name} must be finite and nonnegative"
+                    );
                     effects.insert(name.to_string(), json!(value));
                 }
             }
             anyhow::ensure!(!effects.is_empty(), "Specify at least one video effect");
-            let resp = call_live_tool(&cli.addr, "engine.set_video_effects", Value::Object(effects))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.set_video_effects",
+                Value::Object(effects),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::ImportGeojson { path } => {
@@ -701,7 +800,11 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::FireHook { hook_name, payload } => {
             let parsed: Value = serde_json::from_str(&payload).unwrap_or(Value::Null);
-            let resp = call_live_tool(&cli.addr, "engine.fire_hook", json!({ "hook_name": hook_name, "payload": parsed }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.fire_hook",
+                json!({ "hook_name": hook_name, "payload": parsed }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::Hooks => {
@@ -717,10 +820,18 @@ fn main() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::BpVars { blueprint } => {
-            let resp = call_live_tool(&cli.addr, "engine.bp_get_variables", json!({ "blueprint": blueprint }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.bp_get_variables",
+                json!({ "blueprint": blueprint }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
-        Commands::BpSetVar { blueprint, name, value } => {
+        Commands::BpSetVar {
+            blueprint,
+            name,
+            value,
+        } => {
             let parsed: Value = serde_json::from_str(&value).unwrap_or(Value::String(value));
             let resp = call_live_tool(
                 &cli.addr,
@@ -730,7 +841,11 @@ fn main() -> anyhow::Result<()> {
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::BpCompile { blueprint } => {
-            let resp = call_live_tool(&cli.addr, "engine.bp_compile", json!({ "blueprint": blueprint }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.bp_compile",
+                json!({ "blueprint": blueprint }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::BpValidateFile { path } => {
@@ -748,16 +863,31 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchDragonscript { out } => {
             dragonscript_cmd::run_dragonscript_benchmarks(out.as_deref())?;
         }
-        Commands::BpTrigger { blueprint, event_name } => {
-            let resp = call_live_tool(&cli.addr, "engine.bp_trigger", json!({ "blueprint": blueprint, "event_name": event_name }))?;
+        Commands::BpTrigger {
+            blueprint,
+            event_name,
+        } => {
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.bp_trigger",
+                json!({ "blueprint": blueprint, "event_name": event_name }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::BpExport { blueprint } => {
-            let resp = call_live_tool(&cli.addr, "engine.bp_export_json", json!({ "blueprint": blueprint }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.bp_export_json",
+                json!({ "blueprint": blueprint }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::Screenshot { path } => {
-            let resp = call_live_tool(&cli.addr, "engine.capture_screenshot", json!({ "agent_id": "engine-cli", "path": path }))?;
+            let resp = call_live_tool(
+                &cli.addr,
+                "engine.capture_screenshot",
+                json!({ "agent_id": "engine-cli", "path": path }),
+            )?;
             println!("{}", serde_json::to_string_pretty(&resp)?);
         }
         Commands::InspectAsset { path } => {
@@ -771,7 +901,11 @@ fn main() -> anyhow::Result<()> {
                 bundle.warnings
             );
         }
-        Commands::Ui { action, path, theme } => {
+        Commands::Ui {
+            action,
+            path,
+            theme,
+        } => {
             let ctx = EngineContext::new();
             ctx.logger.set_stdout(false);
             let srv = McpServer::new(ctx, Arc::new(MultiAgentCoordinator::new()));
@@ -779,106 +913,122 @@ fn main() -> anyhow::Result<()> {
                 "inspect" => ("ui.inspect_tree", json!({ "path": path })),
                 "validate" => ("ui.validate_layout", json!({ "path": path })),
                 "apply-theme" => ("ui.apply_theme", json!({ "path": path, "theme": theme })),
-                other => anyhow::bail!("Unknown UI action '{}'. Use: inspect | validate | apply-theme", other),
+                other => anyhow::bail!(
+                    "Unknown UI action '{}'. Use: inspect | validate | apply-theme",
+                    other
+                ),
             };
             let res = srv.call_tool(tool, &args)?;
             println!("{}", serde_json::to_string_pretty(&res)?);
         }
-        Commands::Cook { kind, input, out, profile } => {
-            match kind.as_str() {
-                "mesh" => {
-                    let bundle = engine_assets::import_model(std::path::Path::new(&input))?;
-                    let mut mesh = bundle
-                        .meshes
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| anyhow::anyhow!("No meshes found in '{}'", input))?;
-                    engine_assets::mesh_opt::optimize_mesh_topology(&mut mesh);
-                    engine_assets::mesh_opt::generate_qem_lods(&mut mesh, &[(15.0, 0.50), (35.0, 0.22), (70.0, 0.10)]);
-                    let q = engine_assets::mesh_opt::evaluate_quantization_quality(&mesh);
-                    let cooked = engine_assets::cooked::cook_mesh_to_bytes(&mesh)?;
-                    if let Some(p) = out.parent() {
-                        if !p.as_os_str().is_empty() {
-                            std::fs::create_dir_all(p)?;
-                        }
+        Commands::Cook {
+            kind,
+            input,
+            out,
+            profile,
+        } => match kind.as_str() {
+            "mesh" => {
+                let bundle = engine_assets::import_model(std::path::Path::new(&input))?;
+                let mut mesh = bundle
+                    .meshes
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| anyhow::anyhow!("No meshes found in '{}'", input))?;
+                engine_assets::mesh_opt::optimize_mesh_topology(&mut mesh);
+                engine_assets::mesh_opt::generate_qem_lods(
+                    &mut mesh,
+                    &[(15.0, 0.50), (35.0, 0.22), (70.0, 0.10)],
+                );
+                let q = engine_assets::mesh_opt::evaluate_quantization_quality(&mesh);
+                let cooked = engine_assets::cooked::cook_mesh_to_bytes(&mesh)?;
+                if let Some(p) = out.parent() {
+                    if !p.as_os_str().is_empty() {
+                        std::fs::create_dir_all(p)?;
                     }
-                    std::fs::write(&out, &cooked)?;
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&json!({
-                            "status": "cooked_mesh",
-                            "out": out,
-                            "triangles": mesh.triangle_count(),
-                            "lods": mesh.lod_meshes.len(),
-                            "uses_u16_ib": q.uses_u16_indices,
-                            "cooked_bytes": cooked.len(),
-                            "compact_vb_bytes": q.compact_vb_bytes,
-                        }))?
-                    );
                 }
-                "recipe" => {
-                    let recipe = match input.as_str() {
-                        "building" => engine_core::recipe::ObjectRecipe::preset_modular_building(),
-                        "vehicle" => engine_core::recipe::ObjectRecipe::preset_modular_vehicle(),
-                        path => {
-                            let txt = std::fs::read_to_string(path)?;
-                            if path.ends_with(".json") {
-                                engine_core::recipe::ObjectRecipe::from_json(&txt)?
-                            } else {
-                                engine_core::recipe::ObjectRecipe::from_ron(&txt)?
-                            }
-                        }
-                    };
-                    let (mut mesh, vrep) = engine_world::recipe_builder::build_mesh_from_recipe(&recipe)?;
-                    engine_assets::mesh_opt::optimize_mesh_topology(&mut mesh);
-                    engine_assets::mesh_opt::generate_qem_lods(&mut mesh, &[(18.0, 0.50), (45.0, 0.22)]);
-                    let cooked = engine_assets::cooked::cook_mesh_to_bytes(&mesh)?;
-                    if let Some(p) = out.parent() {
-                        if !p.as_os_str().is_empty() {
-                            std::fs::create_dir_all(p)?;
-                        }
-                    }
-                    std::fs::write(&out, &cooked)?;
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&json!({
-                            "status": "cooked_recipe",
-                            "recipe": recipe.name,
-                            "out": out,
-                            "triangles": mesh.triangle_count(),
-                            "lods": mesh.lod_meshes.len(),
-                            "sockets": recipe.sockets.sockets.len(),
-                            "topology_clean": !vrep.has_hard_errors(),
-                            "cooked_bytes": cooked.len(),
-                        }))?
-                    );
-                }
-                "texture" => {
-                    let img = image::open(&input)?.to_rgba8();
-                    let (w, h) = img.dimensions();
-                    let prof = match profile.as_str() {
-                        "normal" => engine_assets::texture_bcn::TextureProfile::NormalMap,
-                        "mask" => engine_assets::texture_bcn::TextureProfile::LinearMask,
-                        _ => engine_assets::texture_bcn::TextureProfile::AlbedoSrgb,
-                    };
-                    let bcn = engine_assets::texture_bcn::cook_rgba_to_bcn(img.as_raw(), w, h, prof)?;
-                    engine_assets::texture_bcn::save_cooked_bcn_file(&out, &bcn)?;
-                    println!(
-                        "{}",
-                        serde_json::to_string_pretty(&json!({
-                            "status": "cooked_bcn_texture",
-                            "out": out,
-                            "width": w,
-                            "height": h,
-                            "format": format!("{:?}", bcn.format),
-                            "mips": bcn.mips.len(),
-                            "vram_bytes": bcn.total_vram_bytes(),
-                        }))?
-                    );
-                }
-                other => anyhow::bail!("Unknown cook kind '{}'. Use: mesh | recipe | texture", other),
+                std::fs::write(&out, &cooked)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "status": "cooked_mesh",
+                        "out": out,
+                        "triangles": mesh.triangle_count(),
+                        "lods": mesh.lod_meshes.len(),
+                        "uses_u16_ib": q.uses_u16_indices,
+                        "cooked_bytes": cooked.len(),
+                        "compact_vb_bytes": q.compact_vb_bytes,
+                    }))?
+                );
             }
-        }
+            "recipe" => {
+                let recipe = match input.as_str() {
+                    "building" => engine_core::recipe::ObjectRecipe::preset_modular_building(),
+                    "vehicle" => engine_core::recipe::ObjectRecipe::preset_modular_vehicle(),
+                    path => {
+                        let txt = std::fs::read_to_string(path)?;
+                        if path.ends_with(".json") {
+                            engine_core::recipe::ObjectRecipe::from_json(&txt)?
+                        } else {
+                            engine_core::recipe::ObjectRecipe::from_ron(&txt)?
+                        }
+                    }
+                };
+                let (mut mesh, vrep) =
+                    engine_world::recipe_builder::build_mesh_from_recipe(&recipe)?;
+                engine_assets::mesh_opt::optimize_mesh_topology(&mut mesh);
+                engine_assets::mesh_opt::generate_qem_lods(
+                    &mut mesh,
+                    &[(18.0, 0.50), (45.0, 0.22)],
+                );
+                let cooked = engine_assets::cooked::cook_mesh_to_bytes(&mesh)?;
+                if let Some(p) = out.parent() {
+                    if !p.as_os_str().is_empty() {
+                        std::fs::create_dir_all(p)?;
+                    }
+                }
+                std::fs::write(&out, &cooked)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "status": "cooked_recipe",
+                        "recipe": recipe.name,
+                        "out": out,
+                        "triangles": mesh.triangle_count(),
+                        "lods": mesh.lod_meshes.len(),
+                        "sockets": recipe.sockets.sockets.len(),
+                        "topology_clean": !vrep.has_hard_errors(),
+                        "cooked_bytes": cooked.len(),
+                    }))?
+                );
+            }
+            "texture" => {
+                let img = image::open(&input)?.to_rgba8();
+                let (w, h) = img.dimensions();
+                let prof = match profile.as_str() {
+                    "normal" => engine_assets::texture_bcn::TextureProfile::NormalMap,
+                    "mask" => engine_assets::texture_bcn::TextureProfile::LinearMask,
+                    _ => engine_assets::texture_bcn::TextureProfile::AlbedoSrgb,
+                };
+                let bcn = engine_assets::texture_bcn::cook_rgba_to_bcn(img.as_raw(), w, h, prof)?;
+                engine_assets::texture_bcn::save_cooked_bcn_file(&out, &bcn)?;
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "status": "cooked_bcn_texture",
+                        "out": out,
+                        "width": w,
+                        "height": h,
+                        "format": format!("{:?}", bcn.format),
+                        "mips": bcn.mips.len(),
+                        "vram_bytes": bcn.total_vram_bytes(),
+                    }))?
+                );
+            }
+            other => anyhow::bail!(
+                "Unknown cook kind '{}'. Use: mesh | recipe | texture",
+                other
+            ),
+        },
         Commands::BenchCamera => {
             bench_camera::run_camera_benchmark();
         }
@@ -894,7 +1044,10 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchGameplay { out } => {
             bench_gameplay::run_gameplay_benchmarks(out.as_deref())?;
         }
-        Commands::BenchVulkan { out, validation_smoke } => {
+        Commands::BenchVulkan {
+            out,
+            validation_smoke,
+        } => {
             bench_vulkan::run_vulkan_live_benchmark(out.as_deref(), validation_smoke)?;
         }
         Commands::BuildProject { spec } => {
@@ -927,7 +1080,11 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchLocomotion { out } => {
             bench_locomotion::run_locomotion_benchmarks(out.as_deref())?;
         }
-        Commands::Cmd { action, args, dry_run } => {
+        Commands::Cmd {
+            action,
+            args,
+            dry_run,
+        } => {
             let mut payload: Value = serde_json::from_str(&args)?;
             if let Some(obj) = payload.as_object_mut() {
                 obj.insert("action".to_string(), json!(action));
@@ -942,10 +1099,14 @@ fn main() -> anyhow::Result<()> {
         Commands::BenchPipeline { out } => {
             bench_pipeline::run_pipeline_benchmarks(out.as_deref())?;
         }
-        Commands::ValidateMesh { source, project_root } => {
+        Commands::ValidateMesh {
+            source,
+            project_root,
+        } => {
             let bundle = engine_assets::import_model(&source)?;
             let report = engine_assets::interchange::validate_imported_bundle(
-                &bundle, project_root.as_deref(),
+                &bundle,
+                project_root.as_deref(),
             );
             println!("{}", serde_json::to_string_pretty(&report)?);
             anyhow::ensure!(report.valid, "Asset validation failed");
@@ -991,7 +1152,12 @@ fn main() -> anyhow::Result<()> {
             }
             println!("{text}");
         }
-        Commands::ImportAssets { dir, workers, force, out } => {
+        Commands::ImportAssets {
+            dir,
+            workers,
+            force,
+            out,
+        } => {
             let inv = engine_assets::import_manager::scan_asset_directory(&dir)?;
             let jobs: Vec<_> = inv
                 .assets

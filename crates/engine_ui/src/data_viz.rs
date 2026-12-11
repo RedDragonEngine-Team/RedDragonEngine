@@ -180,7 +180,11 @@ impl VirtualTable {
                             .then_with(|| sa.cmp(&sb)),
                         _ => std::cmp::Ordering::Equal,
                     };
-                    if desc { ord.reverse() } else { ord }
+                    if desc {
+                        ord.reverse()
+                    } else {
+                        ord
+                    }
                 });
             }
         }
@@ -193,13 +197,19 @@ impl VirtualTable {
     }
 
     /// Returns ONLY the visible slice of `(row_display_index, &TableRow)` for `scroll_y` & `viewport_h`!
-    pub fn visible_rows(&mut self, scroll_y: f32, viewport_h: f32, overscan: usize) -> Vec<(usize, &TableRow)> {
+    pub fn visible_rows(
+        &mut self,
+        scroll_y: f32,
+        viewport_h: f32,
+        overscan: usize,
+    ) -> Vec<(usize, &TableRow)> {
         self.rebuild_view_index_if_dirty();
         let total = self.filtered_indices.len();
         if total == 0 || viewport_h <= 0.0 {
             return Vec::new();
         }
-        let first = ((scroll_y.max(0.0) / self.row_height).floor() as usize).saturating_sub(overscan);
+        let first =
+            ((scroll_y.max(0.0) / self.row_height).floor() as usize).saturating_sub(overscan);
         let visible_count = (viewport_h / self.row_height).ceil() as usize + overscan * 2 + 1;
         let end = (first + visible_count).min(total);
         (first..end)
@@ -292,12 +302,18 @@ impl ChartSeries {
         let mut out = Vec::with_capacity(buckets * 2);
         for b in 0..buckets {
             let start = (b as f32 * step) as usize;
-            let end = (((b + 1) as f32 * step).ceil() as usize).min(n).max(start + 1);
+            let end = (((b + 1) as f32 * step).ceil() as usize)
+                .min(n)
+                .max(start + 1);
             let mut min_v = f32::INFINITY;
             let mut max_v = f32::NEG_INFINITY;
             for &v in self.samples.range(start..end) {
-                if v < min_v { min_v = v; }
-                if v > max_v { max_v = v; }
+                if v < min_v {
+                    min_v = v;
+                }
+                if v > max_v {
+                    max_v = v;
+                }
             }
             let x = (b as f32 + 0.5) / buckets as f32;
             out.push((x, min_v));
@@ -344,7 +360,9 @@ impl LiveChart {
         let mut lo = f32::INFINITY;
         let mut hi = f32::NEG_INFINITY;
         for s in &self.series {
-            if !s.visible { continue; }
+            if !s.visible {
+                continue;
+            }
             for &v in &s.samples {
                 lo = lo.min(v);
                 hi = hi.max(v);

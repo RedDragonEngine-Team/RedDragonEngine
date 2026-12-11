@@ -58,15 +58,51 @@ pub enum PhysicalSurfaceType {
 
 impl PhysicalSurfaceType {
     pub const ALL: [Self; 45] = [
-        Self::Metal, Self::Iron, Self::Wood, Self::Plastic, Self::Paper, Self::Dirt,
-        Self::Fluid, Self::Rock, Self::Glass, Self::Flesh, Self::Rubber, Self::Custom,
-        Self::Copper, Self::SoftPlastic, Self::Cardboard, Self::Aluminum, Self::Concrete,
-        Self::ReinforcedConcrete, Self::Brick, Self::Stone, Self::Marble, Self::Tuff,
-        Self::TemperedGlass, Self::Ceramic, Self::WoodLight, Self::WoodHard, Self::Sand,
-        Self::Gravel, Self::Asphalt, Self::AsphaltWet, Self::Grass, Self::Mud, Self::Snow,
-        Self::Ice, Self::Water, Self::StructuralSteel, Self::HighStrengthSteel,
-        Self::LaminatedGlass, Self::CarbonFiber, Self::Fiberglass, Self::Polycarbonate,
-        Self::Leather, Self::FoamPadding, Self::TireRubber, Self::Fabric,
+        Self::Metal,
+        Self::Iron,
+        Self::Wood,
+        Self::Plastic,
+        Self::Paper,
+        Self::Dirt,
+        Self::Fluid,
+        Self::Rock,
+        Self::Glass,
+        Self::Flesh,
+        Self::Rubber,
+        Self::Custom,
+        Self::Copper,
+        Self::SoftPlastic,
+        Self::Cardboard,
+        Self::Aluminum,
+        Self::Concrete,
+        Self::ReinforcedConcrete,
+        Self::Brick,
+        Self::Stone,
+        Self::Marble,
+        Self::Tuff,
+        Self::TemperedGlass,
+        Self::Ceramic,
+        Self::WoodLight,
+        Self::WoodHard,
+        Self::Sand,
+        Self::Gravel,
+        Self::Asphalt,
+        Self::AsphaltWet,
+        Self::Grass,
+        Self::Mud,
+        Self::Snow,
+        Self::Ice,
+        Self::Water,
+        Self::StructuralSteel,
+        Self::HighStrengthSteel,
+        Self::LaminatedGlass,
+        Self::CarbonFiber,
+        Self::Fiberglass,
+        Self::Polycarbonate,
+        Self::Leather,
+        Self::FoamPadding,
+        Self::TireRubber,
+        Self::Fabric,
     ];
 
     /// Parses enum labels and asset-friendly spellings such as `asphalt_wet` or `Tire Rubber`.
@@ -196,7 +232,11 @@ pub struct MatPinDef {
 
 impl MatPinDef {
     pub const fn new(name: &'static str, label: &'static str, pin_type: MatPinType) -> Self {
-        Self { name, label, pin_type }
+        Self {
+            name,
+            label,
+            pin_type,
+        }
     }
 }
 
@@ -211,10 +251,22 @@ pub enum MatNodeKind {
     Constant2Vector([f32; 2]),
     Constant3Color([f32; 3]),
     Constant4Vector([f32; 4]),
-    ScalarParam { name: String, value: f32 },
-    VectorParam { name: String, value: [f32; 3] },
-    StaticSwitchParam { name: String, value: bool },
-    TextureSample { path: String, uv_tiling: f32 },
+    ScalarParam {
+        name: String,
+        value: f32,
+    },
+    VectorParam {
+        name: String,
+        value: [f32; 3],
+    },
+    StaticSwitchParam {
+        name: String,
+        value: bool,
+    },
+    TextureSample {
+        path: String,
+        uv_tiling: f32,
+    },
 
     // Math, Vector & Color Operations
     Add,
@@ -230,29 +282,68 @@ pub enum MatNodeKind {
     Min,
     Max,
     Saturate,
-    SmoothStep { min: f32, max: f32 },
-    Clamp { min: f32, max: f32 },
+    SmoothStep {
+        min: f32,
+        max: f32,
+    },
+    Clamp {
+        min: f32,
+        max: f32,
+    },
     Power,
     DotProduct,
     Normalize,
     AppendVector,
-    ComponentMask { r: bool, g: bool, b: bool },
-    Fresnel { exponent: f32, base_reflect: f32 },
-    Desaturate { fraction: f32 },
-    HueShift { degrees: f32 },
-    FlattenNormal { flatness: f32 },
-    BlackBody { temperature_k: f32 },
+    ComponentMask {
+        r: bool,
+        g: bool,
+        b: bool,
+    },
+    Fresnel {
+        exponent: f32,
+        base_reflect: f32,
+    },
+    Desaturate {
+        fraction: f32,
+    },
+    HueShift {
+        degrees: f32,
+    },
+    FlattenNormal {
+        flatness: f32,
+    },
+    BlackBody {
+        temperature_k: f32,
+    },
 
     // Procedural, Coordinates, World & Animated Expressions
-    Time { speed: f32 },
+    Time {
+        speed: f32,
+    },
     Sine,
     Cosine,
-    Noise { scale: f32 },
-    VoronoiNoise { scale: f32 },
-    CheckerPattern { scale: f32 },
-    Panner { speed_u: f32, speed_v: f32 },
-    Rotator { speed: f32, center_u: f32, center_v: f32 },
-    TexCoord { u_tiling: f32, v_tiling: f32 },
+    Noise {
+        scale: f32,
+    },
+    VoronoiNoise {
+        scale: f32,
+    },
+    CheckerPattern {
+        scale: f32,
+    },
+    Panner {
+        speed_u: f32,
+        speed_v: f32,
+    },
+    Rotator {
+        speed: f32,
+        center_u: f32,
+        center_v: f32,
+    },
+    TexCoord {
+        u_tiling: f32,
+        v_tiling: f32,
+    },
     WorldPosition,
     VertexNormalWS,
     CameraVectorWS,
@@ -288,7 +379,11 @@ impl MatNodeKind {
                     MatPinDef::new("g", "G", Scalar),
                 ],
             ),
-            Self::Constant3Color(_) | Self::VectorParam { .. } | Self::WorldPosition | Self::VertexNormalWS | Self::CameraVectorWS => (
+            Self::Constant3Color(_)
+            | Self::VectorParam { .. }
+            | Self::WorldPosition
+            | Self::VertexNormalWS
+            | Self::CameraVectorWS => (
                 vec![],
                 vec![
                     MatPinDef::new("rgb", "RGB", Color),
@@ -330,11 +425,14 @@ impl MatNodeKind {
                 ],
                 vec![MatPinDef::new("uv", "UV", Uv)],
             ),
-            Self::Add | Self::Subtract | Self::Multiply | Self::Divide | Self::Min | Self::Max | Self::AppendVector => (
-                vec![
-                    MatPinDef::new("a", "A", Any),
-                    MatPinDef::new("b", "B", Any),
-                ],
+            Self::Add
+            | Self::Subtract
+            | Self::Multiply
+            | Self::Divide
+            | Self::Min
+            | Self::Max
+            | Self::AppendVector => (
+                vec![MatPinDef::new("a", "A", Any), MatPinDef::new("b", "B", Any)],
                 vec![MatPinDef::new("out", "Out", Any)],
             ),
             Self::DotProduct => (
@@ -448,7 +546,8 @@ impl MaterialGraph {
             return;
         }
         // Single input connection per target pin (UE5 behavior)
-        self.links.retain(|l| !(l.to_node == to_node && l.to_pin == to_pin));
+        self.links
+            .retain(|l| !(l.to_node == to_node && l.to_pin == to_pin));
         self.links.push(MatLink {
             from_node,
             from_pin: from_pin.to_string(),
@@ -464,7 +563,13 @@ impl MaterialGraph {
         });
     }
 
-    pub fn add_comment(&mut self, title: impl Into<String>, pos: [f32; 2], size: [f32; 2], color: [u8; 3]) -> Uuid {
+    pub fn add_comment(
+        &mut self,
+        title: impl Into<String>,
+        pos: [f32; 2],
+        size: [f32; 2],
+        color: [u8; 3],
+    ) -> Uuid {
         let id = Uuid::new_v4();
         self.comments.push(MatComment {
             id,
@@ -491,12 +596,18 @@ impl MaterialGraph {
         let c_met = g.add_node(
             "Metallic",
             [40.0, 130.0],
-            MatNodeKind::ScalarParam { name: "Metallic".into(), value: m.metallic },
+            MatNodeKind::ScalarParam {
+                name: "Metallic".into(),
+                value: m.metallic,
+            },
         );
         let c_rgh = g.add_node(
             "Roughness",
             [40.0, 210.0],
-            MatNodeKind::ScalarParam { name: "Roughness".into(), value: m.roughness },
+            MatNodeKind::ScalarParam {
+                name: "Roughness".into(),
+                value: m.roughness,
+            },
         );
         g.connect(c_base, "rgb", master, "base_color");
         g.connect(c_met, "out", master, "metallic");
@@ -505,21 +616,38 @@ impl MaterialGraph {
             let c_em = g.add_node(
                 "EmissiveColor",
                 [40.0, 290.0],
-                MatNodeKind::VectorParam { name: "EmissiveColor".into(), value: m.emissive },
+                MatNodeKind::VectorParam {
+                    name: "EmissiveColor".into(),
+                    value: m.emissive,
+                },
             );
             let c_es = g.add_node(
                 "EmissiveStrength",
                 [40.0, 390.0],
-                MatNodeKind::ScalarParam { name: "EmissiveStrength".into(), value: m.emissive_strength },
+                MatNodeKind::ScalarParam {
+                    name: "EmissiveStrength".into(),
+                    value: m.emissive_strength,
+                },
             );
             g.connect(c_em, "rgb", master, "emissive");
             g.connect(c_es, "out", master, "emissive_str");
         }
-        g.add_comment("Base PBR Parameters", [22.0, -14.0], [225.0, 290.0], [46, 118, 82]);
+        g.add_comment(
+            "Base PBR Parameters",
+            [22.0, -14.0],
+            [225.0, 290.0],
+            [46, 118, 82],
+        );
         g
     }
 
-    fn eval_node_rgb(&self, node_id: Uuid, pin: &str, time_secs: f32, depth: usize) -> Option<[f32; 3]> {
+    fn eval_node_rgb(
+        &self,
+        node_id: Uuid,
+        pin: &str,
+        time_secs: f32,
+        depth: usize,
+    ) -> Option<[f32; 3]> {
         if depth > 24 {
             return None;
         }
@@ -559,52 +687,92 @@ impl MaterialGraph {
             MatNodeKind::CameraVectorWS => Some([0.0, 0.0, -1.0]),
             MatNodeKind::TextureSample { .. } => {
                 // Procedural preview tint when sampled inside graph
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
                 let p = ((uv[0] * 6.0).sin() * (uv[1] * 6.0).cos() * 0.12 + 0.88).clamp(0.0, 1.0);
                 Some([p, p, p])
             }
-            MatNodeKind::TexCoord { u_tiling, v_tiling } => Some([*u_tiling * 0.5, *v_tiling * 0.5, 0.0]),
+            MatNodeKind::TexCoord { u_tiling, v_tiling } => {
+                Some([*u_tiling * 0.5, *v_tiling * 0.5, 0.0])
+            }
             MatNodeKind::Panner { speed_u, speed_v } => {
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
-                let t = self.eval_input_scalar(node_id, "time", time_secs, depth + 1).unwrap_or(time_secs);
-                Some([(uv[0] + speed_u * t).fract(), (uv[1] + speed_v * t).fract(), 0.0])
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
+                let t = self
+                    .eval_input_scalar(node_id, "time", time_secs, depth + 1)
+                    .unwrap_or(time_secs);
+                Some([
+                    (uv[0] + speed_u * t).fract(),
+                    (uv[1] + speed_v * t).fract(),
+                    0.0,
+                ])
             }
             MatNodeKind::Time { speed } => {
                 let t = time_secs * *speed;
                 Some([t, t, t])
             }
             MatNodeKind::Sine => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([time_secs; 3]);
-                Some([a[0].sin() * 0.5 + 0.5, a[1].sin() * 0.5 + 0.5, a[2].sin() * 0.5 + 0.5])
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([time_secs; 3]);
+                Some([
+                    a[0].sin() * 0.5 + 0.5,
+                    a[1].sin() * 0.5 + 0.5,
+                    a[2].sin() * 0.5 + 0.5,
+                ])
             }
             MatNodeKind::Noise { scale } => {
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
-                let v = (((uv[0] * scale).sin() * (uv[1] * scale).cos()) * 0.5 + 0.5).clamp(0.0, 1.0);
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
+                let v =
+                    (((uv[0] * scale).sin() * (uv[1] * scale).cos()) * 0.5 + 0.5).clamp(0.0, 1.0);
                 Some([v, v, v])
             }
             MatNodeKind::CheckerPattern { scale } => {
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
-                let c = (((uv[0] * scale).floor() as i32 + (uv[1] * scale).floor() as i32) & 1) as f32;
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
+                let c =
+                    (((uv[0] * scale).floor() as i32 + (uv[1] * scale).floor() as i32) & 1) as f32;
                 Some([c, c, c])
             }
             MatNodeKind::Add => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0] + b[0], a[1] + b[1], a[2] + b[2]])
             }
             MatNodeKind::Subtract => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0] - b[0], a[1] - b[1], a[2] - b[2]])
             }
             MatNodeKind::Multiply => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([1.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([1.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([1.0; 3]);
                 Some([a[0] * b[0], a[1] * b[1], a[2] * b[2]])
             }
             MatNodeKind::Divide => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([1.0; 3]);
                 Some([
                     if b[0].abs() > 1e-5 { a[0] / b[0] } else { 0.0 },
                     if b[1].abs() > 1e-5 { a[1] / b[1] } else { 0.0 },
@@ -612,9 +780,16 @@ impl MaterialGraph {
                 ])
             }
             MatNodeKind::Lerp => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
-                let t = self.eval_input_scalar(node_id, "alpha", time_secs, depth + 1).unwrap_or(0.5).clamp(0.0, 1.0);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([1.0; 3]);
+                let t = self
+                    .eval_input_scalar(node_id, "alpha", time_secs, depth + 1)
+                    .unwrap_or(0.5)
+                    .clamp(0.0, 1.0);
                 Some([
                     a[0] + (b[0] - a[0]) * t,
                     a[1] + (b[1] - a[1]) * t,
@@ -622,26 +797,53 @@ impl MaterialGraph {
                 ])
             }
             MatNodeKind::OneMinus => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([1.0 - a[0], 1.0 - a[1], 1.0 - a[2]])
             }
             MatNodeKind::Clamp { min, max } => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                Some([a[0].clamp(*min, *max), a[1].clamp(*min, *max), a[2].clamp(*min, *max)])
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                Some([
+                    a[0].clamp(*min, *max),
+                    a[1].clamp(*min, *max),
+                    a[2].clamp(*min, *max),
+                ])
             }
             MatNodeKind::Power => {
-                let a = self.eval_input_rgb(node_id, "base", time_secs, depth + 1).unwrap_or([0.5; 3]);
-                let e = self.eval_input_scalar(node_id, "exp", time_secs, depth + 1).unwrap_or(2.0);
-                Some([a[0].max(0.0).powf(e), a[1].max(0.0).powf(e), a[2].max(0.0).powf(e)])
+                let a = self
+                    .eval_input_rgb(node_id, "base", time_secs, depth + 1)
+                    .unwrap_or([0.5; 3]);
+                let e = self
+                    .eval_input_scalar(node_id, "exp", time_secs, depth + 1)
+                    .unwrap_or(2.0);
+                Some([
+                    a[0].max(0.0).powf(e),
+                    a[1].max(0.0).powf(e),
+                    a[2].max(0.0).powf(e),
+                ])
             }
-            MatNodeKind::Fresnel { exponent, base_reflect } => {
-                let exp = self.eval_input_scalar(node_id, "exp", time_secs, depth + 1).unwrap_or(*exponent);
-                let f = (base_reflect + (1.0 - base_reflect) * 0.45_f32.powf(exp.max(0.1))).clamp(0.0, 1.0);
+            MatNodeKind::Fresnel {
+                exponent,
+                base_reflect,
+            } => {
+                let exp = self
+                    .eval_input_scalar(node_id, "exp", time_secs, depth + 1)
+                    .unwrap_or(*exponent);
+                let f = (base_reflect + (1.0 - base_reflect) * 0.45_f32.powf(exp.max(0.1)))
+                    .clamp(0.0, 1.0);
                 Some([f, f, f])
             }
             MatNodeKind::Desaturate { fraction } => {
-                let c = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.5; 3]);
-                let f = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*fraction).clamp(0.0, 1.0);
+                let c = self
+                    .eval_input_rgb(node_id, "rgb", time_secs, depth + 1)
+                    .unwrap_or([0.5; 3]);
+                let f = self
+                    .eval_input_scalar(node_id, "amount", time_secs, depth + 1)
+                    .unwrap_or(*fraction)
+                    .clamp(0.0, 1.0);
                 let luma = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
                 Some([
                     c[0] + (luma - c[0]) * f,
@@ -650,8 +852,12 @@ impl MaterialGraph {
                 ])
             }
             MatNodeKind::HueShift { degrees } => {
-                let c = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.8, 0.2, 0.2]);
-                let deg = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*degrees);
+                let c = self
+                    .eval_input_rgb(node_id, "rgb", time_secs, depth + 1)
+                    .unwrap_or([0.8, 0.2, 0.2]);
+                let deg = self
+                    .eval_input_scalar(node_id, "amount", time_secs, depth + 1)
+                    .unwrap_or(*degrees);
                 let rad = deg.to_radians();
                 let cos_a = rad.cos();
                 let sin_a = rad.sin();
@@ -670,41 +876,71 @@ impl MaterialGraph {
                 Some([r, g, b])
             }
             MatNodeKind::Cosine => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([time_secs; 3]);
-                Some([a[0].cos() * 0.5 + 0.5, a[1].cos() * 0.5 + 0.5, a[2].cos() * 0.5 + 0.5])
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([time_secs; 3]);
+                Some([
+                    a[0].cos() * 0.5 + 0.5,
+                    a[1].cos() * 0.5 + 0.5,
+                    a[2].cos() * 0.5 + 0.5,
+                ])
             }
             MatNodeKind::Abs => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0].abs(), a[1].abs(), a[2].abs()])
             }
             MatNodeKind::Frac => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0].fract().abs(), a[1].fract().abs(), a[2].fract().abs()])
             }
             MatNodeKind::Floor => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0].floor(), a[1].floor(), a[2].floor()])
             }
             MatNodeKind::Ceil => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0].ceil(), a[1].ceil(), a[2].ceil()])
             }
             MatNodeKind::Min => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([1.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([1.0; 3]);
                 Some([a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2])])
             }
             MatNodeKind::Max => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])])
             }
             MatNodeKind::Saturate => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                Some([a[0].clamp(0.0, 1.0), a[1].clamp(0.0, 1.0), a[2].clamp(0.0, 1.0)])
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                Some([
+                    a[0].clamp(0.0, 1.0),
+                    a[1].clamp(0.0, 1.0),
+                    a[2].clamp(0.0, 1.0),
+                ])
             }
             MatNodeKind::SmoothStep { min, max } => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.5; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.5; 3]);
                 let denom = (max - min).max(1e-5);
                 let ss = |x: f32| {
                     let t = ((x - min) / denom).clamp(0.0, 1.0);
@@ -713,40 +949,66 @@ impl MaterialGraph {
                 Some([ss(a[0]), ss(a[1]), ss(a[2])])
             }
             MatNodeKind::DotProduct => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0, 1.0, 0.0]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([0.0, 1.0, 0.0]);
                 let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
                 Some([d, d, d])
             }
             MatNodeKind::Normalize => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0, 1.0, 0.0]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0, 1.0, 0.0]);
                 let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-5);
                 Some([a[0] / len, a[1] / len, a[2] / len])
             }
             MatNodeKind::AppendVector => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
-                let b = self.eval_input_rgb(node_id, "b", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
+                let b = self
+                    .eval_input_rgb(node_id, "b", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([a[0], a[1], b[0]])
             }
             MatNodeKind::ComponentMask { r, g, b } => {
-                let a = self.eval_input_rgb(node_id, "a", time_secs, depth + 1).unwrap_or([0.0; 3]);
+                let a = self
+                    .eval_input_rgb(node_id, "a", time_secs, depth + 1)
+                    .unwrap_or([0.0; 3]);
                 Some([
                     if *r { a[0] } else { 0.0 },
                     if *g { a[1] } else { 0.0 },
                     if *b { a[2] } else { 0.0 },
                 ])
             }
-            MatNodeKind::Rotator { speed, center_u, center_v } => {
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
-                let t = self.eval_input_scalar(node_id, "time", time_secs, depth + 1).unwrap_or(time_secs) * *speed;
+            MatNodeKind::Rotator {
+                speed,
+                center_u,
+                center_v,
+            } => {
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
+                let t = self
+                    .eval_input_scalar(node_id, "time", time_secs, depth + 1)
+                    .unwrap_or(time_secs)
+                    * *speed;
                 let du = uv[0] - center_u;
                 let dv = uv[1] - center_v;
                 let (s, c) = t.sin_cos();
                 Some([center_u + du * c - dv * s, center_v + du * s + dv * c, 0.0])
             }
             MatNodeKind::FlattenNormal { flatness } => {
-                let n = self.eval_input_rgb(node_id, "rgb", time_secs, depth + 1).unwrap_or([0.5, 0.5, 1.0]);
-                let f = self.eval_input_scalar(node_id, "amount", time_secs, depth + 1).unwrap_or(*flatness).clamp(0.0, 1.0);
+                let n = self
+                    .eval_input_rgb(node_id, "rgb", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 1.0]);
+                let f = self
+                    .eval_input_scalar(node_id, "amount", time_secs, depth + 1)
+                    .unwrap_or(*flatness)
+                    .clamp(0.0, 1.0);
                 Some([
                     n[0] + (0.5 - n[0]) * f,
                     n[1] + (0.5 - n[1]) * f,
@@ -754,8 +1016,16 @@ impl MaterialGraph {
                 ])
             }
             MatNodeKind::BlackBody { temperature_k } => {
-                let k = self.eval_input_scalar(node_id, "temp", time_secs, depth + 1).unwrap_or(*temperature_k).clamp(800.0, 12000.0) / 100.0;
-                let r = if k <= 66.0 { 1.0 } else { (1.292936 * (k - 60.0).powf(-0.133205)).clamp(0.0, 1.0) };
+                let k = self
+                    .eval_input_scalar(node_id, "temp", time_secs, depth + 1)
+                    .unwrap_or(*temperature_k)
+                    .clamp(800.0, 12000.0)
+                    / 100.0;
+                let r = if k <= 66.0 {
+                    1.0
+                } else {
+                    (1.292936 * (k - 60.0).powf(-0.133205)).clamp(0.0, 1.0)
+                };
                 let g = if k <= 66.0 {
                     (0.39008 * k.ln() - 0.63184).clamp(0.0, 1.0)
                 } else {
@@ -771,7 +1041,9 @@ impl MaterialGraph {
                 Some([r, g, b])
             }
             MatNodeKind::VoronoiNoise { scale } => {
-                let uv = self.eval_input_rgb(node_id, "uv", time_secs, depth + 1).unwrap_or([0.5, 0.5, 0.0]);
+                let uv = self
+                    .eval_input_rgb(node_id, "uv", time_secs, depth + 1)
+                    .unwrap_or([0.5, 0.5, 0.0]);
                 let fx = (uv[0] * scale).fract() - 0.5;
                 let fy = (uv[1] * scale).fract() - 0.5;
                 let cell = ((fx * fx + fy * fy).sqrt() * 1.414).clamp(0.0, 1.0);
@@ -781,28 +1053,60 @@ impl MaterialGraph {
         }
     }
 
-    fn eval_input_rgb(&self, to_node: Uuid, to_pin: &str, time_secs: f32, depth: usize) -> Option<[f32; 3]> {
-        let link = self.links.iter().find(|l| l.to_node == to_node && l.to_pin == to_pin)?;
+    fn eval_input_rgb(
+        &self,
+        to_node: Uuid,
+        to_pin: &str,
+        time_secs: f32,
+        depth: usize,
+    ) -> Option<[f32; 3]> {
+        let link = self
+            .links
+            .iter()
+            .find(|l| l.to_node == to_node && l.to_pin == to_pin)?;
         self.eval_node_rgb(link.from_node, &link.from_pin, time_secs, depth)
     }
 
-    fn eval_input_scalar(&self, to_node: Uuid, to_pin: &str, time_secs: f32, depth: usize) -> Option<f32> {
-        self.eval_input_rgb(to_node, to_pin, time_secs, depth).map(|c| c[0])
+    fn eval_input_scalar(
+        &self,
+        to_node: Uuid,
+        to_pin: &str,
+        time_secs: f32,
+        depth: usize,
+    ) -> Option<f32> {
+        self.eval_input_rgb(to_node, to_pin, time_secs, depth)
+            .map(|c| c[0])
     }
 
     /// Evaluates the Material Graph into the target `Material` PBR + Physical properties!
     pub fn evaluate_into_material(&self, mat: &mut Material, time_secs: f32) {
-        let Some(master) = self.nodes.iter().find(|n| matches!(n.kind, MatNodeKind::MasterOutput)) else {
+        let Some(master) = self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, MatNodeKind::MasterOutput))
+        else {
             return;
         };
         let mid = master.id;
         if let Some(rgb) = self.eval_input_rgb(mid, "base_color", time_secs, 0) {
-            mat.base_color = [rgb[0].clamp(0.0, 1.0), rgb[1].clamp(0.0, 1.0), rgb[2].clamp(0.0, 1.0), mat.opacity];
+            mat.base_color = [
+                rgb[0].clamp(0.0, 1.0),
+                rgb[1].clamp(0.0, 1.0),
+                rgb[2].clamp(0.0, 1.0),
+                mat.opacity,
+            ];
         }
         // If BaseColor is directly linked from a TextureSample, also sync `albedo_texture`!
-        if let Some(link) = self.links.iter().find(|l| l.to_node == mid && l.to_pin == "base_color") {
-            if let Some(MatNodeKind::TextureSample { path, .. }) =
-                self.nodes.iter().find(|n| n.id == link.from_node).map(|n| &n.kind)
+        if let Some(link) = self
+            .links
+            .iter()
+            .find(|l| l.to_node == mid && l.to_pin == "base_color")
+        {
+            if let Some(MatNodeKind::TextureSample { path, .. }) = self
+                .nodes
+                .iter()
+                .find(|n| n.id == link.from_node)
+                .map(|n| &n.kind)
             {
                 if !path.is_empty() {
                     mat.albedo_texture = Some(path.clone());
@@ -816,7 +1120,11 @@ impl MaterialGraph {
             mat.roughness = v.clamp(0.04, 1.0);
         }
         if let Some(rgb) = self.eval_input_rgb(mid, "emissive", time_secs, 0) {
-            mat.emissive = [rgb[0].clamp(0.0, 1.0), rgb[1].clamp(0.0, 1.0), rgb[2].clamp(0.0, 1.0)];
+            mat.emissive = [
+                rgb[0].clamp(0.0, 1.0),
+                rgb[1].clamp(0.0, 1.0),
+                rgb[2].clamp(0.0, 1.0),
+            ];
             if mat.emissive_strength <= 0.01 && (rgb[0] + rgb[1] + rgb[2]) > 0.02 {
                 mat.emissive_strength = 1.0;
             }
@@ -852,13 +1160,19 @@ pub struct StructuralMaterialProperties {
 
 impl Default for StructuralMaterialProperties {
     fn default() -> Self {
-        Self { yield_strength_mpa: 40.0, fracture_energy_j: 220.0, brittleness: 0.3, energy_absorption: 0.45 }
+        Self {
+            yield_strength_mpa: 40.0,
+            fracture_energy_j: 220.0,
+            brittleness: 0.3,
+            energy_absorption: 0.45,
+        }
     }
 }
 
 impl StructuralMaterialProperties {
     fn preset(surface: PhysicalSurfaceType) -> Self {
-        let (yield_strength_mpa, fracture_energy_j, brittleness, energy_absorption) = match surface {
+        let (yield_strength_mpa, fracture_energy_j, brittleness, energy_absorption) = match surface
+        {
             PhysicalSurfaceType::Metal => (250.0, 4500.0, 0.10, 0.25),
             PhysicalSurfaceType::Iron => (210.0, 3200.0, 0.25, 0.30),
             PhysicalSurfaceType::Copper => (70.0, 1300.0, 0.12, 0.32),
@@ -886,7 +1200,9 @@ impl StructuralMaterialProperties {
             PhysicalSurfaceType::WoodHard => (50.0, 420.0, 0.40, 0.50),
             PhysicalSurfaceType::Sand => (2.0, 80.0, 0.70, 0.92),
             PhysicalSurfaceType::Gravel => (5.0, 140.0, 0.75, 0.84),
-            PhysicalSurfaceType::Asphalt | PhysicalSurfaceType::AsphaltWet => (25.0, 750.0, 0.72, 0.58),
+            PhysicalSurfaceType::Asphalt | PhysicalSurfaceType::AsphaltWet => {
+                (25.0, 750.0, 0.72, 0.58)
+            }
             PhysicalSurfaceType::Grass => (3.0, 80.0, 0.20, 0.80),
             PhysicalSurfaceType::Mud => (1.5, 50.0, 0.10, 0.95),
             PhysicalSurfaceType::Snow => (1.0, 40.0, 0.35, 0.92),
@@ -904,7 +1220,12 @@ impl StructuralMaterialProperties {
             PhysicalSurfaceType::Fabric => (8.0, 90.0, 0.10, 0.85),
             PhysicalSurfaceType::Custom => (40.0, 220.0, 0.30, 0.45),
         };
-        Self { yield_strength_mpa, fracture_energy_j, brittleness, energy_absorption }
+        Self {
+            yield_strength_mpa,
+            fracture_energy_j,
+            brittleness,
+            energy_absorption,
+        }
     }
 }
 
@@ -1150,7 +1471,10 @@ impl Material {
             &mut saved.emissive_texture,
             &mut saved.pbr_ext.occlusion_texture,
         ] {
-            if let Some(relative) = slot.as_deref().and_then(|path| std::path::Path::new(path).strip_prefix(project_root).ok()) {
+            if let Some(relative) = slot
+                .as_deref()
+                .and_then(|path| std::path::Path::new(path).strip_prefix(project_root).ok())
+            {
                 *slot = Some(relative.to_string_lossy().replace('\\', "/"));
             }
         }
@@ -1160,137 +1484,714 @@ impl Material {
     pub fn preset(name: impl Into<String>, surface: PhysicalSurfaceType) -> Self {
         let name = name.into();
         match surface {
-            PhysicalSurfaceType::Metal => Self::build(name, [0.78, 0.80, 0.84, 1.0], 0.95, 0.25, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 7800.0, friction: 0.42, restitution: 0.35,
-                flammability: 0.0, conductivity: 0.95, penetration_resistance: 0.9, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "metal".into(),
-            }),
-            PhysicalSurfaceType::Iron => Self::build(name, [0.42, 0.43, 0.45, 1.0], 0.90, 0.48, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 7874.0, friction: 0.50, restitution: 0.25,
-                flammability: 0.0, conductivity: 0.85, penetration_resistance: 0.95, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "iron".into(),
-            }),
-            PhysicalSurfaceType::Copper => Self::build(name, [0.72, 0.38, 0.20, 1.0], 0.92, 0.38, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 8960.0, friction: 0.47, restitution: 0.28,
-                flammability: 0.0, conductivity: 0.95, penetration_resistance: 0.62, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "copper".into(),
-            }),
-            PhysicalSurfaceType::Wood => Self::build(name, [0.48, 0.31, 0.17, 1.0], 0.0, 0.72, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 700.0, friction: 0.62, restitution: 0.22,
-                flammability: 0.75, conductivity: 0.02, penetration_resistance: 0.45, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "wood".into(),
-            }),
-            PhysicalSurfaceType::Plastic => Self::build(name, [0.85, 0.22, 0.22, 1.0], 0.0, 0.35, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 1150.0, friction: 0.38, restitution: 0.45,
-                flammability: 0.60, conductivity: 0.0, penetration_resistance: 0.30, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "plastic".into(),
-            }),
-            PhysicalSurfaceType::SoftPlastic => Self::build(name, [0.72, 0.34, 0.38, 1.0], 0.0, 0.62, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 950.0, friction: 0.36, restitution: 0.48,
-                flammability: 0.62, conductivity: 0.0, penetration_resistance: 0.12, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "soft_plastic".into(),
-            }),
-            PhysicalSurfaceType::Paper => Self::build(name, [0.93, 0.91, 0.85, 1.0], 0.0, 0.92, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 800.0, friction: 0.42, restitution: 0.05,
-                flammability: 0.98, conductivity: 0.0, penetration_resistance: 0.02, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "paper".into(),
-            }),
-            PhysicalSurfaceType::Cardboard => Self::build(name, [0.58, 0.43, 0.27, 1.0], 0.0, 0.84, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 650.0, friction: 0.44, restitution: 0.08,
-                flammability: 0.88, conductivity: 0.0, penetration_resistance: 0.08, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "cardboard".into(),
-            }),
-            PhysicalSurfaceType::Dirt => Self::build(name, [0.36, 0.27, 0.19, 1.0], 0.0, 0.95, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 1500.0, friction: 0.85, restitution: 0.05,
-                flammability: 0.0, conductivity: 0.05, penetration_resistance: 0.35, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "dirt".into(),
-            }),
+            PhysicalSurfaceType::Metal => Self::build(
+                name,
+                [0.78, 0.80, 0.84, 1.0],
+                0.95,
+                0.25,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 7800.0,
+                    friction: 0.42,
+                    restitution: 0.35,
+                    flammability: 0.0,
+                    conductivity: 0.95,
+                    penetration_resistance: 0.9,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "metal".into(),
+                },
+            ),
+            PhysicalSurfaceType::Iron => Self::build(
+                name,
+                [0.42, 0.43, 0.45, 1.0],
+                0.90,
+                0.48,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 7874.0,
+                    friction: 0.50,
+                    restitution: 0.25,
+                    flammability: 0.0,
+                    conductivity: 0.85,
+                    penetration_resistance: 0.95,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "iron".into(),
+                },
+            ),
+            PhysicalSurfaceType::Copper => Self::build(
+                name,
+                [0.72, 0.38, 0.20, 1.0],
+                0.92,
+                0.38,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 8960.0,
+                    friction: 0.47,
+                    restitution: 0.28,
+                    flammability: 0.0,
+                    conductivity: 0.95,
+                    penetration_resistance: 0.62,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "copper".into(),
+                },
+            ),
+            PhysicalSurfaceType::Wood => Self::build(
+                name,
+                [0.48, 0.31, 0.17, 1.0],
+                0.0,
+                0.72,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 700.0,
+                    friction: 0.62,
+                    restitution: 0.22,
+                    flammability: 0.75,
+                    conductivity: 0.02,
+                    penetration_resistance: 0.45,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "wood".into(),
+                },
+            ),
+            PhysicalSurfaceType::Plastic => Self::build(
+                name,
+                [0.85, 0.22, 0.22, 1.0],
+                0.0,
+                0.35,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 1150.0,
+                    friction: 0.38,
+                    restitution: 0.45,
+                    flammability: 0.60,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.30,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "plastic".into(),
+                },
+            ),
+            PhysicalSurfaceType::SoftPlastic => Self::build(
+                name,
+                [0.72, 0.34, 0.38, 1.0],
+                0.0,
+                0.62,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 950.0,
+                    friction: 0.36,
+                    restitution: 0.48,
+                    flammability: 0.62,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.12,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "soft_plastic".into(),
+                },
+            ),
+            PhysicalSurfaceType::Paper => Self::build(
+                name,
+                [0.93, 0.91, 0.85, 1.0],
+                0.0,
+                0.92,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 800.0,
+                    friction: 0.42,
+                    restitution: 0.05,
+                    flammability: 0.98,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.02,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "paper".into(),
+                },
+            ),
+            PhysicalSurfaceType::Cardboard => Self::build(
+                name,
+                [0.58, 0.43, 0.27, 1.0],
+                0.0,
+                0.84,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 650.0,
+                    friction: 0.44,
+                    restitution: 0.08,
+                    flammability: 0.88,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.08,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "cardboard".into(),
+                },
+            ),
+            PhysicalSurfaceType::Dirt => Self::build(
+                name,
+                [0.36, 0.27, 0.19, 1.0],
+                0.0,
+                0.95,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 1500.0,
+                    friction: 0.85,
+                    restitution: 0.05,
+                    flammability: 0.0,
+                    conductivity: 0.05,
+                    penetration_resistance: 0.35,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "dirt".into(),
+                },
+            ),
             PhysicalSurfaceType::Fluid => {
-                let mut m = Self::build(name, [0.12, 0.45, 0.68, 0.72], 0.0, 0.06, PhysicalSurfaceProperties {
-                    surface_type: surface, density_kg_m3: 1000.0, friction: 0.05, restitution: 0.0,
-                    flammability: 0.0, conductivity: 0.40, penetration_resistance: 0.05, viscosity: 0.01, wetness: 1.0,
-                    acoustic_tag: "fluid".into(),
-                });
+                let mut m = Self::build(
+                    name,
+                    [0.12, 0.45, 0.68, 0.72],
+                    0.0,
+                    0.06,
+                    PhysicalSurfaceProperties {
+                        surface_type: surface,
+                        density_kg_m3: 1000.0,
+                        friction: 0.05,
+                        restitution: 0.0,
+                        flammability: 0.0,
+                        conductivity: 0.40,
+                        penetration_resistance: 0.05,
+                        viscosity: 0.01,
+                        wetness: 1.0,
+                        acoustic_tag: "fluid".into(),
+                    },
+                );
                 m.opacity = 0.72;
                 m
             }
-            PhysicalSurfaceType::Rock => Self::build(name, [0.46, 0.45, 0.43, 1.0], 0.0, 0.86, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 2650.0, friction: 0.78, restitution: 0.15,
-                flammability: 0.0, conductivity: 0.01, penetration_resistance: 0.92, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "rock".into(),
-            }),
+            PhysicalSurfaceType::Rock => Self::build(
+                name,
+                [0.46, 0.45, 0.43, 1.0],
+                0.0,
+                0.86,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 2650.0,
+                    friction: 0.78,
+                    restitution: 0.15,
+                    flammability: 0.0,
+                    conductivity: 0.01,
+                    penetration_resistance: 0.92,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "rock".into(),
+                },
+            ),
             PhysicalSurfaceType::Glass => {
-                let mut m = Self::build(name, [0.85, 0.94, 0.98, 0.35], 0.0, 0.05, PhysicalSurfaceProperties {
-                    surface_type: surface, density_kg_m3: 2500.0, friction: 0.25, restitution: 0.20,
-                    flammability: 0.0, conductivity: 0.0, penetration_resistance: 0.18, viscosity: 0.0, wetness: 0.0,
-                    acoustic_tag: "glass".into(),
-                });
+                let mut m = Self::build(
+                    name,
+                    [0.85, 0.94, 0.98, 0.35],
+                    0.0,
+                    0.05,
+                    PhysicalSurfaceProperties {
+                        surface_type: surface,
+                        density_kg_m3: 2500.0,
+                        friction: 0.25,
+                        restitution: 0.20,
+                        flammability: 0.0,
+                        conductivity: 0.0,
+                        penetration_resistance: 0.18,
+                        viscosity: 0.0,
+                        wetness: 0.0,
+                        acoustic_tag: "glass".into(),
+                    },
+                );
                 m.opacity = 0.35;
                 m
             }
-            PhysicalSurfaceType::Flesh => Self::build(name, [0.76, 0.56, 0.47, 1.0], 0.0, 0.58, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 1050.0, friction: 0.65, restitution: 0.10,
-                flammability: 0.20, conductivity: 0.25, penetration_resistance: 0.15, viscosity: 0.0, wetness: 0.1,
-                acoustic_tag: "flesh".into(),
-            }),
-            PhysicalSurfaceType::Rubber => Self::build(name, [0.14, 0.14, 0.15, 1.0], 0.0, 0.65, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 1100.0, friction: 1.15, restitution: 0.82,
-                flammability: 0.45, conductivity: 0.0, penetration_resistance: 0.35, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "rubber".into(),
-            }),
-            PhysicalSurfaceType::Custom => Self::build(name, [0.75, 0.75, 0.75, 1.0], 0.0, 0.5, PhysicalSurfaceProperties {
-                surface_type: surface, density_kg_m3: 1000.0, friction: 0.5, restitution: 0.2,
-                flammability: 0.0, conductivity: 0.0, penetration_resistance: 0.5, viscosity: 0.0, wetness: 0.0,
-                acoustic_tag: "default".into(),
-            }),
-            _ => {
-                let (color, metallic, roughness, density, friction, restitution, flammability,
-                    conductivity, penetration, viscosity, acoustic) = match surface {
-                    PhysicalSurfaceType::Aluminum => ([0.72, 0.74, 0.77, 1.0], 0.92, 0.30, 2700.0, 0.61, 0.38, 0.0, 0.90, 0.62, 0.0, "aluminum"),
-                    PhysicalSurfaceType::Concrete => ([0.52, 0.53, 0.54, 1.0], 0.0, 0.84, 2400.0, 0.85, 0.15, 0.0, 0.02, 0.70, 0.0, "concrete"),
-                    PhysicalSurfaceType::ReinforcedConcrete => ([0.43, 0.45, 0.47, 1.0], 0.04, 0.82, 2500.0, 0.85, 0.15, 0.0, 0.12, 0.88, 0.0, "reinforced_concrete"),
-                    PhysicalSurfaceType::Brick => ([0.58, 0.26, 0.20, 1.0], 0.0, 0.82, 1920.0, 0.80, 0.12, 0.0, 0.02, 0.48, 0.0, "brick"),
-                    PhysicalSurfaceType::Stone => ([0.46, 0.45, 0.43, 1.0], 0.0, 0.78, 2650.0, 0.82, 0.18, 0.0, 0.01, 0.92, 0.0, "stone"),
-                    PhysicalSurfaceType::Marble => ([0.78, 0.77, 0.74, 1.0], 0.0, 0.28, 2710.0, 0.65, 0.25, 0.0, 0.01, 0.88, 0.0, "marble"),
-                    PhysicalSurfaceType::Tuff => ([0.68, 0.60, 0.49, 1.0], 0.0, 0.91, 1600.0, 0.78, 0.10, 0.0, 0.01, 0.42, 0.0, "tuff"),
-                    PhysicalSurfaceType::TemperedGlass => ([0.84, 0.94, 0.98, 0.34], 0.02, 0.08, 2500.0, 0.25, 0.28, 0.0, 0.0, 0.45, 0.0, "tempered_glass"),
-                    PhysicalSurfaceType::Ceramic => ([0.88, 0.85, 0.80, 1.0], 0.0, 0.24, 2300.0, 0.50, 0.32, 0.0, 0.0, 0.45, 0.0, "ceramic"),
-                    PhysicalSurfaceType::WoodLight => ([0.68, 0.48, 0.29, 1.0], 0.0, 0.72, 450.0, 0.55, 0.22, 0.75, 0.02, 0.28, 0.0, "wood_light"),
-                    PhysicalSurfaceType::WoodHard => ([0.42, 0.25, 0.12, 1.0], 0.0, 0.62, 780.0, 0.62, 0.25, 0.70, 0.02, 0.52, 0.0, "wood_hard"),
-                    PhysicalSurfaceType::Sand => ([0.78, 0.69, 0.51, 1.0], 0.0, 0.9, 1600.0, 0.62, 0.03, 0.0, 0.02, 0.25, 0.0, "sand"),
-                    PhysicalSurfaceType::Gravel => ([0.48, 0.46, 0.42, 1.0], 0.0, 0.92, 1750.0, 0.68, 0.08, 0.0, 0.01, 0.35, 0.0, "gravel"),
-                    PhysicalSurfaceType::Asphalt => ([0.17, 0.17, 0.19, 1.0], 0.0, 0.88, 2350.0, 0.92, 0.14, 0.0, 0.01, 0.58, 0.0, "asphalt"),
-                    PhysicalSurfaceType::AsphaltWet => ([0.12, 0.14, 0.17, 1.0], 0.0, 0.52, 2350.0, 0.58, 0.10, 0.0, 0.01, 0.55, 0.0, "asphalt_wet"),
-                    PhysicalSurfaceType::Grass => ([0.22, 0.40, 0.16, 1.0], 0.0, 0.85, 900.0, 0.56, 0.08, 0.0, 0.02, 0.20, 0.0, "grass"),
-                    PhysicalSurfaceType::Mud => ([0.30, 0.22, 0.14, 1.0], 0.0, 0.96, 1730.0, 0.36, 0.02, 0.0, 0.03, 0.18, 0.10, "mud"),
-                    PhysicalSurfaceType::Snow => ([0.90, 0.94, 0.98, 1.0], 0.0, 0.78, 400.0, 0.30, 0.04, 0.0, 0.0, 0.08, 0.0, "snow"),
-                    PhysicalSurfaceType::Ice => ([0.70, 0.84, 0.91, 0.85], 0.0, 0.12, 917.0, 0.09, 0.22, 0.0, 0.0, 0.12, 0.0, "ice"),
-                    PhysicalSurfaceType::Water => ([0.12, 0.38, 0.52, 0.62], 0.0, 0.05, 1000.0, 0.02, 0.0, 0.0, 0.40, 0.05, 0.001, "water"),
-                    PhysicalSurfaceType::StructuralSteel => ([0.56, 0.59, 0.63, 1.0], 0.90, 0.31, 7850.0, 0.57, 0.32, 0.0, 0.95, 0.96, 0.0, "structural_steel"),
-                    PhysicalSurfaceType::HighStrengthSteel => ([0.43, 0.46, 0.50, 1.0], 0.92, 0.28, 7860.0, 0.58, 0.34, 0.0, 0.95, 0.98, 0.0, "high_strength_steel"),
-                    PhysicalSurfaceType::LaminatedGlass => ([0.82, 0.92, 0.97, 0.58], 0.02, 0.10, 2520.0, 0.28, 0.30, 0.0, 0.0, 0.62, 0.0, "laminated_glass"),
-                    PhysicalSurfaceType::CarbonFiber => ([0.08, 0.09, 0.10, 1.0], 0.36, 0.38, 1600.0, 0.55, 0.35, 0.0, 0.18, 0.82, 0.0, "carbon_fiber"),
-                    PhysicalSurfaceType::Fiberglass => ([0.72, 0.74, 0.72, 1.0], 0.05, 0.42, 1850.0, 0.52, 0.32, 0.0, 0.05, 0.70, 0.0, "fiberglass"),
-                    PhysicalSurfaceType::Polycarbonate => ([0.72, 0.85, 0.88, 0.72], 0.0, 0.24, 1200.0, 0.45, 0.44, 0.0, 0.0, 0.30, 0.0, "polycarbonate"),
-                    PhysicalSurfaceType::Leather => ([0.34, 0.21, 0.13, 1.0], 0.0, 0.58, 860.0, 0.65, 0.08, 0.0, 0.02, 0.22, 0.0, "leather"),
-                    PhysicalSurfaceType::FoamPadding => ([0.24, 0.29, 0.31, 1.0], 0.0, 0.88, 85.0, 0.70, 0.12, 0.0, 0.0, 0.05, 0.0, "foam"),
-                    PhysicalSurfaceType::TireRubber => ([0.10, 0.10, 0.11, 1.0], 0.0, 0.78, 1180.0, 1.15, 0.62, 0.45, 0.0, 0.35, 0.0, "tire_rubber"),
-                    PhysicalSurfaceType::Fabric => ([0.48, 0.45, 0.40, 1.0], 0.0, 0.92, 320.0, 0.68, 0.05, 0.0, 0.0, 0.08, 0.0, "fabric"),
-                    _ => unreachable!("legacy surface variants are handled above"),
-                };
-                let mut material = Self::build(name, color, metallic, roughness, PhysicalSurfaceProperties {
+            PhysicalSurfaceType::Flesh => Self::build(
+                name,
+                [0.76, 0.56, 0.47, 1.0],
+                0.0,
+                0.58,
+                PhysicalSurfaceProperties {
                     surface_type: surface,
-                    density_kg_m3: density,
+                    density_kg_m3: 1050.0,
+                    friction: 0.65,
+                    restitution: 0.10,
+                    flammability: 0.20,
+                    conductivity: 0.25,
+                    penetration_resistance: 0.15,
+                    viscosity: 0.0,
+                    wetness: 0.1,
+                    acoustic_tag: "flesh".into(),
+                },
+            ),
+            PhysicalSurfaceType::Rubber => Self::build(
+                name,
+                [0.14, 0.14, 0.15, 1.0],
+                0.0,
+                0.65,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 1100.0,
+                    friction: 1.15,
+                    restitution: 0.82,
+                    flammability: 0.45,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.35,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "rubber".into(),
+                },
+            ),
+            PhysicalSurfaceType::Custom => Self::build(
+                name,
+                [0.75, 0.75, 0.75, 1.0],
+                0.0,
+                0.5,
+                PhysicalSurfaceProperties {
+                    surface_type: surface,
+                    density_kg_m3: 1000.0,
+                    friction: 0.5,
+                    restitution: 0.2,
+                    flammability: 0.0,
+                    conductivity: 0.0,
+                    penetration_resistance: 0.5,
+                    viscosity: 0.0,
+                    wetness: 0.0,
+                    acoustic_tag: "default".into(),
+                },
+            ),
+            _ => {
+                let (
+                    color,
+                    metallic,
+                    roughness,
+                    density,
                     friction,
                     restitution,
                     flammability,
                     conductivity,
-                    penetration_resistance: penetration,
+                    penetration,
                     viscosity,
-                    wetness: 0.0,
-                    acoustic_tag: acoustic.into(),
-                });
-                if matches!(surface, PhysicalSurfaceType::TemperedGlass | PhysicalSurfaceType::LaminatedGlass | PhysicalSurfaceType::Polycarbonate) {
+                    acoustic,
+                ) = match surface {
+                    PhysicalSurfaceType::Aluminum => (
+                        [0.72, 0.74, 0.77, 1.0],
+                        0.92,
+                        0.30,
+                        2700.0,
+                        0.61,
+                        0.38,
+                        0.0,
+                        0.90,
+                        0.62,
+                        0.0,
+                        "aluminum",
+                    ),
+                    PhysicalSurfaceType::Concrete => (
+                        [0.52, 0.53, 0.54, 1.0],
+                        0.0,
+                        0.84,
+                        2400.0,
+                        0.85,
+                        0.15,
+                        0.0,
+                        0.02,
+                        0.70,
+                        0.0,
+                        "concrete",
+                    ),
+                    PhysicalSurfaceType::ReinforcedConcrete => (
+                        [0.43, 0.45, 0.47, 1.0],
+                        0.04,
+                        0.82,
+                        2500.0,
+                        0.85,
+                        0.15,
+                        0.0,
+                        0.12,
+                        0.88,
+                        0.0,
+                        "reinforced_concrete",
+                    ),
+                    PhysicalSurfaceType::Brick => (
+                        [0.58, 0.26, 0.20, 1.0],
+                        0.0,
+                        0.82,
+                        1920.0,
+                        0.80,
+                        0.12,
+                        0.0,
+                        0.02,
+                        0.48,
+                        0.0,
+                        "brick",
+                    ),
+                    PhysicalSurfaceType::Stone => (
+                        [0.46, 0.45, 0.43, 1.0],
+                        0.0,
+                        0.78,
+                        2650.0,
+                        0.82,
+                        0.18,
+                        0.0,
+                        0.01,
+                        0.92,
+                        0.0,
+                        "stone",
+                    ),
+                    PhysicalSurfaceType::Marble => (
+                        [0.78, 0.77, 0.74, 1.0],
+                        0.0,
+                        0.28,
+                        2710.0,
+                        0.65,
+                        0.25,
+                        0.0,
+                        0.01,
+                        0.88,
+                        0.0,
+                        "marble",
+                    ),
+                    PhysicalSurfaceType::Tuff => (
+                        [0.68, 0.60, 0.49, 1.0],
+                        0.0,
+                        0.91,
+                        1600.0,
+                        0.78,
+                        0.10,
+                        0.0,
+                        0.01,
+                        0.42,
+                        0.0,
+                        "tuff",
+                    ),
+                    PhysicalSurfaceType::TemperedGlass => (
+                        [0.84, 0.94, 0.98, 0.34],
+                        0.02,
+                        0.08,
+                        2500.0,
+                        0.25,
+                        0.28,
+                        0.0,
+                        0.0,
+                        0.45,
+                        0.0,
+                        "tempered_glass",
+                    ),
+                    PhysicalSurfaceType::Ceramic => (
+                        [0.88, 0.85, 0.80, 1.0],
+                        0.0,
+                        0.24,
+                        2300.0,
+                        0.50,
+                        0.32,
+                        0.0,
+                        0.0,
+                        0.45,
+                        0.0,
+                        "ceramic",
+                    ),
+                    PhysicalSurfaceType::WoodLight => (
+                        [0.68, 0.48, 0.29, 1.0],
+                        0.0,
+                        0.72,
+                        450.0,
+                        0.55,
+                        0.22,
+                        0.75,
+                        0.02,
+                        0.28,
+                        0.0,
+                        "wood_light",
+                    ),
+                    PhysicalSurfaceType::WoodHard => (
+                        [0.42, 0.25, 0.12, 1.0],
+                        0.0,
+                        0.62,
+                        780.0,
+                        0.62,
+                        0.25,
+                        0.70,
+                        0.02,
+                        0.52,
+                        0.0,
+                        "wood_hard",
+                    ),
+                    PhysicalSurfaceType::Sand => (
+                        [0.78, 0.69, 0.51, 1.0],
+                        0.0,
+                        0.9,
+                        1600.0,
+                        0.62,
+                        0.03,
+                        0.0,
+                        0.02,
+                        0.25,
+                        0.0,
+                        "sand",
+                    ),
+                    PhysicalSurfaceType::Gravel => (
+                        [0.48, 0.46, 0.42, 1.0],
+                        0.0,
+                        0.92,
+                        1750.0,
+                        0.68,
+                        0.08,
+                        0.0,
+                        0.01,
+                        0.35,
+                        0.0,
+                        "gravel",
+                    ),
+                    PhysicalSurfaceType::Asphalt => (
+                        [0.17, 0.17, 0.19, 1.0],
+                        0.0,
+                        0.88,
+                        2350.0,
+                        0.92,
+                        0.14,
+                        0.0,
+                        0.01,
+                        0.58,
+                        0.0,
+                        "asphalt",
+                    ),
+                    PhysicalSurfaceType::AsphaltWet => (
+                        [0.12, 0.14, 0.17, 1.0],
+                        0.0,
+                        0.52,
+                        2350.0,
+                        0.58,
+                        0.10,
+                        0.0,
+                        0.01,
+                        0.55,
+                        0.0,
+                        "asphalt_wet",
+                    ),
+                    PhysicalSurfaceType::Grass => (
+                        [0.22, 0.40, 0.16, 1.0],
+                        0.0,
+                        0.85,
+                        900.0,
+                        0.56,
+                        0.08,
+                        0.0,
+                        0.02,
+                        0.20,
+                        0.0,
+                        "grass",
+                    ),
+                    PhysicalSurfaceType::Mud => (
+                        [0.30, 0.22, 0.14, 1.0],
+                        0.0,
+                        0.96,
+                        1730.0,
+                        0.36,
+                        0.02,
+                        0.0,
+                        0.03,
+                        0.18,
+                        0.10,
+                        "mud",
+                    ),
+                    PhysicalSurfaceType::Snow => (
+                        [0.90, 0.94, 0.98, 1.0],
+                        0.0,
+                        0.78,
+                        400.0,
+                        0.30,
+                        0.04,
+                        0.0,
+                        0.0,
+                        0.08,
+                        0.0,
+                        "snow",
+                    ),
+                    PhysicalSurfaceType::Ice => (
+                        [0.70, 0.84, 0.91, 0.85],
+                        0.0,
+                        0.12,
+                        917.0,
+                        0.09,
+                        0.22,
+                        0.0,
+                        0.0,
+                        0.12,
+                        0.0,
+                        "ice",
+                    ),
+                    PhysicalSurfaceType::Water => (
+                        [0.12, 0.38, 0.52, 0.62],
+                        0.0,
+                        0.05,
+                        1000.0,
+                        0.02,
+                        0.0,
+                        0.0,
+                        0.40,
+                        0.05,
+                        0.001,
+                        "water",
+                    ),
+                    PhysicalSurfaceType::StructuralSteel => (
+                        [0.56, 0.59, 0.63, 1.0],
+                        0.90,
+                        0.31,
+                        7850.0,
+                        0.57,
+                        0.32,
+                        0.0,
+                        0.95,
+                        0.96,
+                        0.0,
+                        "structural_steel",
+                    ),
+                    PhysicalSurfaceType::HighStrengthSteel => (
+                        [0.43, 0.46, 0.50, 1.0],
+                        0.92,
+                        0.28,
+                        7860.0,
+                        0.58,
+                        0.34,
+                        0.0,
+                        0.95,
+                        0.98,
+                        0.0,
+                        "high_strength_steel",
+                    ),
+                    PhysicalSurfaceType::LaminatedGlass => (
+                        [0.82, 0.92, 0.97, 0.58],
+                        0.02,
+                        0.10,
+                        2520.0,
+                        0.28,
+                        0.30,
+                        0.0,
+                        0.0,
+                        0.62,
+                        0.0,
+                        "laminated_glass",
+                    ),
+                    PhysicalSurfaceType::CarbonFiber => (
+                        [0.08, 0.09, 0.10, 1.0],
+                        0.36,
+                        0.38,
+                        1600.0,
+                        0.55,
+                        0.35,
+                        0.0,
+                        0.18,
+                        0.82,
+                        0.0,
+                        "carbon_fiber",
+                    ),
+                    PhysicalSurfaceType::Fiberglass => (
+                        [0.72, 0.74, 0.72, 1.0],
+                        0.05,
+                        0.42,
+                        1850.0,
+                        0.52,
+                        0.32,
+                        0.0,
+                        0.05,
+                        0.70,
+                        0.0,
+                        "fiberglass",
+                    ),
+                    PhysicalSurfaceType::Polycarbonate => (
+                        [0.72, 0.85, 0.88, 0.72],
+                        0.0,
+                        0.24,
+                        1200.0,
+                        0.45,
+                        0.44,
+                        0.0,
+                        0.0,
+                        0.30,
+                        0.0,
+                        "polycarbonate",
+                    ),
+                    PhysicalSurfaceType::Leather => (
+                        [0.34, 0.21, 0.13, 1.0],
+                        0.0,
+                        0.58,
+                        860.0,
+                        0.65,
+                        0.08,
+                        0.0,
+                        0.02,
+                        0.22,
+                        0.0,
+                        "leather",
+                    ),
+                    PhysicalSurfaceType::FoamPadding => (
+                        [0.24, 0.29, 0.31, 1.0],
+                        0.0,
+                        0.88,
+                        85.0,
+                        0.70,
+                        0.12,
+                        0.0,
+                        0.0,
+                        0.05,
+                        0.0,
+                        "foam",
+                    ),
+                    PhysicalSurfaceType::TireRubber => (
+                        [0.10, 0.10, 0.11, 1.0],
+                        0.0,
+                        0.78,
+                        1180.0,
+                        1.15,
+                        0.62,
+                        0.45,
+                        0.0,
+                        0.35,
+                        0.0,
+                        "tire_rubber",
+                    ),
+                    PhysicalSurfaceType::Fabric => (
+                        [0.48, 0.45, 0.40, 1.0],
+                        0.0,
+                        0.92,
+                        320.0,
+                        0.68,
+                        0.05,
+                        0.0,
+                        0.0,
+                        0.08,
+                        0.0,
+                        "fabric",
+                    ),
+                    _ => unreachable!("legacy surface variants are handled above"),
+                };
+                let mut material = Self::build(
+                    name,
+                    color,
+                    metallic,
+                    roughness,
+                    PhysicalSurfaceProperties {
+                        surface_type: surface,
+                        density_kg_m3: density,
+                        friction,
+                        restitution,
+                        flammability,
+                        conductivity,
+                        penetration_resistance: penetration,
+                        viscosity,
+                        wetness: 0.0,
+                        acoustic_tag: acoustic.into(),
+                    },
+                );
+                if matches!(
+                    surface,
+                    PhysicalSurfaceType::TemperedGlass
+                        | PhysicalSurfaceType::LaminatedGlass
+                        | PhysicalSurfaceType::Polycarbonate
+                ) {
                     material.blend_mode = MaterialBlendMode::Translucent;
                 }
                 material
@@ -1403,7 +2304,10 @@ impl MaterialLibrary {
             ("rubber", PhysicalSurfaceType::Rubber),
             ("aluminum", PhysicalSurfaceType::Aluminum),
             ("concrete", PhysicalSurfaceType::Concrete),
-            ("reinforced_concrete", PhysicalSurfaceType::ReinforcedConcrete),
+            (
+                "reinforced_concrete",
+                PhysicalSurfaceType::ReinforcedConcrete,
+            ),
             ("brick", PhysicalSurfaceType::Brick),
             ("stone", PhysicalSurfaceType::Stone),
             ("marble", PhysicalSurfaceType::Marble),
@@ -1422,7 +2326,10 @@ impl MaterialLibrary {
             ("ice", PhysicalSurfaceType::Ice),
             ("water", PhysicalSurfaceType::Water),
             ("structural_steel", PhysicalSurfaceType::StructuralSteel),
-            ("high_strength_steel", PhysicalSurfaceType::HighStrengthSteel),
+            (
+                "high_strength_steel",
+                PhysicalSurfaceType::HighStrengthSteel,
+            ),
             ("laminated_glass", PhysicalSurfaceType::LaminatedGlass),
             ("carbon_fiber", PhysicalSurfaceType::CarbonFiber),
             ("fiberglass", PhysicalSurfaceType::Fiberglass),
@@ -1497,7 +2404,9 @@ mod tests {
             ("paper", PhysicalSurfaceType::Paper, 800.0),
             ("cardboard", PhysicalSurfaceType::Cardboard, 650.0),
         ] {
-            let material = materials.get(name).expect("preset should be editor-visible");
+            let material = materials
+                .get(name)
+                .expect("preset should be editor-visible");
             assert_eq!(material.physical.surface_type, surface);
             assert_eq!(material.physical.density_kg_m3, density);
         }
@@ -1508,12 +2417,21 @@ mod tests {
         let library = MaterialLibrary::with_defaults();
         for surface in PhysicalSurfaceType::ALL {
             assert!(
-                library.list().iter().any(|material| material.physical.surface_type == surface),
+                library
+                    .list()
+                    .iter()
+                    .any(|material| material.physical.surface_type == surface),
                 "no default material preset for {surface:?}"
             );
         }
-        assert_eq!(PhysicalSurfaceType::from_name("asphalt_wet"), Some(PhysicalSurfaceType::AsphaltWet));
-        assert_eq!(PhysicalSurfaceType::from_name("Tire Rubber"), Some(PhysicalSurfaceType::TireRubber));
+        assert_eq!(
+            PhysicalSurfaceType::from_name("asphalt_wet"),
+            Some(PhysicalSurfaceType::AsphaltWet)
+        );
+        assert_eq!(
+            PhysicalSurfaceType::from_name("Tire Rubber"),
+            Some(PhysicalSurfaceType::TireRubber)
+        );
     }
 
     #[test]
@@ -1532,11 +2450,30 @@ mod tests {
         let mut mat = Material::preset("M_HeroArmor", PhysicalSurfaceType::Metal);
         let mut g = MaterialGraph::default();
         let master = g.add_node("M_HeroArmor", [360.0, 40.0], MatNodeKind::MasterOutput);
-        let col_a = g.add_node("Red", [20.0, 20.0], MatNodeKind::Constant3Color([1.0, 0.0, 0.0]));
-        let col_b = g.add_node("Blue", [20.0, 100.0], MatNodeKind::Constant3Color([0.0, 0.0, 1.0]));
-        let alpha = g.add_node("Mix", [20.0, 180.0], MatNodeKind::ScalarParam { name: "Mix".into(), value: 0.5 });
+        let col_a = g.add_node(
+            "Red",
+            [20.0, 20.0],
+            MatNodeKind::Constant3Color([1.0, 0.0, 0.0]),
+        );
+        let col_b = g.add_node(
+            "Blue",
+            [20.0, 100.0],
+            MatNodeKind::Constant3Color([0.0, 0.0, 1.0]),
+        );
+        let alpha = g.add_node(
+            "Mix",
+            [20.0, 180.0],
+            MatNodeKind::ScalarParam {
+                name: "Mix".into(),
+                value: 0.5,
+            },
+        );
         let lerp = g.add_node("Lerp", [180.0, 60.0], MatNodeKind::Lerp);
-        let r_in = g.add_node("Smoothness", [20.0, 260.0], MatNodeKind::ConstantScalar(0.8));
+        let r_in = g.add_node(
+            "Smoothness",
+            [20.0, 260.0],
+            MatNodeKind::ConstantScalar(0.8),
+        );
         let one_minus = g.add_node("1-x", [180.0, 260.0], MatNodeKind::OneMinus);
 
         g.connect(col_a, "rgb", lerp, "a");
@@ -1592,12 +2529,33 @@ pub enum ProfessionalMaterialPreset {
 
 impl ProfessionalMaterialPreset {
     pub const ALL: [Self; 27] = [
-        Self::NaturalWood, Self::Parquet, Self::Marble, Self::Granite, Self::Concrete,
-        Self::Bricks, Self::Stone, Self::Plaster, Self::Ceramic, Self::Fabric,
-        Self::Velvet, Self::Leather, Self::Rubber, Self::Plastic, Self::Aluminum,
-        Self::Steel, Self::Chrome, Self::Copper, Self::Gold, Self::BrushedMetal,
-        Self::CarPaint, Self::ClearGlass, Self::ColoredGlass, Self::Water, Self::Foliage,
-        Self::EmissivePanel, Self::AnimeStylized,
+        Self::NaturalWood,
+        Self::Parquet,
+        Self::Marble,
+        Self::Granite,
+        Self::Concrete,
+        Self::Bricks,
+        Self::Stone,
+        Self::Plaster,
+        Self::Ceramic,
+        Self::Fabric,
+        Self::Velvet,
+        Self::Leather,
+        Self::Rubber,
+        Self::Plastic,
+        Self::Aluminum,
+        Self::Steel,
+        Self::Chrome,
+        Self::Copper,
+        Self::Gold,
+        Self::BrushedMetal,
+        Self::CarPaint,
+        Self::ClearGlass,
+        Self::ColoredGlass,
+        Self::Water,
+        Self::Foliage,
+        Self::EmissivePanel,
+        Self::AnimeStylized,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -1637,26 +2595,108 @@ impl ProfessionalMaterialPreset {
         m.linear_color_factors = true;
         m.pbr_ext.is_user_local_asset = false;
         match self {
-            Self::NaturalWood => { m.base_color = [0.34, 0.20, 0.10, 1.0]; m.roughness = 0.62; m.pbr_ext.ior = 1.53; }
-            Self::Parquet => { m.base_color = [0.42, 0.25, 0.12, 1.0]; m.roughness = 0.34; m.pbr_ext.clearcoat = 0.45; m.pbr_ext.clearcoat_roughness = 0.14; m.shading_model = MaterialShadingModel::ClearCoat; }
-            Self::Marble => { m.base_color = [0.76, 0.75, 0.72, 1.0]; m.roughness = 0.18; m.pbr_ext.ior = 1.49; }
-            Self::Granite => { m.base_color = [0.28, 0.28, 0.30, 1.0]; m.roughness = 0.42; m.pbr_ext.ior = 1.54; }
-            Self::Concrete => { m.base_color = [0.38, 0.39, 0.40, 1.0]; m.roughness = 0.84; m.pbr_ext.ior = 1.52; }
-            Self::Bricks => { m.base_color = [0.36, 0.12, 0.08, 1.0]; m.roughness = 0.82; }
-            Self::Stone => { m.base_color = [0.32, 0.31, 0.29, 1.0]; m.roughness = 0.78; }
-            Self::Plaster => { m.base_color = [0.78, 0.77, 0.74, 1.0]; m.roughness = 0.88; }
-            Self::Ceramic => { m.base_color = [0.84, 0.82, 0.78, 1.0]; m.roughness = 0.14; m.pbr_ext.ior = 1.54; }
-            Self::Fabric => { m.base_color = [0.24, 0.28, 0.36, 1.0]; m.roughness = 0.86; m.pbr_ext.sheen_color = [0.35, 0.38, 0.44]; m.pbr_ext.sheen_roughness = 0.60; }
-            Self::Velvet => { m.base_color = [0.28, 0.05, 0.14, 1.0]; m.roughness = 0.78; m.pbr_ext.sheen_color = [0.75, 0.28, 0.45]; m.pbr_ext.sheen_roughness = 0.35; }
-            Self::Leather => { m.base_color = [0.18, 0.09, 0.05, 1.0]; m.roughness = 0.48; m.pbr_ext.ior = 1.46; }
-            Self::Rubber => { m.base_color = [0.04, 0.04, 0.045, 1.0]; m.roughness = 0.72; m.pbr_ext.ior = 1.52; }
-            Self::Plastic => { m.base_color = [0.72, 0.12, 0.10, 1.0]; m.roughness = 0.26; m.pbr_ext.ior = 1.46; }
-            Self::Aluminum => { m.base_color = [0.91, 0.92, 0.92, 1.0]; m.metallic = 1.0; m.roughness = 0.24; }
-            Self::Steel => { m.base_color = [0.56, 0.57, 0.58, 1.0]; m.metallic = 1.0; m.roughness = 0.28; }
-            Self::Chrome => { m.base_color = [0.95, 0.95, 0.96, 1.0]; m.metallic = 1.0; m.roughness = 0.045; }
-            Self::Copper => { m.base_color = [0.955, 0.638, 0.538, 1.0]; m.metallic = 1.0; m.roughness = 0.18; }
-            Self::Gold => { m.base_color = [1.000, 0.766, 0.336, 1.0]; m.metallic = 1.0; m.roughness = 0.14; }
-            Self::BrushedMetal => { m.base_color = [0.76, 0.77, 0.79, 1.0]; m.metallic = 1.0; m.roughness = 0.30; m.pbr_ext.anisotropy = 0.78; }
+            Self::NaturalWood => {
+                m.base_color = [0.34, 0.20, 0.10, 1.0];
+                m.roughness = 0.62;
+                m.pbr_ext.ior = 1.53;
+            }
+            Self::Parquet => {
+                m.base_color = [0.42, 0.25, 0.12, 1.0];
+                m.roughness = 0.34;
+                m.pbr_ext.clearcoat = 0.45;
+                m.pbr_ext.clearcoat_roughness = 0.14;
+                m.shading_model = MaterialShadingModel::ClearCoat;
+            }
+            Self::Marble => {
+                m.base_color = [0.76, 0.75, 0.72, 1.0];
+                m.roughness = 0.18;
+                m.pbr_ext.ior = 1.49;
+            }
+            Self::Granite => {
+                m.base_color = [0.28, 0.28, 0.30, 1.0];
+                m.roughness = 0.42;
+                m.pbr_ext.ior = 1.54;
+            }
+            Self::Concrete => {
+                m.base_color = [0.38, 0.39, 0.40, 1.0];
+                m.roughness = 0.84;
+                m.pbr_ext.ior = 1.52;
+            }
+            Self::Bricks => {
+                m.base_color = [0.36, 0.12, 0.08, 1.0];
+                m.roughness = 0.82;
+            }
+            Self::Stone => {
+                m.base_color = [0.32, 0.31, 0.29, 1.0];
+                m.roughness = 0.78;
+            }
+            Self::Plaster => {
+                m.base_color = [0.78, 0.77, 0.74, 1.0];
+                m.roughness = 0.88;
+            }
+            Self::Ceramic => {
+                m.base_color = [0.84, 0.82, 0.78, 1.0];
+                m.roughness = 0.14;
+                m.pbr_ext.ior = 1.54;
+            }
+            Self::Fabric => {
+                m.base_color = [0.24, 0.28, 0.36, 1.0];
+                m.roughness = 0.86;
+                m.pbr_ext.sheen_color = [0.35, 0.38, 0.44];
+                m.pbr_ext.sheen_roughness = 0.60;
+            }
+            Self::Velvet => {
+                m.base_color = [0.28, 0.05, 0.14, 1.0];
+                m.roughness = 0.78;
+                m.pbr_ext.sheen_color = [0.75, 0.28, 0.45];
+                m.pbr_ext.sheen_roughness = 0.35;
+            }
+            Self::Leather => {
+                m.base_color = [0.18, 0.09, 0.05, 1.0];
+                m.roughness = 0.48;
+                m.pbr_ext.ior = 1.46;
+            }
+            Self::Rubber => {
+                m.base_color = [0.04, 0.04, 0.045, 1.0];
+                m.roughness = 0.72;
+                m.pbr_ext.ior = 1.52;
+            }
+            Self::Plastic => {
+                m.base_color = [0.72, 0.12, 0.10, 1.0];
+                m.roughness = 0.26;
+                m.pbr_ext.ior = 1.46;
+            }
+            Self::Aluminum => {
+                m.base_color = [0.91, 0.92, 0.92, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.24;
+            }
+            Self::Steel => {
+                m.base_color = [0.56, 0.57, 0.58, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.28;
+            }
+            Self::Chrome => {
+                m.base_color = [0.95, 0.95, 0.96, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.045;
+            }
+            Self::Copper => {
+                m.base_color = [0.955, 0.638, 0.538, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.18;
+            }
+            Self::Gold => {
+                m.base_color = [1.000, 0.766, 0.336, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.14;
+            }
+            Self::BrushedMetal => {
+                m.base_color = [0.76, 0.77, 0.79, 1.0];
+                m.metallic = 1.0;
+                m.roughness = 0.30;
+                m.pbr_ext.anisotropy = 0.78;
+            }
             Self::CarPaint => {
                 m.base_color = [0.48, 0.03, 0.05, 1.0];
                 m.metallic = 0.65;

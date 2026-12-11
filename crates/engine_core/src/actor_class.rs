@@ -222,10 +222,30 @@ impl ClassRegistry {
         actor.default_material = Some("default".into());
         actor.default_components = vec!["SceneComponent".into()];
         actor.properties = vec![
-            PropertyDef::new("bHiddenInGame", "Rendering", json!(false), "Hide actor during gameplay."),
-            PropertyDef::new("bReplicates", "Replication", json!(false), "Replicate actor across network."),
-            PropertyDef::new("InitialLifeSpan", "Actor", json!(0.0), "Seconds before auto-destroy (0 = infinite)."),
-            PropertyDef::new("Mobility", "Transform", json!("Movable"), "Static, Stationary, or Movable."),
+            PropertyDef::new(
+                "bHiddenInGame",
+                "Rendering",
+                json!(false),
+                "Hide actor during gameplay.",
+            ),
+            PropertyDef::new(
+                "bReplicates",
+                "Replication",
+                json!(false),
+                "Replicate actor across network.",
+            ),
+            PropertyDef::new(
+                "InitialLifeSpan",
+                "Actor",
+                json!(0.0),
+                "Seconds before auto-destroy (0 = infinite).",
+            ),
+            PropertyDef::new(
+                "Mobility",
+                "Transform",
+                json!("Movable"),
+                "Static, Stationary, or Movable.",
+            ),
         ];
         reg.register(actor);
 
@@ -243,9 +263,24 @@ impl ClassRegistry {
         pawn.default_material = Some("plastic".into());
         pawn.default_components = vec!["FloatingPawnMovement".into()];
         pawn.properties = vec![
-            PropertyDef::new("AutoPossessPlayer", "Pawn", json!("Disabled"), "Auto-possess by Player0 on BeginPlay."),
-            PropertyDef::new("BaseEyeHeight", "Camera", json!(1.6), "Base eye height above collision center (m)."),
-            PropertyDef::new("bUseControllerRotationYaw", "Pawn", json!(true), "Inherit Yaw from Controller."),
+            PropertyDef::new(
+                "AutoPossessPlayer",
+                "Pawn",
+                json!("Disabled"),
+                "Auto-possess by Player0 on BeginPlay.",
+            ),
+            PropertyDef::new(
+                "BaseEyeHeight",
+                "Camera",
+                json!(1.6),
+                "Base eye height above collision center (m).",
+            ),
+            PropertyDef::new(
+                "bUseControllerRotationYaw",
+                "Pawn",
+                json!(true),
+                "Inherit Yaw from Controller.",
+            ),
         ];
         reg.register(pawn);
 
@@ -269,9 +304,24 @@ impl ClassRegistry {
             "HealthComponent".into(),
         ];
         character.properties = vec![
-            PropertyDef::new("MaxWalkSpeed", "CharacterMovement", json!(5.5), "Maximum walking speed (m/s)."),
-            PropertyDef::new("SprintMultiplier", "CharacterMovement", json!(1.75), "Sprint speed multiplier."),
-            PropertyDef::new("JumpZVelocity", "CharacterMovement", json!(6.2), "Initial vertical jump velocity."),
+            PropertyDef::new(
+                "MaxWalkSpeed",
+                "CharacterMovement",
+                json!(5.5),
+                "Maximum walking speed (m/s).",
+            ),
+            PropertyDef::new(
+                "SprintMultiplier",
+                "CharacterMovement",
+                json!(1.75),
+                "Sprint speed multiplier.",
+            ),
+            PropertyDef::new(
+                "JumpZVelocity",
+                "CharacterMovement",
+                json!(6.2),
+                "Initial vertical jump velocity.",
+            ),
             PropertyDef::new("MaxHealth", "Gameplay", json!(100.0), "Maximum hit points."),
             PropertyDef::new("Health", "Gameplay", json!(100.0), "Current hit points."),
         ];
@@ -300,9 +350,24 @@ impl ClassRegistry {
         player_ctrl.placeable = false;
         player_ctrl.default_mesh = None;
         player_ctrl.properties = vec![
-            PropertyDef::new("bShowMouseCursor", "Input", json!(false), "Display hardware cursor during PIE."),
-            PropertyDef::new("ControlScheme", "Input", json!("ThirdPerson"), "ThirdPerson, FirstPerson, or Tank."),
-            PropertyDef::new("MouseSensitivity", "Input", json!(1.0), "Camera look sensitivity."),
+            PropertyDef::new(
+                "bShowMouseCursor",
+                "Input",
+                json!(false),
+                "Display hardware cursor during PIE.",
+            ),
+            PropertyDef::new(
+                "ControlScheme",
+                "Input",
+                json!("ThirdPerson"),
+                "ThirdPerson, FirstPerson, or Tank.",
+            ),
+            PropertyDef::new(
+                "MouseSensitivity",
+                "Input",
+                json!(1.0),
+                "Camera look sensitivity.",
+            ),
         ];
         reg.register(player_ctrl);
 
@@ -316,8 +381,18 @@ impl ClassRegistry {
         ai_ctrl.color = [195, 95, 210];
         ai_ctrl.placeable = false;
         ai_ctrl.properties = vec![
-            PropertyDef::new("SightRadius", "Perception", json!(18.0), "AI detection radius in meters."),
-            PropertyDef::new("PatrolSpeed", "Navigation", json!(3.0), "Movement speed while patrolling."),
+            PropertyDef::new(
+                "SightRadius",
+                "Perception",
+                json!(18.0),
+                "AI detection radius in meters.",
+            ),
+            PropertyDef::new(
+                "PatrolSpeed",
+                "Navigation",
+                json!(3.0),
+                "Movement speed while patrolling.",
+            ),
         ];
         reg.register(ai_ctrl);
 
@@ -332,10 +407,30 @@ impl ClassRegistry {
         game_mode.color = [210, 78, 78];
         game_mode.placeable = false;
         game_mode.properties = vec![
-            PropertyDef::new("DefaultPawnClass", "Classes", json!("Character"), "Default Pawn class spawned for players."),
-            PropertyDef::new("PlayerControllerClass", "Classes", json!("PlayerController"), "Default PlayerController class."),
-            PropertyDef::new("HUDClass", "Classes", json!("UserWidget"), "Default HUD widget class."),
-            PropertyDef::new("GameStateClass", "Classes", json!("Actor"), "Default GameState class."),
+            PropertyDef::new(
+                "DefaultPawnClass",
+                "Classes",
+                json!("Character"),
+                "Default Pawn class spawned for players.",
+            ),
+            PropertyDef::new(
+                "PlayerControllerClass",
+                "Classes",
+                json!("PlayerController"),
+                "Default PlayerController class.",
+            ),
+            PropertyDef::new(
+                "HUDClass",
+                "Classes",
+                json!("UserWidget"),
+                "Default HUD widget class.",
+            ),
+            PropertyDef::new(
+                "GameStateClass",
+                "Classes",
+                json!("Actor"),
+                "Default GameState class.",
+            ),
         ];
         reg.register(game_mode);
 
@@ -351,8 +446,18 @@ impl ClassRegistry {
         player_start.placeable = true;
         player_start.default_components = vec!["CapsuleComponent".into(), "ArrowComponent".into()];
         player_start.properties = vec![
-            PropertyDef::new("PlayerStartTag", "PlayerStart", json!("Default"), "Optional tag to match specific spawn points."),
-            PropertyDef::new("bAutoSpawnPlayer", "PlayerStart", json!(true), "Automatically spawn the DefaultPawnClass here on BeginPlay."),
+            PropertyDef::new(
+                "PlayerStartTag",
+                "PlayerStart",
+                json!("Default"),
+                "Optional tag to match specific spawn points.",
+            ),
+            PropertyDef::new(
+                "bAutoSpawnPlayer",
+                "PlayerStart",
+                json!(true),
+                "Automatically spawn the DefaultPawnClass here on BeginPlay.",
+            ),
         ];
         reg.register(player_start);
 
@@ -368,8 +473,18 @@ impl ClassRegistry {
         game_instance.placeable = false;
         game_instance.folder = "Blueprints".into();
         game_instance.properties = vec![
-            PropertyDef::new("bPersistAcrossLevels", "Singleton", json!(true), "Keep all stored variables alive across OpenLevel transitions."),
-            PropertyDef::new("ActiveSaveSlot", "Persistence", json!("Slot_01"), "Active global save slot identifier."),
+            PropertyDef::new(
+                "bPersistAcrossLevels",
+                "Singleton",
+                json!(true),
+                "Keep all stored variables alive across OpenLevel transitions.",
+            ),
+            PropertyDef::new(
+                "ActiveSaveSlot",
+                "Persistence",
+                json!("Slot_01"),
+                "Active global save slot identifier.",
+            ),
         ];
         reg.register(game_instance);
 
@@ -384,9 +499,12 @@ impl ClassRegistry {
         gi_sub.color = [72, 162, 224];
         gi_sub.placeable = false;
         gi_sub.folder = "Blueprints".into();
-        gi_sub.properties = vec![
-            PropertyDef::new("bAutoInitialize", "Subsystem", json!(true), "Initialize automatically when the Global GameInstance starts."),
-        ];
+        gi_sub.properties = vec![PropertyDef::new(
+            "bAutoInitialize",
+            "Subsystem",
+            json!(true),
+            "Initialize automatically when the Global GameInstance starts.",
+        )];
         reg.register(gi_sub);
 
         // 7. Additional Placeable Actor Subclasses
@@ -402,7 +520,12 @@ impl ClassRegistry {
         sm_actor.default_material = Some("wood".into());
         sm_actor.default_components = vec!["StaticMeshComponent".into()];
         sm_actor.properties = vec![
-            PropertyDef::new("bSimulatePhysics", "Physics", json!(false), "Enable Rapier3D rigid body simulation."),
+            PropertyDef::new(
+                "bSimulatePhysics",
+                "Physics",
+                json!(false),
+                "Enable Rapier3D rigid body simulation.",
+            ),
             PropertyDef::new("MassKg", "Physics", json!(25.0), "Mass in kilograms."),
         ];
         reg.register(sm_actor);
@@ -420,8 +543,18 @@ impl ClassRegistry {
         cam_actor.default_scale = [0.4, 0.3, 0.5];
         cam_actor.default_components = vec!["CameraComponent".into()];
         cam_actor.properties = vec![
-            PropertyDef::new("FieldOfView", "Camera", json!(60.0), "Vertical FOV in degrees."),
-            PropertyDef::new("bFixedPreRenderedCamera", "Camera", json!(false), "Use as RE-style fixed camera."),
+            PropertyDef::new(
+                "FieldOfView",
+                "Camera",
+                json!(60.0),
+                "Vertical FOV in degrees.",
+            ),
+            PropertyDef::new(
+                "bFixedPreRenderedCamera",
+                "Camera",
+                json!(false),
+                "Use as RE-style fixed camera.",
+            ),
         ];
         reg.register(cam_actor);
 
@@ -439,8 +572,18 @@ impl ClassRegistry {
         light_actor.default_components = vec!["PointLightComponent".into()];
         light_actor.properties = vec![
             PropertyDef::new("Intensity", "Light", json!(5.0), "Light intensity."),
-            PropertyDef::new("AttenuationRadius", "Light", json!(18.0), "Influence radius in meters."),
-            PropertyDef::new("LightColor", "Light", json!([1.0, 0.9, 0.7]), "RGB light color."),
+            PropertyDef::new(
+                "AttenuationRadius",
+                "Light",
+                json!(18.0),
+                "Influence radius in meters.",
+            ),
+            PropertyDef::new(
+                "LightColor",
+                "Light",
+                json!([1.0, 0.9, 0.7]),
+                "RGB light color.",
+            ),
         ];
         reg.register(light_actor);
 
@@ -456,7 +599,12 @@ impl ClassRegistry {
         trigger.default_material = Some("glass".into());
         trigger.default_scale = [2.5, 2.0, 2.5];
         trigger.properties = vec![
-            PropertyDef::new("OnEnterHook", "Trigger", json!("trigger.entered"), "Hook fired when an actor enters."),
+            PropertyDef::new(
+                "OnEnterHook",
+                "Trigger",
+                json!("trigger.entered"),
+                "Hook fired when an actor enters.",
+            ),
             PropertyDef::new("bTriggerOnce", "Trigger", json!(false), "Fire only once."),
         ];
         reg.register(trigger);
@@ -472,9 +620,12 @@ impl ClassRegistry {
         actor_comp.color = [105, 165, 210];
         actor_comp.placeable = false;
         actor_comp.is_component = true;
-        actor_comp.properties = vec![
-            PropertyDef::new("bAutoActivate", "Activation", json!(true), "Activate component automatically on BeginPlay."),
-        ];
+        actor_comp.properties = vec![PropertyDef::new(
+            "bAutoActivate",
+            "Activation",
+            json!(true),
+            "Activate component automatically on BeginPlay.",
+        )];
         reg.register(actor_comp);
 
         let mut scene_comp = ClassDef::new(
@@ -487,21 +638,60 @@ impl ClassRegistry {
         scene_comp.color = [135, 190, 225];
         scene_comp.placeable = false;
         scene_comp.is_component = true;
-        scene_comp.properties = vec![
-            PropertyDef::new("RelativeLocation", "Transform", json!([0.0, 0.0, 0.0]), "Local offset relative to parent."),
-        ];
+        scene_comp.properties = vec![PropertyDef::new(
+            "RelativeLocation",
+            "Transform",
+            json!([0.0, 0.0, 0.0]),
+            "Local offset relative to parent.",
+        )];
         reg.register(scene_comp);
 
         for (cname, cparent, cdesc) in [
-            ("StaticMeshComponent", "SceneComponent", "Renders a static 3D mesh asset."),
-            ("SkeletalMeshComponent", "SceneComponent", "Renders a rigged, animated skeletal mesh."),
-            ("CameraComponent", "SceneComponent", "Provides a viewpoint into the 3D world."),
-            ("PointLightComponent", "SceneComponent", "Emits dynamic GI light in all directions."),
-            ("AudioComponent", "SceneComponent", "Plays MetaSound spatial audio."),
-            ("CapsuleComponent", "SceneComponent", "Capsule collision shape for Characters."),
-            ("CharacterMovementComponent", "ActorComponent", "Handles walking, jumping, gravity, and slopes."),
-            ("HealthComponent", "ActorComponent", "Tracks HP, damage, and death hooks."),
-            ("InventoryComponent", "ActorComponent", "Stores items and slots for an Actor."),
+            (
+                "StaticMeshComponent",
+                "SceneComponent",
+                "Renders a static 3D mesh asset.",
+            ),
+            (
+                "SkeletalMeshComponent",
+                "SceneComponent",
+                "Renders a rigged, animated skeletal mesh.",
+            ),
+            (
+                "CameraComponent",
+                "SceneComponent",
+                "Provides a viewpoint into the 3D world.",
+            ),
+            (
+                "PointLightComponent",
+                "SceneComponent",
+                "Emits dynamic GI light in all directions.",
+            ),
+            (
+                "AudioComponent",
+                "SceneComponent",
+                "Plays MetaSound spatial audio.",
+            ),
+            (
+                "CapsuleComponent",
+                "SceneComponent",
+                "Capsule collision shape for Characters.",
+            ),
+            (
+                "CharacterMovementComponent",
+                "ActorComponent",
+                "Handles walking, jumping, gravity, and slopes.",
+            ),
+            (
+                "HealthComponent",
+                "ActorComponent",
+                "Tracks HP, damage, and death hooks.",
+            ),
+            (
+                "InventoryComponent",
+                "ActorComponent",
+                "Stores items and slots for an Actor.",
+            ),
         ] {
             let mut c = ClassDef::new(cname, Some(cparent), ClassCategory::BuiltIn, cdesc);
             c.icon = "Cp".into();
@@ -558,7 +748,9 @@ impl ClassRegistry {
 
     /// Checks whether `class_name` is `ancestor` or inherits from `ancestor` (like UE's `IsA<AActor>()`).
     pub fn is_a(&self, class_name: &str, ancestor: &str) -> bool {
-        self.inheritance_chain(class_name).iter().any(|c| c == ancestor)
+        self.inheritance_chain(class_name)
+            .iter()
+            .any(|c| c == ancestor)
     }
 
     /// Direct children of `parent_name` (or root classes if `None`), sorted alphabetically.
@@ -683,7 +875,12 @@ impl ClassRegistry {
         let is_actor = self.is_a(parent_name, "Actor");
         let is_comp = self.is_a(parent_name, "ActorComponent");
 
-        let mut def = ClassDef::new(name.clone(), Some(parent_name), ClassCategory::Custom, description);
+        let mut def = ClassDef::new(
+            name.clone(),
+            Some(parent_name),
+            ClassCategory::Custom,
+            description,
+        );
         def.icon = parent.icon.clone();
         def.color = parent.color;
         def.placeable = is_actor && parent.placeable;
@@ -765,12 +962,21 @@ impl ClassRegistry {
         }
         // Prevent cycles: new_parent must NOT already inherit from class_name!
         if self.is_a(new_parent, class_name) {
-            anyhow::bail!("Inheritance cycle detected: '{}' already inherits from '{}'", new_parent, class_name);
+            anyhow::bail!(
+                "Inheritance cycle detected: '{}' already inherits from '{}'",
+                new_parent,
+                class_name
+            );
         }
         if let Some(def) = self.classes.get_mut(class_name) {
             def.parent = Some(new_parent.to_string());
         } else {
-            let mut def = ClassDef::new(class_name, Some(new_parent), ClassCategory::Custom, "Blueprint Class");
+            let mut def = ClassDef::new(
+                class_name,
+                Some(new_parent),
+                ClassCategory::Custom,
+                "Blueprint Class",
+            );
             def.blueprint_name = Some(class_name.to_string());
             self.register(def);
         }
@@ -778,14 +984,20 @@ impl ClassRegistry {
     }
 
     /// Synchronizes a Blueprint's implemented interfaces into its ClassDef (auto-registering if needed).
-    pub fn set_class_interfaces(&mut self, class_name: &str, parent_class: &str, interfaces: &[String]) {
+    pub fn set_class_interfaces(
+        &mut self,
+        class_name: &str,
+        parent_class: &str,
+        interfaces: &[String],
+    ) {
         if !self.classes.contains_key(class_name) {
             let parent = if self.classes.contains_key(parent_class) {
                 Some(parent_class)
             } else {
                 Some("Actor")
             };
-            let mut def = ClassDef::new(class_name, parent, ClassCategory::Custom, "Blueprint Class");
+            let mut def =
+                ClassDef::new(class_name, parent, ClassCategory::Custom, "Blueprint Class");
             def.blueprint_name = Some(class_name.to_string());
             self.register(def);
         }
@@ -848,7 +1060,9 @@ impl ClassRegistry {
 
         // Attach inherited components
         for c in comps {
-            ent.components.entry(c).or_insert_with(|| json!({ "active": true }));
+            ent.components
+                .entry(c)
+                .or_insert_with(|| json!({ "active": true }));
         }
 
         // Attach inherited class properties bag
@@ -856,7 +1070,8 @@ impl ClassRegistry {
         for (_owner, p) in props {
             prop_map.insert(p.name, p.default_value);
         }
-        ent.components.insert("_Properties".into(), Value::Object(prop_map));
+        ent.components
+            .insert("_Properties".into(), Value::Object(prop_map));
 
         Ok(ent)
     }
@@ -882,7 +1097,13 @@ mod tests {
 
         // Create a custom subclass of Character (like BP_Hero)
         let hero = reg
-            .create_subclass("BP_Hero", "Character", "Playable Hero Character", "Blueprints", true)
+            .create_subclass(
+                "BP_Hero",
+                "Character",
+                "Playable Hero Character",
+                "Blueprints",
+                true,
+            )
             .unwrap();
         assert!(hero.placeable);
         assert_eq!(hero.parent.as_deref(), Some("Character"));
@@ -902,11 +1123,21 @@ mod tests {
         assert!(ent.components.contains_key("SkeletalMeshComponent"));
         assert!(ent.components.contains_key("SceneComponent"));
         let props = ent.components.get("_Properties").unwrap();
-        assert_eq!(props.get("MaxWalkSpeed").and_then(|v| v.as_f64()), Some(5.5));
-        assert_eq!(props.get("bHiddenInGame").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(
+            props.get("MaxWalkSpeed").and_then(|v| v.as_f64()),
+            Some(5.5)
+        );
+        assert_eq!(
+            props.get("bHiddenInGame").and_then(|v| v.as_bool()),
+            Some(false)
+        );
 
         // Verify Blueprint Interface inheritance & cycle-safe reparenting!
-        reg.set_class_interfaces("BP_Hero", "Character", &["BPI_Damageable".into(), "BPI_Interactable".into()]);
+        reg.set_class_interfaces(
+            "BP_Hero",
+            "Character",
+            &["BPI_Damageable".into(), "BPI_Interactable".into()],
+        );
         assert!(reg.implements_interface("BP_Hero", "BPI_Damageable"));
         assert!(reg.implements_interface("BP_BossHero", "BPI_Damageable"));
         assert!(reg.implements_interface("BP_BossHero", "BPI_Interactable"));

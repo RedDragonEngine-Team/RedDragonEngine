@@ -23,13 +23,33 @@ pub enum PointerButton {
 pub enum UiEventKind {
     PointerEnter,
     PointerLeave,
-    PointerMove { x: f32, y: f32 },
-    PointerDown { x: f32, y: f32, button: PointerButton },
-    PointerUp { x: f32, y: f32, button: PointerButton },
-    Click { button: PointerButton },
+    PointerMove {
+        x: f32,
+        y: f32,
+    },
+    PointerDown {
+        x: f32,
+        y: f32,
+        button: PointerButton,
+    },
+    PointerUp {
+        x: f32,
+        y: f32,
+        button: PointerButton,
+    },
+    Click {
+        button: PointerButton,
+    },
     DoubleClick,
-    Wheel { dx: f32, dy: f32 },
-    KeyDown { key: String, shift: bool, ctrl: bool },
+    Wheel {
+        dx: f32,
+        dy: f32,
+    },
+    KeyDown {
+        key: String,
+        shift: bool,
+        ctrl: bool,
+    },
     TextInput(String),
     FocusIn,
     FocusOut,
@@ -158,12 +178,16 @@ impl FocusManager {
     pub fn set_focus(&mut self, id: Option<WidgetId>) {
         if let Some(old) = self.focused {
             let st = self.states.entry(old).or_default();
-            *st = st.without(WidgetStateFlags::FOCUSED).without(WidgetStateFlags::FOCUS_VISIBLE);
+            *st = st
+                .without(WidgetStateFlags::FOCUSED)
+                .without(WidgetStateFlags::FOCUS_VISIBLE);
         }
         self.focused = id;
         if let Some(new_id) = id {
             let st = self.states.entry(new_id).or_default();
-            *st = st.with(WidgetStateFlags::FOCUSED).with(WidgetStateFlags::FOCUS_VISIBLE);
+            *st = st
+                .with(WidgetStateFlags::FOCUSED)
+                .with(WidgetStateFlags::FOCUS_VISIBLE);
         }
     }
 
@@ -186,7 +210,10 @@ impl FocusManager {
         }
         if let Some(fid) = self.focused {
             if let Some(w) = tree.widgets.get(&fid) {
-                return matches!(w.kind, WidgetKind::TextInput { .. } | WidgetKind::Modal { .. });
+                return matches!(
+                    w.kind,
+                    WidgetKind::TextInput { .. } | WidgetKind::Modal { .. }
+                );
             }
         }
         false
@@ -214,7 +241,9 @@ impl FocusManager {
         if focusable.is_empty() {
             return None;
         }
-        let cur_idx = self.focused.and_then(|f| focusable.iter().position(|&id| id == f));
+        let cur_idx = self
+            .focused
+            .and_then(|f| focusable.iter().position(|&id| id == f));
         let next_idx = match (cur_idx, dir) {
             (None, _) => 0,
             (Some(i), NavDirection::Next | NavDirection::Down | NavDirection::Right) => {
@@ -231,7 +260,10 @@ impl FocusManager {
     }
 
     pub fn state_of(&self, id: WidgetId) -> WidgetStateFlags {
-        self.states.get(&id).copied().unwrap_or(WidgetStateFlags::DEFAULT)
+        self.states
+            .get(&id)
+            .copied()
+            .unwrap_or(WidgetStateFlags::DEFAULT)
     }
 }
 
@@ -242,12 +274,22 @@ impl FocusManager {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DragPayload {
     Widget(WidgetId),
-    Asset { path: String, kind: String },
+    Asset {
+        path: String,
+        kind: String,
+    },
     Entity(String),
     Texture(String),
     Material(String),
-    InventoryItem { item_id: String, count: u32, source_slot: u32 },
-    Custom { tag: String, data: String },
+    InventoryItem {
+        item_id: String,
+        count: u32,
+        source_slot: u32,
+    },
+    Custom {
+        tag: String,
+        data: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,12 +318,20 @@ pub struct DragDropManager {
 
 impl Default for DragDropManager {
     fn default() -> Self {
-        Self { drag_threshold_px: 5.0, current: None }
+        Self {
+            drag_threshold_px: 5.0,
+            current: None,
+        }
     }
 }
 
 impl DragDropManager {
-    pub fn begin_candidate(&mut self, source_widget: WidgetId, payload: DragPayload, pos: [f32; 2]) {
+    pub fn begin_candidate(
+        &mut self,
+        source_widget: WidgetId,
+        payload: DragPayload,
+        pos: [f32; 2],
+    ) {
         self.current = Some(ActiveDrag {
             source_widget,
             payload,

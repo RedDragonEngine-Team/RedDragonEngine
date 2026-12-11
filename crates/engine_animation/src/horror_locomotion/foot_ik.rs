@@ -79,7 +79,8 @@ impl FootIkSolver {
             .ground_delta_y
             .min(self.right.ground_delta_y)
             .clamp(-profile.max_pelvis_drop, 0.25);
-        self.pelvis_offset_y += (target_pelvis - self.pelvis_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
+        self.pelvis_offset_y +=
+            (target_pelvis - self.pelvis_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -105,7 +106,9 @@ impl FootIkSolver {
         } else {
             Quat::IDENTITY
         };
-        ch.slope_rotation = ch.slope_rotation.slerp(target_rot, (dt * 14.0).clamp(0.0, 1.0));
+        ch.slope_rotation = ch
+            .slope_rotation
+            .slerp(target_rot, (dt * 14.0).clamp(0.0, 1.0));
 
         if in_stance {
             // Heel-strike transition: pin exact world XZ + ground Y with immediate 1.0 lock (zero pop because swing_adjusted == planted at contact!)
@@ -126,7 +129,8 @@ impl FootIkSolver {
             // Release lock smoothly if root moved unrealistically far (teleport/knockback safety)
             if let Some(lock_p) = ch.locked_world_pos {
                 if lock_p.distance_squared(raw_world) > 1.35 * 1.35 {
-                    ch.locked_world_pos = Some(Vec3::new(raw_world.x, sample.height_y, raw_world.z));
+                    ch.locked_world_pos =
+                        Some(Vec3::new(raw_world.x, sample.height_y, raw_world.z));
                 }
             }
             ch.lock_alpha = (ch.lock_alpha + dt * profile.foot_lock_blend_speed).min(1.0);

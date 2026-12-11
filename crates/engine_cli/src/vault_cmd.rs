@@ -86,7 +86,9 @@ pub fn run_vault_command(action: VaultAction) -> Result<()> {
             let compat = inspect_compatibility(&index, &id, &SemVer::new(0, 2, 0), &caps)?;
             println!(
                 "{}",
-                serde_json::to_string_pretty(&json!({ "metadata": meta, "compatibility": compat }))?
+                serde_json::to_string_pretty(
+                    &json!({ "metadata": meta, "compatibility": compat })
+                )?
             );
         }
         VaultAction::Dependencies { ids } => {
@@ -146,13 +148,16 @@ pub fn run_vault_command(action: VaultAction) -> Result<()> {
 
                 // Measure DragonVault 3.0 RDEVB003 Binary Interned Cache save & warm load (all tiers up to 1M! §103)
                 let (bin3_save_ms, bin3_warm_load_ms, bin3_mb, bin3_lookup_us) = {
-                    let bin_path = std::env::temp_dir().join(format!("rde_dv3_bench_{}.rdevb3", count));
-                    let bin_vault = engine_assets::dragonvault::CompactBinaryVault::from_index(&idx, 3);
+                    let bin_path =
+                        std::env::temp_dir().join(format!("rde_dv3_bench_{}.rdevb3", count));
+                    let bin_vault =
+                        engine_assets::dragonvault::CompactBinaryVault::from_index(&idx, 3);
                     let ts = Instant::now();
                     let bytes = bin_vault.save_binary_v3(&bin_path).unwrap_or(0);
                     let sm = ts.elapsed().as_secs_f64() * 1000.0;
                     let tl = Instant::now();
-                    let loaded = engine_assets::dragonvault::CompactBinaryVault::load_binary_v3(&bin_path);
+                    let loaded =
+                        engine_assets::dragonvault::CompactBinaryVault::load_binary_v3(&bin_path);
                     let lm = tl.elapsed().as_secs_f64() * 1000.0;
                     let _ = std::fs::remove_file(&bin_path);
                     let mut lk_us = 0.0;

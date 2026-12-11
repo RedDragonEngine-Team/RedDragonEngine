@@ -90,10 +90,31 @@ impl ProjectTemplate {
     pub fn included_features(self) -> &'static [&'static str] {
         match self {
             Self::Blank => &["Vulkan 1.3 PBR", "Global GameInstance", "Content Vuoto"],
-            Self::StarterBase => &["Terrain & Physics", "Niagara VFX", "Materiali PBR", "Remy Character", "WBP_MainHUD"],
-            Self::ThirdPerson => &["BP_ThirdPersonCharacter", "SpringArm Camera", "AnimBP Locomotion", "Arena Ostacoli"],
-            Self::FirstPerson => &["BP_FirstPersonCharacter", "True FPS Mouse-Look", "Target Range", "WBP_MainHUD"],
-            Self::SurvivalHorror => &["PreRenderedBG Plugin", "Fixed Camera Zones", "Horror Lighting", "Inventory & Pistol"],
+            Self::StarterBase => &[
+                "Terrain & Physics",
+                "Niagara VFX",
+                "Materiali PBR",
+                "Remy Character",
+                "WBP_MainHUD",
+            ],
+            Self::ThirdPerson => &[
+                "BP_ThirdPersonCharacter",
+                "SpringArm Camera",
+                "AnimBP Locomotion",
+                "Arena Ostacoli",
+            ],
+            Self::FirstPerson => &[
+                "BP_FirstPersonCharacter",
+                "True FPS Mouse-Look",
+                "Target Range",
+                "WBP_MainHUD",
+            ],
+            Self::SurvivalHorror => &[
+                "PreRenderedBG Plugin",
+                "Fixed Camera Zones",
+                "Horror Lighting",
+                "Inventory & Pistol",
+            ],
         }
     }
 }
@@ -152,7 +173,14 @@ pub fn browse_project_file_dialog() -> Option<std::path::PathBuf> {
         initial, initial
     );
     let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps])
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &ps,
+        ])
         .output()
         .ok()?;
     let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -194,7 +222,8 @@ pub fn draw_project_browser(
         .show(ui_ctx, |ui| {
             let (r, _) = ui.allocate_exact_size(scr.size(), Sense::click());
             let bg_alpha = (t * 226.0).clamp(0.0, 226.0) as u8;
-            ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(7, 9, 13, bg_alpha));
+            ui.painter()
+                .rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(7, 9, 13, bg_alpha));
         });
 
     let mut action: Option<ProjectLaunchAction> = None;
@@ -747,7 +776,11 @@ fn draw_sidebar_tab(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
         Align2::LEFT_CENTER,
         label,
         FontId::proportional(12.0),
-        if active { Color32::WHITE } else { Color32::from_rgb(198, 206, 220) },
+        if active {
+            Color32::WHITE
+        } else {
+            Color32::from_rgb(198, 206, 220)
+        },
     );
     resp.clicked()
 }
@@ -781,7 +814,10 @@ fn draw_template_card(
     p.rect_filled(rect, Rounding::same(6.0), bg);
 
     // 16:9 Gameplay Preview Thumbnail at top of card
-    let thumb_rect = Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::new(width - 8.0, thumb_h - 4.0));
+    let thumb_rect = Rect::from_min_size(
+        rect.min + Vec2::new(4.0, 4.0),
+        Vec2::new(width - 8.0, thumb_h - 4.0),
+    );
     paint_template_gameplay_thumbnail(&p, thumb_rect, tpl, false);
 
     // Title & subtitle footer
@@ -805,7 +841,13 @@ fn draw_template_card(
     if selected {
         let dot = Pos2::new(rect.right() - 14.0, rect.top() + 14.0);
         p.circle_filled(dot, 8.0, theme::UE5_ACCENT);
-        p.text(dot, Align2::CENTER_CENTER, "✓", FontId::proportional(10.5), Color32::WHITE);
+        p.text(
+            dot,
+            Align2::CENTER_CENTER,
+            "✓",
+            FontId::proportional(10.5),
+            Color32::WHITE,
+        );
     }
 
     p.rect_stroke(
@@ -837,11 +879,20 @@ fn paint_template_gameplay_thumbnail(
             let horizon_y = rect.top() + h * 0.54;
             p.rect_filled(
                 Rect::from_min_max(Pos2::new(rect.left(), horizon_y), rect.max),
-                Rounding { nw: 0.0, ne: 0.0, sw: 4.0, se: 4.0 },
+                Rounding {
+                    nw: 0.0,
+                    ne: 0.0,
+                    sw: 4.0,
+                    se: 4.0,
+                },
                 Color32::from_rgb(30, 36, 46),
             );
             // Golden Sun glow
-            p.circle_filled(pt(0.80, 0.24), h * 0.14, Color32::from_rgba_unmultiplied(255, 200, 90, 45));
+            p.circle_filled(
+                pt(0.80, 0.24),
+                h * 0.14,
+                Color32::from_rgba_unmultiplied(255, 200, 90, 45),
+            );
             p.circle_filled(pt(0.80, 0.24), h * 0.075, Color32::from_rgb(255, 218, 128));
 
             // Perspective 3D grid lines on floor
@@ -853,26 +904,69 @@ fn paint_template_gameplay_thumbnail(
             for i in -3..=3 {
                 let bx = 0.5 + i as f32 * 0.22;
                 let tx = 0.5 + i as f32 * 0.07;
-                p.line_segment([pt(tx, 0.54), pt(bx.clamp(0.0, 1.0), 0.98)], Stroke::new(1.0_f32, grid_col));
+                p.line_segment(
+                    [pt(tx, 0.54), pt(bx.clamp(0.0, 1.0), 0.98)],
+                    Stroke::new(1.0_f32, grid_col),
+                );
             }
 
             // Isometric 3D PBR Cube (center-left)
-            let top_poly = vec![pt(0.30, 0.44), pt(0.42, 0.37), pt(0.54, 0.44), pt(0.42, 0.51)];
-            let left_poly = vec![pt(0.30, 0.44), pt(0.42, 0.51), pt(0.42, 0.74), pt(0.30, 0.66)];
-            let right_poly = vec![pt(0.54, 0.44), pt(0.42, 0.51), pt(0.42, 0.74), pt(0.54, 0.66)];
-            p.add(Shape::convex_polygon(top_poly, Color32::from_rgb(92, 174, 245), Stroke::NONE));
-            p.add(Shape::convex_polygon(left_poly, Color32::from_rgb(46, 114, 186), Stroke::NONE));
-            p.add(Shape::convex_polygon(right_poly, Color32::from_rgb(30, 78, 136), Stroke::NONE));
+            let top_poly = vec![
+                pt(0.30, 0.44),
+                pt(0.42, 0.37),
+                pt(0.54, 0.44),
+                pt(0.42, 0.51),
+            ];
+            let left_poly = vec![
+                pt(0.30, 0.44),
+                pt(0.42, 0.51),
+                pt(0.42, 0.74),
+                pt(0.30, 0.66),
+            ];
+            let right_poly = vec![
+                pt(0.54, 0.44),
+                pt(0.42, 0.51),
+                pt(0.42, 0.74),
+                pt(0.54, 0.66),
+            ];
+            p.add(Shape::convex_polygon(
+                top_poly,
+                Color32::from_rgb(92, 174, 245),
+                Stroke::NONE,
+            ));
+            p.add(Shape::convex_polygon(
+                left_poly,
+                Color32::from_rgb(46, 114, 186),
+                Stroke::NONE,
+            ));
+            p.add(Shape::convex_polygon(
+                right_poly,
+                Color32::from_rgb(30, 78, 136),
+                Stroke::NONE,
+            ));
 
             // Metallic PBR Sphere (right)
             p.circle_filled(pt(0.68, 0.62), h * 0.14, Color32::from_rgb(176, 188, 206));
-            p.circle_filled(pt(0.64, 0.57), h * 0.045, Color32::from_rgba_unmultiplied(255, 255, 255, 190));
+            p.circle_filled(
+                pt(0.64, 0.57),
+                h * 0.045,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 190),
+            );
 
             // Mini 3D RGB Gizmo on the Cube
             let g0 = pt(0.42, 0.44);
-            p.line_segment([g0, pt(0.42, 0.22)], Stroke::new(2.0_f32, Color32::from_rgb(76, 224, 112)));
-            p.line_segment([g0, pt(0.56, 0.44)], Stroke::new(2.0_f32, Color32::from_rgb(238, 76, 76)));
-            p.line_segment([g0, pt(0.33, 0.52)], Stroke::new(2.0_f32, Color32::from_rgb(74, 152, 248)));
+            p.line_segment(
+                [g0, pt(0.42, 0.22)],
+                Stroke::new(2.0_f32, Color32::from_rgb(76, 224, 112)),
+            );
+            p.line_segment(
+                [g0, pt(0.56, 0.44)],
+                Stroke::new(2.0_f32, Color32::from_rgb(238, 76, 76)),
+            );
+            p.line_segment(
+                [g0, pt(0.33, 0.52)],
+                Stroke::new(2.0_f32, Color32::from_rgb(74, 152, 248)),
+            );
         }
 
         // ─── 2. FIRST-PERSON GAMEPLAY SCREEN (FPS VIEW + CROSSHAIR + WEAPON + TARGETS) ───
@@ -881,7 +975,12 @@ fn paint_template_gameplay_thumbnail(
             // Ceiling & Floor perspective corridor
             p.rect_filled(
                 Rect::from_min_max(pt(0.0, 0.52), rect.max),
-                Rounding { nw: 0.0, ne: 0.0, sw: 4.0, se: 4.0 },
+                Rounding {
+                    nw: 0.0,
+                    ne: 0.0,
+                    sw: 4.0,
+                    se: 4.0,
+                },
                 Color32::from_rgb(36, 42, 52),
             );
             // Perspective walls
@@ -910,30 +1009,63 @@ fn paint_template_gameplay_thumbnail(
             let ch_col = Color32::from_rgb(86, 232, 255);
             let gap = 4.0;
             let arm = if hd { 9.0 } else { 6.0 };
-            p.line_segment([c + Vec2::new(-gap - arm, 0.0), c + Vec2::new(-gap, 0.0)], Stroke::new(1.5_f32, ch_col));
-            p.line_segment([c + Vec2::new(gap, 0.0), c + Vec2::new(gap + arm, 0.0)], Stroke::new(1.5_f32, ch_col));
-            p.line_segment([c + Vec2::new(0.0, -gap - arm), c + Vec2::new(0.0, -gap)], Stroke::new(1.5_f32, ch_col));
-            p.line_segment([c + Vec2::new(0.0, gap), c + Vec2::new(0.0, gap + arm)], Stroke::new(1.5_f32, ch_col));
+            p.line_segment(
+                [c + Vec2::new(-gap - arm, 0.0), c + Vec2::new(-gap, 0.0)],
+                Stroke::new(1.5_f32, ch_col),
+            );
+            p.line_segment(
+                [c + Vec2::new(gap, 0.0), c + Vec2::new(gap + arm, 0.0)],
+                Stroke::new(1.5_f32, ch_col),
+            );
+            p.line_segment(
+                [c + Vec2::new(0.0, -gap - arm), c + Vec2::new(0.0, -gap)],
+                Stroke::new(1.5_f32, ch_col),
+            );
+            p.line_segment(
+                [c + Vec2::new(0.0, gap), c + Vec2::new(0.0, gap + arm)],
+                Stroke::new(1.5_f32, ch_col),
+            );
             p.circle_filled(c, 1.5, ch_col);
 
             // First-Person Viewmodel Weapon Silhouette (bottom-right)
             p.add(Shape::convex_polygon(
-                vec![pt(0.64, 0.98), pt(0.76, 0.64), pt(0.84, 0.66), pt(0.95, 0.98)],
+                vec![
+                    pt(0.64, 0.98),
+                    pt(0.76, 0.64),
+                    pt(0.84, 0.66),
+                    pt(0.95, 0.98),
+                ],
                 Color32::from_rgb(20, 24, 30),
                 Stroke::new(1.2_f32, Color32::from_rgb(76, 178, 212)),
             ));
-            p.line_segment([pt(0.78, 0.68), pt(0.88, 0.95)], Stroke::new(2.0_f32, Color32::from_rgb(64, 198, 236)));
+            p.line_segment(
+                [pt(0.78, 0.68), pt(0.88, 0.95)],
+                Stroke::new(2.0_f32, Color32::from_rgb(64, 198, 236)),
+            );
 
             // Mini FPS HUD bar (bottom-left)
             let hud_bar = Rect::from_min_size(pt(0.05, 0.84), Vec2::new(w * 0.24, h * 0.08));
-            p.rect_filled(hud_bar, Rounding::same(2.0), Color32::from_rgba_unmultiplied(10, 14, 20, 200));
             p.rect_filled(
-                Rect::from_min_size(hud_bar.min + Vec2::new(2.0, 2.0), Vec2::new(hud_bar.width() * 0.72, hud_bar.height() - 4.0)),
+                hud_bar,
+                Rounding::same(2.0),
+                Color32::from_rgba_unmultiplied(10, 14, 20, 200),
+            );
+            p.rect_filled(
+                Rect::from_min_size(
+                    hud_bar.min + Vec2::new(2.0, 2.0),
+                    Vec2::new(hud_bar.width() * 0.72, hud_bar.height() - 4.0),
+                ),
                 Rounding::same(1.5),
                 Color32::from_rgb(62, 212, 132),
             );
             if hd {
-                p.text(pt(0.06, 0.76), Align2::LEFT_CENTER, "FPS · AMMO 12/36", FontId::proportional(9.5), ch_col);
+                p.text(
+                    pt(0.06, 0.76),
+                    Align2::LEFT_CENTER,
+                    "FPS · AMMO 12/36",
+                    FontId::proportional(9.5),
+                    ch_col,
+                );
             }
         }
 
@@ -942,7 +1074,12 @@ fn paint_template_gameplay_thumbnail(
             p.rect_filled(rect, r, Color32::from_rgb(20, 34, 32));
             p.rect_filled(
                 Rect::from_min_max(pt(0.0, 0.50), rect.max),
-                Rounding { nw: 0.0, ne: 0.0, sw: 4.0, se: 4.0 },
+                Rounding {
+                    nw: 0.0,
+                    ne: 0.0,
+                    sw: 4.0,
+                    se: 4.0,
+                },
                 Color32::from_rgb(30, 44, 40),
             );
             // Playground platforms & ramp
@@ -958,8 +1095,16 @@ fn paint_template_gameplay_thumbnail(
             ));
 
             // Ground shadow & orbit ring under character
-            p.circle_filled(pt(0.50, 0.78), h * 0.10, Color32::from_rgba_unmultiplied(0, 0, 0, 90));
-            p.circle_stroke(pt(0.50, 0.78), h * 0.16, Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(82, 232, 134, 120)));
+            p.circle_filled(
+                pt(0.50, 0.78),
+                h * 0.10,
+                Color32::from_rgba_unmultiplied(0, 0, 0, 90),
+            );
+            p.circle_stroke(
+                pt(0.50, 0.78),
+                h * 0.16,
+                Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(82, 232, 134, 120)),
+            );
 
             // Stylized Third-Person Character silhouette (Remy)
             let char_col = Color32::from_rgb(94, 224, 142);
@@ -969,18 +1114,33 @@ fn paint_template_gameplay_thumbnail(
                 Rounding::same(3.0),
                 Color32::from_rgb(56, 178, 108),
             ); // Torso
-            p.line_segment([pt(0.47, 0.68), pt(0.45, 0.80)], Stroke::new(3.0_f32, char_col));
-            p.line_segment([pt(0.53, 0.68), pt(0.56, 0.80)], Stroke::new(3.0_f32, char_col));
+            p.line_segment(
+                [pt(0.47, 0.68), pt(0.45, 0.80)],
+                Stroke::new(3.0_f32, char_col),
+            );
+            p.line_segment(
+                [pt(0.53, 0.68), pt(0.56, 0.80)],
+                Stroke::new(3.0_f32, char_col),
+            );
 
             // Over-the-shoulder Camera indicator icon
-            p.line_segment([pt(0.50, 0.46), pt(0.28, 0.30)], Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(150, 240, 185, 130)));
+            p.line_segment(
+                [pt(0.50, 0.46), pt(0.28, 0.30)],
+                Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(150, 240, 185, 130)),
+            );
             p.rect_filled(
                 Rect::from_center_size(pt(0.26, 0.28), Vec2::new(w * 0.06, h * 0.08)),
                 Rounding::same(2.0),
                 Color32::from_rgb(120, 235, 165),
             );
             if hd {
-                p.text(pt(0.05, 0.12), Align2::LEFT_CENTER, "3RD PERSON · SPRING ARM", FontId::proportional(9.5), char_col);
+                p.text(
+                    pt(0.05, 0.12),
+                    Align2::LEFT_CENTER,
+                    "3RD PERSON · SPRING ARM",
+                    FontId::proportional(9.5),
+                    char_col,
+                );
             }
         }
 
@@ -1027,12 +1187,42 @@ fn paint_template_gameplay_thumbnail(
             let vf = Color32::from_rgba_unmultiplied(235, 92, 96, 195);
             let m = 7.0;
             let l = 10.0;
-            p.line_segment([Pos2::new(rect.left() + m, rect.top() + m), Pos2::new(rect.left() + m + l, rect.top() + m)], Stroke::new(1.5_f32, vf));
-            p.line_segment([Pos2::new(rect.left() + m, rect.top() + m), Pos2::new(rect.left() + m, rect.top() + m + l)], Stroke::new(1.5_f32, vf));
-            p.line_segment([Pos2::new(rect.right() - m, rect.top() + m), Pos2::new(rect.right() - m - l, rect.top() + m)], Stroke::new(1.5_f32, vf));
-            p.line_segment([Pos2::new(rect.right() - m, rect.top() + m), Pos2::new(rect.right() - m, rect.top() + m + l)], Stroke::new(1.5_f32, vf));
+            p.line_segment(
+                [
+                    Pos2::new(rect.left() + m, rect.top() + m),
+                    Pos2::new(rect.left() + m + l, rect.top() + m),
+                ],
+                Stroke::new(1.5_f32, vf),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(rect.left() + m, rect.top() + m),
+                    Pos2::new(rect.left() + m, rect.top() + m + l),
+                ],
+                Stroke::new(1.5_f32, vf),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(rect.right() - m, rect.top() + m),
+                    Pos2::new(rect.right() - m - l, rect.top() + m),
+                ],
+                Stroke::new(1.5_f32, vf),
+            );
+            p.line_segment(
+                [
+                    Pos2::new(rect.right() - m, rect.top() + m),
+                    Pos2::new(rect.right() - m, rect.top() + m + l),
+                ],
+                Stroke::new(1.5_f32, vf),
+            );
             p.circle_filled(pt(0.14, 0.16), 3.2, Color32::from_rgb(235, 52, 58));
-            p.text(pt(0.19, 0.16), Align2::LEFT_CENTER, "CAM 01", FontId::proportional(if hd { 10.0 } else { 8.5 }), vf);
+            p.text(
+                pt(0.19, 0.16),
+                Align2::LEFT_CENTER,
+                "CAM 01",
+                FontId::proportional(if hd { 10.0 } else { 8.5 }),
+                vf,
+            );
         }
 
         // ─── 5. BLANK (100% EMPTY WORLD GRID) ───
@@ -1049,9 +1239,18 @@ fn paint_template_gameplay_thumbnail(
             }
             // Crisp world origin gizmo
             let c = pt(0.50, 0.56);
-            p.line_segment([c, pt(0.50, 0.30)], Stroke::new(2.0_f32, Color32::from_rgb(76, 220, 114)));
-            p.line_segment([c, pt(0.66, 0.56)], Stroke::new(2.0_f32, Color32::from_rgb(235, 76, 76)));
-            p.line_segment([c, pt(0.39, 0.68)], Stroke::new(2.0_f32, Color32::from_rgb(72, 148, 245)));
+            p.line_segment(
+                [c, pt(0.50, 0.30)],
+                Stroke::new(2.0_f32, Color32::from_rgb(76, 220, 114)),
+            );
+            p.line_segment(
+                [c, pt(0.66, 0.56)],
+                Stroke::new(2.0_f32, Color32::from_rgb(235, 76, 76)),
+            );
+            p.line_segment(
+                [c, pt(0.39, 0.68)],
+                Stroke::new(2.0_f32, Color32::from_rgb(72, 148, 245)),
+            );
             p.circle_filled(c, 3.0, Color32::WHITE);
             p.text(
                 pt(0.50, 0.84),
@@ -1063,5 +1262,9 @@ fn paint_template_gameplay_thumbnail(
         }
     }
 
-    p.rect_stroke(rect, r, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28)));
+    p.rect_stroke(
+        rect,
+        r,
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 28)),
+    );
 }

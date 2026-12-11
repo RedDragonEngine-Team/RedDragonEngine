@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BreakpointKind {
-    Portrait,   // aspect < 0.95 (vertical / mobile)
-    Compact,    // width < 960 logical px (handheld / split)
-    Medium,     // 960..1440 (720p..1080p)
-    Expanded,   // 1440..2400 (1440p..4K scaled)
-    Ultrawide,  // aspect >= 2.1 (21:9 / 32:9)
+    Portrait,  // aspect < 0.95 (vertical / mobile)
+    Compact,   // width < 960 logical px (handheld / split)
+    Medium,    // 960..1440 (720p..1080p)
+    Expanded,  // 1440..2400 (1440p..4K scaled)
+    Ultrawide, // aspect >= 2.1 (21:9 / 32:9)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -34,17 +34,34 @@ impl ViewportProfile {
         }
     }
 
-    pub fn hd_720p() -> Self { Self::new(1280, 720, 1.0) }
-    pub fn fhd_1080p() -> Self { Self::new(1920, 1080, 1.0) }
-    pub fn qhd_1440p() -> Self { Self::new(2560, 1440, 1.25) }
-    pub fn uhd_4k() -> Self { Self::new(3840, 2160, 2.0) }
-    pub fn ultrawide_21_9() -> Self { Self::new(3440, 1440, 1.0) }
+    pub fn hd_720p() -> Self {
+        Self::new(1280, 720, 1.0)
+    }
+    pub fn fhd_1080p() -> Self {
+        Self::new(1920, 1080, 1.0)
+    }
+    pub fn qhd_1440p() -> Self {
+        Self::new(2560, 1440, 1.25)
+    }
+    pub fn uhd_4k() -> Self {
+        Self::new(3840, 2160, 2.0)
+    }
+    pub fn ultrawide_21_9() -> Self {
+        Self::new(3440, 1440, 1.0)
+    }
     pub fn portrait_mobile() -> Self {
         let mut p = Self::new(1080, 1920, 2.5);
-        p.safe_area = EdgeInsets { top: 44.0, right: 0.0, bottom: 34.0, left: 0.0 };
+        p.safe_area = EdgeInsets {
+            top: 44.0,
+            right: 0.0,
+            bottom: 34.0,
+            left: 0.0,
+        };
         p
     }
-    pub fn handheld_800p() -> Self { Self::new(1280, 800, 1.25) }
+    pub fn handheld_800p() -> Self {
+        Self::new(1280, 800, 1.25)
+    }
 
     pub fn logical_width(self) -> f32 {
         self.physical_width as f32 / self.dpi_scale
@@ -89,8 +106,12 @@ impl ViewportProfile {
     }
 
     /// Converts a viewport-relative unit (`vw` / `vh` in 0..100) to logical pixels.
-    pub fn vw(self, pct: f32) -> f32 { self.logical_width() * (pct * 0.01) }
-    pub fn vh(self, pct: f32) -> f32 { self.logical_height() * (pct * 0.01) }
+    pub fn vw(self, pct: f32) -> f32 {
+        self.logical_width() * (pct * 0.01)
+    }
+    pub fn vh(self, pct: f32) -> f32 {
+        self.logical_height() * (pct * 0.01)
+    }
 }
 
 /// Declarative per-breakpoint override allowing layout reflow instead of naive uniform scaling.

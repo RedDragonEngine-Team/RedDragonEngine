@@ -8,16 +8,18 @@ use crate::EditorApp;
 use engine_animation::horror_locomotion::{
     FlatGround, HorrorLocomotionController, LocomotionInput, LocomotionProfile,
 };
-use engine_animation::{apply_cpu_skinning, AnimStateMachine, AnimTransition, AnimationClip, Skeleton};
+use engine_animation::{
+    apply_cpu_skinning, AnimStateMachine, AnimTransition, AnimationClip, Skeleton,
+};
 use engine_core::material::Material;
 use engine_core::mesh::MeshData;
 use engine_core::world::{Entity, EntityId, Transform};
 use engine_core::EngineContext;
+use engine_gameplay::advanced_combat::{CombatController, ComboGraphAsset, ComboInputKind};
+use engine_gameplay::ai_framework::{DecisionAsset, DecisionRuntime};
 use engine_gameplay::enemy_ai::{
     CombatCoordinator, EnemyAIConfig, EnemyAIController, PerceptionStimulus, StimulusKind,
 };
-use engine_gameplay::ai_framework::{DecisionAsset, DecisionRuntime};
-use engine_gameplay::advanced_combat::{CombatController, ComboGraphAsset, ComboInputKind};
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintNodeKind, BlueprintVariable, PinType};
 use glam::{Quat, Vec3};
@@ -54,7 +56,13 @@ fn load_zombie_assets_cached(dir: &Path) -> Option<CachedZombieAssets> {
                 let safe_mat: String = m
                     .name
                     .chars()
-                    .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+                    .map(|c| {
+                        if c.is_alphanumeric() || c == '_' || c == '-' {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
                     .collect();
                 let alb = dir.join(format!("Zombie_{}_Albedo.png", safe_mat));
                 let norm = dir.join(format!("Zombie_{}_Normal.png", safe_mat));
@@ -89,7 +97,9 @@ fn load_zombie_assets_cached(dir: &Path) -> Option<CachedZombieAssets> {
             ] {
                 let cp = dir.join(fname);
                 if cp.exists() {
-                    if let Ok(extra) = engine_assets::import_gltf_animations_for_skeleton(&cp, &skel) {
+                    if let Ok(extra) =
+                        engine_assets::import_gltf_animations_for_skeleton(&cp, &skel)
+                    {
                         if let Some(mut clip) = extra.into_iter().next() {
                             clip.name = canonical.into();
                             clip.looping = looping;
@@ -145,14 +155,22 @@ pub(crate) struct ZombieEnemyRig {
 }
 
 fn sample_decision_curve(points: &[(f32, f32)], input: f32) -> f32 {
-    let Some(first) = points.first().copied() else { return 0.0 };
+    let Some(first) = points.first().copied() else {
+        return 0.0;
+    };
     let x = if input.is_finite() { input } else { first.0 };
-    if x <= first.0 { return first.1; }
+    if x <= first.0 {
+        return first.1;
+    }
     for pair in points.windows(2) {
         let (x0, y0) = pair[0];
         let (x1, y1) = pair[1];
         if x <= x1 {
-            let t = if (x1 - x0).abs() <= f32::EPSILON { 0.0 } else { (x - x0) / (x1 - x0) };
+            let t = if (x1 - x0).abs() <= f32::EPSILON {
+                0.0
+            } else {
+                (x - x0) / (x1 - x0)
+            };
             return y0 + (y1 - y0) * t;
         }
     }
@@ -166,7 +184,11 @@ impl ZombieEnemyRig {
             return rel.to_path_buf();
         }
         if let Ok(exe) = std::env::current_exe() {
-            if let Some(root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            if let Some(root) = exe
+                .parent()
+                .and_then(|p| p.parent())
+                .and_then(|p| p.parent())
+            {
                 let candidate = root.join("assets/characters/zombie");
                 if candidate.join("Zombie.glb").exists() {
                     return candidate;
@@ -196,7 +218,16 @@ impl ZombieEnemyRig {
                 let alb = m.albedo_texture.as_ref().map(PathBuf::from);
                 let norm = m.normal_texture.as_ref().map(PathBuf::from);
                 if alb.is_some() || norm.is_some() {
-                    pbr_batch.push((m.name.clone(), alb, norm, None, None, engine_render::vulkan_renderer::alpha_coverage_cutoff(m), m.linear_color_factors, m.texture_samplers));
+                    pbr_batch.push((
+                        m.name.clone(),
+                        alb,
+                        norm,
+                        None,
+                        None,
+                        engine_render::vulkan_renderer::alpha_coverage_cutoff(m),
+                        m.linear_color_factors,
+                        m.texture_samplers,
+                    ));
                 }
                 mats.insert(m.clone());
             }
@@ -219,7 +250,12 @@ impl ZombieEnemyRig {
         let idle_clip = if cached.clips.contains_key("ZombieIdle") {
             "ZombieIdle".to_string()
         } else {
-            cached.clips.keys().next().cloned().unwrap_or_else(|| "ZombieIdle".into())
+            cached
+                .clips
+                .keys()
+                .next()
+                .cloned()
+                .unwrap_or_else(|| "ZombieIdle".into())
         };
         let walk_clip = if cached.clips.contains_key("ZombieWalk") {
             "ZombieWalk".to_string()
@@ -231,7 +267,8 @@ impl ZombieEnemyRig {
         sm.state_clips.insert("Idle".into(), idle_clip);
         sm.state_clips.insert("Walk".into(), walk_clip);
         if cached.clips.contains_key("ZombieAttack") {
-            sm.state_clips.insert("Attack".into(), "ZombieAttack".into());
+            sm.state_clips
+                .insert("Attack".into(), "ZombieAttack".into());
         }
         if cached.clips.contains_key("ZombieDeath") {
             sm.state_clips.insert("Death".into(), "ZombieDeath".into());
@@ -336,7 +373,8 @@ impl ZombieEnemyRig {
             &cached.skel,
             instance_idx as u32,
         );
-        let core_bone_mask = engine_animation::lod_scheduler::build_core_bone_lod_mask(&cached.skel);
+        let core_bone_mask =
+            engine_animation::lod_scheduler::build_core_bone_lod_mask(&cached.skel);
         let ragdoll = engine_physics::ragdoll::ArticulatedRagdoll::new_humanoid(spawn_pos, 1.82);
         let mut rig = Self {
             entity_id: root_id,
@@ -356,7 +394,11 @@ impl ZombieEnemyRig {
             decision_runtime: DecisionRuntime::default(),
             last_decision_action: None,
             combat_ctrl: CombatController::new(root_id.as_u128() as u64),
-            loco: HorrorLocomotionController::new(LocomotionProfile::zombie_shambler(), spawn_pos, 0.0),
+            loco: HorrorLocomotionController::new(
+                LocomotionProfile::zombie_shambler(),
+                spawn_pos,
+                0.0,
+            ),
             hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
             pending_stimuli: Vec::new(),
             universal_combatant,
@@ -394,21 +436,48 @@ impl ZombieEnemyRig {
     /// Writes this unique Enemy instance's custom HP, Damage & AI Config onto its `Entity.components`
     /// so every enemy in the scene saves & reloads its own independent settings!
     pub(crate) fn sync_props_to_entity(&self, ent: &mut Entity) {
-        ent.components.insert("EnemyMaxHealth".into(), json!(self.max_hp));
-        ent.components.insert("EnemyAttackDamage".into(), json!(self.attack_damage));
-        ent.components.insert("EnemyChaseSpeed".into(), json!(self.ai.config.chase_speed));
-        ent.components.insert("EnemyWalkSpeed".into(), json!(self.ai.config.walk_speed));
-        ent.components.insert("EnemySightRadius".into(), json!(self.ai.config.sight_radius));
-        ent.components.insert("EnemySightFovDeg".into(), json!(self.ai.config.sight_fov_deg));
-        ent.components.insert("EnemyHearingRadius".into(), json!(self.ai.config.hearing_radius));
-        ent.components.insert("EnemyAttackRange".into(), json!(self.ai.config.preferred_attack_range));
-        ent.components.insert("EnemyAttackCooldown".into(), json!(self.ai.config.attack_cooldown));
-        ent.components.insert("EnemyRetreatHpRatio".into(), json!(self.ai.config.retreat_hp_ratio));
+        ent.components
+            .insert("EnemyMaxHealth".into(), json!(self.max_hp));
+        ent.components
+            .insert("EnemyAttackDamage".into(), json!(self.attack_damage));
+        ent.components
+            .insert("EnemyChaseSpeed".into(), json!(self.ai.config.chase_speed));
+        ent.components
+            .insert("EnemyWalkSpeed".into(), json!(self.ai.config.walk_speed));
+        ent.components.insert(
+            "EnemySightRadius".into(),
+            json!(self.ai.config.sight_radius),
+        );
+        ent.components.insert(
+            "EnemySightFovDeg".into(),
+            json!(self.ai.config.sight_fov_deg),
+        );
+        ent.components.insert(
+            "EnemyHearingRadius".into(),
+            json!(self.ai.config.hearing_radius),
+        );
+        ent.components.insert(
+            "EnemyAttackRange".into(),
+            json!(self.ai.config.preferred_attack_range),
+        );
+        ent.components.insert(
+            "EnemyAttackCooldown".into(),
+            json!(self.ai.config.attack_cooldown),
+        );
+        ent.components.insert(
+            "EnemyRetreatHpRatio".into(),
+            json!(self.ai.config.retreat_hp_ratio),
+        );
     }
 
     /// Hydrates this unique Enemy instance's custom HP, Damage & AI Config from `Entity.components`.
     pub(crate) fn load_props_from_entity(&mut self, ent: &Entity) {
-        let get_f = |k: &str| ent.components.get(k).and_then(|v| v.as_f64()).map(|v| v as f32);
+        let get_f = |k: &str| {
+            ent.components
+                .get(k)
+                .and_then(|v| v.as_f64())
+                .map(|v| v as f32)
+        };
         if let Some(v) = get_f("EnemyMaxHealth") {
             self.max_hp = v.clamp(10.0, 2000.0);
             self.hp = self.max_hp;
@@ -443,7 +512,12 @@ impl ZombieEnemyRig {
         }
     }
 
-    fn apply_pose_to_meshes(&mut self, ctx: &EngineContext, mut renderer: Option<&mut VulkanRenderer>, dt: f32) {
+    fn apply_pose_to_meshes(
+        &mut self,
+        ctx: &EngineContext,
+        mut renderer: Option<&mut VulkanRenderer>,
+        dt: f32,
+    ) {
         let kb_disp = self.hit_reaction.tick(dt);
         if kb_disp.length_squared() > 1e-6 {
             let mut w = ctx.world.write();
@@ -460,7 +534,9 @@ impl ZombieEnemyRig {
             for (i, slot) in targets.iter_mut().enumerate() {
                 *slot = root + Vec3::new(0.0, 0.10 + (i as f32) * 0.10, 0.0);
             }
-            let _ = self.ragdoll.step(&targets, root.y, None, Some(self.entity_id), dt);
+            let _ = self
+                .ragdoll
+                .step(&targets, root.y, None, Some(self.entity_id), dt);
         }
 
         // 4-Tier Animation LOD & Update Rate Optimization (URO — §10):
@@ -476,14 +552,18 @@ impl ZombieEnemyRig {
             self.anim_lod_cache.evaluated_this_frame = true;
             dt
         } else {
-            match self.anim_lod_cache.begin_frame(&lod_cfg, self.last_distance_m, true, false, dt) {
+            match self
+                .anim_lod_cache
+                .begin_frame(&lod_cfg, self.last_distance_m, true, false, dt)
+            {
                 Some(eff_dt) => eff_dt,
                 None => return,
             }
         };
 
         let mut poses = self.sm.update(eval_dt, &self.clips, &self.skel, Some(ctx));
-        if self.anim_lod_cache.tier == engine_animation::lod_scheduler::AnimLodTier::Lod2Reduced15Hz {
+        if self.anim_lod_cache.tier == engine_animation::lod_scheduler::AnimLodTier::Lod2Reduced15Hz
+        {
             for (bi, b) in self.skel.bones.iter().enumerate() {
                 if !self.core_bone_mask.get(bi).copied().unwrap_or(true) {
                     poses[bi] = b.local_bind_pose;
@@ -547,8 +627,10 @@ impl ZombieEnemyRig {
                     let mut w = ctx.world.write();
                     if let Some(e) = w.get_mut(self.entity_id) {
                         if !self.sm.state_clips.contains_key("Death") {
-                            e.transform.rotation = Quat::from_rotation_y(self.loco.turn_solver.root_yaw_deg.to_radians())
-                                * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+                            e.transform.rotation =
+                                Quat::from_rotation_y(
+                                    self.loco.turn_solver.root_yaw_deg.to_radians(),
+                                ) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
                             e.transform.position.y = 0.16;
                         }
                     }
@@ -560,7 +642,11 @@ impl ZombieEnemyRig {
             let w = ctx.world.read();
             match w.get(self.entity_id) {
                 // Mixamo Zombie rig faces +Z locally (`rotation * Vec3::Z`)
-                Some(e) => (e.transform.position, (e.transform.rotation * Vec3::Z).normalize_or_zero(), e.active),
+                Some(e) => (
+                    e.transform.position,
+                    (e.transform.rotation * Vec3::Z).normalize_or_zero(),
+                    e.active,
+                ),
                 None => return false,
             }
         };
@@ -587,11 +673,15 @@ impl ZombieEnemyRig {
         if let Some(asset) = self.decision_asset.as_ref() {
             let blackboard = &self.ai.blackboard;
             let low_health = self.hp / self.max_hp.max(1.0) <= 0.25;
-            let has_line_of_sight = blackboard.get_bool(engine_gameplay::enemy_ai::blackboard::bb_keys::HAS_LINE_OF_SIGHT);
-            let last_known = blackboard.get_vec3(engine_gameplay::enemy_ai::blackboard::bb_keys::LAST_KNOWN_LOCATION);
+            let has_line_of_sight = blackboard
+                .get_bool(engine_gameplay::enemy_ai::blackboard::bb_keys::HAS_LINE_OF_SIGHT);
+            let last_known = blackboard
+                .get_vec3(engine_gameplay::enemy_ai::blackboard::bb_keys::LAST_KNOWN_LOCATION);
             let threat_known = last_known.is_some();
             let heard_noise = !has_line_of_sight
-                && blackboard.get_float(engine_gameplay::enemy_ai::blackboard::bb_keys::THREAT_SCORE) > 0.0;
+                && blackboard
+                    .get_float(engine_gameplay::enemy_ai::blackboard::bb_keys::THREAT_SCORE)
+                    > 0.0;
             let mut player_delta = player_pos - self_pos;
             player_delta.y = 0.0;
             let distance_to_player = player_delta.length();
@@ -600,19 +690,28 @@ impl ZombieEnemyRig {
                 1.0 - (self.hp / self.max_hp.max(1.0)).clamp(0.0, 1.0)
             } else if has_line_of_sight {
                 (1.0 - distance_to_player / self.ai.config.sight_radius.max(1.0)).clamp(0.0, 1.0)
-            } else if threat_known { 0.5 } else { 0.0 };
-            let selected = self.decision_runtime.evaluate(
-                asset,
-                |name| match name {
-                    "low_health" => low_health,
-                    "threat_known" => threat_known,
-                    "has_line_of_sight" => has_line_of_sight,
-                    "heard_noise" => heard_noise,
-                    "in_range" => in_range,
-                    _ => false,
-                },
-                |curve| sample_decision_curve(curve, utility_input),
-            ).ok().flatten().map(|choice| choice.action_id);
+            } else if threat_known {
+                0.5
+            } else {
+                0.0
+            };
+            let selected = self
+                .decision_runtime
+                .evaluate(
+                    asset,
+                    |name| match name {
+                        "low_health" => low_health,
+                        "threat_known" => threat_known,
+                        "has_line_of_sight" => has_line_of_sight,
+                        "heard_noise" => heard_noise,
+                        "in_range" => in_range,
+                        _ => false,
+                    },
+                    |curve| sample_decision_curve(curve, utility_input),
+                )
+                .ok()
+                .flatten()
+                .map(|choice| choice.action_id);
             self.last_decision_action = selected.clone();
             if let Some(action) = selected.as_deref() {
                 match action {
@@ -620,20 +719,31 @@ impl ZombieEnemyRig {
                         cmd.move_target = Some(player_pos);
                         cmd.move_speed = self.ai.config.chase_speed;
                     }
-                    "investigate_last_known_location" | "investigate_noise" | "move_to_last_known_location" | "flank_last_known_location" | "rally_at_noise" => {
+                    "investigate_last_known_location"
+                    | "investigate_noise"
+                    | "move_to_last_known_location"
+                    | "flank_last_known_location"
+                    | "rally_at_noise" => {
                         if let Some(location) = last_known {
                             cmd.move_target = Some(location);
                             cmd.move_speed = self.ai.config.walk_speed;
                         }
                     }
-                    "reposition" | "disengage_and_circle" | "fallback_and_rally" | "rally_and_reposition" => {
+                    "reposition"
+                    | "disengage_and_circle"
+                    | "fallback_and_rally"
+                    | "rally_and_reposition" => {
                         let mut away = self_pos - player_pos;
                         away.y = 0.0;
-                        if away.length_squared() <= 1e-4 { away = Vec3::X; }
+                        if away.length_squared() <= 1e-4 {
+                            away = Vec3::X;
+                        }
                         cmd.move_target = Some(self_pos + away.normalize_or_zero() * 4.0);
                         cmd.move_speed = self.ai.config.chase_speed;
                     }
-                    "use_granted_ability" | "hit_and_run_ability" | "counter_with_granted_ability" => {
+                    "use_granted_ability"
+                    | "hit_and_run_ability"
+                    | "counter_with_granted_ability" => {
                         self.ability_cast_cooldown_s = 0.0;
                     }
                     // Squad broadcasts/patrol anchors need a shared squad service or
@@ -685,7 +795,8 @@ impl ZombieEnemyRig {
                     }
                 }
                 let _ = self.loco.tick(loco_in, &FlatGround::default(), dt);
-                let col = engine_gameplay::collision::CharacterCollider::default().resolve(self.loco.position, obstacles);
+                let col = engine_gameplay::collision::CharacterCollider::default()
+                    .resolve(self.loco.position, obstacles);
                 self.loco.position = col.position;
                 e.transform.position = col.position;
                 e.transform.rotation = self.loco.root_rotation();
@@ -700,7 +811,11 @@ impl ZombieEnemyRig {
                 self.sm.blend_from_state = Some("Attack".into());
                 self.sm.blend_elapsed = 0.0;
                 self.sm.blend_duration = 0.18;
-                self.sm.current_state = if anim_speed > 0.15 { "Walk".into() } else { "Idle".into() };
+                self.sm.current_state = if anim_speed > 0.15 {
+                    "Walk".into()
+                } else {
+                    "Idle".into()
+                };
                 self.sm.current_time = 0.0;
             }
         }
@@ -711,7 +826,8 @@ impl ZombieEnemyRig {
             d.y = 0.0;
             d.length()
         };
-        let attack_hit = cmd.trigger_attack && real_dist <= self.ai.config.preferred_attack_range + 0.35;
+        let attack_hit =
+            cmd.trigger_attack && real_dist <= self.ai.config.preferred_attack_range + 0.35;
         if attack_hit && self.sm.state_clips.contains_key("Attack") {
             let atk_dur = self
                 .clips
@@ -738,7 +854,11 @@ impl ZombieEnemyRig {
 
     /// Resets this Zombie back to its pristine Editor state (full HP, alive, fresh AI/Blackboard,
     /// standing `Idle` animation pose) when exiting Play-In-Editor (PIE).
-    pub(crate) fn reset_for_editor(&mut self, ctx: &EngineContext, renderer: Option<&mut VulkanRenderer>) {
+    pub(crate) fn reset_for_editor(
+        &mut self,
+        ctx: &EngineContext,
+        renderer: Option<&mut VulkanRenderer>,
+    ) {
         self.hp = self.max_hp;
         self.alive = true;
         if let Some(e) = ctx.world.write().get_mut(self.entity_id) {
@@ -762,7 +882,8 @@ impl ZombieEnemyRig {
         self.universal_combatant.melee = CombatController::new(self.entity_id.as_u128() as u64);
         self.ability_cast_cooldown_s = 1.5;
         self.hit_reaction = engine_animation::combat_reactions::HitReactionController::default();
-        self.ragdoll = engine_physics::ragdoll::ArticulatedRagdoll::new_humanoid(self.loco.position, 1.82);
+        self.ragdoll =
+            engine_physics::ragdoll::ArticulatedRagdoll::new_humanoid(self.loco.position, 1.82);
         self.last_distance_m = 0.0;
         self.pending_stimuli.clear();
         self.ai = EnemyAIController::new(self.ai.config.clone());
@@ -775,14 +896,25 @@ impl ZombieEnemyRig {
     }
 
     /// Lightweight idle animation preview in Editor mode (outside PIE) without moving or running AI.
-    pub(crate) fn tick_editor_idle(&mut self, ctx: &EngineContext, renderer: Option<&mut VulkanRenderer>, camera: Vec3, dt: f32) {
+    pub(crate) fn tick_editor_idle(
+        &mut self,
+        ctx: &EngineContext,
+        renderer: Option<&mut VulkanRenderer>,
+        camera: Vec3,
+        dt: f32,
+    ) {
         if self.alive {
             {
                 let world = ctx.world.read();
-                if !world.get(self.entity_id).is_some_and(|entity| entity.active) {
+                if !world
+                    .get(self.entity_id)
+                    .is_some_and(|entity| entity.active)
+                {
                     return;
                 }
-                let position = world.world_matrix(self.entity_id).transform_point3(Vec3::ZERO);
+                let position = world
+                    .world_matrix(self.entity_id)
+                    .transform_point3(Vec3::ZERO);
                 self.last_distance_m = position.distance(camera);
             }
             self.sm.set_param("Speed", 0.0);
@@ -833,7 +965,11 @@ impl ZombieEnemyRig {
             }
             let mut kb = hit_dir;
             kb.y = 0.0;
-            let kb_norm = if kb.length_squared() > 0.01 { kb.normalize() } else { Vec3::Z };
+            let kb_norm = if kb.length_squared() > 0.01 {
+                kb.normalize()
+            } else {
+                Vec3::Z
+            };
             if kb.length_squared() > 0.01 {
                 let push_dist = (dmg * 0.012).clamp(0.22, 0.85);
                 e.transform.position += kb_norm * push_dist;
@@ -861,7 +997,12 @@ impl ZombieEnemyRig {
                 e.tags.insert("Dead".into());
                 self.ai.on_death(self.entity_id, coordinator);
                 if self.sm.state_clips.contains_key("Death") {
-                    let death_clip_key = self.sm.state_clips.get("Death").cloned().unwrap_or_else(|| "ZombieDeath".into());
+                    let death_clip_key = self
+                        .sm
+                        .state_clips
+                        .get("Death")
+                        .cloned()
+                        .unwrap_or_else(|| "ZombieDeath".into());
                     if let Some(c) = self.clips.get_mut(&death_clip_key) {
                         c.looping = false;
                     }
@@ -908,12 +1049,8 @@ mod combat_controller_tests {
         let mut controller = CombatController::new(42);
         let stamina_before = controller.stamina;
 
-        let node = request_npc_melee_attack(
-            &mut controller,
-            true,
-            ComboInputKind::LightAttack,
-            &graph,
-        );
+        let node =
+            request_npc_melee_attack(&mut controller, true, ComboInputKind::LightAttack, &graph);
 
         assert_eq!(node.as_deref(), Some("unarmed_jab"));
         assert_eq!(controller.active_node_id.as_deref(), Some("unarmed_jab"));
@@ -921,12 +1058,7 @@ mod combat_controller_tests {
 
         let active_node = controller.active_node_id.clone();
         assert_eq!(
-            request_npc_melee_attack(
-                &mut controller,
-                false,
-                ComboInputKind::HeavyAttack,
-                &graph,
-            ),
+            request_npc_melee_attack(&mut controller, false, ComboInputKind::HeavyAttack, &graph,),
             None,
         );
         assert_eq!(controller.active_node_id, active_node);
@@ -938,25 +1070,61 @@ impl EditorApp {
     pub(crate) fn make_zombie_enemy_blueprint() -> BlueprintGraph {
         let mut bp = BlueprintGraph::new("BP_ZombieEnemy");
 
-        let mut add_var = |name: &str, vt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
-            let mut v = BlueprintVariable::new(name, vt);
-            v.default_value = val;
-            v.category = cat.into();
-            v.tooltip = tip.into();
-            v.instance_editable = true;
-            bp.add_variable(v);
-        };
-        add_var("MaxHealth", PinType::Float, json!(100.0), "Combat", "Zombie max HP before elimination");
-        add_var("WalkSpeed", PinType::Float, json!(1.15), "AI Movement", "Chase walk speed (m/s)");
-        add_var("AggroRange", PinType::Float, json!(11.0), "AI Perception", "Distance at which Zombie detects player");
-        add_var("LastSeenActor", PinType::String, json!("None"), "AI Perception", "Result of LineTraceByChannel");
+        let mut add_var =
+            |name: &str, vt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
+                let mut v = BlueprintVariable::new(name, vt);
+                v.default_value = val;
+                v.category = cat.into();
+                v.tooltip = tip.into();
+                v.instance_editable = true;
+                bp.add_variable(v);
+            };
+        add_var(
+            "MaxHealth",
+            PinType::Float,
+            json!(100.0),
+            "Combat",
+            "Zombie max HP before elimination",
+        );
+        add_var(
+            "WalkSpeed",
+            PinType::Float,
+            json!(1.15),
+            "AI Movement",
+            "Chase walk speed (m/s)",
+        );
+        add_var(
+            "AggroRange",
+            PinType::Float,
+            json!(11.0),
+            "AI Perception",
+            "Distance at which Zombie detects player",
+        );
+        add_var(
+            "LastSeenActor",
+            PinType::String,
+            json!("None"),
+            "AI Perception",
+            "Result of LineTraceByChannel",
+        );
 
-        bp.add_comment("Zombie Initialization & AI Sight Raycast", [20.0, 20.0], [780.0, 220.0], [164, 58, 66]);
-        let n_begin = bp.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
+        bp.add_comment(
+            "Zombie Initialization & AI Sight Raycast",
+            [20.0, 20.0],
+            [780.0, 220.0],
+            [164, 58, 66],
+        );
+        let n_begin = bp.add_node(
+            "Event BeginPlay",
+            [45.0, 75.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let n_log = bp.add_node(
             "Print Zombie Ready",
             [260.0, 75.0],
-            BlueprintNodeKind::PrintLog { message: "[BP_ZombieEnemy] AI Initialized (Idle/Walk)".into() },
+            BlueprintNodeKind::PrintLog {
+                message: "[BP_ZombieEnemy] AI Initialized (Idle/Walk)".into(),
+            },
         );
         let n_trace = bp.add_node(
             "Line Trace Sight",
@@ -1017,10 +1185,14 @@ impl EditorApp {
     pub(crate) fn spawn_zombie_enemy_at(&mut self, pos: Vec3) -> Option<EntityId> {
         self.install_zombie_enemy_blueprint();
         let next_idx = self.zombie_enemies.len() + 1;
-        let rig = ZombieEnemyRig::load_and_spawn(&self.ctx, self.renderer.as_mut(), next_idx, pos, None)?;
+        let rig =
+            ZombieEnemyRig::load_and_spawn(&self.ctx, self.renderer.as_mut(), next_idx, pos, None)?;
         let eid = rig.entity_id;
         self.zombie_enemies.push(rig);
-        self.show_toast(format!("Spawned BP_ZombieEnemy_{:02} at ({:.1}, {:.1}, {:.1})", next_idx, pos.x, pos.y, pos.z));
+        self.show_toast(format!(
+            "Spawned BP_ZombieEnemy_{:02} at ({:.1}, {:.1}, {:.1})",
+            next_idx, pos.x, pos.y, pos.z
+        ));
         Some(eid)
     }
 }

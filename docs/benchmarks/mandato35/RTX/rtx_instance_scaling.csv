@@ -1,0 +1,6 @@
+instances,unique_blas,shared_meshes,unique_tris,instanced_tris,dup_ratio,blas_uncompacted_kib,blas_compacted_kib,compaction_ratio,tlas_kib,update_tier,cpu_prepare_ms,gpu_tlas_ms,gpu_total_ms,vram_mib
+1,1,0,3044,3044,1.00,171.9,86.0,0.500,2.0,Tier4_SharedBlasBuild,5.340,0.219,23.582,760
+10,1,1,3044,30440,10.00,171.9,86.0,0.500,3.6,Tier3_TlasOnlyUpdate,5.244,0.316,22.324,760
+100,1,1,3044,304400,100.00,171.9,86.0,0.500,31.8,Tier3_TlasOnlyUpdate,5.651,0.618,13.302,760
+1000,1,1,3044,3044000,1000.00,171.9,86.0,0.500,296.4,Tier3_TlasOnlyUpdate,4.080,0.138,39.435,760
+10000,1,1,3044,30440000,10000.00,171.9,86.0,0.500,2945.4,Tier3_TlasOnlyUpdate,16.943,1.687,34.392,760

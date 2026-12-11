@@ -85,13 +85,19 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             vec![PinDef::new("a", "A", Vec3), PinDef::new("b", "B", Vec3)],
             vec![PinDef::new("out", "Return", Float)],
         ),
-        Vec3Negate => (vec![PinDef::new("a", "In", Vec3)], vec![PinDef::new("out", "Return", Vec3)]),
+        Vec3Negate => (
+            vec![PinDef::new("a", "In", Vec3)],
+            vec![PinDef::new("out", "Return", Vec3)],
+        ),
         Vec3LengthSquared => (
             vec![PinDef::new("a", "In", Vec3)],
             vec![PinDef::new("out", "Length Sq", Float)],
         ),
         Vec3ProjectOnTo => (
-            vec![PinDef::new("a", "V", Vec3), PinDef::new("target", "Target", Vec3)],
+            vec![
+                PinDef::new("a", "V", Vec3),
+                PinDef::new("target", "Target", Vec3),
+            ],
             vec![PinDef::new("out", "Return", Vec3)],
         ),
         Vec3ClampSize => (
@@ -120,7 +126,10 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             vec![PinDef::new("out", "Return", Vec3)],
         ),
         Vec3RotateByRotator | Vec3UnrotateByRotator => (
-            vec![PinDef::new("a", "Vector", Vec3), PinDef::new("rot", "Rotator", Rotator)],
+            vec![
+                PinDef::new("a", "Vector", Vec3),
+                PinDef::new("rot", "Rotator", Rotator),
+            ],
             vec![PinDef::new("out", "Return", Vec3)],
         ),
 
@@ -143,10 +152,16 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             ],
         ),
         CombineRotators | DeltaRotator => (
-            vec![PinDef::new("a", "A", Rotator), PinDef::new("b", "B", Rotator)],
+            vec![
+                PinDef::new("a", "A", Rotator),
+                PinDef::new("b", "B", Rotator),
+            ],
             vec![PinDef::new("out", "Return", Rotator)],
         ),
-        InvertRotator => (vec![PinDef::new("a", "In Rot", Rotator)], vec![PinDef::new("out", "Return", Rotator)]),
+        InvertRotator => (
+            vec![PinDef::new("a", "In Rot", Rotator)],
+            vec![PinDef::new("out", "Return", Rotator)],
+        ),
         RotatorLerp => (
             vec![
                 PinDef::new("a", "A", Rotator),
@@ -165,7 +180,10 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             vec![PinDef::new("out", "Return", Rotator)],
         ),
         FindLookAtRotation => (
-            vec![PinDef::new("start", "Start", Vec3), PinDef::new("target", "Target", Vec3)],
+            vec![
+                PinDef::new("start", "Start", Vec3),
+                PinDef::new("target", "Target", Vec3),
+            ],
             vec![PinDef::new("out", "Return", Rotator)],
         ),
         GetForwardVector | GetRightVector | GetUpVector => (
@@ -195,7 +213,10 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             ],
         ),
         ComposeTransforms => (
-            vec![PinDef::new("a", "A", Transform), PinDef::new("b", "B", Transform)],
+            vec![
+                PinDef::new("a", "A", Transform),
+                PinDef::new("b", "B", Transform),
+            ],
             vec![PinDef::new("out", "Return", Transform)],
         ),
         InvertTransform => (
@@ -203,11 +224,17 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
             vec![PinDef::new("out", "Return", Transform)],
         ),
         TransformLocation | InverseTransformLocation => (
-            vec![PinDef::new("t", "T", Transform), PinDef::new("location", "Location", Vec3)],
+            vec![
+                PinDef::new("t", "T", Transform),
+                PinDef::new("location", "Location", Vec3),
+            ],
             vec![PinDef::new("out", "Return", Vec3)],
         ),
         TransformDirection | InverseTransformDirection => (
-            vec![PinDef::new("t", "T", Transform), PinDef::new("direction", "Direction", Vec3)],
+            vec![
+                PinDef::new("t", "T", Transform),
+                PinDef::new("direction", "Direction", Vec3),
+            ],
             vec![PinDef::new("out", "Return", Vec3)],
         ),
         TransformLerp => (
@@ -226,19 +253,31 @@ pub(crate) fn math_transform_pins(kind: &BlueprintNodeKind) -> Option<(Vec<PinDe
         GetActorRightVector { .. } => (vec![], vec![PinDef::new("out", "Right", Vec3)]),
         GetActorUpVector { .. } => (vec![], vec![PinDef::new("out", "Up", Vec3)]),
         SetActorRotation { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("rotation", "New Rotation", Rotator)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("rotation", "New Rotation", Rotator),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
         SetActorTransform { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("transform", "New Transform", Transform)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("transform", "New Transform", Transform),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
         AddActorWorldOffset { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("delta", "Delta Location", Vec3)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("delta", "Delta Location", Vec3),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
         AddActorWorldRotation { .. } => (
-            vec![PinDef::new("exec_in", "", Exec), PinDef::new("delta", "Delta Rotation", Rotator)],
+            vec![
+                PinDef::new("exec_in", "", Exec),
+                PinDef::new("delta", "Delta Rotation", Rotator),
+            ],
             vec![PinDef::new("exec_out", "", Exec)],
         ),
 
@@ -298,7 +337,9 @@ pub(crate) fn eval_math_transform_pure(
             let a = bp.eval_vec3_input(node_id, "a", ctx);
             Some(json!([-a.x, -a.y, -a.z]))
         }
-        Vec3LengthSquared => Some(json!(bp.eval_vec3_input(node_id, "a", ctx).length_squared() as f64)),
+        Vec3LengthSquared => Some(json!(
+            bp.eval_vec3_input(node_id, "a", ctx).length_squared() as f64
+        )),
         Vec3Distance2D => {
             let a = bp.eval_vec3_input(node_id, "a", ctx);
             let b = bp.eval_vec3_input(node_id, "b", ctx);
@@ -310,13 +351,23 @@ pub(crate) fn eval_math_transform_pure(
             let v = bp.eval_vec3_input(node_id, "a", ctx);
             let t = bp.eval_vec3_input(node_id, "target", ctx);
             let len2 = t.length_squared();
-            let r = if len2 > 1e-6 { t * (v.dot(t) / len2) } else { Vec3::ZERO };
+            let r = if len2 > 1e-6 {
+                t * (v.dot(t) / len2)
+            } else {
+                Vec3::ZERO
+            };
             Some(json!([r.x, r.y, r.z]))
         }
         Vec3ClampSize => {
             let v = bp.eval_vec3_input(node_id, "a", ctx);
-            let min_l = bp.eval_data_input(node_id, "min", ctx).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-            let max_l = bp.eval_data_input(node_id, "max", ctx).and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
+            let min_l = bp
+                .eval_data_input(node_id, "min", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(0.0) as f32;
+            let max_l = bp
+                .eval_data_input(node_id, "max", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(1.0) as f32;
             let len = v.length();
             let r = if len > 1e-6 {
                 v * (len.clamp(min_l, max_l.max(min_l)) / len)
@@ -328,19 +379,36 @@ pub(crate) fn eval_math_transform_pure(
         Vec3VInterpTo => {
             let cur = bp.eval_vec3_input(node_id, "current", ctx);
             let tgt = bp.eval_vec3_input(node_id, "target", ctx);
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.graph.last_dt as f64) as f32;
-            let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
-            let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
+            let dt = bp
+                .eval_data_input(node_id, "dt", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(bp.graph.last_dt as f64) as f32;
+            let spd = bp
+                .eval_data_input(node_id, "speed", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(5.0) as f32;
+            let alpha = if spd <= 0.0 {
+                1.0
+            } else {
+                (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0)
+            };
             let r = cur.lerp(tgt, alpha);
             Some(json!([r.x, r.y, r.z]))
         }
         Vec3MoveTowards => {
             let cur = bp.eval_vec3_input(node_id, "current", ctx);
             let tgt = bp.eval_vec3_input(node_id, "target", ctx);
-            let max_d = bp.eval_data_input(node_id, "max_delta", ctx).and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
+            let max_d = bp
+                .eval_data_input(node_id, "max_delta", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(1.0) as f32;
             let diff = tgt - cur;
             let dist = diff.length();
-            let r = if dist <= max_d || dist <= 1e-6 { tgt } else { cur + diff * (max_d / dist) };
+            let r = if dist <= max_d || dist <= 1e-6 {
+                tgt
+            } else {
+                cur + diff * (max_d / dist)
+            };
             Some(json!([r.x, r.y, r.z]))
         }
         Vec3RotateByRotator => {
@@ -351,7 +419,8 @@ pub(crate) fn eval_math_transform_pure(
         }
         Vec3UnrotateByRotator => {
             let v = bp.eval_vec3_input(node_id, "a", ctx);
-            let q = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "rot", ctx))).inverse();
+            let q =
+                rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "rot", ctx))).inverse();
             let r = q * v;
             Some(json!([r.x, r.y, r.z]))
         }
@@ -359,9 +428,18 @@ pub(crate) fn eval_math_transform_pure(
         // ── Complete UE5 Rotator ──
         ConstRotator(r) => Some(json!([r[0], r[1], r[2]])),
         MakeRotator => {
-            let roll = bp.eval_data_input(node_id, "roll", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            let pitch = bp.eval_data_input(node_id, "pitch", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-            let yaw = bp.eval_data_input(node_id, "yaw", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            let roll = bp
+                .eval_data_input(node_id, "roll", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0) as f32;
+            let pitch = bp
+                .eval_data_input(node_id, "pitch", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0) as f32;
+            let yaw = bp
+                .eval_data_input(node_id, "yaw", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0) as f32;
             Some(json!([roll, pitch, yaw]))
         }
         BreakRotator => {
@@ -394,15 +472,28 @@ pub(crate) fn eval_math_transform_pure(
         RotatorLerp => {
             let qa = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "a", ctx)));
             let qb = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "b", ctx)));
-            let alpha = bp.eval_data_input(node_id, "alpha", ctx).and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+            let alpha = bp
+                .eval_data_input(node_id, "alpha", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.5) as f32;
             Some(json!(quat_to_rotator(qa.slerp(qb, alpha.clamp(0.0, 1.0)))))
         }
         RInterpTo => {
             let qa = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "current", ctx)));
             let qb = rotator_to_quat(parse_rotator(bp.eval_data_input(node_id, "target", ctx)));
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|x| x.as_f64()).unwrap_or(bp.graph.last_dt as f64) as f32;
-            let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|x| x.as_f64()).unwrap_or(5.0) as f32;
-            let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
+            let dt = bp
+                .eval_data_input(node_id, "dt", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(bp.graph.last_dt as f64) as f32;
+            let spd = bp
+                .eval_data_input(node_id, "speed", ctx)
+                .and_then(|x| x.as_f64())
+                .unwrap_or(5.0) as f32;
+            let alpha = if spd <= 0.0 {
+                1.0
+            } else {
+                (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0)
+            };
             Some(json!(quat_to_rotator(qa.slerp(qb, alpha))))
         }
         FindLookAtRotation => {
@@ -472,9 +563,21 @@ pub(crate) fn eval_math_transform_pure(
             let (loc, rot, scale) = parse_transform(bp.eval_data_input(node_id, "a", ctx));
             let inv_q = rotator_to_quat(rot).inverse();
             let inv_s = Vec3::new(
-                if scale.x.abs() > 1e-6 { 1.0 / scale.x } else { 0.0 },
-                if scale.y.abs() > 1e-6 { 1.0 / scale.y } else { 0.0 },
-                if scale.z.abs() > 1e-6 { 1.0 / scale.z } else { 0.0 },
+                if scale.x.abs() > 1e-6 {
+                    1.0 / scale.x
+                } else {
+                    0.0
+                },
+                if scale.y.abs() > 1e-6 {
+                    1.0 / scale.y
+                } else {
+                    0.0
+                },
+                if scale.z.abs() > 1e-6 {
+                    1.0 / scale.z
+                } else {
+                    0.0
+                },
             );
             let inv_loc = inv_q * (-(loc * inv_s));
             Some(encode_transform(inv_loc, quat_to_rotator(inv_q), inv_s))
@@ -490,9 +593,21 @@ pub(crate) fn eval_math_transform_pure(
             let p = bp.eval_vec3_input(node_id, "location", ctx);
             let unrot = rotator_to_quat(rot).inverse() * (p - loc);
             let out = Vec3::new(
-                if scale.x.abs() > 1e-6 { unrot.x / scale.x } else { 0.0 },
-                if scale.y.abs() > 1e-6 { unrot.y / scale.y } else { 0.0 },
-                if scale.z.abs() > 1e-6 { unrot.z / scale.z } else { 0.0 },
+                if scale.x.abs() > 1e-6 {
+                    unrot.x / scale.x
+                } else {
+                    0.0
+                },
+                if scale.y.abs() > 1e-6 {
+                    unrot.y / scale.y
+                } else {
+                    0.0
+                },
+                if scale.z.abs() > 1e-6 {
+                    unrot.z / scale.z
+                } else {
+                    0.0
+                },
             );
             Some(json!([out.x, out.y, out.z]))
         }
@@ -511,7 +626,10 @@ pub(crate) fn eval_math_transform_pure(
         TransformLerp => {
             let (la, ra, sa) = parse_transform(bp.eval_data_input(node_id, "a", ctx));
             let (lb, rb, sb) = parse_transform(bp.eval_data_input(node_id, "b", ctx));
-            let alpha = bp.eval_data_input(node_id, "alpha", ctx).and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+            let alpha = bp
+                .eval_data_input(node_id, "alpha", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.5) as f32;
             let a = alpha.clamp(0.0, 1.0);
             let loc = la.lerp(lb, a);
             let rot = quat_to_rotator(rotator_to_quat(ra).slerp(rotator_to_quat(rb), a));
@@ -521,16 +639,35 @@ pub(crate) fn eval_math_transform_pure(
 
         // ── Actor Transform & Orientation Getters ──
         GetActorRotation { entity_name } => {
-            let q = ctx.world.read().find_by_name(entity_name).map(|e| e.transform.rotation).unwrap_or(Quat::IDENTITY);
+            let q = ctx
+                .world
+                .read()
+                .find_by_name(entity_name)
+                .map(|e| e.transform.rotation)
+                .unwrap_or(Quat::IDENTITY);
             Some(json!(quat_to_rotator(q)))
         }
         GetActorScale3D { entity_name } => {
-            let s = ctx.world.read().find_by_name(entity_name).map(|e| e.transform.scale).unwrap_or(Vec3::ONE);
+            let s = ctx
+                .world
+                .read()
+                .find_by_name(entity_name)
+                .map(|e| e.transform.scale)
+                .unwrap_or(Vec3::ONE);
             Some(json!([s.x, s.y, s.z]))
         }
         GetActorTransform { entity_name } => {
-            let t = ctx.world.read().find_by_name(entity_name).map(|e| e.transform).unwrap_or_default();
-            Some(encode_transform(t.position, quat_to_rotator(t.rotation), t.scale))
+            let t = ctx
+                .world
+                .read()
+                .find_by_name(entity_name)
+                .map(|e| e.transform)
+                .unwrap_or_default();
+            Some(encode_transform(
+                t.position,
+                quat_to_rotator(t.rotation),
+                t.scale,
+            ))
         }
         GetActorRightVector { entity_name } => {
             let r = ctx
@@ -553,21 +690,56 @@ pub(crate) fn eval_math_transform_pure(
 
         // ── Essential UE5 Scalar Math ──
         MathFInterpTo => {
-            let cur = bp.eval_data_input(node_id, "current", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let tgt = bp.eval_data_input(node_id, "target", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let dt = bp.eval_data_input(node_id, "dt", ctx).and_then(|v| v.as_f64()).unwrap_or(bp.graph.last_dt as f64);
-            let spd = bp.eval_data_input(node_id, "speed", ctx).and_then(|v| v.as_f64()).unwrap_or(5.0);
-            let alpha = if spd <= 0.0 { 1.0 } else { (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0) };
+            let cur = bp
+                .eval_data_input(node_id, "current", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let tgt = bp
+                .eval_data_input(node_id, "target", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let dt = bp
+                .eval_data_input(node_id, "dt", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(bp.graph.last_dt as f64);
+            let spd = bp
+                .eval_data_input(node_id, "speed", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(5.0);
+            let alpha = if spd <= 0.0 {
+                1.0
+            } else {
+                (1.0 - (-spd * dt.max(0.0)).exp()).clamp(0.0, 1.0)
+            };
             Some(json!(cur + (tgt - cur) * alpha))
         }
         MathMapRangeClamped => {
-            let val = bp.eval_data_input(node_id, "value", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let in_a = bp.eval_data_input(node_id, "in_a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let in_b = bp.eval_data_input(node_id, "in_b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
-            let out_a = bp.eval_data_input(node_id, "out_a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let out_b = bp.eval_data_input(node_id, "out_b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
+            let val = bp
+                .eval_data_input(node_id, "value", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let in_a = bp
+                .eval_data_input(node_id, "in_a", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let in_b = bp
+                .eval_data_input(node_id, "in_b", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0);
+            let out_a = bp
+                .eval_data_input(node_id, "out_a", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            let out_b = bp
+                .eval_data_input(node_id, "out_b", ctx)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0);
             let span = in_b - in_a;
-            let pct = if span.abs() > 1e-9 { ((val - in_a) / span).clamp(0.0, 1.0) } else { 0.0 };
+            let pct = if span.abs() > 1e-9 {
+                ((val - in_a) / span).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             Some(json!(out_a + (out_b - out_a) * pct))
         }
         _ => None,
@@ -586,7 +758,10 @@ pub(crate) fn exec_actor_transform_node(
 ) -> bool {
     use BlueprintNodeKind::*;
     match kind {
-        SetActorRotation { entity_name, rotation } => {
+        SetActorRotation {
+            entity_name,
+            rotation,
+        } => {
             let rot = bp
                 .eval_data_input(id, "rotation", ctx)
                 .map(|v| parse_rotator(Some(v)))

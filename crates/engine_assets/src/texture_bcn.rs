@@ -174,7 +174,11 @@ fn unpack_rgb565(c: u16) -> [i32; 3] {
     let r = ((c >> 11) & 31) as i32;
     let g = ((c >> 5) & 63) as i32;
     let b = (c & 31) as i32;
-    [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)]
+    [
+        (r << 3) | (r >> 2),
+        (g << 2) | (g >> 4),
+        (b << 3) | (b >> 2),
+    ]
 }
 
 /// Encodes a single 4×4 RGBA block into an 8-byte BC1 (DXT1) block.
@@ -204,14 +208,26 @@ fn encode_bc1_block(rgba: &[[u8; 4]; 16]) -> [u8; 8] {
         [
             p0,
             p1,
-            [(2 * p0[0] + p1[0] + 1) / 3, (2 * p0[1] + p1[1] + 1) / 3, (2 * p0[2] + p1[2] + 1) / 3],
-            [(p0[0] + 2 * p1[0] + 1) / 3, (p0[1] + 2 * p1[1] + 1) / 3, (p0[2] + 2 * p1[2] + 1) / 3],
+            [
+                (2 * p0[0] + p1[0] + 1) / 3,
+                (2 * p0[1] + p1[1] + 1) / 3,
+                (2 * p0[2] + p1[2] + 1) / 3,
+            ],
+            [
+                (p0[0] + 2 * p1[0] + 1) / 3,
+                (p0[1] + 2 * p1[1] + 1) / 3,
+                (p0[2] + 2 * p1[2] + 1) / 3,
+            ],
         ]
     } else {
         [
             p0,
             p1,
-            [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2],
+            [
+                (p0[0] + p1[0]) / 2,
+                (p0[1] + p1[1]) / 2,
+                (p0[2] + p1[2]) / 2,
+            ],
             [0, 0, 0],
         ]
     };
@@ -303,7 +319,8 @@ fn compress_mip_bcn(rgba: &[u8], w: u32, h: u32, fmt: BcnFormat) -> Vec<u8> {
                 for px in 0..4 {
                     let sx = (tx * 4 + px).min(w - 1);
                     let i = ((sy * w + sx) * 4) as usize;
-                    block[(py * 4 + px) as usize] = [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]];
+                    block[(py * 4 + px) as usize] =
+                        [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]];
                 }
             }
             let dst = ((ty * bx + tx) as usize) * bsz;
@@ -335,7 +352,12 @@ fn compress_mip_bcn(rgba: &[u8], w: u32, h: u32, fmt: BcnFormat) -> Vec<u8> {
 }
 
 /// Compresses an RGBA8 image into a full mipmapped BCn texture according to `profile`.
-pub fn cook_rgba_to_bcn(rgba: &[u8], width: u32, height: u32, profile: TextureProfile) -> Result<CookedBcnTexture> {
+pub fn cook_rgba_to_bcn(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    profile: TextureProfile,
+) -> Result<CookedBcnTexture> {
     if width == 0 || height == 0 || rgba.len() < (width * height * 4) as usize {
         bail!("Invalid RGBA texture dimensions {}x{}", width, height);
     }
@@ -429,7 +451,12 @@ pub fn load_cooked_bcn_file(path: &Path) -> Result<CookedBcnTexture> {
         mips.push(raw[cur..cur + len].to_vec());
         cur += len;
     }
-    Ok(CookedBcnTexture { width, height, format, mips })
+    Ok(CookedBcnTexture {
+        width,
+        height,
+        format,
+        mips,
+    })
 }
 
 #[cfg(test)]
@@ -455,8 +482,17 @@ mod tests {
         let bc4 = cook_rgba_to_bcn(&rgba, w, h, TextureProfile::LinearMask).expect("BC4");
 
         assert_eq!(bc1.mips.len(), 7); // 64, 32, 16, 8, 4, 2, 1
-        assert!(bc1.total_vram_bytes() <= raw_with_mips / 4, "BC1 should save >75% VRAM");
-        assert!(bc4.total_vram_bytes() <= raw_with_mips / 4, "BC4 should save >75% VRAM");
-        assert!(bc5.total_vram_bytes() <= raw_with_mips / 2, "BC5 should save >50% VRAM");
+        assert!(
+            bc1.total_vram_bytes() <= raw_with_mips / 4,
+            "BC1 should save >75% VRAM"
+        );
+        assert!(
+            bc4.total_vram_bytes() <= raw_with_mips / 4,
+            "BC4 should save >75% VRAM"
+        );
+        assert!(
+            bc5.total_vram_bytes() <= raw_with_mips / 2,
+            "BC5 should save >50% VRAM"
+        );
     }
 }

@@ -49,7 +49,11 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             .with_title("RedDragonEngine Vulkan GPU VFX Bench (Hidden)")
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_visible(false);
-        let win = Arc::new(event_loop.create_window(attrs).expect("create hidden vfx bench window"));
+        let win = Arc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("create hidden vfx bench window"),
+        );
         let sz = win.inner_size();
         self.window = Some(win.clone());
 
@@ -62,8 +66,13 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             background_fps_cap: 0,
             frames_in_flight: 2,
         };
-        let mut renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
-            .expect("VulkanRenderer init for bench-vfx");
+        let mut renderer = VulkanRenderer::new_with_pacing(
+            win.as_ref(),
+            sz.width.max(1),
+            sz.height.max(1),
+            pacing,
+        )
+        .expect("VulkanRenderer init for bench-vfx");
         self.gpu_name = renderer.gpu_name.clone();
 
         // Build a real multi-node VfxGraph (Gravity + Vortex + Curl Noise + Floor Bounce -> OutputUpdate)
@@ -71,17 +80,66 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
         let dynamic_graph = VfxGraph {
             name: "DynamicAnimeVortexGraph".to_string(),
             nodes: vec![
-                VfxNode::new(1, "Gravity", VfxNodeKind::Gravity { accel: [0.0, -3.2, 0.0] }, VfxPortType::Vec3),
-                VfxNode::new(2, "Vortex", VfxNodeKind::Vortex { strength: 4.5, pull: 1.1 }, VfxPortType::Vec3),
-                VfxNode::new(3, "CurlNoise", VfxNodeKind::ProceduralNoise { frequency: 2.5, strength: 1.6, octaves: 2, curl: true }, VfxPortType::Vec3),
-                VfxNode::new(4, "FloorBounce", VfxNodeKind::PlaneBounce { plane_y: 0.0, restitution: 0.55 }, VfxPortType::Vec3),
+                VfxNode::new(
+                    1,
+                    "Gravity",
+                    VfxNodeKind::Gravity {
+                        accel: [0.0, -3.2, 0.0],
+                    },
+                    VfxPortType::Vec3,
+                ),
+                VfxNode::new(
+                    2,
+                    "Vortex",
+                    VfxNodeKind::Vortex {
+                        strength: 4.5,
+                        pull: 1.1,
+                    },
+                    VfxPortType::Vec3,
+                ),
+                VfxNode::new(
+                    3,
+                    "CurlNoise",
+                    VfxNodeKind::ProceduralNoise {
+                        frequency: 2.5,
+                        strength: 1.6,
+                        octaves: 2,
+                        curl: true,
+                    },
+                    VfxPortType::Vec3,
+                ),
+                VfxNode::new(
+                    4,
+                    "FloorBounce",
+                    VfxNodeKind::PlaneBounce {
+                        plane_y: 0.0,
+                        restitution: 0.55,
+                    },
+                    VfxPortType::Vec3,
+                ),
                 VfxNode::new(5, "Out", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
             ],
             edges: vec![
-                VfxEdge { from_node: 1, to_node: 5, port_type: VfxPortType::Vec3 },
-                VfxEdge { from_node: 2, to_node: 5, port_type: VfxPortType::Vec3 },
-                VfxEdge { from_node: 3, to_node: 5, port_type: VfxPortType::Vec3 },
-                VfxEdge { from_node: 4, to_node: 5, port_type: VfxPortType::Vec3 },
+                VfxEdge {
+                    from_node: 1,
+                    to_node: 5,
+                    port_type: VfxPortType::Vec3,
+                },
+                VfxEdge {
+                    from_node: 2,
+                    to_node: 5,
+                    port_type: VfxPortType::Vec3,
+                },
+                VfxEdge {
+                    from_node: 3,
+                    to_node: 5,
+                    port_type: VfxPortType::Vec3,
+                },
+                VfxEdge {
+                    from_node: 4,
+                    to_node: 5,
+                    port_type: VfxPortType::Vec3,
+                },
             ],
         };
 
@@ -105,7 +163,18 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             let compact_opt = renderer.benchmark_gpu_vfx_compact_fixed_optimized(count, 5, iters);
             if let (
                 Ok((f_comp, f_gfx, workgroups, vram_64b, upload_bytes)),
-                Ok((o_comp, o_gfx, o_p50, o_p95, o_p99, vis_count, verts_proc, _, real_vram_32b, _)),
+                Ok((
+                    o_comp,
+                    o_gfx,
+                    o_p50,
+                    o_p95,
+                    o_p99,
+                    vis_count,
+                    verts_proc,
+                    _,
+                    real_vram_32b,
+                    _,
+                )),
                 Ok((a_comp, a_gfx, _, _, _)),
             ) = (fixed, compact_opt, adaptive)
             {
@@ -136,7 +205,9 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
         }
         // REAL Vulkan 1.3 DragonFluid GPU Compute + Scientific Validation Readback (Mandato 18 §11)
         for &grid in &[128u32, 256] {
-            if let Ok((fluid_ms, fluid_vram, metrics)) = renderer.benchmark_dragon_fluid_gpu(grid, 8, 5, 25) {
+            if let Ok((fluid_ms, fluid_vram, metrics)) =
+                renderer.benchmark_dragon_fluid_gpu(grid, 8, 5, 25)
+            {
                 self.gpu_scaling.push(json!({
                     "dragon_fluid_gpu_grid": format!("{}x{}", grid, grid),
                     "jacobi_iterations": 8,
@@ -154,7 +225,11 @@ impl ApplicationHandler for HiddenVulkanVfxBench {
             let mut w = ctx.world.write();
             w.entities.clear();
             w.invalidate_caches();
-            w.spawn(Entity::new("ShowcaseFloor").with_mesh("plane", "metal").with_transform(Transform::from_xyz(0.0, -0.2, 0.0)));
+            w.spawn(
+                Entity::new("ShowcaseFloor")
+                    .with_mesh("plane", "metal")
+                    .with_transform(Transform::from_xyz(0.0, -0.2, 0.0)),
+            );
             let mats = ["gold", "glass", "metal", "default"];
             for (idx, kind) in ShowcaseVfxKind::ALL.iter().enumerate() {
                 let assembly = build_showcase_vfx(*kind);
@@ -276,17 +351,61 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     let g = VfxGraph {
         name: "BenchVortexSparks".into(),
         nodes: vec![
-            VfxNode::new(1, "Gravity", VfxNodeKind::Gravity { accel: [0.0, -9.81, 0.0] }, VfxPortType::Vec3),
-            VfxNode::new(2, "Drag", VfxNodeKind::Drag { coefficient: 0.25 }, VfxPortType::Vec3),
-            VfxNode::new(3, "Vortex", VfxNodeKind::Vortex { strength: 5.0, pull: 1.5 }, VfxPortType::Vec3),
-            VfxNode::new(4, "Bounce", VfxNodeKind::PlaneBounce { plane_y: 0.0, restitution: 0.6 }, VfxPortType::Vec3),
+            VfxNode::new(
+                1,
+                "Gravity",
+                VfxNodeKind::Gravity {
+                    accel: [0.0, -9.81, 0.0],
+                },
+                VfxPortType::Vec3,
+            ),
+            VfxNode::new(
+                2,
+                "Drag",
+                VfxNodeKind::Drag { coefficient: 0.25 },
+                VfxPortType::Vec3,
+            ),
+            VfxNode::new(
+                3,
+                "Vortex",
+                VfxNodeKind::Vortex {
+                    strength: 5.0,
+                    pull: 1.5,
+                },
+                VfxPortType::Vec3,
+            ),
+            VfxNode::new(
+                4,
+                "Bounce",
+                VfxNodeKind::PlaneBounce {
+                    plane_y: 0.0,
+                    restitution: 0.6,
+                },
+                VfxPortType::Vec3,
+            ),
             VfxNode::new(5, "Output", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
         ],
         edges: vec![
-            VfxEdge { from_node: 1, to_node: 2, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 2, to_node: 3, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 3, to_node: 4, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 4, to_node: 5, port_type: VfxPortType::Vec3 },
+            VfxEdge {
+                from_node: 1,
+                to_node: 2,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 2,
+                to_node: 3,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 3,
+                to_node: 4,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 4,
+                to_node: 5,
+                port_type: VfxPortType::Vec3,
+            },
         ],
     };
     let cache = VfxCompilerCache::default();
@@ -318,7 +437,10 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     let mut trail = RibbonTrail::new(256, 2.0, 0.01);
     for i in 0..256 {
         let a = i as f32 * 0.1;
-        trail.push_sample(Vec3::new(a.cos() * 3.0, i as f32 * 0.05, a.sin() * 3.0), 0.25);
+        trail.push_sample(
+            Vec3::new(a.cos() * 3.0, i as f32 * 0.05, a.sin() * 3.0),
+            0.25,
+        );
     }
     let t_rib = Instant::now();
     let rib_mesh = trail.build_ribbon_mesh(Vec3::new(0.0, 5.0, 10.0));
@@ -327,25 +449,52 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     let t_bolt = Instant::now();
     let mut bolt_segs = 0usize;
     for s in 1..=50u32 {
-        bolt_segs += generate_lightning_bolt(Vec3::ZERO, Vec3::new(0.0, 12.0, 0.0), 5, 1.0, 0.2, s).len();
+        bolt_segs +=
+            generate_lightning_bolt(Vec3::ZERO, Vec3::new(0.0, 12.0, 0.0), 5, 1.0, 0.2, s).len();
     }
     let bolts_50_ms = t_bolt.elapsed().as_secs_f64() * 1000.0;
 
     // 10,000 particles vs Multi-Strategy Collisions (SDF Sphere + Solid AABB + 16x16 Heightfield)
     let mut col_buf = SoaParticleBuffer::with_capacity(10_000);
     let mut col_rng = FastRng::new(9001);
-    col_buf.spawn_burst(10_000, Vec3::new(0.0, 1.2, 0.0), Vec3::splat(2.5), Vec3::new(0.0, -4.0, 0.0), 4.0, 0.08, &mut col_rng);
+    col_buf.spawn_burst(
+        10_000,
+        Vec3::new(0.0, 1.2, 0.0),
+        Vec3::splat(2.5),
+        Vec3::new(0.0, -4.0, 0.0),
+        4.0,
+        0.08,
+        &mut col_rng,
+    );
     let colliders = vec![
-        VfxCollisionStrategy::SdfSphere { center: Vec3::new(0.0, 0.5, 0.0), radius: 1.1, restitution: 0.6 },
-        VfxCollisionStrategy::SolidAabb { min: Vec3::new(-3.0, -0.5, -3.0), max: Vec3::new(3.0, 0.1, 3.0), restitution: 0.45 },
-        VfxCollisionStrategy::Heightfield { origin_xz: [-8.0, -8.0], cell_size: 1.0, nx: 16, nz: 16, heights: vec![0.0; 256], restitution: 0.4, friction: 0.2 },
+        VfxCollisionStrategy::SdfSphere {
+            center: Vec3::new(0.0, 0.5, 0.0),
+            radius: 1.1,
+            restitution: 0.6,
+        },
+        VfxCollisionStrategy::SolidAabb {
+            min: Vec3::new(-3.0, -0.5, -3.0),
+            max: Vec3::new(3.0, 0.1, 3.0),
+            restitution: 0.45,
+        },
+        VfxCollisionStrategy::Heightfield {
+            origin_xz: [-8.0, -8.0],
+            cell_size: 1.0,
+            nx: 16,
+            nz: 16,
+            heights: vec![0.0; 256],
+            restitution: 0.4,
+            friction: 0.2,
+        },
     ];
     let mut col_events = Vec::with_capacity(64);
     let t_col = Instant::now();
     col_buf.step_with_collisions(1.0 / 60.0, &forces[..1], &colliders, 64, &mut col_events);
     let collision_10k_ms = t_col.elapsed().as_secs_f64() * 1000.0;
 
-    let curve = FloatCurve { keys: vec![(0.0, 0.1), (0.35, 1.0), (1.0, 0.0)] };
+    let curve = FloatCurve {
+        keys: vec![(0.0, 0.1), (0.35, 1.0), (1.0, 0.0)],
+    };
     let lut = curve.bake_lut64();
     let max_lut_err = (0..=200)
         .map(|i| {
@@ -383,7 +532,13 @@ pub fn run_vfx_benchmarks() -> Result<()> {
         for &(sys_name, copies) in systems {
             for k in 0..copies {
                 let pos = Vec3::new((k as f32 - 2.0) * 2.2, 1.0, 0.0);
-                let _ = c.spawn_system_at_location(sys_name, pos, 1.0, format!("{}_{}", sys_name, k), None);
+                let _ = c.spawn_system_at_location(
+                    sys_name,
+                    pos,
+                    1.0,
+                    format!("{}_{}", sys_name, k),
+                    None,
+                );
             }
         }
         if use_composition {
@@ -417,19 +572,37 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     };
 
     let fire_bench = run_scenario(
-        &[("NS_Fire_Campfire", 4), ("NS_Fire_Torch", 4), ("NS_Fire_BlueFlame", 2), ("NS_Fire_Brazier", 2)],
+        &[
+            ("NS_Fire_Campfire", 4),
+            ("NS_Fire_Torch", 4),
+            ("NS_Fire_BlueFlame", 2),
+            ("NS_Fire_Brazier", 2),
+        ],
         false,
     );
     let smoke_bench = run_scenario(
-        &[("NS_Smoke_Dense", 4), ("NS_Smoke_VolumetricFog", 3), ("NS_Smoke_FirePlume", 3)],
+        &[
+            ("NS_Smoke_Dense", 4),
+            ("NS_Smoke_VolumetricFog", 3),
+            ("NS_Smoke_FirePlume", 3),
+        ],
         false,
     );
     let explosion_bench = run_scenario(
-        &[("NS_Hit_Explosion", 3), ("NS_Hit_Shockwave", 3), ("NS_Fire_IncendiaryBlast", 2)],
+        &[
+            ("NS_Hit_Explosion", 3),
+            ("NS_Hit_Shockwave", 3),
+            ("NS_Fire_IncendiaryBlast", 2),
+        ],
         false,
     );
     let anime_bench = run_scenario(
-        &[("NS_Anime_Aura", 2), ("NS_Anime_MagicCircle", 2), ("NS_Anime_EnergyBeam", 2), ("NS_Anime_DimensionSlash", 2)],
+        &[
+            ("NS_Anime_Aura", 2),
+            ("NS_Anime_MagicCircle", 2),
+            ("NS_Anime_EnergyBeam", 2),
+            ("NS_Anime_DimensionSlash", 2),
+        ],
         true,
     );
     let urban_scene_bench = run_scenario(
@@ -448,7 +621,15 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     let mut scrub_cache = VfxSimulationCache::new(1.0 / 60.0, 120);
     let mut sbuf = SoaParticleBuffer::with_capacity(2_048);
     let mut srng = FastRng::new(42);
-    sbuf.spawn_burst(2_048, Vec3::ZERO, Vec3::ONE, Vec3::Y * 3.0, 3.0, 0.1, &mut srng);
+    sbuf.spawn_burst(
+        2_048,
+        Vec3::ZERO,
+        Vec3::ONE,
+        Vec3::Y * 3.0,
+        3.0,
+        0.1,
+        &mut srng,
+    );
     scrub_cache.bake_from_buffer(sbuf, &forces, 2.0);
     let t_scrub = Instant::now();
     let mut scrubbed_count = 0usize;
@@ -485,8 +666,14 @@ pub fn run_vfx_benchmarks() -> Result<()> {
         let _ = event_loop.run_app(&mut vk_vfx);
     }
     report.insert("gpu_name".into(), json!(vk_vfx.gpu_name));
-    report.insert("real_vulkan_gpu_particle_compute".into(), json!(vk_vfx.gpu_scaling));
-    report.insert("showcase_screenshot".into(), json!(vk_vfx.showcase_screenshot));
+    report.insert(
+        "real_vulkan_gpu_particle_compute".into(),
+        json!(vk_vfx.gpu_scaling),
+    );
+    report.insert(
+        "showcase_screenshot".into(),
+        json!(vk_vfx.showcase_screenshot),
+    );
 
     let json_str = serde_json::to_string_pretty(&serde_json::Value::Object(report))?;
     let out_path = std::path::Path::new("docs/benchmarks/mandato15b_vfx_bench.json");
@@ -498,8 +685,13 @@ pub fn run_vfx_benchmarks() -> Result<()> {
     let demo_pack = engine_render::niagara::skill_pack::build_demo_content_pack();
     let reg = engine_render::niagara::vfx_studio::VfxModuleRegistry::with_builtin_modules();
     let pack_json = demo_pack.to_json()?;
-    let _ = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(&pack_json, &reg)?;
-    let _ = std::fs::write("docs/benchmarks/mandato15b_demo_content_pack.json", &pack_json);
+    let _ = engine_render::niagara::skill_pack::ContentPackArchive::from_json_validated(
+        &pack_json, &reg,
+    )?;
+    let _ = std::fs::write(
+        "docs/benchmarks/mandato15b_demo_content_pack.json",
+        &pack_json,
+    );
     println!("{}", json_str);
     Ok(())
 }

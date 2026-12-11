@@ -70,7 +70,10 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             world.spawn(ent);
         }
         let dep_guid = if i > 0 {
-            vec![AssetGuid::deterministic("bench", &format!("asset_{:05}", i - 1))]
+            vec![AssetGuid::deterministic(
+                "bench",
+                &format!("asset_{:05}", i - 1),
+            )]
         } else {
             vec![]
         };
@@ -82,7 +85,11 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
             content_hash_hex: hash_hex,
             version: 1,
             estimated_memory_bytes: 4096 + (i as u64 * 16),
-            tags: vec![if i % 2 == 0 { "environment".into() } else { "character".into() }],
+            tags: vec![if i % 2 == 0 {
+                "environment".into()
+            } else {
+                "character".into()
+            }],
             dependencies: dep_guid,
             license: LicenseInfo::default(),
             package_id: None,
@@ -105,7 +112,11 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let t_dup = Instant::now();
     let dups = catalog.find_duplicate_content_hashes();
     let duplicate_detection_ms = t_dup.elapsed().as_secs_f64() * 1000.0;
-    ensure!(dups.len() == 500, "Expected 500 duplicate groups, got {}", dups.len());
+    ensure!(
+        dups.len() == 500,
+        "Expected 500 duplicate groups, got {}",
+        dups.len()
+    );
 
     let t_rename = Instant::now();
     let moved = catalog
@@ -113,7 +124,10 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
         .map_err(|e| anyhow::anyhow!(e))?;
     let repaired = catalog.repair_world_references(&mut world, &mut mats);
     let batch_rename_and_repair_ms = t_rename.elapsed().as_secs_f64() * 1000.0;
-    ensure!(moved.len() == 50 && repaired >= 50, "Expected 50 moved/repaired");
+    ensure!(
+        moved.len() == 50 && repaired >= 50,
+        "Expected 50 moved/repaired"
+    );
 
     // 2. Incremental DDC & multi-format cooking benchmark
     let ddc_dir = std::env::temp_dir().join(format!("rde_bench_ddc_{}", Uuid::new_v4()));
@@ -189,14 +203,22 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
     let mut prefab_world = World::new("PrefabBench");
     let t_spawn = Instant::now();
     for i in 0..100 {
-        let ids = compound.spawn_into_ex(&mut prefab_world, &lib, Vec3::new(i as f32 * 4.0, 0.0, 0.0), 0);
+        let ids = compound.spawn_into_ex(
+            &mut prefab_world,
+            &lib,
+            Vec3::new(i as f32 * 4.0, 0.0, 0.0),
+            0,
+        );
         ensure!(!ids.is_empty());
     }
     let spawn_100_nested_ms = t_spawn.elapsed().as_secs_f64() * 1000.0;
 
     let t_prop = Instant::now();
-    let (updated, preserved) =
-        compound.propagate_to_world(&mut prefab_world, &lib, ConflictPolicy::PreserveInstanceOverride);
+    let (updated, preserved) = compound.propagate_to_world(
+        &mut prefab_world,
+        &lib,
+        ConflictPolicy::PreserveInstanceOverride,
+    );
     let propagate_100_ms = t_prop.elapsed().as_secs_f64() * 1000.0;
 
     let report = json!({

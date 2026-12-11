@@ -5,8 +5,8 @@
 mod canvas;
 mod gallery;
 mod palette;
-pub use canvas::render_ui_tree_overlay;
 use canvas::draw_wysiwyg_canvas;
+pub use canvas::render_ui_tree_overlay;
 mod widgets;
 use widgets::{draw_anchor_picker_grid, draw_hierarchy_node};
 
@@ -107,7 +107,10 @@ pub(super) fn to_color32(c: UiColor, opacity: f32) -> Color32 {
 
 fn edit_ui_color(ui: &mut egui::Ui, label: &str, c: &mut UiColor) {
     ui.horizontal(|ui| {
-        ui.add_sized([88.0, 18.0], egui::Label::new(egui::RichText::new(label).small()));
+        ui.add_sized(
+            [88.0, 18.0],
+            egui::Label::new(egui::RichText::new(label).small()),
+        );
         let mut arr = c.to_array();
         if ui.color_edit_button_rgba_unmultiplied(&mut arr).changed() {
             *c = UiColor::from_array(arr);
@@ -205,13 +208,37 @@ pub(super) fn snap_val(v: f32, snap: f32) -> f32 {
 }
 
 /// Draws a filled rect with optional 2-tone vertical gradient.
-pub(super) fn paint_gradient_rect(painter: &egui::Painter, r: Rect, rad: f32, top: Color32, bottom: Option<Color32>) {
+pub(super) fn paint_gradient_rect(
+    painter: &egui::Painter,
+    r: Rect,
+    rad: f32,
+    top: Color32,
+    bottom: Option<Color32>,
+) {
     if let Some(bot) = bottom {
         let mid_y = r.center().y;
         let top_r = Rect::from_min_max(r.min, Pos2::new(r.right(), mid_y));
         let bot_r = Rect::from_min_max(Pos2::new(r.left(), mid_y), r.max);
-        painter.rect_filled(top_r, Rounding { nw: rad, ne: rad, sw: 0.0, se: 0.0 }, top);
-        painter.rect_filled(bot_r, Rounding { nw: 0.0, ne: 0.0, sw: rad, se: rad }, bot);
+        painter.rect_filled(
+            top_r,
+            Rounding {
+                nw: rad,
+                ne: rad,
+                sw: 0.0,
+                se: 0.0,
+            },
+            top,
+        );
+        painter.rect_filled(
+            bot_r,
+            Rounding {
+                nw: 0.0,
+                ne: 0.0,
+                sw: rad,
+                se: rad,
+            },
+            bot,
+        );
     } else {
         painter.rect_filled(r, rad, top);
     }
@@ -225,7 +252,11 @@ pub fn draw_ui_designer_window(
     show_overlay: &mut bool,
     ctx: &EngineContext,
 ) {
-    let fallback_root = tree.roots.first().copied().unwrap_or_else(|| tree.create_default_hud());
+    let fallback_root = tree
+        .roots
+        .first()
+        .copied()
+        .unwrap_or_else(|| tree.create_default_hud());
 
     // Advance live animation preview timer
     if state.anim_playing {
@@ -254,13 +285,25 @@ pub fn draw_ui_designer_window(
                     state.selected_widget = Some(new_id);
                 }
             } else {
-                let step = if state.grid_snap > 0.1 { state.grid_snap } else { 1.0 };
+                let step = if state.grid_snap > 0.1 {
+                    state.grid_snap
+                } else {
+                    1.0
+                };
                 let mut dx = 0.0;
                 let mut dy = 0.0;
-                if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) { dx -= step; }
-                if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) { dx += step; }
-                if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) { dy -= step; }
-                if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) { dy += step; }
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) {
+                    dx -= step;
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) {
+                    dx += step;
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                    dy -= step;
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                    dy += step;
+                }
                 if dx != 0.0 || dy != 0.0 {
                     if let Some(w) = tree.widgets.get_mut(&sel_id) {
                         if !w.style.locked {
@@ -983,4 +1026,3 @@ pub fn draw_ui_designer_window(
         );
     });
 }
-

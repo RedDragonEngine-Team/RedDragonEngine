@@ -76,7 +76,11 @@ impl EventBus {
         let mut channels = self.typed_channels.lock();
         let ch = channels
             .entry(TypeId::of::<E>())
-            .or_insert_with(|| Box::new(TypedChannel::<E> { events: Vec::with_capacity(16) }))
+            .or_insert_with(|| {
+                Box::new(TypedChannel::<E> {
+                    events: Vec::with_capacity(16),
+                })
+            })
             .as_any_mut()
             .downcast_mut::<TypedChannel<E>>()
             .expect("TypeId mismatch in EventBus::publish_typed");

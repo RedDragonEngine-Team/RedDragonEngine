@@ -40,7 +40,12 @@ pub struct Terrain {
 }
 
 impl Terrain {
-    pub fn new(name: impl Into<String>, width_verts: usize, depth_verts: usize, cell_size: f32) -> Self {
+    pub fn new(
+        name: impl Into<String>,
+        width_verts: usize,
+        depth_verts: usize,
+        cell_size: f32,
+    ) -> Self {
         let w = width_verts.max(2);
         let d = depth_verts.max(2);
         Self {
@@ -70,7 +75,14 @@ impl Terrain {
     }
 
     /// Apply a terrain brush centered at world `(wx, wz)` with `radius` and `strength`.
-    pub fn apply_brush(&mut self, brush: TerrainBrush, wx: f32, wz: f32, radius: f32, strength: f32) {
+    pub fn apply_brush(
+        &mut self,
+        brush: TerrainBrush,
+        wx: f32,
+        wz: f32,
+        radius: f32,
+        strength: f32,
+    ) {
         let r2 = (radius * radius).max(1e-4);
         let snapshot = self.heights.clone();
 
@@ -90,10 +102,13 @@ impl Terrain {
                 match brush {
                     TerrainBrush::Raise => self.heights[i] += strength * smooth_f,
                     TerrainBrush::Lower => self.heights[i] -= strength * smooth_f,
-                    TerrainBrush::Extrude => self.heights[i] += strength * if falloff > 0.25 { 1.0 } else { smooth_f },
+                    TerrainBrush::Extrude => {
+                        self.heights[i] += strength * if falloff > 0.25 { 1.0 } else { smooth_f }
+                    }
                     TerrainBrush::Flatten { target_height } => {
                         let target = target_height as f32 / 1000.0;
-                        self.heights[i] = self.heights[i] + (target - self.heights[i]) * (strength * smooth_f).clamp(0.0, 1.0);
+                        self.heights[i] = self.heights[i]
+                            + (target - self.heights[i]) * (strength * smooth_f).clamp(0.0, 1.0);
                     }
                     TerrainBrush::Smooth => {
                         let mut sum = 0.0;
@@ -102,7 +117,11 @@ impl Terrain {
                             for ox in -1i32..=1 {
                                 let nx = x as i32 + ox;
                                 let nz = z as i32 + oz;
-                                if nx >= 0 && nx < self.width_verts as i32 && nz >= 0 && nz < self.depth_verts as i32 {
+                                if nx >= 0
+                                    && nx < self.width_verts as i32
+                                    && nz >= 0
+                                    && nz < self.depth_verts as i32
+                                {
                                     sum += snapshot[nz as usize * self.width_verts + nx as usize];
                                     cnt += 1.0;
                                 }
@@ -110,7 +129,8 @@ impl Terrain {
                         }
                         if cnt > 0.0 {
                             let avg = sum / cnt;
-                            self.heights[i] += (avg - self.heights[i]) * (strength * smooth_f).clamp(0.0, 1.0);
+                            self.heights[i] +=
+                                (avg - self.heights[i]) * (strength * smooth_f).clamp(0.0, 1.0);
                         }
                     }
                 }
@@ -119,7 +139,14 @@ impl Terrain {
     }
 
     /// Scatter trees, grass, or rocks procedurally over the terrain.
-    pub fn scatter_foliage(&mut self, kind: &str, count: usize, min_scale: f32, max_scale: f32, seed: u64) {
+    pub fn scatter_foliage(
+        &mut self,
+        kind: &str,
+        count: usize,
+        min_scale: f32,
+        max_scale: f32,
+        seed: u64,
+    ) {
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
         for _ in 0..count {
             let gx = rng.gen_range(0..self.width_verts);
@@ -199,9 +226,21 @@ mod tests {
     fn test_terrain_sculpt_and_sample_height() {
         let mut t = Terrain::new("TestHill", 20, 20, 1.0);
         t.apply_brush(TerrainBrush::Raise, 0.0, 0.0, 4.0, 2.0);
-        assert!(t.sample_height(0.0, 0.0) > 1.0, "Raise brush should elevate center");
-        t.apply_brush(TerrainBrush::Flatten { target_height: 0 }, 0.0, 0.0, 6.0, 1.0);
-        assert!(t.sample_height(0.0, 0.0).abs() < 0.25, "Flatten brush should return center near 0");
+        assert!(
+            t.sample_height(0.0, 0.0) > 1.0,
+            "Raise brush should elevate center"
+        );
+        t.apply_brush(
+            TerrainBrush::Flatten { target_height: 0 },
+            0.0,
+            0.0,
+            6.0,
+            1.0,
+        );
+        assert!(
+            t.sample_height(0.0, 0.0).abs() < 0.25,
+            "Flatten brush should return center near 0"
+        );
     }
 
     #[test]
@@ -214,8 +253,9 @@ mod tests {
         assert_eq!([center.x, center.z], [420.5, -179.5]);
         assert_eq!(terrain.sample_height(center.x, center.z), 12.5);
         let mesh = terrain.to_mesh();
-        assert!(mesh.vertices.iter().any(|vertex| {
-            vertex.position[0] == center.x && vertex.position[2] == center.z
-        }));
+        assert!(mesh
+            .vertices
+            .iter()
+            .any(|vertex| { vertex.position[0] == center.x && vertex.position[2] == center.z }));
     }
 }

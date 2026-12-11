@@ -148,7 +148,11 @@ impl ArticulatedRagdoll {
             (RagdollNodeId::Spine, RagdollNodeId::RightShoulder, 0.0),
             (RagdollNodeId::RightShoulder, RagdollNodeId::RightElbow, 0.0),
             (RagdollNodeId::RightElbow, RagdollNodeId::RightHand, 0.0),
-            (RagdollNodeId::LeftShoulder, RagdollNodeId::RightShoulder, 0.001),
+            (
+                RagdollNodeId::LeftShoulder,
+                RagdollNodeId::RightShoulder,
+                0.001,
+            ),
             (RagdollNodeId::Pelvis, RagdollNodeId::LeftHip, 0.0),
             (RagdollNodeId::LeftHip, RagdollNodeId::LeftKnee, 0.0),
             (RagdollNodeId::LeftKnee, RagdollNodeId::LeftFoot, 0.0),
@@ -249,12 +253,14 @@ impl ArticulatedRagdoll {
                 RagdollNodeId::LeftHand,
                 RagdollNodeId::Spine,
             ],
-            RagdollNodeId::RightShoulder | RagdollNodeId::RightElbow | RagdollNodeId::RightHand => &[
-                RagdollNodeId::RightShoulder,
-                RagdollNodeId::RightElbow,
-                RagdollNodeId::RightHand,
-                RagdollNodeId::Spine,
-            ],
+            RagdollNodeId::RightShoulder | RagdollNodeId::RightElbow | RagdollNodeId::RightHand => {
+                &[
+                    RagdollNodeId::RightShoulder,
+                    RagdollNodeId::RightElbow,
+                    RagdollNodeId::RightHand,
+                    RagdollNodeId::Spine,
+                ]
+            }
             RagdollNodeId::Head | RagdollNodeId::Spine => &[
                 RagdollNodeId::Spine,
                 RagdollNodeId::Head,
@@ -265,7 +271,11 @@ impl ArticulatedRagdoll {
         };
         for &id in affected {
             let p = &mut self.nodes[id as usize];
-            p.ragdoll_weight = p.ragdoll_weight.max(if id == RagdollNodeId::Spine { w * 0.45 } else { w });
+            p.ragdoll_weight = p.ragdoll_weight.max(if id == RagdollNodeId::Spine {
+                w * 0.45
+            } else {
+                w
+            });
             p.motor_stiffness = 0.42;
         }
         self.apply_localized_impulse(hit_node, impulse_n_s, dt);
@@ -283,7 +293,8 @@ impl ArticulatedRagdoll {
         let torso_dv = impulse_n_s * (0.35 * self.nodes[RagdollNodeId::Spine as usize].inv_mass);
         self.nodes[RagdollNodeId::Spine as usize].prev_pos -= torso_dv * step_dt;
         if self.state == RagdollState::FullRagdoll {
-            let pelvis_dv = impulse_n_s * (0.28 * self.nodes[RagdollNodeId::Pelvis as usize].inv_mass);
+            let pelvis_dv =
+                impulse_n_s * (0.28 * self.nodes[RagdollNodeId::Pelvis as usize].inv_mass);
             self.nodes[RagdollNodeId::Pelvis as usize].prev_pos -= pelvis_dv * step_dt;
         }
     }
@@ -342,7 +353,10 @@ impl ArticulatedRagdoll {
         let dt_c = dt.clamp(1.0 / 240.0, 0.05);
 
         // Smooth pose-matched Get-Up interpolation (RecoveringSupine / RecoveringProne)
-        if matches!(self.state, RagdollState::RecoveringSupine | RagdollState::RecoveringProne) {
+        if matches!(
+            self.state,
+            RagdollState::RecoveringSupine | RagdollState::RecoveringProne
+        ) {
             self.recovery_elapsed_s += dt_c;
             let u = (self.recovery_elapsed_s / self.recovery_duration_s.max(0.1)).clamp(0.0, 1.0);
             let smooth = u * u * (3.0 - 2.0 * u);
@@ -410,14 +424,16 @@ impl ArticulatedRagdoll {
                     n.prev_pos = animated_targets[i];
                     continue;
                 }
-                let vel = ((n.pos - n.prev_pos) / sub_dt).clamp(Vec3::splat(-28.0), Vec3::splat(28.0));
+                let vel =
+                    ((n.pos - n.prev_pos) / sub_dt).clamp(Vec3::splat(-28.0), Vec3::splat(28.0));
                 let damped_vel = vel * (1.0 - 1.8 * sub_dt).clamp(0.0, 1.0);
                 n.prev_pos = n.pos;
                 let mut next = n.pos + damped_vel * sub_dt;
                 next.y -= STANDARD_GRAVITY_M_S2 * sub_dt * sub_dt * n.ragdoll_weight;
 
                 if n.motor_stiffness > 0.001 {
-                    let pull = (animated_targets[i] - next) * (n.motor_stiffness * 14.0 * sub_dt).clamp(0.0, 0.65);
+                    let pull = (animated_targets[i] - next)
+                        * (n.motor_stiffness * 14.0 * sub_dt).clamp(0.0, 0.65);
                     next += pull;
                 }
                 n.pos = next;
@@ -474,7 +490,9 @@ impl ArticulatedRagdoll {
                 - self.nodes[RagdollNodeId::Pelvis as usize].prev_pos)
                 .length()
                 / (dt_c / substeps as f32).max(1e-4);
-            if pelvis_speed < 0.55 && (self.nodes[RagdollNodeId::Pelvis as usize].pos.y - floor_y) < 0.45 {
+            if pelvis_speed < 0.55
+                && (self.nodes[RagdollNodeId::Pelvis as usize].pos.y - floor_y) < 0.45
+            {
                 self.settle_timer_s += dt_c;
                 if self.settle_timer_s >= 0.45 {
                     let (posture, root_pos, root_yaw) = self.classify_resting_posture(floor_y);
@@ -516,7 +534,9 @@ impl ArticulatedRagdoll {
             return Quat::IDENTITY;
         }
         let delta = Quat::from_rotation_arc(anim_dir, rag_dir);
-        Quat::IDENTITY.slerp(delta, weight.clamp(0.0, 1.0)).normalize()
+        Quat::IDENTITY
+            .slerp(delta, weight.clamp(0.0, 1.0))
+            .normalize()
     }
 }
 
@@ -527,7 +547,8 @@ mod tests {
     #[test]
     fn full_ragdoll_preserves_bone_lengths_collides_with_floor_and_recovers_without_teleport() {
         let mut rag = ArticulatedRagdoll::new_humanoid(Vec3::new(2.0, 0.0, -1.0), 1.80);
-        let initial_targets: [Vec3; RagdollNodeId::COUNT] = std::array::from_fn(|i| rag.nodes[i].pos);
+        let initial_targets: [Vec3; RagdollNodeId::COUNT] =
+            std::array::from_fn(|i| rag.nodes[i].pos);
         let spine_len_0 = rag.nodes[RagdollNodeId::Pelvis as usize]
             .pos
             .distance(rag.nodes[RagdollNodeId::Spine as usize].pos);
@@ -566,7 +587,10 @@ mod tests {
                 pre_recovery_pelvis = solved[RagdollNodeId::Pelvis as usize];
             }
             if prev_state == RagdollState::FullRagdoll
-                && matches!(rag.state, RagdollState::RecoveringSupine | RagdollState::RecoveringProne)
+                && matches!(
+                    rag.state,
+                    RagdollState::RecoveringSupine | RagdollState::RecoveringProne
+                )
             {
                 entered_recovery = true;
                 // Zero-teleport assertion on first recovery frame
@@ -579,7 +603,10 @@ mod tests {
                 );
             }
         }
-        assert!(entered_recovery, "Ragdoll should automatically classify posture and enter get-up");
+        assert!(
+            entered_recovery,
+            "Ragdoll should automatically classify posture and enter get-up"
+        );
     }
 
     #[test]
@@ -594,8 +621,20 @@ mod tests {
         );
         assert_eq!(rag.state, RagdollState::PartialRagdoll);
         let solved = rag.step(&targets, 0.0, None, None, 1.0 / 60.0);
-        assert!(solved[RagdollNodeId::LeftHand as usize].distance(targets[RagdollNodeId::LeftHand as usize]) > 0.01);
-        assert!(solved[RagdollNodeId::LeftFoot as usize].distance(targets[RagdollNodeId::LeftFoot as usize]) < 1e-5);
-        assert!(solved[RagdollNodeId::RightFoot as usize].distance(targets[RagdollNodeId::RightFoot as usize]) < 1e-5);
+        assert!(
+            solved[RagdollNodeId::LeftHand as usize]
+                .distance(targets[RagdollNodeId::LeftHand as usize])
+                > 0.01
+        );
+        assert!(
+            solved[RagdollNodeId::LeftFoot as usize]
+                .distance(targets[RagdollNodeId::LeftFoot as usize])
+                < 1e-5
+        );
+        assert!(
+            solved[RagdollNodeId::RightFoot as usize]
+                .distance(targets[RagdollNodeId::RightFoot as usize])
+                < 1e-5
+        );
     }
 }

@@ -110,12 +110,21 @@ impl Default for NiagaraEditorState {
 
 impl EditorApp {
     fn niagara_preview_duration(&self) -> f32 {
-        self.niagara.vfx.library.get(&self.active_niagara_system)
+        self.niagara
+            .vfx
+            .library
+            .get(&self.active_niagara_system)
             .map_or(1.0, |system| system.duration.max(1.0 / 60.0))
     }
 
     pub(crate) fn push_vfx_undo_snapshot(&mut self) {
-        if let Some(cur) = self.niagara.vfx.library.get(&self.active_niagara_system).cloned() {
+        if let Some(cur) = self
+            .niagara
+            .vfx
+            .library
+            .get(&self.active_niagara_system)
+            .cloned()
+        {
             if self.niagara_ui.undo_stack.len() >= 32 {
                 self.niagara_ui.undo_stack.remove(0);
             }
@@ -125,7 +134,13 @@ impl EditorApp {
     }
 
     pub(crate) fn sync_simple_controls_from_active(&mut self) {
-        if let Some(sys) = self.niagara.vfx.library.get(&self.active_niagara_system).cloned() {
+        if let Some(sys) = self
+            .niagara
+            .vfx
+            .library
+            .get(&self.active_niagara_system)
+            .cloned()
+        {
             self.niagara_ui.simple_controls.duration_s = sys.duration;
             self.niagara_ui.simple_controls.intensity = sys.default_params.intensity;
             self.niagara_ui.simple_controls.color = sys.default_params.color;
@@ -138,34 +153,49 @@ impl EditorApp {
     }
 
     fn save_active_vfx_envelope_to_disk(&mut self) {
-        let Some(sys) = self.niagara.vfx.library.get(&self.active_niagara_system).cloned() else {
+        let Some(sys) = self
+            .niagara
+            .vfx
+            .library
+            .get(&self.active_niagara_system)
+            .cloned()
+        else {
             return;
         };
         let dir = self.current_project.content_dir().join("Particles");
         let _ = std::fs::create_dir_all(&dir);
         let sys_name = sys.name.clone();
-        let (asset_id, path) = self.niagara.vfx.project_system_source(&sys_name)
+        let (asset_id, path) = self
+            .niagara
+            .vfx
+            .project_system_source(&sys_name)
             .map(|(id, path)| (id.to_owned(), path.to_owned()))
             .unwrap_or_else(|| (sys_name.clone(), dir.join(format!("{sys_name}.vfx.json"))));
         let env = VfxVersionedEnvelope::wrap("NiagaraSystemAsset", asset_id, sys);
         if let Ok(txt) = env.to_pretty_json() {
             if std::fs::write(&path, txt).is_ok() {
-                self.show_toast(format!("💾 Salvato '{}' in {:?}", self.active_niagara_system, path));
+                self.show_toast(format!(
+                    "💾 Salvato '{}' in {:?}",
+                    self.active_niagara_system, path
+                ));
             }
         }
     }
 
     fn hot_reload_active_vfx_from_disk(&mut self) {
-        let path = self.niagara.vfx.project_system_source(&self.active_niagara_system)
+        let path = self
+            .niagara
+            .vfx
+            .project_system_source(&self.active_niagara_system)
             .map(|(_, path)| path.to_owned())
-            .unwrap_or_else(|| self
-            .current_project
-            .content_dir()
-            .join("Particles")
-            .join(format!("{}.vfx.json", self.active_niagara_system)));
+            .unwrap_or_else(|| {
+                self.current_project
+                    .content_dir()
+                    .join("Particles")
+                    .join(format!("{}.vfx.json", self.active_niagara_system))
+            });
         if let Ok(txt) = std::fs::read_to_string(&path) {
-            if let Ok(env) =
-                serde_json::from_str::<VfxVersionedEnvelope<NiagaraSystemAsset>>(&txt)
+            if let Ok(env) = serde_json::from_str::<VfxVersionedEnvelope<NiagaraSystemAsset>>(&txt)
             {
                 self.push_vfx_undo_snapshot();
                 self.niagara
@@ -178,7 +208,9 @@ impl EditorApp {
                 return;
             }
         }
-        self.show_toast("Nessun file .vfx.json trovato su disco per questo preset (usa 💾 Save VFX)");
+        self.show_toast(
+            "Nessun file .vfx.json trovato su disco per questo preset (usa 💾 Save VFX)",
+        );
     }
 
     /// Renders the unified **Simple + Advanced VFX Editor** inside its docked UE5 Document Tab.
@@ -189,7 +221,11 @@ impl EditorApp {
             names
         };
         if self.active_niagara_system.is_empty()
-            || !self.niagara.vfx.library.contains_key(&self.active_niagara_system)
+            || !self
+                .niagara
+                .vfx
+                .library
+                .contains_key(&self.active_niagara_system)
         {
             if let Some(first) = sys_names.first() {
                 self.active_niagara_system = first.clone();
@@ -212,41 +248,60 @@ impl EditorApp {
             // Simple vs Advanced Mode Switcher (§5)
             let is_simple = self.niagara_ui.mode == VfxEditorMode::Simple;
             if ui
-                .add(egui::Button::new("✨ Modalità Semplice").fill(if is_simple {
-                    theme::UE5_ACCENT
-                } else {
-                    theme::UE5_HEADER
-                }))
+                .add(
+                    egui::Button::new("✨ Modalità Semplice").fill(if is_simple {
+                        theme::UE5_ACCENT
+                    } else {
+                        theme::UE5_HEADER
+                    }),
+                )
                 .clicked()
             {
                 self.niagara_ui.mode = VfxEditorMode::Simple;
             }
             if ui
-                .add(egui::Button::new("🕸 Modalità Avanzata").fill(if !is_simple {
-                    theme::UE5_ACCENT
-                } else {
-                    theme::UE5_HEADER
-                }))
+                .add(
+                    egui::Button::new("🕸 Modalità Avanzata").fill(if !is_simple {
+                        theme::UE5_ACCENT
+                    } else {
+                        theme::UE5_HEADER
+                    }),
+                )
                 .clicked()
             {
                 self.niagara_ui.mode = VfxEditorMode::Advanced;
             }
 
             ui.separator();
-            if ui.button("💾 Save VFX").on_hover_text("Salva envelope versionato .vfx.json").clicked() {
+            if ui
+                .button("💾 Save VFX")
+                .on_hover_text("Salva envelope versionato .vfx.json")
+                .clicked()
+            {
                 self.save_active_vfx_envelope_to_disk();
             }
-            if ui.button("🔄 Hot-Reload").on_hover_text("Ricarica a caldo .vfx.json da disco").clicked() {
+            if ui
+                .button("🔄 Hot-Reload")
+                .on_hover_text("Ricarica a caldo .vfx.json da disco")
+                .clicked()
+            {
                 self.hot_reload_active_vfx_from_disk();
             }
             if ui
-                .add_enabled(!self.niagara_ui.undo_stack.is_empty(), egui::Button::new("↩"))
+                .add_enabled(
+                    !self.niagara_ui.undo_stack.is_empty(),
+                    egui::Button::new("↩"),
+                )
                 .on_hover_text("Undo VFX")
                 .clicked()
             {
                 if let Some(prev) = self.niagara_ui.undo_stack.pop() {
-                    if let Some(cur) =
-                        self.niagara.vfx.library.get(&self.active_niagara_system).cloned()
+                    if let Some(cur) = self
+                        .niagara
+                        .vfx
+                        .library
+                        .get(&self.active_niagara_system)
+                        .cloned()
                     {
                         self.niagara_ui.redo_stack.push(cur);
                     }
@@ -258,13 +313,20 @@ impl EditorApp {
                 }
             }
             if ui
-                .add_enabled(!self.niagara_ui.redo_stack.is_empty(), egui::Button::new("↪"))
+                .add_enabled(
+                    !self.niagara_ui.redo_stack.is_empty(),
+                    egui::Button::new("↪"),
+                )
                 .on_hover_text("Redo VFX")
                 .clicked()
             {
                 if let Some(next) = self.niagara_ui.redo_stack.pop() {
-                    if let Some(cur) =
-                        self.niagara.vfx.library.get(&self.active_niagara_system).cloned()
+                    if let Some(cur) = self
+                        .niagara
+                        .vfx
+                        .library
+                        .get(&self.active_niagara_system)
+                        .cloned()
                     {
                         self.niagara_ui.undo_stack.push(cur);
                     }
@@ -275,7 +337,10 @@ impl EditorApp {
                     self.sync_simple_controls_from_active();
                 }
             }
-            if ui.add(egui::Button::new("+ New").fill(theme::UE5_ADD_GREEN)).clicked() {
+            if ui
+                .add(egui::Button::new("+ New").fill(theme::UE5_ADD_GREEN))
+                .clicked()
+            {
                 self.niagara_ui.show_wizard = true;
             }
 
@@ -324,7 +389,11 @@ impl EditorApp {
                 ScalabilityTier::High,
                 ScalabilityTier::Ultra,
             ] {
-                ui.selectable_value(&mut self.niagara.vfx.scalability, tier, format!("{:?}", tier));
+                ui.selectable_value(
+                    &mut self.niagara.vfx.scalability,
+                    tier,
+                    format!("{:?}", tier),
+                );
             }
         });
         ui.separator();

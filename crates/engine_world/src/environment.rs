@@ -159,7 +159,10 @@ impl WeatherState {
             humidity: mix(self.humidity, other.humidity),
             pressure_hpa: mix(self.pressure_hpa, other.pressure_hpa),
             wind_speed_mps: mix(self.wind_speed_mps, other.wind_speed_mps),
-            wind_direction: self.wind_direction.lerp(other.wind_direction, a).normalize_or_zero(),
+            wind_direction: self
+                .wind_direction
+                .lerp(other.wind_direction, a)
+                .normalize_or_zero(),
             gust_intensity: mix(self.gust_intensity, other.gust_intensity),
         }
     }
@@ -445,8 +448,10 @@ impl EnvironmentEngine {
             + self.global_weather.gust_intensity
                 * 0.5
                 * (self.elapsed_s * 1.7 + pos.x * 0.07 + pos.z * 0.05).sin();
-        let mut wind =
-            self.global_weather.wind_direction * self.global_weather.wind_speed_mps * alt_factor * gust;
+        let mut wind = self.global_weather.wind_direction
+            * self.global_weather.wind_speed_mps
+            * alt_factor
+            * gust;
 
         for v in &self.vortices {
             let rel = pos - v.center;

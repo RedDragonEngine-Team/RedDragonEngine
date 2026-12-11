@@ -113,7 +113,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
             _ => None,
         };
         if let Some(kind) = two {
-            tokens.push(Token { kind, line, col: start_col });
+            tokens.push(Token {
+                kind,
+                line,
+                col: start_col,
+            });
             i += 2;
             col += 2;
             continue;
@@ -137,7 +141,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
             _ => None,
         };
         if let Some(kind) = one {
-            tokens.push(Token { kind, line, col: start_col });
+            tokens.push(Token {
+                kind,
+                line,
+                col: start_col,
+            });
             i += 1;
             col += 1;
             continue;
@@ -167,7 +175,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
             }
             i += 1;
             col += 1;
-            tokens.push(Token { kind: TokenKind::Str(s), line, col: start_col });
+            tokens.push(Token {
+                kind: TokenKind::Str(s),
+                line,
+                col: start_col,
+            });
             continue;
         }
         if c.is_ascii_digit() {
@@ -185,7 +197,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
                 column: start_col,
                 message: format!("Invalid number literal '{num}'"),
             })?;
-            tokens.push(Token { kind: TokenKind::Number(parsed), line, col: start_col });
+            tokens.push(Token {
+                kind: TokenKind::Number(parsed),
+                line,
+                col: start_col,
+            });
             continue;
         }
         if c.is_ascii_alphabetic() || c == '_' {
@@ -209,7 +225,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
                 "false" => TokenKind::False,
                 _ => TokenKind::Ident(id),
             };
-            tokens.push(Token { kind, line, col: start_col });
+            tokens.push(Token {
+                kind,
+                line,
+                col: start_col,
+            });
             continue;
         }
         return Err(ScriptDiagnostic {
@@ -218,7 +238,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ScriptDiagnostic> {
             message: format!("Unexpected character '{c}'"),
         });
     }
-    tokens.push(Token { kind: TokenKind::Eof, line, col });
+    tokens.push(Token {
+        kind: TokenKind::Eof,
+        line,
+        col,
+    });
     Ok(tokens)
 }
 
@@ -228,9 +252,19 @@ enum Expr {
     Bool(bool),
     Str(String),
     Var(String),
-    Unary { op: UnaryOp, rhs: Box<Expr> },
-    Binary { op: BinOp, lhs: Box<Expr>, rhs: Box<Expr> },
-    Call { callee: String, args: Vec<Expr> },
+    Unary {
+        op: UnaryOp,
+        rhs: Box<Expr>,
+    },
+    Binary {
+        op: BinOp,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+    },
+    Call {
+        callee: String,
+        args: Vec<Expr>,
+    },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -258,11 +292,29 @@ enum BinOp {
 
 #[derive(Debug, Clone)]
 enum Stmt {
-    Let { name: String, value: Expr },
-    Assign { name: String, value: Expr },
-    If { cond: Expr, then_body: Vec<Stmt>, else_body: Vec<Stmt> },
-    While { cond: Expr, body: Vec<Stmt> },
-    ForRange { var: String, start: Expr, end: Expr, body: Vec<Stmt> },
+    Let {
+        name: String,
+        value: Expr,
+    },
+    Assign {
+        name: String,
+        value: Expr,
+    },
+    If {
+        cond: Expr,
+        then_body: Vec<Stmt>,
+        else_body: Vec<Stmt>,
+    },
+    While {
+        cond: Expr,
+        body: Vec<Stmt>,
+    },
+    ForRange {
+        var: String,
+        start: Expr,
+        end: Expr,
+        body: Vec<Stmt>,
+    },
     Return(Option<Expr>),
     Expr(Expr),
 }
@@ -288,7 +340,9 @@ struct Parser {
 
 impl Parser {
     fn peek(&self) -> &Token {
-        self.tokens.get(self.pos).unwrap_or_else(|| self.tokens.last().unwrap())
+        self.tokens
+            .get(self.pos)
+            .unwrap_or_else(|| self.tokens.last().unwrap())
     }
     fn advance(&mut self) -> Token {
         let t = self.peek().clone();
@@ -387,7 +441,11 @@ impl Parser {
                 } else {
                     Vec::new()
                 };
-                Ok(Stmt::If { cond, then_body, else_body })
+                Ok(Stmt::If {
+                    cond,
+                    then_body,
+                    else_body,
+                })
             }
             TokenKind::While => {
                 self.advance();
@@ -403,11 +461,19 @@ impl Parser {
                 self.expect(TokenKind::DotDot, "'..'")?;
                 let end = self.parse_expr()?;
                 let body = self.parse_block()?;
-                Ok(Stmt::ForRange { var, start, end, body })
+                Ok(Stmt::ForRange {
+                    var,
+                    start,
+                    end,
+                    body,
+                })
             }
             TokenKind::Return => {
                 self.advance();
-                let val = if matches!(self.peek().kind, TokenKind::Semi | TokenKind::RBrace | TokenKind::Eof) {
+                let val = if matches!(
+                    self.peek().kind,
+                    TokenKind::Semi | TokenKind::RBrace | TokenKind::Eof
+                ) {
                     None
                 } else {
                     Some(self.parse_expr()?)
@@ -415,7 +481,12 @@ impl Parser {
                 let _ = self.consume_optional_semi();
                 Ok(Stmt::Return(val))
             }
-            TokenKind::Ident(name) if self.tokens.get(self.pos + 1).is_some_and(|t| t.kind == TokenKind::Eq) => {
+            TokenKind::Ident(name)
+                if self
+                    .tokens
+                    .get(self.pos + 1)
+                    .is_some_and(|t| t.kind == TokenKind::Eq) =>
+            {
                 self.advance();
                 self.advance();
                 let value = self.parse_expr()?;
@@ -446,7 +517,11 @@ impl Parser {
         let mut lhs = self.parse_and()?;
         while self.peek().kind == TokenKind::OrOr {
             self.advance();
-            lhs = Expr::Binary { op: BinOp::Or, lhs: Box::new(lhs), rhs: Box::new(self.parse_and()?) };
+            lhs = Expr::Binary {
+                op: BinOp::Or,
+                lhs: Box::new(lhs),
+                rhs: Box::new(self.parse_and()?),
+            };
         }
         Ok(lhs)
     }
@@ -454,7 +529,11 @@ impl Parser {
         let mut lhs = self.parse_cmp()?;
         while self.peek().kind == TokenKind::AndAnd {
             self.advance();
-            lhs = Expr::Binary { op: BinOp::And, lhs: Box::new(lhs), rhs: Box::new(self.parse_cmp()?) };
+            lhs = Expr::Binary {
+                op: BinOp::And,
+                lhs: Box::new(lhs),
+                rhs: Box::new(self.parse_cmp()?),
+            };
         }
         Ok(lhs)
     }
@@ -471,7 +550,11 @@ impl Parser {
                 _ => break,
             };
             self.advance();
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(self.parse_add()?) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(self.parse_add()?),
+            };
         }
         Ok(lhs)
     }
@@ -484,7 +567,11 @@ impl Parser {
                 _ => break,
             };
             self.advance();
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(self.parse_mul()?) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(self.parse_mul()?),
+            };
         }
         Ok(lhs)
     }
@@ -498,7 +585,11 @@ impl Parser {
                 _ => break,
             };
             self.advance();
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(self.parse_unary()?) };
+            lhs = Expr::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(self.parse_unary()?),
+            };
         }
         Ok(lhs)
     }
@@ -506,11 +597,17 @@ impl Parser {
         match self.peek().kind {
             TokenKind::Minus => {
                 self.advance();
-                Ok(Expr::Unary { op: UnaryOp::Neg, rhs: Box::new(self.parse_unary()?) })
+                Ok(Expr::Unary {
+                    op: UnaryOp::Neg,
+                    rhs: Box::new(self.parse_unary()?),
+                })
             }
             TokenKind::Bang => {
                 self.advance();
-                Ok(Expr::Unary { op: UnaryOp::Not, rhs: Box::new(self.parse_unary()?) })
+                Ok(Expr::Unary {
+                    op: UnaryOp::Not,
+                    rhs: Box::new(self.parse_unary()?),
+                })
             }
             _ => self.parse_primary(),
         }
@@ -566,7 +663,8 @@ fn truthy(v: &Value) -> bool {
 }
 
 fn as_num(v: &Value) -> f64 {
-    v.as_f64().unwrap_or_else(|| if truthy(v) { 1.0 } else { 0.0 })
+    v.as_f64()
+        .unwrap_or_else(|| if truthy(v) { 1.0 } else { 0.0 })
 }
 
 struct ExecEnv<'a> {
@@ -597,7 +695,11 @@ impl DragonScriptProgram {
     pub fn to_blueprint_graph(&self, name: impl Into<String>) -> BlueprintGraph {
         let mut bp = BlueprintGraph::new(name);
         for stmt in &self.top_level {
-            if let Stmt::Let { name: var_name, value } = stmt {
+            if let Stmt::Let {
+                name: var_name,
+                value,
+            } = stmt
+            {
                 let (pin_ty, default_val) = match value {
                     Expr::Bool(b) => (crate::PinType::Bool, json!(*b)),
                     Expr::Num(n) => (crate::PinType::Float, json!(*n)),
@@ -619,7 +721,9 @@ impl DragonScriptProgram {
             let ev_kind = match ev_name.as_str() {
                 "BeginPlay" => BlueprintNodeKind::EventBeginPlay,
                 "Tick" => BlueprintNodeKind::EventTick,
-                other => BlueprintNodeKind::EventCustom { event_name: other.to_string() },
+                other => BlueprintNodeKind::EventCustom {
+                    event_name: other.to_string(),
+                },
             };
             let ev_node = bp.add_node(format!("Event {ev_name}"), [40.0, y], ev_kind);
             let mut prev = ev_node;
@@ -633,18 +737,23 @@ impl DragonScriptProgram {
                                     let set_id = bp.add_node(
                                         format!("Set {vname}"),
                                         [x, y],
-                                        BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                        BlueprintNodeKind::SetVariable {
+                                            name: vname.clone(),
+                                        },
                                     );
                                     bp.connect(prev, "exec_out", set_id, "exec_in");
                                     if let Some(val_expr) = args.get(1) {
                                         let c_kind = match val_expr {
                                             Expr::Bool(b) => Some(BlueprintNodeKind::ConstBool(*b)),
                                             Expr::Num(n) => Some(BlueprintNodeKind::ConstFloat(*n)),
-                                            Expr::Str(s) => Some(BlueprintNodeKind::ConstString(s.clone())),
+                                            Expr::Str(s) => {
+                                                Some(BlueprintNodeKind::ConstString(s.clone()))
+                                            }
                                             _ => None,
                                         };
                                         if let Some(ck) = c_kind {
-                                            let cid = bp.add_node("Value", [x - 40.0, y + 95.0], ck);
+                                            let cid =
+                                                bp.add_node("Value", [x - 40.0, y + 95.0], ck);
                                             bp.connect(cid, "value", set_id, "value");
                                         }
                                     }
@@ -657,7 +766,11 @@ impl DragonScriptProgram {
                                     Some(Expr::Str(s)) => s.clone(),
                                     _ => "DragonScript Log".into(),
                                 };
-                                let log_id = bp.add_node("Print Log", [x, y], BlueprintNodeKind::PrintLog { message: msg });
+                                let log_id = bp.add_node(
+                                    "Print Log",
+                                    [x, y],
+                                    BlueprintNodeKind::PrintLog { message: msg },
+                                );
                                 bp.connect(prev, "exec_out", log_id, "exec_in");
                                 prev = log_id;
                                 x += 230.0;
@@ -667,9 +780,18 @@ impl DragonScriptProgram {
                                     Some(Expr::Str(s)) => s.clone(),
                                     _ => "DS_Actor".into(),
                                 };
-                                let px = match args.get(1) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
-                                let py = match args.get(2) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
-                                let pz = match args.get(3) { Some(Expr::Num(n)) => *n as f32, _ => 0.0 };
+                                let px = match args.get(1) {
+                                    Some(Expr::Num(n)) => *n as f32,
+                                    _ => 0.0,
+                                };
+                                let py = match args.get(2) {
+                                    Some(Expr::Num(n)) => *n as f32,
+                                    _ => 0.0,
+                                };
+                                let pz = match args.get(3) {
+                                    Some(Expr::Num(n)) => *n as f32,
+                                    _ => 0.0,
+                                };
                                 let sp_id = bp.add_node(
                                     format!("Spawn {actor}"),
                                     [x, y],
@@ -689,7 +811,9 @@ impl DragonScriptProgram {
                                     let call_id = bp.add_node(
                                         format!("Call {ev}"),
                                         [x, y],
-                                        BlueprintNodeKind::CallCustomEvent { event_name: ev.clone() },
+                                        BlueprintNodeKind::CallCustomEvent {
+                                            event_name: ev.clone(),
+                                        },
                                     );
                                     bp.connect(prev, "exec_out", call_id, "exec_in");
                                     prev = call_id;
@@ -743,7 +867,10 @@ impl DragonScriptProgram {
                     node_id: NodeId::nil(),
                     node_title: "DragonScript".into(),
                     kind: SandboxViolationKind::StepBudgetExceeded,
-                    detail: format!("DragonScript exceeded max_exec_steps ({})", env.budget.max_exec_steps),
+                    detail: format!(
+                        "DragonScript exceeded max_exec_steps ({})",
+                        env.budget.max_exec_steps
+                    ),
                 });
                 return Some(Value::Null);
             }
@@ -761,7 +888,11 @@ impl DragonScriptProgram {
                         env.bp.variables.insert(name.clone(), v);
                     }
                 }
-                Stmt::If { cond, then_body, else_body } => {
+                Stmt::If {
+                    cond,
+                    then_body,
+                    else_body,
+                } => {
                     let c = self.eval_expr(cond, env);
                     if truthy(&c) {
                         if let Some(r) = self.exec_stmts(then_body, env) {
@@ -786,12 +917,20 @@ impl DragonScriptProgram {
                             node_id: NodeId::nil(),
                             node_title: "DragonScript.while".into(),
                             kind: SandboxViolationKind::StepBudgetExceeded,
-                            detail: format!("DragonScript while loop exceeded max_exec_steps ({})", env.budget.max_exec_steps),
+                            detail: format!(
+                                "DragonScript while loop exceeded max_exec_steps ({})",
+                                env.budget.max_exec_steps
+                            ),
                         });
                         return Some(Value::Null);
                     }
                 }
-                Stmt::ForRange { var, start, end, body } => {
+                Stmt::ForRange {
+                    var,
+                    start,
+                    end,
+                    body,
+                } => {
                     let s_val = as_num(&self.eval_expr(start, env)).floor() as i64;
                     let e_val = as_num(&self.eval_expr(end, env)).floor() as i64;
                     let mut idx = s_val;
@@ -801,7 +940,10 @@ impl DragonScriptProgram {
                                 node_id: NodeId::nil(),
                                 node_title: "DragonScript.for".into(),
                                 kind: SandboxViolationKind::StepBudgetExceeded,
-                                detail: format!("DragonScript for loop exceeded max_exec_steps ({})", env.budget.max_exec_steps),
+                                detail: format!(
+                                    "DragonScript for loop exceeded max_exec_steps ({})",
+                                    env.budget.max_exec_steps
+                                ),
                             });
                             return Some(Value::Null);
                         }
@@ -813,7 +955,11 @@ impl DragonScriptProgram {
                     }
                 }
                 Stmt::Return(expr) => {
-                    return Some(expr.as_ref().map(|e| self.eval_expr(e, env)).unwrap_or(Value::Null));
+                    return Some(
+                        expr.as_ref()
+                            .map(|e| self.eval_expr(e, env))
+                            .unwrap_or(Value::Null),
+                    );
                 }
                 Stmt::Expr(expr) => {
                     let _ = self.eval_expr(expr, env);
@@ -847,8 +993,14 @@ impl DragonScriptProgram {
                 match op {
                     BinOp::Add => {
                         if l.is_string() || r.is_string() {
-                            let ls = l.as_str().map(str::to_string).unwrap_or_else(|| l.to_string());
-                            let rs = r.as_str().map(str::to_string).unwrap_or_else(|| r.to_string());
+                            let ls = l
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| l.to_string());
+                            let rs = r
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| r.to_string());
                             json!(format!("{ls}{rs}"))
                         } else {
                             json!(as_num(&l) + as_num(&r))
@@ -882,7 +1034,9 @@ impl DragonScriptProgram {
                         env.bp.variables.get(key).cloned().unwrap_or(Value::Null)
                     }
                     "bp_set" => {
-                        if let (Some(key), Some(val)) = (vals.first().and_then(|v| v.as_str()), vals.get(1)) {
+                        if let (Some(key), Some(val)) =
+                            (vals.first().and_then(|v| v.as_str()), vals.get(1))
+                        {
                             env.bp.variables.insert(key.to_string(), val.clone());
                             val.clone()
                         } else {
@@ -904,8 +1058,16 @@ impl DragonScriptProgram {
                     "abs" => json!(vals.first().map(as_num).unwrap_or(0.0).abs()),
                     "sin" => json!(vals.first().map(as_num).unwrap_or(0.0).sin()),
                     "cos" => json!(vals.first().map(as_num).unwrap_or(0.0).cos()),
-                    "min" => json!(vals.first().map(as_num).unwrap_or(0.0).min(vals.get(1).map(as_num).unwrap_or(0.0))),
-                    "max" => json!(vals.first().map(as_num).unwrap_or(0.0).max(vals.get(1).map(as_num).unwrap_or(0.0))),
+                    "min" => json!(vals
+                        .first()
+                        .map(as_num)
+                        .unwrap_or(0.0)
+                        .min(vals.get(1).map(as_num).unwrap_or(0.0))),
+                    "max" => json!(vals
+                        .first()
+                        .map(as_num)
+                        .unwrap_or(0.0)
+                        .max(vals.get(1).map(as_num).unwrap_or(0.0))),
                     "clamp" => {
                         let v = vals.first().map(as_num).unwrap_or(0.0);
                         let lo = vals.get(1).map(as_num).unwrap_or(0.0);
@@ -913,7 +1075,14 @@ impl DragonScriptProgram {
                         json!(v.clamp(lo.min(hi), lo.max(hi)))
                     }
                     "log" => {
-                        let msg = vals.first().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default();
+                        let msg = vals
+                            .first()
+                            .map(|v| {
+                                v.as_str()
+                                    .map(str::to_string)
+                                    .unwrap_or_else(|| v.to_string())
+                            })
+                            .unwrap_or_default();
                         env.ctx.logger.info("DragonScript", &msg);
                         env.logs.push(msg);
                         Value::Null
@@ -930,7 +1099,10 @@ impl DragonScriptProgram {
                                 node_id: NodeId::nil(),
                                 node_title: "DragonScript.spawn".into(),
                                 kind: SandboxViolationKind::WorldMutationDenied,
-                                detail: format!("Trust level {:?} forbids world spawn", env.budget.trust_level),
+                                detail: format!(
+                                    "Trust level {:?} forbids world spawn",
+                                    env.budget.trust_level
+                                ),
                             });
                             return json!(false);
                         }
@@ -978,8 +1150,14 @@ impl BlueprintGraph {
     /// variables, events, and compatible execution nodes (§17).
     pub fn export_to_dragonscript(&self) -> String {
         let mut out = String::new();
-        out.push_str(&format!("// Auto-generated DragonScript from Blueprint '{}'\n", self.name));
-        out.push_str(&format!("// Parent Class: {} · Trust: {:?}\n\n", self.parent_class, self.execution_budget.trust_level));
+        out.push_str(&format!(
+            "// Auto-generated DragonScript from Blueprint '{}'\n",
+            self.name
+        ));
+        out.push_str(&format!(
+            "// Parent Class: {} · Trust: {:?}\n\n",
+            self.parent_class, self.execution_budget.trust_level
+        ));
 
         let mut vars: Vec<(&String, &Value)> = self.variables.iter().collect();
         vars.sort_by(|a, b| a.0.cmp(b.0));
@@ -1014,7 +1192,10 @@ impl BlueprintGraph {
             let mut guard = 0;
             while guard < 16 {
                 guard += 1;
-                let next = self.links.iter().find(|l| l.from_node == cur && (l.from_pin == "exec_out" || l.from_pin == "a" || l.from_pin == "true"));
+                let next = self.links.iter().find(|l| {
+                    l.from_node == cur
+                        && (l.from_pin == "exec_out" || l.from_pin == "a" || l.from_pin == "true")
+                });
                 let Some(link) = next else { break };
                 cur = link.to_node;
                 if let Some(node) = self.nodes.get(&cur) {
@@ -1023,7 +1204,9 @@ impl BlueprintGraph {
                             out.push_str(&format!("    bp_set(\"{name}\", true);\n"));
                         }
                         BlueprintNodeKind::IncrementVar { name, delta } => {
-                            out.push_str(&format!("    bp_set(\"{name}\", bp_get(\"{name}\") + {delta});\n"));
+                            out.push_str(&format!(
+                                "    bp_set(\"{name}\", bp_get(\"{name}\") + {delta});\n"
+                            ));
                         }
                         BlueprintNodeKind::PrintLog { message } => {
                             out.push_str(&format!("    log(\"{message}\");\n"));
@@ -1092,16 +1275,32 @@ mod tests {
         let prog = DragonScriptProgram::compile(src).unwrap();
         prog.execute_on_blueprint("BeginPlay", &mut bp, &ctx);
         assert!(ctx.world.read().find_by_name("IllegalBox").is_none());
-        assert!(bp.profiler.violations.iter().any(|v| v.kind == SandboxViolationKind::WorldMutationDenied));
-        assert!(bp.profiler.violations.iter().any(|v| v.kind == SandboxViolationKind::StepBudgetExceeded));
+        assert!(bp
+            .profiler
+            .violations
+            .iter()
+            .any(|v| v.kind == SandboxViolationKind::WorldMutationDenied));
+        assert!(bp
+            .profiler
+            .violations
+            .iter()
+            .any(|v| v.kind == SandboxViolationKind::StepBudgetExceeded));
     }
 
     #[test]
     fn dragonscript_reports_line_and_column_diagnostics_and_handles_fuzz_inputs() {
-        let err = DragonScriptProgram::compile("on BeginPlay {\n  let x = \"unterminated\n}").unwrap_err();
+        let err = DragonScriptProgram::compile("on BeginPlay {\n  let x = \"unterminated\n}")
+            .unwrap_err();
         assert_eq!(err.line, 2);
         // Fuzz malformed inputs: must return Err cleanly, never panic!
-        for bad in ["", "???", "fn ( {", "on X { while 1 { }", "let = 1;", "a + * / ( )"] {
+        for bad in [
+            "",
+            "???",
+            "fn ( {",
+            "on X { while 1 { }",
+            "let = 1;",
+            "a + * / ( )",
+        ] {
             let _ = DragonScriptProgram::compile(bad);
         }
     }
@@ -1111,7 +1310,14 @@ mod tests {
         let mut bp = BlueprintGraph::new("BP_ExportTest");
         bp.variables.insert("Counter".into(), json!(0.0));
         let ev = bp.add_node("BeginPlay", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let inc = bp.add_node("Inc", [200.0, 0.0], BlueprintNodeKind::IncrementVar { name: "Counter".into(), delta: 5.0 });
+        let inc = bp.add_node(
+            "Inc",
+            [200.0, 0.0],
+            BlueprintNodeKind::IncrementVar {
+                name: "Counter".into(),
+                delta: 5.0,
+            },
+        );
         bp.connect(ev, "exec_out", inc, "exec_in");
 
         let code = bp.export_to_dragonscript();

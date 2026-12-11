@@ -64,9 +64,12 @@ impl WorldVolume {
 
     pub fn contains(&self, p: Vec3) -> bool {
         self.enabled
-            && p.x >= self.min.x && p.x <= self.max.x
-            && p.y >= self.min.y && p.y <= self.max.y
-            && p.z >= self.min.z && p.z <= self.max.z
+            && p.x >= self.min.x
+            && p.x <= self.max.x
+            && p.y >= self.min.y
+            && p.y <= self.max.y
+            && p.z >= self.min.z
+            && p.z <= self.max.z
     }
 }
 
@@ -94,7 +97,8 @@ impl WorldVolumeRegistry {
     }
 
     pub fn is_sheltered_from_weather(&self, pos: Vec3) -> bool {
-        self.highest_priority_of(pos, VolumeKind::WeatherExclusion).is_some()
+        self.highest_priority_of(pos, VolumeKind::WeatherExclusion)
+            .is_some()
     }
 }
 
@@ -106,18 +110,35 @@ mod tests {
     fn test_world_volume_priority_and_weather_exclusion() {
         let mut reg = WorldVolumeRegistry::default();
         reg.add(
-            WorldVolume::aabb("Hallway_Audio", VolumeKind::AudioRoom, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 4.0, 5.0))
-                .with_priority(1)
-                .with_prop("reverb", "stone_hall"),
+            WorldVolume::aabb(
+                "Hallway_Audio",
+                VolumeKind::AudioRoom,
+                Vec3::new(-5.0, 0.0, -5.0),
+                Vec3::new(5.0, 4.0, 5.0),
+            )
+            .with_priority(1)
+            .with_prop("reverb", "stone_hall"),
         );
         reg.add(
-            WorldVolume::aabb("Inner_SafeRoom", VolumeKind::AudioRoom, Vec3::new(-2.0, 0.0, -2.0), Vec3::new(2.0, 3.0, 2.0))
-                .with_priority(5)
-                .with_prop("reverb", "small_wood_room"),
+            WorldVolume::aabb(
+                "Inner_SafeRoom",
+                VolumeKind::AudioRoom,
+                Vec3::new(-2.0, 0.0, -2.0),
+                Vec3::new(2.0, 3.0, 2.0),
+            )
+            .with_priority(5)
+            .with_prop("reverb", "small_wood_room"),
         );
-        reg.add(WorldVolume::aabb("Interior_Shelter", VolumeKind::WeatherExclusion, Vec3::new(-5.0, 0.0, -5.0), Vec3::new(5.0, 4.0, 5.0)));
+        reg.add(WorldVolume::aabb(
+            "Interior_Shelter",
+            VolumeKind::WeatherExclusion,
+            Vec3::new(-5.0, 0.0, -5.0),
+            Vec3::new(5.0, 4.0, 5.0),
+        ));
 
-        let best = reg.highest_priority_of(Vec3::new(0.0, 1.5, 0.0), VolumeKind::AudioRoom).unwrap();
+        let best = reg
+            .highest_priority_of(Vec3::new(0.0, 1.5, 0.0), VolumeKind::AudioRoom)
+            .unwrap();
         assert_eq!(best.name, "Inner_SafeRoom");
         assert!(reg.is_sheltered_from_weather(Vec3::new(0.0, 1.5, 0.0)));
         assert!(!reg.is_sheltered_from_weather(Vec3::new(15.0, 1.5, 0.0)));

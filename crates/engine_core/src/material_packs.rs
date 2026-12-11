@@ -1,6 +1,8 @@
 //! Discover engine-supplied PBR materials and bind their authored texture maps.
 
-use crate::material::{Material, MaterialBlendMode, MaterialLibrary, MaterialShadingModel, PhysicalSurfaceType};
+use crate::material::{
+    Material, MaterialBlendMode, MaterialLibrary, MaterialShadingModel, PhysicalSurfaceType,
+};
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -26,12 +28,21 @@ struct PackMaterial {
 
 pub fn engine_pack_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok();
-    exe.as_deref().into_iter()
+    exe.as_deref()
+        .into_iter()
         .flat_map(Path::ancestors)
         .map(|dir| dir.join("content/MaterialPacks"))
-        .chain(std::env::current_dir().ok().map(|dir| dir.join("content/MaterialPacks")))
-        .chain(Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
-            .map(|dir| dir.join("content/MaterialPacks")))
+        .chain(
+            std::env::current_dir()
+                .ok()
+                .map(|dir| dir.join("content/MaterialPacks")),
+        )
+        .chain(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(2)
+                .map(|dir| dir.join("content/MaterialPacks")),
+        )
         .find(|dir| dir.is_dir())
 }
 
@@ -50,7 +61,8 @@ pub fn resolve_engine_texture(path: &Path) -> Option<PathBuf> {
 pub fn load_pack(dir: &Path) -> Result<Vec<Material>> {
     let manifest = std::fs::read(dir.join("materials.json"))?;
     let pack: Pack = serde_json::from_slice(&manifest)?;
-    let valid_id = |id: &str| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
+    let valid_id =
+        |id: &str| !id.is_empty() && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_');
     ensure!(valid_id(&pack.namespace), "invalid material namespace");
     let mut materials = Vec::with_capacity(pack.materials.len());
     for spec in pack.materials {
@@ -60,14 +72,19 @@ pub fn load_pack(dir: &Path) -> Result<Vec<Material>> {
             ensure!(file.is_file(), "missing {}", file.display());
             Ok(file.to_string_lossy().replace('\\', "/"))
         };
-        let mut material = Material::preset(format!("{}_{}", pack.namespace, spec.id), spec.surface);
+        let mut material =
+            Material::preset(format!("{}_{}", pack.namespace, spec.id), spec.surface);
         material.base_color = [1.0; 4];
         material.opacity = 1.0;
         material.shading_model = spec.shading_model;
         material.blend_mode = spec.blend_mode;
         material.double_sided = spec.double_sided;
         if let Some(cutoff) = spec.alpha_cutoff {
-            ensure!((0.0..=1.0).contains(&cutoff), "invalid alpha cutoff for {}", spec.id);
+            ensure!(
+                (0.0..=1.0).contains(&cutoff),
+                "invalid alpha cutoff for {}",
+                spec.id
+            );
             material.alpha_cutoff = cutoff;
         }
         material.linear_color_factors = true;
@@ -82,10 +99,17 @@ pub fn load_pack(dir: &Path) -> Result<Vec<Material>> {
 }
 
 pub(crate) fn register_engine_packs(library: &mut MaterialLibrary) {
-    let Some(root) = engine_pack_dir() else { return };
-    let Ok(entries) = std::fs::read_dir(root) else { return };
-    let mut folders: Vec<_> = entries.flatten().map(|entry| entry.path())
-        .filter(|dir| dir.join("materials.json").is_file()).collect();
+    let Some(root) = engine_pack_dir() else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut folders: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|dir| dir.join("materials.json").is_file())
+        .collect();
     folders.sort();
     for dir in folders {
         match load_pack(&dir).with_context(|| format!("material pack {}", dir.display())) {
@@ -104,15 +128,29 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/MaterialPacks");
         let library = MaterialLibrary::with_defaults();
         let mut count = 0;
-        for dir in std::fs::read_dir(root).unwrap().flatten().map(|entry| entry.path()) {
-            if !dir.join("materials.json").is_file() { continue; }
+        for dir in std::fs::read_dir(root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+        {
+            if !dir.join("materials.json").is_file() {
+                continue;
+            }
             for expected in load_pack(&dir).unwrap() {
                 let material = library.get(&expected.name).unwrap();
-                assert_eq!(material.physical.surface_type, expected.physical.surface_type);
-                for map in [&material.albedo_texture, &material.normal_texture, &material.metallic_roughness_texture] {
+                assert_eq!(
+                    material.physical.surface_type,
+                    expected.physical.surface_type
+                );
+                for map in [
+                    &material.albedo_texture,
+                    &material.normal_texture,
+                    &material.metallic_roughness_texture,
+                ] {
                     let path = Path::new(map.as_deref().unwrap());
                     let old_path = Path::new("PreviousInstall/content/MaterialPacks")
-                        .join(dir.file_name().unwrap()).join(path.file_name().unwrap());
+                        .join(dir.file_name().unwrap())
+                        .join(path.file_name().unwrap());
                     assert_eq!(resolve_engine_texture(&old_path).unwrap(), path);
                 }
                 count += 1;

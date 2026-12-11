@@ -81,28 +81,29 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
     let mut sets = Vec::new();
 
     // Helper: only regenerate if albedo PNG doesn't exist yet (instant subsequent loads!)
-    let mut make_set = |key: &'static str,
-                        gen_fn: &dyn Fn(u32, u32) -> (Vec<[u8; 4]>, Vec<f32>, Vec<[u8; 4]>, f32)| {
-        let albedo = dir.join(format!("{}_albedo.png", key));
-        let normal = dir.join(format!("{}_normal.png", key));
-        let mr = dir.join(format!("{}_mr.png", key));
-        if !albedo.exists() || !normal.exists() || !mr.exists() {
-            let (alb_px, height, mr_px, norm_str) = gen_fn(sz, sz);
-            let mut alb_img = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(sz, sz);
-            let mut mr_img = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(sz, sz);
-            for y in 0..sz {
-                for x in 0..sz {
-                    let i = (y * sz + x) as usize;
-                    alb_img.put_pixel(x, y, Rgba(alb_px[i]));
-                    mr_img.put_pixel(x, y, Rgba(mr_px[i]));
+    let mut make_set =
+        |key: &'static str,
+         gen_fn: &dyn Fn(u32, u32) -> (Vec<[u8; 4]>, Vec<f32>, Vec<[u8; 4]>, f32)| {
+            let albedo = dir.join(format!("{}_albedo.png", key));
+            let normal = dir.join(format!("{}_normal.png", key));
+            let mr = dir.join(format!("{}_mr.png", key));
+            if !albedo.exists() || !normal.exists() || !mr.exists() {
+                let (alb_px, height, mr_px, norm_str) = gen_fn(sz, sz);
+                let mut alb_img = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(sz, sz);
+                let mut mr_img = ImageBuffer::<Rgba<u8>, Vec<u8>>::new(sz, sz);
+                for y in 0..sz {
+                    for x in 0..sz {
+                        let i = (y * sz + x) as usize;
+                        alb_img.put_pixel(x, y, Rgba(alb_px[i]));
+                        mr_img.put_pixel(x, y, Rgba(mr_px[i]));
+                    }
                 }
+                let _ = alb_img.save(&albedo);
+                let _ = mr_img.save(&mr);
+                height_to_normal_png(&height, sz, sz, norm_str, &normal);
             }
-            let _ = alb_img.save(&albedo);
-            let _ = mr_img.save(&mr);
-            height_to_normal_png(&height, sz, sz, norm_str, &normal);
-        }
-        sets.push((key, GeneratedPbrSet { albedo, normal, mr }));
-    };
+            sets.push((key, GeneratedPbrSet { albedo, normal, mr }));
+        };
 
     // 1. Aged Dark Victorian Oak Parquet (planks, wood grain, wear & damp stains)
     make_set("vic_parquet", &|w, h| {
@@ -118,18 +119,25 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                 let stagger = if plank_row % 2 == 0 { 0.0 } else { 0.5 };
                 let pu = (u * 3.0 + stagger).fract();
                 let pv = (v * 8.0).fract();
-                let seam = if pu < 0.015 || pu > 0.985 || pv < 0.025 || pv > 0.975 { 0.0 } else { 1.0 };
+                let seam = if pu < 0.015 || pu > 0.985 || pv < 0.025 || pv > 0.975 {
+                    0.0
+                } else {
+                    1.0
+                };
                 let plank_seed = hash2(plank_row, (u * 3.0 + stagger).floor() as i32);
                 let grain = fbm(u * 10.0 + plank_seed * 17.0, v * 70.0, 4);
                 let grime = fbm(u * 5.0, v * 5.0, 3);
-                let tone = (0.14 + 0.12 * plank_seed + 0.09 * grain) * (0.68 + 0.32 * grime) * (0.28 + 0.72 * seam);
+                let tone = (0.14 + 0.12 * plank_seed + 0.09 * grain)
+                    * (0.68 + 0.32 * grime)
+                    * (0.28 + 0.72 * seam);
                 let r = (tone * 1.15 * 255.0).clamp(0.0, 255.0) as u8;
                 let g = (tone * 0.76 * 255.0).clamp(0.0, 255.0) as u8;
                 let b = (tone * 0.48 * 255.0).clamp(0.0, 255.0) as u8;
                 let i = (y * w + x) as usize;
                 alb[i] = [r, g, b, 255];
                 hgt[i] = seam * (0.45 + 0.35 * grain);
-                let rough = ((0.42 + 0.36 * (1.0 - grime) + 0.2 * (1.0 - seam)).clamp(0.18, 0.95) * 255.0) as u8;
+                let rough = ((0.42 + 0.36 * (1.0 - grime) + 0.2 * (1.0 - seam)).clamp(0.18, 0.95)
+                    * 255.0) as u8;
                 mr[i] = [255, rough, 0, 255];
             }
         }
@@ -166,7 +174,8 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                     255,
                 ];
                 hgt[i] = 0.4 + 0.25 * filigree + 0.15 * stripe - 0.2 * damp;
-                let rough = ((0.76 - 0.18 * filigree + 0.18 * damp).clamp(0.35, 0.96) * 255.0) as u8;
+                let rough =
+                    ((0.76 - 0.18 * filigree + 0.18 * damp).clamp(0.35, 0.96) * 255.0) as u8;
                 mr[i] = [255, rough, (filigree * 38.0) as u8, 255];
             }
         }
@@ -188,7 +197,13 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                 let in_panel = pu > 0.12 && pu < 0.88 && pv > 0.14 && pv < 0.86;
                 let in_bevel = pu > 0.08 && pu < 0.92 && pv > 0.10 && pv < 0.90 && !in_panel;
                 let grain = fbm(u * 28.0, v * 8.0, 4);
-                let elev = if in_bevel { 0.85 } else if in_panel { 0.35 } else { 0.65 };
+                let elev = if in_bevel {
+                    0.85
+                } else if in_panel {
+                    0.35
+                } else {
+                    0.65
+                };
                 let tone = (0.11 + 0.07 * grain) * (0.7 + 0.35 * elev);
                 let i = (y * w + x) as usize;
                 alb[i] = [
@@ -219,7 +234,11 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                 let off = if row % 2 == 0 { 0.0 } else { 0.5 };
                 let bu = (u * 3.0 + off).fract();
                 let bv = (v * 6.0).fract();
-                let mortar = if bu < 0.03 || bu > 0.97 || bv < 0.045 || bv > 0.955 { 0.0 } else { 1.0 };
+                let mortar = if bu < 0.03 || bu > 0.97 || bv < 0.045 || bv > 0.955 {
+                    0.0
+                } else {
+                    1.0
+                };
                 let bseed = hash2(row, (u * 3.0 + off).floor() as i32);
                 let tex = fbm(u * 14.0, v * 14.0, 4);
                 let moss = fbm(u * 7.0 + 3.1, v * 7.0, 3);
@@ -254,9 +273,14 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                 let inner_line = (u > 0.13 && u < 0.155) || (u > 0.845 && u < 0.87);
                 let weave = fbm(u * 48.0, v * 48.0, 3);
                 let stain_n = fbm(u * 5.0 + 2.0, v * 5.0 + 4.0, 4);
-                let blood_spot = (((u - 0.55).powi(2) * 5.0 + (v - 0.42).powi(2) * 2.5).sqrt() < 0.36 + 0.12 * stain_n) as i32 as f32;
+                let blood_spot = (((u - 0.55).powi(2) * 5.0 + (v - 0.42).powi(2) * 2.5).sqrt()
+                    < 0.36 + 0.12 * stain_n) as i32 as f32;
                 let (mut r, mut g, mut b): (f32, f32, f32) = if border || inner_line {
-                    (0.54 * (0.75 + 0.25 * weave), 0.39 * (0.75 + 0.25 * weave), 0.12)
+                    (
+                        0.54 * (0.75 + 0.25 * weave),
+                        0.39 * (0.75 + 0.25 * weave),
+                        0.12,
+                    )
                 } else {
                     (0.32 * (0.78 + 0.22 * weave), 0.045, 0.055)
                 };
@@ -295,7 +319,12 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                 let i = (y * w + x) as usize;
                 if frame {
                     let g_val = 0.38 + 0.22 * crackle;
-                    alb[i] = [(g_val * 255.0) as u8, (g_val * 0.78 * 255.0) as u8, (g_val * 0.28 * 255.0) as u8, 255];
+                    alb[i] = [
+                        (g_val * 255.0) as u8,
+                        (g_val * 0.78 * 255.0) as u8,
+                        (g_val * 0.28 * 255.0) as u8,
+                        255,
+                    ];
                     hgt[i] = 0.85 + 0.1 * crackle;
                     mr[i] = [255, 95, 195, 255];
                 } else {
@@ -311,7 +340,8 @@ pub(super) fn ensure_victorian_textures(dir: &Path) -> Vec<(&'static str, Genera
                     let (r, g, b): (f32, f32, f32) = if eye_l || eye_r || mouth {
                         (0.02, 0.015, 0.02)
                     } else if head > 0.5 {
-                        let shade = (1.0 - (dx * dx * 18.0 + dy_head * dy_head * 10.0)).clamp(0.25, 1.0);
+                        let shade =
+                            (1.0 - (dx * dx * 18.0 + dy_head * dy_head * 10.0)).clamp(0.25, 1.0);
                         (0.46 * shade, 0.41 * shade, 0.37 * shade)
                     } else if torso > 0.5 {
                         (0.09 + 0.03 * crackle, 0.07, 0.07)

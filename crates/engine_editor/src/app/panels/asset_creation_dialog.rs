@@ -54,9 +54,19 @@ fn sanitize_asset_name(raw: &str, fallback: &str) -> String {
     let clean: String = raw
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    if clean.is_empty() { fallback.to_string() } else { clean }
+    if clean.is_empty() {
+        fallback.to_string()
+    } else {
+        clean
+    }
 }
 
 fn create_input_asset_file<'a>(
@@ -69,7 +79,10 @@ fn create_input_asset_file<'a>(
 ) -> io::Result<()> {
     let folded_name = name.to_uppercase();
     if registered_names.any(|existing| existing.to_uppercase() == folded_name) {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Nome già presente nel registro input"));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "Nome già presente nel registro input",
+        ));
     }
 
     let filename = format!("{name}.{extension}.json");
@@ -92,7 +105,10 @@ fn create_input_asset_file<'a>(
 
     let payload = serde_json::to_vec_pretty(asset).map_err(io::Error::other)?;
     let path = destination.join(filename);
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
     if let Err(error) = file.write_all(&payload) {
         drop(file);
         let _ = std::fs::remove_file(path);
@@ -143,83 +159,100 @@ impl EditorApp {
         let mut confirm_create = false;
         let mut abort_now = false;
 
-        egui::Window::new(format!("✨ Crea {} ({})", pending.kind_label, pending.badge))
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .default_width(430.0)
-            .show(ui_ctx, |ui| {
-                ui.horizontal(|ui| {
-                    egui::Frame::none()
-                        .fill(pending.accent)
-                        .rounding(Rounding::same(3.0))
-                        .inner_margin(egui::Margin::symmetric(6.0, 2.0))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(&pending.badge).strong().color(Color32::WHITE).size(11.0));
-                        });
-                    ui.strong(&pending.kind_label);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.small(format!("📁 Content/{}", pending.folder));
+        egui::Window::new(format!(
+            "✨ Crea {} ({})",
+            pending.kind_label, pending.badge
+        ))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+        .default_width(430.0)
+        .show(ui_ctx, |ui| {
+            ui.horizontal(|ui| {
+                egui::Frame::none()
+                    .fill(pending.accent)
+                    .rounding(Rounding::same(3.0))
+                    .inner_margin(egui::Margin::symmetric(6.0, 2.0))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(&pending.badge)
+                                .strong()
+                                .color(Color32::WHITE)
+                                .size(11.0),
+                        );
                     });
+                ui.strong(&pending.kind_label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.small(format!("📁 Content/{}", pending.folder));
                 });
-                ui.separator();
+            });
+            ui.separator();
 
-                if pending.confirm_cancel {
-                    egui::Frame::none()
-                        .fill(Color32::from_rgb(56, 32, 32))
-                        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(220, 92, 92)))
-                        .rounding(Rounding::same(4.0))
-                        .inner_margin(egui::Margin::same(10.0))
-                        .show(ui, |ui| {
-                            ui.colored_label(
-                                Color32::from_rgb(245, 196, 112),
-                                format!("⚠ Vuoi annullare la creazione di {} ('{}')?", pending.kind_label, pending.name),
-                            );
-                            ui.small(format!(
-                                "Nessun file verrà creato in Content/{}.",
-                                pending.folder
-                            ));
-                            ui.add_space(8.0);
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52)))
-                                    .clicked()
-                                {
-                                    abort_now = true;
-                                }
-                                if ui.button("← No, continua creazione").clicked() {
-                                    pending.confirm_cancel = false;
-                                }
-                            });
+            if pending.confirm_cancel {
+                egui::Frame::none()
+                    .fill(Color32::from_rgb(56, 32, 32))
+                    .stroke(Stroke::new(1.0_f32, Color32::from_rgb(220, 92, 92)))
+                    .rounding(Rounding::same(4.0))
+                    .inner_margin(egui::Margin::same(10.0))
+                    .show(ui, |ui| {
+                        ui.colored_label(
+                            Color32::from_rgb(245, 196, 112),
+                            format!(
+                                "⚠ Vuoi annullare la creazione di {} ('{}')?",
+                                pending.kind_label, pending.name
+                            ),
+                        );
+                        ui.small(format!(
+                            "Nessun file verrà creato in Content/{}.",
+                            pending.folder
+                        ));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new("✓ Sì, annulla creazione")
+                                        .fill(Color32::from_rgb(178, 52, 52)),
+                                )
+                                .clicked()
+                            {
+                                abort_now = true;
+                            }
+                            if ui.button("← No, continua creazione").clicked() {
+                                pending.confirm_cancel = false;
+                            }
                         });
-                } else {
-                    ui.small("Scegli il nome con cui apparirà nel Content Browser:");
-                    let te = ui.add(
-                        egui::TextEdit::singleline(&mut pending.name)
-                            .desired_width(400.0)
-                            .hint_text("Nome asset..."),
-                    );
-                    te.request_focus();
-                    if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    });
+            } else {
+                ui.small("Scegli il nome con cui apparirà nel Content Browser:");
+                let te = ui.add(
+                    egui::TextEdit::singleline(&mut pending.name)
+                        .desired_width(400.0)
+                        .hint_text("Nome asset..."),
+                );
+                te.request_focus();
+                if te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    confirm_create = true;
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    pending.confirm_cancel = true;
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(format!("✓ Crea {}", pending.kind_label))
+                                .fill(theme::UE5_ACCENT),
+                        )
+                        .clicked()
+                    {
                         confirm_create = true;
                     }
-                    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    if ui.button("✕ Annulla").clicked() {
                         pending.confirm_cancel = true;
                     }
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add(egui::Button::new(format!("✓ Crea {}", pending.kind_label)).fill(theme::UE5_ACCENT))
-                            .clicked()
-                        {
-                            confirm_create = true;
-                        }
-                        if ui.button("✕ Annulla").clicked() {
-                            pending.confirm_cancel = true;
-                        }
-                    });
-                }
-            });
+                });
+            }
+        });
 
         if abort_now {
             let lbl = pending.kind_label.clone();
@@ -233,7 +266,11 @@ impl EditorApp {
         }
     }
 
-    fn finalize_pending_asset_creation(&mut self, ui_ctx: &egui::Context, pending: PendingAssetCreation) {
+    fn finalize_pending_asset_creation(
+        &mut self,
+        ui_ctx: &egui::Context,
+        pending: PendingAssetCreation,
+    ) {
         let name = sanitize_asset_name(&pending.name, "NewAsset");
         let folder = pending.folder.clone();
         let content_dir = self.current_project.content_dir();
@@ -318,7 +355,11 @@ impl EditorApp {
                 let is_inst = matches!(pending.kind, PendingAssetKind::MaterialInstance);
                 let m = Material::preset(
                     &name,
-                    if is_inst { PhysicalSurfaceType::Metal } else { PhysicalSurfaceType::Plastic },
+                    if is_inst {
+                        PhysicalSurfaceType::Metal
+                    } else {
+                        PhysicalSurfaceType::Plastic
+                    },
                 );
                 self.ctx.materials.write().insert(m.clone());
                 if let Ok(json) = serde_json::to_string_pretty(&m) {
@@ -331,59 +372,116 @@ impl EditorApp {
                 let mut tree = UiTree::new();
                 tree.create_default_hud();
                 self.ui_widgets.insert(name.clone(), tree);
-                self.widget_graphs.insert(name.clone(), Self::make_default_widget_graph(&name));
+                self.widget_graphs
+                    .insert(name.clone(), Self::make_default_widget_graph(&name));
                 self.active_widget_name = name.clone();
                 self.open_editor_tab(EditorTab::WidgetBlueprint(name.clone()));
             }
             PendingAssetKind::NiagaraSystem => {
                 self.active_niagara_system = name.clone();
                 let payload = json!({ "name": name, "type": "NiagaraSystem", "emitters": 1 });
-                let _ = std::fs::write(dir.join(format!("{}.niagara.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
+                let _ = std::fs::write(
+                    dir.join(format!("{}.niagara.json", name)),
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                );
                 self.open_editor_tab(EditorTab::NiagaraVfx);
             }
             PendingAssetKind::MetaSoundSource => {
-                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.5);
-                let first_sample = self.audio_samples.keys().next().cloned().unwrap_or_else(|| "default".into());
+                let mut patch =
+                    engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.5);
+                let first_sample = self
+                    .audio_samples
+                    .keys()
+                    .next()
+                    .cloned()
+                    .unwrap_or_else(|| "default".into());
                 let wp = patch.add_node(
                     format!("Wave: {}", first_sample),
                     [40.0, 80.0],
-                    engine_audio::DspNodeKind::WavePlayer { sample_name: first_sample, pitch_ratio: 1.0, looping: false, gain: 0.9 },
+                    engine_audio::DspNodeKind::WavePlayer {
+                        sample_name: first_sample,
+                        pitch_ratio: 1.0,
+                        looping: false,
+                        gain: 0.9,
+                    },
                 );
-                let mix = patch.add_node("Audio Mixer", [280.0, 80.0], engine_audio::DspNodeKind::AudioMixer { gain_a: 1.0, gain_b: 0.5, gain_c: 0.5, gain_d: 0.5 });
-                let out = patch.add_node("Stereo Output", [520.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
+                let mix = patch.add_node(
+                    "Audio Mixer",
+                    [280.0, 80.0],
+                    engine_audio::DspNodeKind::AudioMixer {
+                        gain_a: 1.0,
+                        gain_b: 0.5,
+                        gain_c: 0.5,
+                        gain_d: 0.5,
+                    },
+                );
+                let out = patch.add_node(
+                    "Stereo Output",
+                    [520.0, 80.0],
+                    engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 },
+                );
                 patch.connect(wp, "out", mix, "in_a");
                 patch.connect(mix, "out", out, "in");
                 if let Ok(json) = serde_json::to_string_pretty(&patch) {
                     let _ = std::fs::write(dir.join(format!("{}.metasound.json", name)), json);
                 }
                 self.metasound_state.graph.patches.push(patch);
-                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                self.metasound_state.graph.active_idx =
+                    self.metasound_state.graph.patches.len() - 1;
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
                 self.open_editor_tab(EditorTab::MetaSound);
             }
             PendingAssetKind::MetaSoundPatch => {
-                let mut patch = engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.0);
-                let lpf = patch.add_node("4-Pole Ladder LP", [60.0, 80.0], engine_audio::DspNodeKind::LadderLowPass { cutoff_hz: 2400.0, resonance: 0.8, drive: 1.2 });
-                let rev = patch.add_node("Schroeder Reverb", [300.0, 80.0], engine_audio::DspNodeKind::SchroederReverb { room_size: 0.65, damping: 0.4, wet: 0.35 });
-                let out = patch.add_node("Stereo Output", [540.0, 80.0], engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 });
+                let mut patch =
+                    engine_audio::MetaSoundPatch::new(&name, engine_audio::AudioBus::Sfx, 2.0);
+                let lpf = patch.add_node(
+                    "4-Pole Ladder LP",
+                    [60.0, 80.0],
+                    engine_audio::DspNodeKind::LadderLowPass {
+                        cutoff_hz: 2400.0,
+                        resonance: 0.8,
+                        drive: 1.2,
+                    },
+                );
+                let rev = patch.add_node(
+                    "Schroeder Reverb",
+                    [300.0, 80.0],
+                    engine_audio::DspNodeKind::SchroederReverb {
+                        room_size: 0.65,
+                        damping: 0.4,
+                        wet: 0.35,
+                    },
+                );
+                let out = patch.add_node(
+                    "Stereo Output",
+                    [540.0, 80.0],
+                    engine_audio::DspNodeKind::AudioOutput { master_gain: 0.9 },
+                );
                 patch.connect(lpf, "out", rev, "in");
                 patch.connect(rev, "out", out, "in");
                 if let Ok(json) = serde_json::to_string_pretty(&patch) {
                     let _ = std::fs::write(dir.join(format!("{}.mspatch.json", name)), json);
                 }
                 self.metasound_state.graph.patches.push(patch);
-                self.metasound_state.graph.active_idx = self.metasound_state.graph.patches.len() - 1;
+                self.metasound_state.graph.active_idx =
+                    self.metasound_state.graph.patches.len() - 1;
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::DspGraph;
                 self.open_editor_tab(EditorTab::MetaSound);
             }
             PendingAssetKind::SoundCue => {
                 let payload = json!({ "name": name, "type": "SoundCue", "volume": 1.0, "pitch_min": 0.92, "pitch_max": 1.08, "variations": [] });
-                let _ = std::fs::write(dir.join(format!("{}.soundcue.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
+                let _ = std::fs::write(
+                    dir.join(format!("{}.soundcue.json", name)),
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                );
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
                 self.open_editor_tab(EditorTab::MetaSound);
             }
             PendingAssetKind::SoundAttenuation => {
-                let asset = crate::metasound::sound_wave_editor::SoundAttenuationAsset { name: name.clone(), ..Default::default() };
+                let asset = crate::metasound::sound_wave_editor::SoundAttenuationAsset {
+                    name: name.clone(),
+                    ..Default::default()
+                };
                 let path = dir.join(format!("{}.attenuation.json", name));
                 if let Ok(json) = serde_json::to_string_pretty(&asset) {
                     let _ = std::fs::write(&path, json);
@@ -395,13 +493,19 @@ impl EditorApp {
             }
             PendingAssetKind::SoundMix => {
                 let payload = json!({ "name": name, "type": "SoundMix", "fade_in_s": 0.5, "fade_out_s": 0.5, "bus_overrides": { "Music": 0.5, "Sfx": 1.0 } });
-                let _ = std::fs::write(dir.join(format!("{}.soundmix.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
+                let _ = std::fs::write(
+                    dir.join(format!("{}.soundmix.json", name)),
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                );
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
                 self.open_editor_tab(EditorTab::MetaSound);
             }
             PendingAssetKind::SoundSubmix => {
                 let payload = json!({ "name": name, "type": "SoundSubmix", "gain": 1.0, "eq_low_db": 0.0, "eq_mid_db": 0.0, "eq_high_db": 0.0 });
-                let _ = std::fs::write(dir.join(format!("{}.submix.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
+                let _ = std::fs::write(
+                    dir.join(format!("{}.submix.json", name)),
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                );
                 self.metasound_state.active_tab = crate::metasound::MetaSoundTab::Middleware;
                 self.open_editor_tab(EditorTab::MetaSound);
             }
@@ -414,8 +518,14 @@ impl EditorApp {
                 let created = {
                     let mut input = self.ctx.enhanced_input.write();
                     create_input_asset_file(
-                        &content_dir, &dir, &name, "ia", input.actions.keys().map(String::as_str), &ia,
-                    ).map(|()| input.register_action(ia))
+                        &content_dir,
+                        &dir,
+                        &name,
+                        "ia",
+                        input.actions.keys().map(String::as_str),
+                        &ia,
+                    )
+                    .map(|()| input.register_action(ia))
                 };
                 if let Err(error) = created {
                     self.show_toast(format!("Impossibile creare Input Action '{name}': {error}"));
@@ -429,24 +539,38 @@ impl EditorApp {
                 let created = {
                     let mut input = self.ctx.enhanced_input.write();
                     create_input_asset_file(
-                        &content_dir, &dir, &name, "imc", input.contexts.keys().map(String::as_str), &imc,
-                    ).map(|()| input.register_context(imc))
+                        &content_dir,
+                        &dir,
+                        &name,
+                        "imc",
+                        input.contexts.keys().map(String::as_str),
+                        &imc,
+                    )
+                    .map(|()| input.register_context(imc))
                 };
                 if let Err(error) = created {
-                    self.show_toast(format!("Impossibile creare Input Mapping Context '{name}': {error}"));
+                    self.show_toast(format!(
+                        "Impossibile creare Input Mapping Context '{name}': {error}"
+                    ));
                     return;
                 }
                 self.open_editor_tab(EditorTab::InputMappingContextEditor(name.clone()));
             }
             PendingAssetKind::DataAsset { prefix } => {
                 let payload = json!({ "name": name, "type": prefix, "created_in": folder });
-                let _ = std::fs::write(dir.join(format!("{}.json", name)), serde_json::to_string_pretty(&payload).unwrap_or_default());
+                let _ = std::fs::write(
+                    dir.join(format!("{}.json", name)),
+                    serde_json::to_string_pretty(&payload).unwrap_or_default(),
+                );
             }
         }
 
         self.selected_asset_name = Some(name.clone());
         self.content_folders = self.current_project.list_content_folders();
-        self.show_toast(format!("✓ Creato {} '{}' in Content/{}", pending.kind_label, name, folder));
+        self.show_toast(format!(
+            "✓ Creato {} '{}' in Content/{}",
+            pending.kind_label, name, folder
+        ));
     }
 }
 
@@ -456,8 +580,12 @@ mod tests {
 
     #[test]
     fn input_asset_creation_rejects_case_insensitive_collisions_per_kind() {
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("red-dragon-input-{}-{nonce}", std::process::id()));
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("red-dragon-input-{}-{nonce}", std::process::id()));
         let old_folder = root.join("Old");
         let destination = root.join("Input");
         std::fs::create_dir_all(&old_folder).unwrap();
@@ -466,18 +594,46 @@ mod tests {
         std::fs::write(&old_action, "original action").unwrap();
         let payload = json!({"name": "ia_jump"});
 
-        let collision = create_input_asset_file(&root, &destination, "ia_jump", "ia", std::iter::empty(), &payload);
+        let collision = create_input_asset_file(
+            &root,
+            &destination,
+            "ia_jump",
+            "ia",
+            std::iter::empty(),
+            &payload,
+        );
         assert_eq!(collision.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read_to_string(&old_action).unwrap(), "original action");
+        assert_eq!(
+            std::fs::read_to_string(&old_action).unwrap(),
+            "original action"
+        );
         assert!(!destination.join("ia_jump.ia.json").exists());
 
-        let collision = create_input_asset_file(&root, &destination, "ia_stop", "ia", ["IA_Stop"].into_iter(), &payload);
+        let collision = create_input_asset_file(
+            &root,
+            &destination,
+            "ia_stop",
+            "ia",
+            ["IA_Stop"].into_iter(),
+            &payload,
+        );
         assert_eq!(collision.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
         assert!(!destination.join("ia_stop.ia.json").exists());
 
-        create_input_asset_file(&root, &destination, "ia_jump", "imc", std::iter::empty(), &payload).unwrap();
+        create_input_asset_file(
+            &root,
+            &destination,
+            "ia_jump",
+            "imc",
+            std::iter::empty(),
+            &payload,
+        )
+        .unwrap();
         let mapping = destination.join("ia_jump.imc.json");
-        assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(&mapping).unwrap()).unwrap(), payload);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&mapping).unwrap()).unwrap(),
+            payload
+        );
 
         std::fs::remove_file(mapping).unwrap();
         std::fs::remove_file(old_action).unwrap();

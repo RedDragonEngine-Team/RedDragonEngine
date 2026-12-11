@@ -119,9 +119,23 @@ impl RenderGraph {
         g
     }
 
-    pub fn add_resource(&mut self, name: impl Into<String>, size_bytes: usize, width: u32, height: u32) {
+    pub fn add_resource(
+        &mut self,
+        name: impl Into<String>,
+        size_bytes: usize,
+        width: u32,
+        height: u32,
+    ) {
         let n = name.into();
-        self.resources.insert(n.clone(), TransientResourceDesc { name: n, size_bytes, width, height });
+        self.resources.insert(
+            n.clone(),
+            TransientResourceDesc {
+                name: n,
+                size_bytes,
+                width,
+                height,
+            },
+        );
     }
 
     pub fn add_pass(&mut self, pass: RenderPassNode) {
@@ -136,12 +150,16 @@ impl RenderGraph {
                     p.enabled = p.name == "ShadowAtlas";
                 }
             }
-            PipelineViewKind::Gameplay | PipelineViewKind::Cinematic | PipelineViewKind::Offscreen => {
+            PipelineViewKind::Gameplay
+            | PipelineViewKind::Cinematic
+            | PipelineViewKind::Offscreen => {
                 if let Some(ui) = g.passes.iter_mut().find(|p| p.name == "EditorUI_Overlay") {
                     ui.enabled = false;
                 }
             }
-            PipelineViewKind::Preview | PipelineViewKind::ReflectionPass | PipelineViewKind::SceneCapture => {
+            PipelineViewKind::Preview
+            | PipelineViewKind::ReflectionPass
+            | PipelineViewKind::SceneCapture => {
                 if let Some(ui) = g.passes.iter_mut().find(|p| p.name == "EditorUI_Overlay") {
                     ui.enabled = false;
                 }
@@ -222,7 +240,11 @@ impl RenderGraph {
         let mut first_use: HashMap<&str, usize> = HashMap::new();
         let mut last_use: HashMap<&str, usize> = HashMap::new();
         for (step, &p_idx) in order.iter().enumerate() {
-            for res in active[p_idx].reads.iter().chain(active[p_idx].writes.iter()) {
+            for res in active[p_idx]
+                .reads
+                .iter()
+                .chain(active[p_idx].writes.iter())
+            {
                 first_use.entry(res.as_str()).or_insert(step);
                 last_use.insert(res.as_str(), step);
             }
@@ -233,7 +255,9 @@ impl RenderGraph {
             let mut live_bytes = 0usize;
             let mut seen = HashSet::new();
             for (rname, desc) in &self.resources {
-                if let (Some(&f), Some(&l)) = (first_use.get(rname.as_str()), last_use.get(rname.as_str())) {
+                if let (Some(&f), Some(&l)) =
+                    (first_use.get(rname.as_str()), last_use.get(rname.as_str()))
+                {
                     if step >= f && step <= l && seen.insert(rname.as_str()) {
                         live_bytes += desc.size_bytes;
                     }

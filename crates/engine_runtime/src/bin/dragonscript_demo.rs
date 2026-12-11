@@ -41,21 +41,96 @@ struct LabDef {
 }
 
 const LABS: &[LabDef] = &[
-    LabDef { name: "1. Entity & Component Lab", bp_id: "BP_SpawnPoint", trigger_event: "Interact", accent: [0.35, 0.78, 1.0] },
-    LabDef { name: "2. Physics Lab", bp_id: "BP_KnockbackImpulse", trigger_event: "OnTrigger", accent: [1.0, 0.55, 0.25] },
-    LabDef { name: "3. Interaction Lab", bp_id: "BP_AutoDoor", trigger_event: "OnInteract", accent: [0.30, 0.95, 0.58] },
-    LabDef { name: "4. Combat Arena", bp_id: "BP_FourHitCombo", trigger_event: "ActivateAbility", accent: [1.0, 0.28, 0.32] },
-    LabDef { name: "5. Ability Lab", bp_id: "BP_ChargedEnergyOrb", trigger_event: "ActivateAbility", accent: [0.65, 0.38, 1.0] },
-    LabDef { name: "6. Animation Lab", bp_id: "BP_DashAbility", trigger_event: "ActivateAbility", accent: [0.25, 0.92, 0.85] },
-    LabDef { name: "7. VFX & Audio Lab", bp_id: "BP_ElementalSlash", trigger_event: "PlayCue", accent: [1.0, 0.72, 0.20] },
-    LabDef { name: "8. UI Lab", bp_id: "BP_PlayerHUD", trigger_event: "RefreshHUD", accent: [0.42, 0.65, 1.0] },
-    LabDef { name: "9. Inventory & Equip Lab", bp_id: "BP_InventoryManager", trigger_event: "OnPickup", accent: [0.95, 0.80, 0.30] },
-    LabDef { name: "10. Dialogue & Quest Lab", bp_id: "BP_ThreeObjectiveQuest", trigger_event: "AdvanceObjective", accent: [0.88, 0.45, 0.95] },
-    LabDef { name: "11. Vehicle Lab", bp_id: "BP_DrivableVehicle", trigger_event: "Throttle", accent: [1.0, 0.42, 0.18] },
-    LabDef { name: "12. AI Lab", bp_id: "BP_PatrolEnemy", trigger_event: "OnPerception", accent: [0.95, 0.32, 0.48] },
-    LabDef { name: "13. World & Streaming Lab", bp_id: "BP_DayNightCycle", trigger_event: "Tick", accent: [0.55, 0.82, 1.0] },
-    LabDef { name: "14. Save & Persistence Lab", bp_id: "BP_Checkpoint", trigger_event: "SaveCheckpoint", accent: [0.35, 0.95, 0.70] },
-    LabDef { name: "15. Performance Lab", bp_id: "BP_MovingPlatform", trigger_event: "Tick", accent: [0.92, 0.92, 0.35] },
+    LabDef {
+        name: "1. Entity & Component Lab",
+        bp_id: "BP_SpawnPoint",
+        trigger_event: "Interact",
+        accent: [0.35, 0.78, 1.0],
+    },
+    LabDef {
+        name: "2. Physics Lab",
+        bp_id: "BP_KnockbackImpulse",
+        trigger_event: "OnTrigger",
+        accent: [1.0, 0.55, 0.25],
+    },
+    LabDef {
+        name: "3. Interaction Lab",
+        bp_id: "BP_AutoDoor",
+        trigger_event: "OnInteract",
+        accent: [0.30, 0.95, 0.58],
+    },
+    LabDef {
+        name: "4. Combat Arena",
+        bp_id: "BP_FourHitCombo",
+        trigger_event: "ActivateAbility",
+        accent: [1.0, 0.28, 0.32],
+    },
+    LabDef {
+        name: "5. Ability Lab",
+        bp_id: "BP_ChargedEnergyOrb",
+        trigger_event: "ActivateAbility",
+        accent: [0.65, 0.38, 1.0],
+    },
+    LabDef {
+        name: "6. Animation Lab",
+        bp_id: "BP_DashAbility",
+        trigger_event: "ActivateAbility",
+        accent: [0.25, 0.92, 0.85],
+    },
+    LabDef {
+        name: "7. VFX & Audio Lab",
+        bp_id: "BP_ElementalSlash",
+        trigger_event: "PlayCue",
+        accent: [1.0, 0.72, 0.20],
+    },
+    LabDef {
+        name: "8. UI Lab",
+        bp_id: "BP_PlayerHUD",
+        trigger_event: "RefreshHUD",
+        accent: [0.42, 0.65, 1.0],
+    },
+    LabDef {
+        name: "9. Inventory & Equip Lab",
+        bp_id: "BP_InventoryManager",
+        trigger_event: "OnPickup",
+        accent: [0.95, 0.80, 0.30],
+    },
+    LabDef {
+        name: "10. Dialogue & Quest Lab",
+        bp_id: "BP_ThreeObjectiveQuest",
+        trigger_event: "AdvanceObjective",
+        accent: [0.88, 0.45, 0.95],
+    },
+    LabDef {
+        name: "11. Vehicle Lab",
+        bp_id: "BP_DrivableVehicle",
+        trigger_event: "Throttle",
+        accent: [1.0, 0.42, 0.18],
+    },
+    LabDef {
+        name: "12. AI Lab",
+        bp_id: "BP_PatrolEnemy",
+        trigger_event: "OnPerception",
+        accent: [0.95, 0.32, 0.48],
+    },
+    LabDef {
+        name: "13. World & Streaming Lab",
+        bp_id: "BP_DayNightCycle",
+        trigger_event: "Tick",
+        accent: [0.55, 0.82, 1.0],
+    },
+    LabDef {
+        name: "14. Save & Persistence Lab",
+        bp_id: "BP_Checkpoint",
+        trigger_event: "SaveCheckpoint",
+        accent: [0.35, 0.95, 0.70],
+    },
+    LabDef {
+        name: "15. Performance Lab",
+        bp_id: "BP_MovingPlatform",
+        trigger_event: "Tick",
+        accent: [0.92, 0.92, 0.35],
+    },
 ];
 
 struct MiniGameDef {
@@ -66,13 +141,48 @@ struct MiniGameDef {
 }
 
 const MINIGAMES: &[MiniGameDef] = &[
-    MiniGameDef { name: "Arena Fighter", bp_id: "BP_MiniGame_ArenaFighter_Fighter", trigger_event: "ActivateAbility", accent: [1.0, 0.25, 0.25] },
-    MiniGameDef { name: "Action RPG", bp_id: "BP_MiniGame_ActionRPG_Hero", trigger_event: "ActivateAbility", accent: [0.65, 0.35, 1.0] },
-    MiniGameDef { name: "Survival Horror", bp_id: "BP_MiniGame_SurvivalHorror_LockedDoor", trigger_event: "TryUnlock", accent: [0.78, 0.18, 0.22] },
-    MiniGameDef { name: "Racing", bp_id: "BP_MiniGame_Racing_Car", trigger_event: "Throttle", accent: [1.0, 0.55, 0.15] },
-    MiniGameDef { name: "FPS", bp_id: "BP_MiniGame_FPS_Weapon", trigger_event: "ActivateAbility", accent: [0.25, 0.85, 0.95] },
-    MiniGameDef { name: "Platformer", bp_id: "BP_MiniGame_Platformer_Controller", trigger_event: "OnPickup", accent: [0.35, 0.95, 0.45] },
-    MiniGameDef { name: "Puzzle Game", bp_id: "BP_MiniGame_Puzzle_SwitchMatrix", trigger_event: "OnInteract", accent: [0.95, 0.82, 0.25] },
+    MiniGameDef {
+        name: "Arena Fighter",
+        bp_id: "BP_MiniGame_ArenaFighter_Fighter",
+        trigger_event: "ActivateAbility",
+        accent: [1.0, 0.25, 0.25],
+    },
+    MiniGameDef {
+        name: "Action RPG",
+        bp_id: "BP_MiniGame_ActionRPG_Hero",
+        trigger_event: "ActivateAbility",
+        accent: [0.65, 0.35, 1.0],
+    },
+    MiniGameDef {
+        name: "Survival Horror",
+        bp_id: "BP_MiniGame_SurvivalHorror_LockedDoor",
+        trigger_event: "TryUnlock",
+        accent: [0.78, 0.18, 0.22],
+    },
+    MiniGameDef {
+        name: "Racing",
+        bp_id: "BP_MiniGame_Racing_Car",
+        trigger_event: "Throttle",
+        accent: [1.0, 0.55, 0.15],
+    },
+    MiniGameDef {
+        name: "FPS",
+        bp_id: "BP_MiniGame_FPS_Weapon",
+        trigger_event: "ActivateAbility",
+        accent: [0.25, 0.85, 0.95],
+    },
+    MiniGameDef {
+        name: "Platformer",
+        bp_id: "BP_MiniGame_Platformer_Controller",
+        trigger_event: "OnPickup",
+        accent: [0.35, 0.95, 0.45],
+    },
+    MiniGameDef {
+        name: "Puzzle Game",
+        bp_id: "BP_MiniGame_Puzzle_SwitchMatrix",
+        trigger_event: "OnInteract",
+        accent: [0.95, 0.82, 0.25],
+    },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -277,11 +387,31 @@ impl PlaygroundApp {
             return;
         };
         for item in entries {
-            let id = item.get("id").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            let category = item.get("category").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            let description = item.get("description").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            let file = item.get("file").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            let trigger_event = item.get("trigger_event").and_then(|v| v.as_str()).unwrap_or("BeginPlay").to_string();
+            let id = item
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let category = item
+                .get("category")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let description = item
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let file = item
+                .get("file")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let trigger_event = item
+                .get("trigger_event")
+                .and_then(|v| v.as_str())
+                .unwrap_or("BeginPlay")
+                .to_string();
             if let Ok(bp_txt) = std::fs::read_to_string(self.pack_dir.join(&file)) {
                 if let Ok(mut bp) = serde_json::from_str::<BlueprintGraph>(&bp_txt) {
                     bp.profiler.enabled = true;
@@ -289,9 +419,18 @@ impl PlaygroundApp {
                     self.loaded_bps.insert(id.clone(), bp);
                 }
             }
-            self.catalog.push(PackCatalogEntry { id, category, description, file, trigger_event });
+            self.catalog.push(PackCatalogEntry {
+                id,
+                category,
+                description,
+                file,
+                trigger_event,
+            });
         }
-        self.push_log(format!("Caricati {} Blueprint ufficiali dal Pack DragonScript.", self.loaded_bps.len()));
+        self.push_log(format!(
+            "Caricati {} Blueprint ufficiali dal Pack DragonScript.",
+            self.loaded_bps.len()
+        ));
     }
 
     fn push_log(&mut self, msg: impl Into<String>) {
@@ -339,14 +478,20 @@ impl PlaygroundApp {
             self.action_pulse = 1.0;
             let steps = bp.profiler.total_exec_steps;
             let viols = bp.profiler.violations.len();
-            self.push_log(format!("[{}] '{}' -> steps={} violations={}", bp_id, ev, steps, viols));
+            self.push_log(format!(
+                "[{}] '{}' -> steps={} violations={}",
+                bp_id, ev, steps, viols
+            ));
         }
     }
 
     fn build_3d_arena(&mut self) {
-        self.ctx.register_mesh_shared("ds_floor", MeshData::plane(24.0, 24.0, 8), true);
-        self.ctx.register_mesh_shared("ds_cube", MeshData::cube(1.0), true);
-        self.ctx.register_mesh_shared("ds_sphere", MeshData::sphere(0.55, 24, 16), true);
+        self.ctx
+            .register_mesh_shared("ds_floor", MeshData::plane(24.0, 24.0, 8), true);
+        self.ctx
+            .register_mesh_shared("ds_cube", MeshData::cube(1.0), true);
+        self.ctx
+            .register_mesh_shared("ds_sphere", MeshData::sphere(0.55, 24, 16), true);
 
         {
             let mut mats = self.ctx.materials.write();
@@ -399,74 +544,118 @@ impl PlaygroundApp {
 
         // Architectural Portal / Doorway Frame (2 jambs + lintel)
         for (name, pos, scale) in [
-            ("Portal_LeftJamb", Vec3::new(-1.85, 1.65, -0.8), Vec3::new(0.32, 3.0, 0.42)),
-            ("Portal_RightJamb", Vec3::new(1.85, 1.65, -0.8), Vec3::new(0.32, 3.0, 0.42)),
-            ("Portal_Lintel", Vec3::new(0.0, 3.22, -0.8), Vec3::new(4.1, 0.32, 0.52)),
-            ("Pylon_FL", Vec3::new(-3.2, 1.1, 2.2), Vec3::new(0.28, 2.2, 0.28)),
-            ("Pylon_FR", Vec3::new(3.2, 1.1, 2.2), Vec3::new(0.28, 2.2, 0.28)),
-            ("Pylon_BL", Vec3::new(-3.2, 1.1, -2.2), Vec3::new(0.28, 2.2, 0.28)),
-            ("Pylon_BR", Vec3::new(3.2, 1.1, -2.2), Vec3::new(0.28, 2.2, 0.28)),
+            (
+                "Portal_LeftJamb",
+                Vec3::new(-1.85, 1.65, -0.8),
+                Vec3::new(0.32, 3.0, 0.42),
+            ),
+            (
+                "Portal_RightJamb",
+                Vec3::new(1.85, 1.65, -0.8),
+                Vec3::new(0.32, 3.0, 0.42),
+            ),
+            (
+                "Portal_Lintel",
+                Vec3::new(0.0, 3.22, -0.8),
+                Vec3::new(4.1, 0.32, 0.52),
+            ),
+            (
+                "Pylon_FL",
+                Vec3::new(-3.2, 1.1, 2.2),
+                Vec3::new(0.28, 2.2, 0.28),
+            ),
+            (
+                "Pylon_FR",
+                Vec3::new(3.2, 1.1, 2.2),
+                Vec3::new(0.28, 2.2, 0.28),
+            ),
+            (
+                "Pylon_BL",
+                Vec3::new(-3.2, 1.1, -2.2),
+                Vec3::new(0.28, 2.2, 0.28),
+            ),
+            (
+                "Pylon_BR",
+                Vec3::new(3.2, 1.1, -2.2),
+                Vec3::new(0.28, 2.2, 0.28),
+            ),
         ] {
             w.spawn(
                 Entity::new(name)
                     .with_mesh("ds_cube", "ds_frame_mat")
-                    .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale }),
+                    .with_transform(Transform {
+                        position: pos,
+                        rotation: Quat::IDENTITY,
+                        scale,
+                    }),
             );
         }
 
         // Twin Sliding Doors driven by Blueprint IsOpen / Unlocked / Activated!
-        self.door_left = Some(w.spawn(
-            Entity::new("BP_DoorLeaf_Left")
-                .with_mesh("ds_cube", "ds_door_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(-0.82, 1.62, -0.8),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::new(1.60, 2.84, 0.16),
-                }),
-        ));
-        self.door_right = Some(w.spawn(
-            Entity::new("BP_DoorLeaf_Right")
-                .with_mesh("ds_cube", "ds_door_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(0.82, 1.62, -0.8),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::new(1.60, 2.84, 0.16),
-                }),
-        ));
+        self.door_left = Some(
+            w.spawn(
+                Entity::new("BP_DoorLeaf_Left")
+                    .with_mesh("ds_cube", "ds_door_mat")
+                    .with_transform(Transform {
+                        position: Vec3::new(-0.82, 1.62, -0.8),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.60, 2.84, 0.16),
+                    }),
+            ),
+        );
+        self.door_right = Some(
+            w.spawn(
+                Entity::new("BP_DoorLeaf_Right")
+                    .with_mesh("ds_cube", "ds_door_mat")
+                    .with_transform(Transform {
+                        position: Vec3::new(0.82, 1.62, -0.8),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.60, 2.84, 0.16),
+                    }),
+            ),
+        );
 
         // Central Floating Energy Core + 2 Orbiting Satellites + Moving Platform!
-        self.energy_orb = Some(w.spawn(
-            Entity::new("BP_EnergyCore")
-                .with_mesh("ds_sphere", "ds_orb_mat")
-                .with_transform(Transform::from_xyz(0.0, 1.65, 0.9)),
-        ));
-        self.orbit_sat_a = Some(w.spawn(
-            Entity::new("BP_Satellite_A")
-                .with_mesh("ds_cube", "ds_accent_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(1.2, 1.65, 0.9),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::splat(0.26),
-                }),
-        ));
-        self.orbit_sat_b = Some(w.spawn(
-            Entity::new("BP_Satellite_B")
-                .with_mesh("ds_cube", "ds_accent_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(-1.2, 1.65, 0.9),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::splat(0.26),
-                }),
-        ));
-        self.moving_platform = Some(w.spawn(
-            Entity::new("BP_MovingPlatform")
-                .with_mesh("ds_cube", "ds_door_mat")
-                .with_transform(Transform {
-                    position: Vec3::new(0.0, 0.45, 0.9),
-                    rotation: Quat::IDENTITY,
-                    scale: Vec3::new(2.0, 0.18, 1.5),
-                }),
-        ));
+        self.energy_orb = Some(
+            w.spawn(
+                Entity::new("BP_EnergyCore")
+                    .with_mesh("ds_sphere", "ds_orb_mat")
+                    .with_transform(Transform::from_xyz(0.0, 1.65, 0.9)),
+            ),
+        );
+        self.orbit_sat_a = Some(
+            w.spawn(
+                Entity::new("BP_Satellite_A")
+                    .with_mesh("ds_cube", "ds_accent_mat")
+                    .with_transform(Transform {
+                        position: Vec3::new(1.2, 1.65, 0.9),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(0.26),
+                    }),
+            ),
+        );
+        self.orbit_sat_b = Some(
+            w.spawn(
+                Entity::new("BP_Satellite_B")
+                    .with_mesh("ds_cube", "ds_accent_mat")
+                    .with_transform(Transform {
+                        position: Vec3::new(-1.2, 1.65, 0.9),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(0.26),
+                    }),
+            ),
+        );
+        self.moving_platform = Some(
+            w.spawn(
+                Entity::new("BP_MovingPlatform")
+                    .with_mesh("ds_cube", "ds_door_mat")
+                    .with_transform(Transform {
+                        position: Vec3::new(0.0, 0.45, 0.9),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(2.0, 0.18, 1.5),
+                    }),
+            ),
+        );
 
         // 3-Point Studio Lighting (Key Directional + Dynamic Accent Point + Cool Rim Point)
         let mut sun = LightComponent::directional();
@@ -497,22 +686,50 @@ impl PlaygroundApp {
             }
         }
         let t = self.app_start.elapsed().as_secs_f32();
-        let (want_open, osc_y, energy_scale, spin_speed) = if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
-            let open = bp.variables.get("IsOpen").and_then(|v| v.as_bool()).unwrap_or(false)
-                || bp.variables.get("Unlocked").and_then(|v| v.as_bool()).unwrap_or(false)
-                || bp.variables.get("Activated").and_then(|v| v.as_bool()).unwrap_or(false)
-                || bp.variables.get("PickedUp").and_then(|v| v.as_bool()).unwrap_or(false);
-            let osc = bp.variables.get("CurrentOffset").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32 * 0.22;
-            let activity = bp.profiler.total_exec_steps.min(60) as f32;
-            (open, osc.clamp(-0.3, 1.1), 1.0 + (activity * 0.012).min(0.45), 1.2 + activity * 0.08)
-        } else {
-            (false, 0.0, 1.0, 1.0)
-        };
+        let (want_open, osc_y, energy_scale, spin_speed) =
+            if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
+                let open = bp
+                    .variables
+                    .get("IsOpen")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                    || bp
+                        .variables
+                        .get("Unlocked")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                    || bp
+                        .variables
+                        .get("Activated")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                    || bp
+                        .variables
+                        .get("PickedUp")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                let osc = bp
+                    .variables
+                    .get("CurrentOffset")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32
+                    * 0.22;
+                let activity = bp.profiler.total_exec_steps.min(60) as f32;
+                (
+                    open,
+                    osc.clamp(-0.3, 1.1),
+                    1.0 + (activity * 0.012).min(0.45),
+                    1.2 + activity * 0.08,
+                )
+            } else {
+                (false, 0.0, 1.0, 1.0)
+            };
         let target_open = if want_open { 1.0_f32 } else { 0.0_f32 };
         self.door_open_anim += (target_open - self.door_open_anim) * (dt * 6.5).clamp(0.0, 1.0);
         self.action_pulse = (self.action_pulse - dt * 2.2).max(0.0);
         let pulse = self.action_pulse;
-        let is_vehicle = self.active_bp_id.contains("Vehicle") || self.active_bp_id.contains("Racing");
+        let is_vehicle =
+            self.active_bp_id.contains("Vehicle") || self.active_bp_id.contains("Racing");
         let is_combat = self.active_bp_id.contains("Combo")
             || self.active_bp_id.contains("ArenaFighter")
             || self.active_bp_id.contains("ActionRPG")
@@ -540,7 +757,13 @@ impl PlaygroundApp {
         }
 
         let mut w = self.ctx.world.write();
-        let slide = 0.82 + self.door_open_anim * 1.18 + if !is_vehicle && !is_combat { pulse * 0.12 } else { 0.0 };
+        let slide = 0.82
+            + self.door_open_anim * 1.18
+            + if !is_vehicle && !is_combat {
+                pulse * 0.12
+            } else {
+                0.0
+            };
         if let Some(id) = self.door_left {
             if let Some(e) = w.get_mut(id) {
                 e.transform.position.x = -slide;
@@ -554,9 +777,17 @@ impl PlaygroundApp {
         let bob = (t * 2.1).sin() * 0.14;
         if let Some(id) = self.energy_orb {
             if let Some(e) = w.get_mut(id) {
-                let combat_surge = if is_combat { pulse * 0.45 } else { pulse * 0.18 };
+                let combat_surge = if is_combat {
+                    pulse * 0.45
+                } else {
+                    pulse * 0.18
+                };
                 e.transform.position = Vec3::new(
-                    if is_vehicle { (t * 2.4).sin() * 0.45 } else { 0.0 },
+                    if is_vehicle {
+                        (t * 2.4).sin() * 0.45
+                    } else {
+                        0.0
+                    },
                     1.65 + bob + osc_y * 0.5 + pulse * 0.22,
                     0.9 + if is_combat { pulse * 0.55 } else { 0.0 },
                 );
@@ -565,23 +796,44 @@ impl PlaygroundApp {
             }
         }
         let angle = t * (spin_speed + pulse * 2.5);
-        let orbit_r = 1.35 + self.door_open_anim * 0.35 + if is_combat { pulse * 0.85 } else { pulse * 0.25 };
+        let orbit_r = 1.35
+            + self.door_open_anim * 0.35
+            + if is_combat {
+                pulse * 0.85
+            } else {
+                pulse * 0.25
+            };
         if let Some(id) = self.orbit_sat_a {
             if let Some(e) = w.get_mut(id) {
-                e.transform.position = Vec3::new(angle.cos() * orbit_r, 1.65 + bob * 1.4, 0.9 + angle.sin() * orbit_r);
-                e.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, angle * 1.5, angle, 0.0);
+                e.transform.position = Vec3::new(
+                    angle.cos() * orbit_r,
+                    1.65 + bob * 1.4,
+                    0.9 + angle.sin() * orbit_r,
+                );
+                e.transform.rotation =
+                    Quat::from_euler(glam::EulerRot::YXZ, angle * 1.5, angle, 0.0);
             }
         }
         if let Some(id) = self.orbit_sat_b {
             if let Some(e) = w.get_mut(id) {
-                e.transform.position = Vec3::new(-angle.cos() * orbit_r, 1.65 - bob * 1.4, 0.9 - angle.sin() * orbit_r);
-                e.transform.rotation = Quat::from_euler(glam::EulerRot::YXZ, -angle * 1.5, -angle, 0.0);
+                e.transform.position = Vec3::new(
+                    -angle.cos() * orbit_r,
+                    1.65 - bob * 1.4,
+                    0.9 - angle.sin() * orbit_r,
+                );
+                e.transform.rotation =
+                    Quat::from_euler(glam::EulerRot::YXZ, -angle * 1.5, -angle, 0.0);
             }
         }
         if let Some(id) = self.moving_platform {
             if let Some(e) = w.get_mut(id) {
                 e.transform.position.y = 0.45 + osc_y.max(0.0) + pulse * 0.16;
-                e.transform.position.z = 0.9 + if is_vehicle { (t * 2.8).sin() * 0.55 + pulse * 0.45 } else { 0.0 };
+                e.transform.position.z = 0.9
+                    + if is_vehicle {
+                        (t * 2.8).sin() * 0.55 + pulse * 0.45
+                    } else {
+                        0.0
+                    };
                 e.transform.rotation = if is_vehicle {
                     Quat::from_rotation_z((t * 2.4).cos() * 0.08)
                 } else {
@@ -593,7 +845,8 @@ impl PlaygroundApp {
             if let Some(e) = w.get_mut(lid) {
                 if let Some(ref mut lc) = e.light {
                     lc.color = self.active_accent;
-                    lc.intensity = 8.0 + self.door_open_anim * 5.0 + pulse * 9.0 + (t * 3.0).sin().abs() * 2.0;
+                    lc.intensity =
+                        8.0 + self.door_open_anim * 5.0 + pulse * 9.0 + (t * 3.0).sin().abs() * 2.0;
                 }
             }
         }
@@ -609,7 +862,13 @@ impl PlaygroundApp {
         self.camera.fov_degrees = 46.0;
     }
 
-    fn draw_visual_graph_canvas(ui: &mut egui::Ui, bp: &mut BlueprintGraph, pan: &mut egui::Vec2, graph_zoom: &mut f32, time_secs: f32) {
+    fn draw_visual_graph_canvas(
+        ui: &mut egui::Ui,
+        bp: &mut BlueprintGraph,
+        pan: &mut egui::Vec2,
+        graph_zoom: &mut f32,
+        time_secs: f32,
+    ) {
         let avail = egui::vec2(ui.available_width().max(260.0), 270.0);
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         if resp.dragged() {
@@ -618,19 +877,29 @@ impl PlaygroundApp {
         let p = ui.painter_at(rect);
 
         // UE5 Dark Graph Grid background
-        p.rect_filled(rect, egui::Rounding::same(4.0), egui::Color32::from_rgb(18, 20, 25));
+        p.rect_filled(
+            rect,
+            egui::Rounding::same(4.0),
+            egui::Color32::from_rgb(18, 20, 25),
+        );
         let step = 22.0_f32;
         let ox = pan.x.rem_euclid(step);
         let oy = pan.y.rem_euclid(step);
         let grid_col = egui::Color32::from_rgb(28, 31, 38);
         let mut gx = rect.left() + ox;
         while gx < rect.right() {
-            p.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.bottom())], egui::Stroke::new(1.0_f32, grid_col));
+            p.line_segment(
+                [egui::pos2(gx, rect.top()), egui::pos2(gx, rect.bottom())],
+                egui::Stroke::new(1.0_f32, grid_col),
+            );
             gx += step;
         }
         let mut gy = rect.top() + oy;
         while gy < rect.bottom() {
-            p.line_segment([egui::pos2(rect.left(), gy), egui::pos2(rect.right(), gy)], egui::Stroke::new(1.0_f32, grid_col));
+            p.line_segment(
+                [egui::pos2(rect.left(), gy), egui::pos2(rect.right(), gy)],
+                egui::Stroke::new(1.0_f32, grid_col),
+            );
             gy += step;
         }
 
@@ -671,13 +940,30 @@ impl PlaygroundApp {
         // Draw UE5 Comment Boxes behind nodes & wires!
         for c in &bp.comments {
             let ctl = to_screen(c.position[0], c.position[1]);
-            let crect = egui::Rect::from_min_size(ctl, egui::vec2(c.size[0] * scale, c.size[1] * scale));
-            let base = egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 32);
-            let hdr_col = egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 125);
+            let crect =
+                egui::Rect::from_min_size(ctl, egui::vec2(c.size[0] * scale, c.size[1] * scale));
+            let base =
+                egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 32);
+            let hdr_col =
+                egui::Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 125);
             p.rect_filled(crect, egui::Rounding::same(5.0 * scale), base);
-            let chdr = egui::Rect::from_min_size(crect.min, egui::vec2(crect.width(), 16.0 * scale));
-            p.rect_filled(chdr, egui::Rounding { nw: 5.0 * scale, ne: 5.0 * scale, sw: 0.0, se: 0.0 }, hdr_col);
-            p.rect_stroke(crect, egui::Rounding::same(5.0 * scale), egui::Stroke::new(1.0_f32, hdr_col));
+            let chdr =
+                egui::Rect::from_min_size(crect.min, egui::vec2(crect.width(), 16.0 * scale));
+            p.rect_filled(
+                chdr,
+                egui::Rounding {
+                    nw: 5.0 * scale,
+                    ne: 5.0 * scale,
+                    sw: 0.0,
+                    se: 0.0,
+                },
+                hdr_col,
+            );
+            p.rect_stroke(
+                crect,
+                egui::Rounding::same(5.0 * scale),
+                egui::Stroke::new(1.0_f32, hdr_col),
+            );
             p.text(
                 chdr.left_center() + egui::vec2(6.0 * scale, 0.0),
                 egui::Align2::LEFT_CENTER,
@@ -689,9 +975,17 @@ impl PlaygroundApp {
 
         // Draw Cubic Bezier wires first (with animated UE5 execution pulse dots on active exec wires!)
         for (li, link) in bp.links.iter().enumerate() {
-            if let (Some(a), Some(b)) = (node_rects.get(&link.from_node), node_rects.get(&link.to_node)) {
-                let is_exec = link.from_pin.contains("exec") || link.from_pin == "a" || link.from_pin == "b" || link.from_pin == "true" || link.from_pin == "false";
-                let active = bp.last_executed.contains(&link.from_node) && bp.last_executed.contains(&link.to_node);
+            if let (Some(a), Some(b)) = (
+                node_rects.get(&link.from_node),
+                node_rects.get(&link.to_node),
+            ) {
+                let is_exec = link.from_pin.contains("exec")
+                    || link.from_pin == "a"
+                    || link.from_pin == "b"
+                    || link.from_pin == "true"
+                    || link.from_pin == "false";
+                let active = bp.last_executed.contains(&link.from_node)
+                    && bp.last_executed.contains(&link.to_node);
                 let p0 = egui::pos2(a.right(), a.center().y);
                 let p3 = egui::pos2(b.left(), b.center().y);
                 let dx = ((p3.x - p0.x).abs() * 0.5).max(24.0 * scale);
@@ -715,8 +1009,14 @@ impl PlaygroundApp {
                     let phase = (time_secs * 1.45 + li as f32 * 0.19).fract();
                     let u = 1.0 - phase;
                     let dot = egui::pos2(
-                        u * u * u * p0.x + 3.0 * u * u * phase * p1.x + 3.0 * u * phase * phase * p2.x + phase * phase * phase * p3.x,
-                        u * u * u * p0.y + 3.0 * u * u * phase * p1.y + 3.0 * u * phase * phase * p2.y + phase * phase * phase * p3.y,
+                        u * u * u * p0.x
+                            + 3.0 * u * u * phase * p1.x
+                            + 3.0 * u * phase * phase * p2.x
+                            + phase * phase * phase * p3.x,
+                        u * u * u * p0.y
+                            + 3.0 * u * u * phase * p1.y
+                            + 3.0 * u * phase * phase * p2.y
+                            + phase * phase * phase * p3.y,
                     );
                     p.circle_filled(dot, 3.5, egui::Color32::from_rgb(255, 232, 110));
                 }
@@ -724,7 +1024,11 @@ impl PlaygroundApp {
         }
 
         // Draw visual UE5 nodes + clickable Breakpoints + Heatmap glow
-        let click_pos = if resp.clicked() { resp.interact_pointer_pos() } else { None };
+        let click_pos = if resp.clicked() {
+            resp.interact_pointer_pos()
+        } else {
+            None
+        };
         let mut toggle_bp_id: Option<NodeId> = None;
 
         for (&nid, n) in &bp.nodes {
@@ -736,11 +1040,20 @@ impl PlaygroundApp {
             let calls = bp.profiler.per_node.get(&nid).map(|s| s.calls).unwrap_or(0);
 
             // Body + colored header
-            p.rect_filled(nr, egui::Rounding::same(5.0 * scale), egui::Color32::from_rgb(26, 29, 36));
+            p.rect_filled(
+                nr,
+                egui::Rounding::same(5.0 * scale),
+                egui::Color32::from_rgb(26, 29, 36),
+            );
             let hdr = egui::Rect::from_min_size(nr.min, egui::vec2(nr.width(), 19.0 * scale));
             p.rect_filled(
                 hdr,
-                egui::Rounding { nw: 5.0 * scale, ne: 5.0 * scale, sw: 0.0, se: 0.0 },
+                egui::Rounding {
+                    nw: 5.0 * scale,
+                    ne: 5.0 * scale,
+                    sw: 0.0,
+                    se: 0.0,
+                },
                 node_accent_color(&n.kind),
             );
             let border = if paused {
@@ -752,7 +1065,11 @@ impl PlaygroundApp {
             } else {
                 egui::Color32::from_rgb(64, 70, 84)
             };
-            p.rect_stroke(nr, egui::Rounding::same(5.0 * scale), egui::Stroke::new(if active || paused { 2.0_f32 } else { 1.0_f32 }, border));
+            p.rect_stroke(
+                nr,
+                egui::Rounding::same(5.0 * scale),
+                egui::Stroke::new(if active || paused { 2.0_f32 } else { 1.0_f32 }, border),
+            );
 
             // Title & call count
             p.text(
@@ -773,14 +1090,26 @@ impl PlaygroundApp {
             }
 
             // Pin circles on left/right edges
-            p.circle_filled(egui::pos2(nr.left() + 4.0 * scale, nr.center().y + 6.0 * scale), 2.8 * scale, egui::Color32::from_rgb(220, 224, 232));
-            p.circle_filled(egui::pos2(nr.right() - 4.0 * scale, nr.center().y + 6.0 * scale), 2.8 * scale, egui::Color32::from_rgb(220, 224, 232));
+            p.circle_filled(
+                egui::pos2(nr.left() + 4.0 * scale, nr.center().y + 6.0 * scale),
+                2.8 * scale,
+                egui::Color32::from_rgb(220, 224, 232),
+            );
+            p.circle_filled(
+                egui::pos2(nr.right() - 4.0 * scale, nr.center().y + 6.0 * scale),
+                2.8 * scale,
+                egui::Color32::from_rgb(220, 224, 232),
+            );
 
             // Clickable Breakpoint dot in top-left corner of node
             let bp_dot = egui::pos2(nr.left() + 2.0, nr.top() + 2.0);
             if has_bp || paused {
                 p.circle_filled(bp_dot, 5.5, egui::Color32::from_rgb(225, 44, 44));
-                p.circle_stroke(bp_dot, 5.5, egui::Stroke::new(1.2_f32, egui::Color32::WHITE));
+                p.circle_stroke(
+                    bp_dot,
+                    5.5,
+                    egui::Stroke::new(1.2_f32, egui::Color32::WHITE),
+                );
             }
             if let Some(cp) = click_pos {
                 if nr.contains(cp) {
@@ -791,12 +1120,19 @@ impl PlaygroundApp {
         if let Some(nid) = toggle_bp_id {
             bp.debugger.toggle_breakpoint(nid);
         }
-        p.rect_stroke(rect, egui::Rounding::same(4.0), egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(48, 54, 66)));
+        p.rect_stroke(
+            rect,
+            egui::Rounding::same(4.0),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(48, 54, 66)),
+        );
     }
 
     fn build_ui(&mut self, w: f32, h: f32, ppp: f32) -> egui::FullOutput {
         let raw = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w / ppp, h / ppp))),
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::pos2(0.0, 0.0),
+                egui::vec2(w / ppp, h / ppp),
+            )),
             time: Some(self.app_start.elapsed().as_secs_f64()),
             events: std::mem::take(&mut self.egui_events),
             ..Default::default()
@@ -823,240 +1159,351 @@ impl PlaygroundApp {
                         format!("{} ({})", self.active_title, self.active_bp_id),
                     );
                     ui.separator();
-                    ui.label(format!("Pack: {} Blueprint · GPU: {}", self.loaded_bps.len(), self.gpu_name));
+                    ui.label(format!(
+                        "Pack: {} Blueprint · GPU: {}",
+                        self.loaded_bps.len(),
+                        self.gpu_name
+                    ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.checkbox(&mut self.auto_tick, "Auto Tick");
                     });
                 });
             });
 
-            egui::SidePanel::left("ds_left").default_width(235.0).show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Labs, "15 Labs");
-                    ui.selectable_value(&mut self.sidebar_tab, SidebarTab::MiniGames, "7 Mini-Games");
-                    ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Pack100, "100 Pack");
-                });
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| match self.sidebar_tab {
-                    SidebarTab::Labs => {
-                        for (idx, lab) in LABS.iter().enumerate() {
-                            if ui.selectable_label(self.active_bp_id == lab.bp_id, lab.name).clicked() {
-                                pending_lab = Some(idx);
-                            }
-                        }
-                    }
-                    SidebarTab::MiniGames => {
-                        for (idx, mg) in MINIGAMES.iter().enumerate() {
-                            if ui.selectable_label(self.active_bp_id == mg.bp_id, format!("🎮 {}", mg.name)).clicked() {
-                                pending_mg = Some(idx);
-                            }
-                        }
-                    }
-                    SidebarTab::Pack100 => {
-                        ui.add(egui::TextEdit::singleline(&mut self.search_filter).hint_text("Cerca nei 100 Blueprint..."));
-                        let q = self.search_filter.to_lowercase();
-                        for entry in &self.catalog {
-                            if !q.is_empty()
-                                && !entry.id.to_lowercase().contains(&q)
-                                && !entry.category.to_lowercase().contains(&q)
-                            {
-                                continue;
-                            }
-                            if ui
-                                .selectable_label(self.active_bp_id == entry.id, format!("{} [{}]", entry.id, entry.category))
-                                .on_hover_text(&entry.description)
-                                .clicked()
-                            {
-                                pending_pack = Some((entry.id.clone(), entry.trigger_event.clone()));
-                            }
-                        }
-                    }
-                });
-            });
-
-            egui::SidePanel::right("ds_right").default_width(470.0).show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.heading(&self.active_bp_id);
-                    if ui
-                        .add(egui::Button::new(egui::RichText::new(format!("▶ {}", self.active_trigger_event)).color(egui::Color32::WHITE).strong()).fill(egui::Color32::from_rgb(38, 138, 76)))
-                        .clicked()
-                    {
-                        pending_event = Some(self.active_trigger_event.clone());
-                    }
-                    if ui.button("▶ BeginPlay").clicked() {
-                        pending_event = Some("BeginPlay".into());
-                    }
-                    if ui.button("🔄 Reset").clicked() {
-                        do_reset_bp = true;
-                    }
-                    if ui.button("💾 Variante").clicked() {
-                        do_save_variant = true;
-                    }
-                });
-
-                if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
+            egui::SidePanel::left("ds_left")
+                .default_width(235.0)
+                .show(ctx, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label("🛡 Sandbox:");
-                        for (tier, lbl) in [
-                            (ScriptTrustLevel::ProjectAuthor, "Project"),
-                            (ScriptTrustLevel::ModSandbox, "Mod"),
-                            (ScriptTrustLevel::Untrusted, "Untrusted"),
-                        ] {
-                            if ui.selectable_label(bp.execution_budget.trust_level == tier, lbl).clicked() {
-                                bp.execution_budget = ExecutionBudget::for_trust(tier);
-                            }
-                        }
-                        ui.separator();
-                        if bp.debugger.paused_at.is_some() {
-                            if ui.button("▶ Resume").clicked() {
-                                bp.debugger.resume();
-                            }
-                            if ui.button("⏭ Step").clicked() {
-                                bp.debugger.step_over();
-                            }
-                        } else {
-                            ui.small(format!(
-                                "{} nodi · {} link · {} steps",
-                                bp.nodes.len(),
-                                bp.links.len(),
-                                bp.profiler.total_exec_steps
-                            ));
-                        }
+                        ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Labs, "15 Labs");
+                        ui.selectable_value(
+                            &mut self.sidebar_tab,
+                            SidebarTab::MiniGames,
+                            "7 Mini-Games",
+                        );
+                        ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Pack100, "100 Pack");
                     });
                     ui.separator();
-
-                    // 3-Way Inspector Tabs: Visual Graph | DragonScript Code Editor | Profiler & Hotspots
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::VisualGraph, "🧩 Visual Graph");
-                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::DragonScriptCode, "📜 DragonScript");
-                        ui.selectable_value(&mut self.inspector_tab, InspectorTab::ProfilerHotspots, "🔥 Profiler");
-                    });
-                    ui.separator();
-
-                    match self.inspector_tab {
-                        InspectorTab::VisualGraph => {
-                            ui.horizontal(|ui| {
-                                ui.small("Graph (clicca nodo = Breakpoint 🔴 · trascina = Pan):");
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("100%").clicked() {
-                                        self.graph_zoom = 1.0;
-                                        self.graph_pan = egui::vec2(0.0, 0.0);
-                                    }
-                                    if ui.small_button("+").clicked() {
-                                        self.graph_zoom = (self.graph_zoom * 1.18).min(2.0);
-                                    }
-                                    if ui.small_button("−").clicked() {
-                                        self.graph_zoom = (self.graph_zoom / 1.18).max(0.5);
-                                    }
-                                });
-                            });
-                            let t_now = self.app_start.elapsed().as_secs_f32();
-                            Self::draw_visual_graph_canvas(ui, bp, &mut self.graph_pan, &mut self.graph_zoom, t_now);
-                        }
-                        InspectorTab::DragonScriptCode => {
-                            ui.horizontal(|ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| match self.sidebar_tab {
+                        SidebarTab::Labs => {
+                            for (idx, lab) in LABS.iter().enumerate() {
                                 if ui
-                                    .add(egui::Button::new(egui::RichText::new("▶ Compila & Esegui").color(egui::Color32::WHITE).strong()).fill(egui::Color32::from_rgb(42, 128, 196)))
+                                    .selectable_label(self.active_bp_id == lab.bp_id, lab.name)
                                     .clicked()
                                 {
-                                    do_run_script = true;
+                                    pending_lab = Some(idx);
                                 }
-                                if ui.button("↻ Rigenera da Blueprint").clicked() {
-                                    do_sync_script = true;
+                            }
+                        }
+                        SidebarTab::MiniGames => {
+                            for (idx, mg) in MINIGAMES.iter().enumerate() {
+                                if ui
+                                    .selectable_label(
+                                        self.active_bp_id == mg.bp_id,
+                                        format!("🎮 {}", mg.name),
+                                    )
+                                    .clicked()
+                                {
+                                    pending_mg = Some(idx);
                                 }
-                                if ui.button("⬇ Importa in Graph").clicked() {
-                                    do_import_script = true;
+                            }
+                        }
+                        SidebarTab::Pack100 => {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.search_filter)
+                                    .hint_text("Cerca nei 100 Blueprint..."),
+                            );
+                            let q = self.search_filter.to_lowercase();
+                            for entry in &self.catalog {
+                                if !q.is_empty()
+                                    && !entry.id.to_lowercase().contains(&q)
+                                    && !entry.category.to_lowercase().contains(&q)
+                                {
+                                    continue;
                                 }
-                            });
-                            if let Some(diag) = &self.script_diagnostic {
-                                ui.colored_label(
-                                    egui::Color32::from_rgb(255, 110, 110),
-                                    format!("Errore riga {}:{} — {}", diag.line, diag.column, diag.message),
+                                if ui
+                                    .selectable_label(
+                                        self.active_bp_id == entry.id,
+                                        format!("{} [{}]", entry.id, entry.category),
+                                    )
+                                    .on_hover_text(&entry.description)
+                                    .clicked()
+                                {
+                                    pending_pack =
+                                        Some((entry.id.clone(), entry.trigger_event.clone()));
+                                }
+                            }
+                        }
+                    });
+                });
+
+            egui::SidePanel::right("ds_right")
+                .default_width(470.0)
+                .show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(&self.active_bp_id);
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("▶ {}", self.active_trigger_event))
+                                        .color(egui::Color32::WHITE)
+                                        .strong(),
+                                )
+                                .fill(egui::Color32::from_rgb(38, 138, 76)),
+                            )
+                            .clicked()
+                        {
+                            pending_event = Some(self.active_trigger_event.clone());
+                        }
+                        if ui.button("▶ BeginPlay").clicked() {
+                            pending_event = Some("BeginPlay".into());
+                        }
+                        if ui.button("🔄 Reset").clicked() {
+                            do_reset_bp = true;
+                        }
+                        if ui.button("💾 Variante").clicked() {
+                            do_save_variant = true;
+                        }
+                    });
+
+                    if let Some(bp) = self.loaded_bps.get_mut(&self.active_bp_id) {
+                        ui.horizontal(|ui| {
+                            ui.label("🛡 Sandbox:");
+                            for (tier, lbl) in [
+                                (ScriptTrustLevel::ProjectAuthor, "Project"),
+                                (ScriptTrustLevel::ModSandbox, "Mod"),
+                                (ScriptTrustLevel::Untrusted, "Untrusted"),
+                            ] {
+                                if ui
+                                    .selectable_label(bp.execution_budget.trust_level == tier, lbl)
+                                    .clicked()
+                                {
+                                    bp.execution_budget = ExecutionBudget::for_trust(tier);
+                                }
+                            }
+                            ui.separator();
+                            if bp.debugger.paused_at.is_some() {
+                                if ui.button("▶ Resume").clicked() {
+                                    bp.debugger.resume();
+                                }
+                                if ui.button("⏭ Step").clicked() {
+                                    bp.debugger.step_over();
+                                }
+                            } else {
+                                ui.small(format!(
+                                    "{} nodi · {} link · {} steps",
+                                    bp.nodes.len(),
+                                    bp.links.len(),
+                                    bp.profiler.total_exec_steps
+                                ));
+                            }
+                        });
+                        ui.separator();
+
+                        // 3-Way Inspector Tabs: Visual Graph | DragonScript Code Editor | Profiler & Hotspots
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(
+                                &mut self.inspector_tab,
+                                InspectorTab::VisualGraph,
+                                "🧩 Visual Graph",
+                            );
+                            ui.selectable_value(
+                                &mut self.inspector_tab,
+                                InspectorTab::DragonScriptCode,
+                                "📜 DragonScript",
+                            );
+                            ui.selectable_value(
+                                &mut self.inspector_tab,
+                                InspectorTab::ProfilerHotspots,
+                                "🔥 Profiler",
+                            );
+                        });
+                        ui.separator();
+
+                        match self.inspector_tab {
+                            InspectorTab::VisualGraph => {
+                                ui.horizontal(|ui| {
+                                    ui.small(
+                                        "Graph (clicca nodo = Breakpoint 🔴 · trascina = Pan):",
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.small_button("100%").clicked() {
+                                                self.graph_zoom = 1.0;
+                                                self.graph_pan = egui::vec2(0.0, 0.0);
+                                            }
+                                            if ui.small_button("+").clicked() {
+                                                self.graph_zoom = (self.graph_zoom * 1.18).min(2.0);
+                                            }
+                                            if ui.small_button("−").clicked() {
+                                                self.graph_zoom = (self.graph_zoom / 1.18).max(0.5);
+                                            }
+                                        },
+                                    );
+                                });
+                                let t_now = self.app_start.elapsed().as_secs_f32();
+                                Self::draw_visual_graph_canvas(
+                                    ui,
+                                    bp,
+                                    &mut self.graph_pan,
+                                    &mut self.graph_zoom,
+                                    t_now,
                                 );
                             }
-                            egui::ScrollArea::vertical().id_salt("ds_code_scroll").max_height(235.0).show(ui, |ui| {
-                                ui.add(
-                                    egui::TextEdit::multiline(&mut self.script_source)
-                                        .code_editor()
-                                        .desired_rows(12)
-                                        .desired_width(f32::INFINITY),
-                                );
-                            });
-                        }
-                        InspectorTab::ProfilerHotspots => {
-                            let max_steps = bp.execution_budget.max_exec_steps.max(1);
-                            let usage = (bp.profiler.total_exec_steps as f32 / max_steps as f32).clamp(0.0, 1.0);
-                            ui.label(format!(
-                                "Step Budget: {} / {} ({:?}) · Tempo totale: {} µs",
-                                bp.profiler.total_exec_steps,
-                                max_steps,
-                                bp.execution_budget.trust_level,
-                                bp.profiler.total_time_us
-                            ));
-                            ui.add(egui::ProgressBar::new(usage).show_percentage());
-                            ui.separator();
-                            ui.strong("Top Hotspots per Nodo:");
-                            egui::ScrollArea::vertical().id_salt("ds_hotspots").max_height(195.0).show(ui, |ui| {
-                                for (nid, sample) in bp.profiler.hotspots(10) {
-                                    let title = bp.nodes.get(&nid).map(|n| n.title.as_str()).unwrap_or("Node");
-                                    let heat = bp.profiler.heatmap_intensity(nid);
-                                    ui.horizontal(|ui| {
-                                        ui.label(format!("{title}: {}x ({:.1} µs avg)", sample.calls, sample.avg_us()));
-                                        ui.add(egui::ProgressBar::new(heat).desired_width(110.0));
+                            InspectorTab::DragonScriptCode => {
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("▶ Compila & Esegui")
+                                                    .color(egui::Color32::WHITE)
+                                                    .strong(),
+                                            )
+                                            .fill(egui::Color32::from_rgb(42, 128, 196)),
+                                        )
+                                        .clicked()
+                                    {
+                                        do_run_script = true;
+                                    }
+                                    if ui.button("↻ Rigenera da Blueprint").clicked() {
+                                        do_sync_script = true;
+                                    }
+                                    if ui.button("⬇ Importa in Graph").clicked() {
+                                        do_import_script = true;
+                                    }
+                                });
+                                if let Some(diag) = &self.script_diagnostic {
+                                    ui.colored_label(
+                                        egui::Color32::from_rgb(255, 110, 110),
+                                        format!(
+                                            "Errore riga {}:{} — {}",
+                                            diag.line, diag.column, diag.message
+                                        ),
+                                    );
+                                }
+                                egui::ScrollArea::vertical()
+                                    .id_salt("ds_code_scroll")
+                                    .max_height(235.0)
+                                    .show(ui, |ui| {
+                                        ui.add(
+                                            egui::TextEdit::multiline(&mut self.script_source)
+                                                .code_editor()
+                                                .desired_rows(12)
+                                                .desired_width(f32::INFINITY),
+                                        );
                                     });
+                            }
+                            InspectorTab::ProfilerHotspots => {
+                                let max_steps = bp.execution_budget.max_exec_steps.max(1);
+                                let usage = (bp.profiler.total_exec_steps as f32
+                                    / max_steps as f32)
+                                    .clamp(0.0, 1.0);
+                                ui.label(format!(
+                                    "Step Budget: {} / {} ({:?}) · Tempo totale: {} µs",
+                                    bp.profiler.total_exec_steps,
+                                    max_steps,
+                                    bp.execution_budget.trust_level,
+                                    bp.profiler.total_time_us
+                                ));
+                                ui.add(egui::ProgressBar::new(usage).show_percentage());
+                                ui.separator();
+                                ui.strong("Top Hotspots per Nodo:");
+                                egui::ScrollArea::vertical()
+                                    .id_salt("ds_hotspots")
+                                    .max_height(195.0)
+                                    .show(ui, |ui| {
+                                        for (nid, sample) in bp.profiler.hotspots(10) {
+                                            let title = bp
+                                                .nodes
+                                                .get(&nid)
+                                                .map(|n| n.title.as_str())
+                                                .unwrap_or("Node");
+                                            let heat = bp.profiler.heatmap_intensity(nid);
+                                            ui.horizontal(|ui| {
+                                                ui.label(format!(
+                                                    "{title}: {}x ({:.1} µs avg)",
+                                                    sample.calls,
+                                                    sample.avg_us()
+                                                ));
+                                                ui.add(
+                                                    egui::ProgressBar::new(heat)
+                                                        .desired_width(110.0),
+                                                );
+                                            });
+                                        }
+                                    });
+                            }
+                        }
+
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.strong("Variabili Live:");
+                            if ui.small_button("💾 Snapshot").clicked() {
+                                do_save_snap = true;
+                            }
+                            if ui
+                                .add_enabled(
+                                    self.saved_snapshot.is_some(),
+                                    egui::Button::new("↩ Ripristina").small(),
+                                )
+                                .clicked()
+                            {
+                                do_restore_snap = true;
+                            }
+                        });
+                        egui::ScrollArea::vertical()
+                            .id_salt("ds_vars")
+                            .max_height(105.0)
+                            .show(ui, |ui| {
+                                let keys: Vec<String> = bp.variables.keys().cloned().collect();
+                                for k in keys {
+                                    if let Some(val) = bp.variables.get_mut(&k) {
+                                        ui.horizontal(|ui| {
+                                            ui.label(&k);
+                                            if let Some(mut b) = val.as_bool() {
+                                                if ui.checkbox(&mut b, "").changed() {
+                                                    *val = json!(b);
+                                                }
+                                            } else if let Some(mut f) = val.as_f64() {
+                                                if ui
+                                                    .add(egui::DragValue::new(&mut f).speed(0.1))
+                                                    .changed()
+                                                {
+                                                    *val = json!(f);
+                                                }
+                                            } else {
+                                                ui.monospace(val.to_string());
+                                            }
+                                        });
+                                    }
                                 }
                             });
+
+                        if !bp.profiler.violations.is_empty() {
+                            ui.colored_label(
+                                egui::Color32::from_rgb(255, 110, 110),
+                                "⚠ Sandbox Violations:",
+                            );
+                            for v in bp.profiler.violations.iter().rev().take(3) {
+                                ui.small(format!(
+                                    "• [{:?}] {}: {}",
+                                    v.kind, v.node_title, v.detail
+                                ));
+                            }
                         }
                     }
 
                     ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.strong("Variabili Live:");
-                        if ui.small_button("💾 Snapshot").clicked() {
-                            do_save_snap = true;
-                        }
-                        if ui.add_enabled(self.saved_snapshot.is_some(), egui::Button::new("↩ Ripristina").small()).clicked() {
-                            do_restore_snap = true;
-                        }
-                    });
-                    egui::ScrollArea::vertical().id_salt("ds_vars").max_height(105.0).show(ui, |ui| {
-                        let keys: Vec<String> = bp.variables.keys().cloned().collect();
-                        for k in keys {
-                            if let Some(val) = bp.variables.get_mut(&k) {
-                                ui.horizontal(|ui| {
-                                    ui.label(&k);
-                                    if let Some(mut b) = val.as_bool() {
-                                        if ui.checkbox(&mut b, "").changed() {
-                                            *val = json!(b);
-                                        }
-                                    } else if let Some(mut f) = val.as_f64() {
-                                        if ui.add(egui::DragValue::new(&mut f).speed(0.1)).changed() {
-                                            *val = json!(f);
-                                        }
-                                    } else {
-                                        ui.monospace(val.to_string());
-                                    }
-                                });
+                    ui.strong("Event Log:");
+                    egui::ScrollArea::vertical()
+                        .id_salt("ds_log")
+                        .max_height(85.0)
+                        .show(ui, |ui| {
+                            for line in self.event_log.iter().rev() {
+                                ui.small(line);
                             }
-                        }
-                    });
-
-                    if !bp.profiler.violations.is_empty() {
-                        ui.colored_label(egui::Color32::from_rgb(255, 110, 110), "⚠ Sandbox Violations:");
-                        for v in bp.profiler.violations.iter().rev().take(3) {
-                            ui.small(format!("• [{:?}] {}: {}", v.kind, v.node_title, v.detail));
-                        }
-                    }
-                }
-
-                ui.separator();
-                ui.strong("Event Log:");
-                egui::ScrollArea::vertical().id_salt("ds_log").max_height(85.0).show(ui, |ui| {
-                    for line in self.event_log.iter().rev() {
-                        ui.small(line);
-                    }
+                        });
                 });
-            });
 
             egui::TopBottomPanel::bottom("ds_bot").show(ctx, |ui| {
                 ui.small(&self.status_banner);
@@ -1089,10 +1536,14 @@ impl PlaygroundApp {
                     imported.profiler.enabled = true;
                     self.loaded_bps.insert(bp_id.clone(), imported);
                     self.inspector_tab = InspectorTab::VisualGraph;
-                    self.status_banner = format!("✓ Codice DragonScript importato come Visual Graph '{}'.", bp_id);
+                    self.status_banner = format!(
+                        "✓ Codice DragonScript importato come Visual Graph '{}'.",
+                        bp_id
+                    );
                 }
                 Err(diag) => {
-                    self.status_banner = format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
+                    self.status_banner =
+                        format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
                     self.script_diagnostic = Some(diag);
                 }
             }
@@ -1116,7 +1567,8 @@ impl PlaygroundApp {
                     }
                 }
                 Err(diag) => {
-                    self.status_banner = format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
+                    self.status_banner =
+                        format!("✕ Errore DragonScript riga {}:{}", diag.line, diag.column);
                     self.script_diagnostic = Some(diag);
                 }
             }
@@ -1127,12 +1579,18 @@ impl PlaygroundApp {
         if do_save_snap {
             if let Some(bp) = self.loaded_bps.get(&self.active_bp_id) {
                 let snap = bp.capture_persistent_state("Playground_Instance_01");
-                self.status_banner = format!("Snapshot salvato: {} variabili persistenti.", snap.saved_variables.len());
+                self.status_banner = format!(
+                    "Snapshot salvato: {} variabili persistenti.",
+                    snap.saved_variables.len()
+                );
                 self.saved_snapshot = Some(snap);
             }
         }
         if do_restore_snap {
-            if let (Some(bp), Some(snap)) = (self.loaded_bps.get_mut(&self.active_bp_id), self.saved_snapshot.as_ref()) {
+            if let (Some(bp), Some(snap)) = (
+                self.loaded_bps.get_mut(&self.active_bp_id),
+                self.saved_snapshot.as_ref(),
+            ) {
                 let n = bp.restore_persistent_state(snap);
                 self.status_banner = format!("Ripristinate {} variabili dallo snapshot.", n);
             }
@@ -1146,7 +1604,10 @@ impl PlaygroundApp {
                     .and_then(|p| p.parent())
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| PathBuf::from("."));
-                let out_dir = root.join("examples").join("dragonscript_playground").join("saved_variants");
+                let out_dir = root
+                    .join("examples")
+                    .join("dragonscript_playground")
+                    .join("saved_variants");
                 let _ = std::fs::create_dir_all(&out_dir);
                 let out_path = out_dir.join(format!("{}_Variant.bp.json", bp.name));
                 if let Ok(txt) = serde_json::to_string_pretty(bp) {
@@ -1163,7 +1624,8 @@ impl PlaygroundApp {
                         bp.profiler.enabled = true;
                         bp.compile();
                         self.loaded_bps.insert(self.active_bp_id.clone(), bp);
-                        self.status_banner = format!("Blueprint '{}' ripristinato.", self.active_bp_id);
+                        self.status_banner =
+                            format!("Blueprint '{}' ripristinato.", self.active_bp_id);
                     }
                 }
             }
@@ -1174,9 +1636,21 @@ impl PlaygroundApp {
     fn run_capture_demo(&mut self, dir: &Path) {
         let _ = std::fs::create_dir_all(dir);
         let shots = [
-            (2usize, InspectorTab::VisualGraph, "mandato20-dragonscript-playground-lab.png"),
-            (4usize, InspectorTab::DragonScriptCode, "mandato20-dragonscript-ability-lab.png"),
-            (13usize, InspectorTab::ProfilerHotspots, "mandato20-dragonscript-persistence-lab.png"),
+            (
+                2usize,
+                InspectorTab::VisualGraph,
+                "mandato20-dragonscript-playground-lab.png",
+            ),
+            (
+                4usize,
+                InspectorTab::DragonScriptCode,
+                "mandato20-dragonscript-ability-lab.png",
+            ),
+            (
+                13usize,
+                InspectorTab::ProfilerHotspots,
+                "mandato20-dragonscript-persistence-lab.png",
+            ),
         ];
         for (lab_idx, tab, fname) in shots {
             self.inspector_tab = tab;
@@ -1189,7 +1663,11 @@ impl PlaygroundApp {
             let (w, h, ppp) = match self.window.as_ref() {
                 Some(win) => {
                     let s = win.inner_size();
-                    (s.width.max(1) as f32, s.height.max(1) as f32, win.scale_factor() as f32)
+                    (
+                        s.width.max(1) as f32,
+                        s.height.max(1) as f32,
+                        win.scale_factor() as f32,
+                    )
                 }
                 None => (1440.0, 860.0, 1.0),
             };
@@ -1223,8 +1701,13 @@ impl ApplicationHandler for PlaygroundApp {
             background_fps_cap: 15,
             frames_in_flight: 2,
         };
-        let renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
-            .expect("VulkanRenderer init");
+        let renderer = VulkanRenderer::new_with_pacing(
+            win.as_ref(),
+            sz.width.max(1),
+            sz.height.max(1),
+            pacing,
+        )
+        .expect("VulkanRenderer init");
         self.gpu_name = renderer.gpu_name.clone();
         self.renderer = Some(renderer);
         self.window = Some(win);
@@ -1237,7 +1720,11 @@ impl ApplicationHandler for PlaygroundApp {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+        let ppp = self
+            .window
+            .as_ref()
+            .map(|w| w.scale_factor() as f32)
+            .unwrap_or(1.0);
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(sz) => {
@@ -1251,7 +1738,8 @@ impl ApplicationHandler for PlaygroundApp {
                 let next = egui::pos2(position.x as f32 / ppp, position.y as f32 / ppp);
                 if self.orbiting {
                     self.cam_yaw -= (next.x - self.mouse_pos.x) * 0.008;
-                    self.cam_pitch = (self.cam_pitch + (next.y - self.mouse_pos.y) * 0.006).clamp(0.14, 1.18);
+                    self.cam_pitch =
+                        (self.cam_pitch + (next.y - self.mouse_pos.y) * 0.006).clamp(0.14, 1.18);
                 }
                 self.mouse_pos = next;
                 self.egui_events.push(egui::Event::PointerMoved(next));
@@ -1290,7 +1778,14 @@ impl ApplicationHandler for PlaygroundApp {
                 });
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { logical_key, text, state, repeat, .. },
+                event:
+                    KeyEvent {
+                        logical_key,
+                        text,
+                        state,
+                        repeat,
+                        ..
+                    },
                 ..
             } => {
                 let pressed = state == ElementState::Pressed;
@@ -1338,14 +1833,23 @@ impl ApplicationHandler for PlaygroundApp {
                                 self.trigger_active_event(&ev);
                             }
                             Key::Character(c) if c.eq_ignore_ascii_case("r") => {
-                                if let Some(entry) = self.catalog.iter().find(|e| e.id == self.active_bp_id) {
-                                    if let Ok(txt) = std::fs::read_to_string(self.pack_dir.join(&entry.file)) {
-                                        if let Ok(mut bp) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                                if let Some(entry) =
+                                    self.catalog.iter().find(|e| e.id == self.active_bp_id)
+                                {
+                                    if let Ok(txt) =
+                                        std::fs::read_to_string(self.pack_dir.join(&entry.file))
+                                    {
+                                        if let Ok(mut bp) =
+                                            serde_json::from_str::<BlueprintGraph>(&txt)
+                                        {
                                             bp.profiler.enabled = true;
                                             bp.compile();
                                             self.loaded_bps.insert(self.active_bp_id.clone(), bp);
                                             self.sync_script_from_active_bp();
-                                            self.status_banner = format!("Blueprint '{}' ripristinato [R].", self.active_bp_id);
+                                            self.status_banner = format!(
+                                                "Blueprint '{}' ripristinato [R].",
+                                                self.active_bp_id
+                                            );
                                         }
                                     }
                                 }

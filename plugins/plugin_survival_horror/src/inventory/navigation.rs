@@ -40,7 +40,10 @@ impl RemakeInventory {
                 if let Some(src) = self.combine_source {
                     format!(
                         "Combina {} con un altro slot (Freccette + Invio).",
-                        self.slots[src].as_ref().map(|i| i.kind.display_name()).unwrap_or("Oggetto")
+                        self.slots[src]
+                            .as_ref()
+                            .map(|i| i.kind.display_name())
+                            .unwrap_or("Oggetto")
                     )
                 } else if let Some(it) = self.selected_item() {
                     it.kind.display_name().to_string()
@@ -52,7 +55,11 @@ impl RemakeInventory {
                 0 => {
                     if self.equipped_weapon_slot == Some(self.selected_slot) {
                         "Riponi l'arma.".to_string()
-                    } else if self.selected_item().map(|i| i.kind.is_weapon() || i.kind.is_defensive()).unwrap_or(false) {
+                    } else if self
+                        .selected_item()
+                        .map(|i| i.kind.is_weapon() || i.kind.is_defensive())
+                        .unwrap_or(false)
+                    {
                         "Equipaggia".to_string()
                     } else {
                         "Usa oggetto".to_string()
@@ -66,15 +73,24 @@ impl RemakeInventory {
                 .and_then(|s| self.slots[s].as_ref())
                 .map(|i| i.kind.examine_secret().to_string())
                 .unwrap_or_default(),
-            RemakeFocusZone::Files => "Leggi i documenti raccolti (Su/Giù cambia file, Invio pagina successiva).".to_string(),
-            RemakeFocusZone::Map => "Mappa del 1° Piano — Spencer Mansion (Esc/Backspace per tornare).".to_string(),
+            RemakeFocusZone::Files => {
+                "Leggi i documenti raccolti (Su/Giù cambia file, Invio pagina successiva)."
+                    .to_string()
+            }
+            RemakeFocusZone::Map => {
+                "Mappa del 1° Piano — Spencer Mansion (Esc/Backspace per tornare).".to_string()
+            }
         };
         self.set_typewriter(txt);
     }
 
     /// Full Resident Evil Remake Arrow-Key (`↑ ↓ ← →`) + Confirm (`Enter/Space`) + Cancel (`Backspace/Esc`)
     /// navigation state machine. Returns `(RemakeInventoryAction, play_cursor_sfx)`.
-    pub fn handle_nav_key(&mut self, key: RemakeNavKey, current_hp: f32) -> (RemakeInventoryAction, bool) {
+    pub fn handle_nav_key(
+        &mut self,
+        key: RemakeNavKey,
+        current_hp: f32,
+    ) -> (RemakeInventoryAction, bool) {
         match self.focus_zone {
             RemakeFocusZone::Grid => match key {
                 RemakeNavKey::Up => {
@@ -274,7 +290,10 @@ impl RemakeInventory {
                     self.examine_yaw += 0.35;
                     (RemakeInventoryAction::None, false)
                 }
-                RemakeNavKey::Confirm | RemakeNavKey::Cancel | RemakeNavKey::Up | RemakeNavKey::Down => {
+                RemakeNavKey::Confirm
+                | RemakeNavKey::Cancel
+                | RemakeNavKey::Up
+                | RemakeNavKey::Down => {
                     self.examining_slot = None;
                     self.focus_zone = RemakeFocusZone::Grid;
                     self.refresh_focus_caption();
@@ -284,7 +303,8 @@ impl RemakeInventory {
             RemakeFocusZone::Files => match key {
                 RemakeNavKey::Up => {
                     if !self.files.is_empty() {
-                        self.selected_file = (self.selected_file + self.files.len() - 1) % self.files.len();
+                        self.selected_file =
+                            (self.selected_file + self.files.len() - 1) % self.files.len();
                         self.selected_file_page = 0;
                     }
                     (RemakeInventoryAction::None, true)
@@ -307,7 +327,8 @@ impl RemakeInventory {
                 RemakeNavKey::Left => {
                     if let Some(f) = self.files.get(self.selected_file) {
                         if !f.pages.is_empty() {
-                            self.selected_file_page = (self.selected_file_page + f.pages.len() - 1) % f.pages.len();
+                            self.selected_file_page =
+                                (self.selected_file_page + f.pages.len() - 1) % f.pages.len();
                         }
                     }
                     (RemakeInventoryAction::None, true)
@@ -349,7 +370,11 @@ impl RemakeInventory {
             .unwrap_or(0);
         let total = def_slots.len() + 1;
         let next = ((cur_pos as i32 + dir).rem_euclid(total as i32)) as usize;
-        self.equipped_defensive_slot = if next == 0 { None } else { Some(def_slots[next - 1]) };
+        self.equipped_defensive_slot = if next == 0 {
+            None
+        } else {
+            Some(def_slots[next - 1])
+        };
     }
 }
 
@@ -405,12 +430,18 @@ mod tests {
 
         // Combine Green (3) + Red (4) -> MixedHerbGR in slot 4
         inv.combine_slots(3, 4);
-        assert_eq!(inv.slots[4].as_ref().unwrap().kind, RemakeItemKind::MixedHerbGR);
+        assert_eq!(
+            inv.slots[4].as_ref().unwrap().kind,
+            RemakeItemKind::MixedHerbGR
+        );
         assert!(inv.slots[3].is_none());
 
         // Combine MixedHerbGR (4) + Blue (5) -> MixedHerbGRB in slot 5
         inv.combine_slots(4, 5);
-        assert_eq!(inv.slots[5].as_ref().unwrap().kind, RemakeItemKind::MixedHerbGRB);
+        assert_eq!(
+            inv.slots[5].as_ref().unwrap().kind,
+            RemakeItemKind::MixedHerbGRB
+        );
 
         // Use MixedHerbGRB while poisoned & low HP -> full 100 HP + cured poison + defense boost
         inv.poisoned = true;
@@ -433,7 +464,10 @@ mod tests {
         assert_eq!(inv.slots[2].as_ref().unwrap().quantity, 12);
 
         // Defensive counter consumes 1 Dagger
-        assert_eq!(inv.trigger_defensive_counter(), Some(RemakeItemKind::DefenseDagger));
+        assert_eq!(
+            inv.trigger_defensive_counter(),
+            Some(RemakeItemKind::DefenseDagger)
+        );
         assert_eq!(inv.slots[6].as_ref().unwrap().quantity, 1);
 
         // Key items cannot be discarded

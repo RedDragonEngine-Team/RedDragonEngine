@@ -71,7 +71,10 @@ impl ReactiveBindingStore {
 
     pub fn bind(&mut self, binding: WidgetBinding) {
         self.dirty_keys.insert(binding.key.clone());
-        self.subscriptions.entry(binding.key.clone()).or_default().push(binding);
+        self.subscriptions
+            .entry(binding.key.clone())
+            .or_default()
+            .push(binding);
     }
 
     pub fn unbind_widget(&mut self, widget_id: WidgetId) {
@@ -132,7 +135,9 @@ impl ReactiveBindingStore {
         let keys: Vec<String> = self.dirty_keys.drain().collect();
         let mut updated = 0usize;
         for key in keys {
-            let Some(val) = self.values.get(&key) else { continue };
+            let Some(val) = self.values.get(&key) else {
+                continue;
+            };
             if let Some(f) = val.as_f32() {
                 tree.data.floats.insert(key.clone(), f);
             }

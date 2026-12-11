@@ -12,9 +12,7 @@
 //!   `Box`, `Beam`), and `SpawnProjectile`.
 
 use crate::action_combat::{AttackData, HitReaction, HitboxShape};
-use crate::foundation::{
-    GameplayTagContainer, GameplayTagRegistry, TagId, TagQuery, TagQuerySpec,
-};
+use crate::foundation::{GameplayTagContainer, GameplayTagRegistry, TagId, TagQuery, TagQuerySpec};
 use crate::gas::{
     AbilityCost, AttributeSet, EffectContainer, GameplayEffectAsset, GameplayEffectDef,
 };
@@ -80,17 +78,36 @@ pub enum AbilityTargetingMode {
 /// Geometric shape for Area-of-Effect (`AOE`) abilities (`§2`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum AoeShape {
-    Sphere { radius_m: f32 },
-    Cone { range_m: f32, half_angle_deg: f32 },
-    Ring { inner_radius_m: f32, outer_radius_m: f32 },
-    Box { half_extents: [f32; 3] },
-    Beam { length_m: f32, radius_m: f32 },
+    Sphere {
+        radius_m: f32,
+    },
+    Cone {
+        range_m: f32,
+        half_angle_deg: f32,
+    },
+    Ring {
+        inner_radius_m: f32,
+        outer_radius_m: f32,
+    },
+    Box {
+        half_extents: [f32; 3],
+    },
+    Beam {
+        length_m: f32,
+        radius_m: f32,
+    },
 }
 
 impl AoeShape {
     /// Evaluates whether `candidate_pos` lies inside the AOE centered at `origin` oriented along `forward` (XZ normalized),
     /// returning `Some(falloff_weight_0_to_1)` on hit.
-    pub fn test_hit(&self, origin: Vec3, forward: Vec3, candidate_pos: Vec3, falloff_exp: f32) -> Option<f32> {
+    pub fn test_hit(
+        &self,
+        origin: Vec3,
+        forward: Vec3,
+        candidate_pos: Vec3,
+        falloff_exp: f32,
+    ) -> Option<f32> {
         let rel = candidate_pos - origin;
         let fwd = if forward.length_squared() > 1e-6 {
             forward.normalize()
@@ -103,7 +120,11 @@ impl AoeShape {
                 let d = rel.length();
                 if d <= r {
                     let t = (1.0 - (d / r)).clamp(0.0, 1.0);
-                    Some(if falloff_exp <= 0.0 { 1.0 } else { t.powf(falloff_exp).max(0.15) })
+                    Some(if falloff_exp <= 0.0 {
+                        1.0
+                    } else {
+                        t.powf(falloff_exp).max(0.15)
+                    })
                 } else {
                     None
                 }
@@ -125,7 +146,11 @@ impl AoeShape {
                 let fwd_xz = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or_zero();
                 if flat.normalize().dot(fwd_xz) >= cos_lim {
                     let t = (1.0 - (d / r)).clamp(0.0, 1.0);
-                    Some(if falloff_exp <= 0.0 { 1.0 } else { t.powf(falloff_exp).max(0.2) })
+                    Some(if falloff_exp <= 0.0 {
+                        1.0
+                    } else {
+                        t.powf(falloff_exp).max(0.2)
+                    })
                 } else {
                     None
                 }
@@ -368,7 +393,8 @@ impl UniversalAbilityAsset {
             },
         };
 
-        let is_energy = atk.energy_cost >= 25.0 || matches!(atk.hitbox, HitboxShape::RadialShockwave { .. });
+        let is_energy =
+            atk.energy_cost >= 25.0 || matches!(atk.hitbox, HitboxShape::RadialShockwave { .. });
         let damage_type = if is_energy { "Energy" } else { "Physical" }.to_string();
 
         let mut cues = vec![AbilityTimelineCue {
@@ -400,7 +426,10 @@ impl UniversalAbilityAsset {
                 },
             });
         }
-        if atk.camera_shake > 0.0 || atk.cinematic_fov_deg.is_some() || atk.cinematic_time_scale.is_some() {
+        if atk.camera_shake > 0.0
+            || atk.cinematic_fov_deg.is_some()
+            || atk.cinematic_time_scale.is_some()
+        {
             cues.push(AbilityTimelineCue {
                 time_s: atk.startup_s,
                 event: AbilityCuePayload::CameraFeedback {
@@ -421,7 +450,11 @@ impl UniversalAbilityAsset {
         Self {
             id: atk.attack_id.clone(),
             display_name: atk.display_name.clone(),
-            category: if is_energy { "Energy".into() } else { "Combat".into() },
+            category: if is_energy {
+                "Energy".into()
+            } else {
+                "Combat".into()
+            },
             activation_mode: AbilityActivationMode::Manual,
             targeting: AbilityTargetingMode::DirectionalForward,
             priority: if is_energy { 20 } else { 10 },
@@ -633,8 +666,10 @@ impl UniversalAbilityRunner {
         self.charges.insert(id.clone(), max_c);
 
         // Auto-apply Passive abilities immediately on grant (`§2`)!
-        if matches!(compiled.asset.activation_mode, AbilityActivationMode::Passive)
-            && self.passive_applied.insert(id.clone())
+        if matches!(
+            compiled.asset.activation_mode,
+            AbilityActivationMode::Passive
+        ) && self.passive_applied.insert(id.clone())
         {
             for &t in &compiled.granted_active_tag_ids {
                 actor_tags.add_tag(t);
@@ -693,7 +728,9 @@ impl UniversalAbilityRunner {
     }
 
     pub fn is_ability_active(&self, ability_id: &str) -> bool {
-        self.active_instances.iter().any(|i| i.ability_id == ability_id)
+        self.active_instances
+            .iter()
+            .any(|i| i.ability_id == ability_id)
     }
 
     pub fn has_super_armor(&self) -> bool {
@@ -926,20 +963,23 @@ impl UniversalAbilityRunner {
 
                 // Check blocking tags from active ability
                 if !act_comp.block_tag_ids.is_empty()
-                    && comp
-                        .ability_tag_ids
-                        .iter()
-                        .any(|&t| act_comp.block_tag_ids.iter().any(|&b| tag_reg.matches_hierarchical(t, b)))
+                    && comp.ability_tag_ids.iter().any(|&t| {
+                        act_comp
+                            .block_tag_ids
+                            .iter()
+                            .any(|&b| tag_reg.matches_hierarchical(t, b))
+                    })
                 {
                     return Err(format!("Blocked by active ability '{}'", active.ability_id));
                 }
 
                 // Priority check if neither combo-chaining nor cancelling by tag
                 let cancels_by_tag = !comp.cancel_tag_ids.is_empty()
-                    && act_comp
-                        .ability_tag_ids
-                        .iter()
-                        .any(|&t| comp.cancel_tag_ids.iter().any(|&c| tag_reg.matches_hierarchical(t, c)));
+                    && act_comp.ability_tag_ids.iter().any(|&t| {
+                        comp.cancel_tag_ids
+                            .iter()
+                            .any(|&c| tag_reg.matches_hierarchical(t, c))
+                    });
                 if !cancels_by_tag && req_prio <= act_comp.asset.priority {
                     return Err(format!(
                         "Lower or equal priority than active ability '{}'",
@@ -986,10 +1026,11 @@ impl UniversalAbilityRunner {
                         .iter()
                         .any(|c| c == ability_id);
                 let tag_match = !cancel_tags.is_empty()
-                    && act_comp
-                        .ability_tag_ids
-                        .iter()
-                        .any(|&t| cancel_tags.iter().any(|&c| tag_reg.matches_hierarchical(t, c)));
+                    && act_comp.ability_tag_ids.iter().any(|&t| {
+                        cancel_tags
+                            .iter()
+                            .any(|&c| tag_reg.matches_hierarchical(t, c))
+                    });
                 if chain_prev || tag_match || req_prio > act_comp.asset.priority {
                     Some(inst.ability_id.clone())
                 } else {
@@ -1057,7 +1098,15 @@ impl UniversalAbilityRunner {
 
         if initial_state == ActiveAbilityRunState::ExecutingPhases {
             // Fire t=0 cues immediately on activation!
-            Self::fire_due_cues(&comp, &mut inst, tag_reg, actor_tags, actor_attrs, actor_effects, events_out);
+            Self::fire_due_cues(
+                &comp,
+                &mut inst,
+                tag_reg,
+                actor_tags,
+                actor_attrs,
+                actor_effects,
+                events_out,
+            );
             if let Some(p0) = comp.asset.phases.first() {
                 events_out.push(AbilityExecutionEvent::PhaseEntered {
                     ability_id: comp.asset.id.clone(),
@@ -1511,15 +1560,38 @@ mod tests {
         runner.grant_asset(followup, &mut reg, &mut tags, &mut attrs, &mut effects);
 
         runner
-            .try_activate("ability.charged_blast", &reg, &mut tags, &mut attrs, &mut effects, &mut events)
+            .try_activate(
+                "ability.charged_blast",
+                &reg,
+                &mut tags,
+                &mut attrs,
+                &mut effects,
+                &mut events,
+            )
             .unwrap();
         // Hold charge for 1.0s -> multiplier reaches 2.5x!
-        runner.tick_into(1.0, false, &reg, &mut tags, &mut attrs, &mut effects, &mut events);
+        runner.tick_into(
+            1.0,
+            false,
+            &reg,
+            &mut tags,
+            &mut attrs,
+            &mut effects,
+            &mut events,
+        );
         assert!(runner.release_charge("ability.charged_blast", &mut events));
 
         // Advance 0.08s -> fires TriggerPayload with 2.5x multiplier and opens `can_chain_combo`!
         events.clear();
-        runner.tick_into(0.08, false, &reg, &mut tags, &mut attrs, &mut effects, &mut events);
+        runner.tick_into(
+            0.08,
+            false,
+            &reg,
+            &mut tags,
+            &mut attrs,
+            &mut effects,
+            &mut events,
+        );
         let delivered_mult = events.iter().find_map(|e| match e {
             AbilityExecutionEvent::DeliverPayload {
                 magnitude_multiplier,
@@ -1531,7 +1603,14 @@ mod tests {
 
         // Chain into `ability.followup_burst` inside combo window!
         assert!(runner
-            .try_activate("ability.followup_burst", &reg, &mut tags, &mut attrs, &mut effects, &mut events)
+            .try_activate(
+                "ability.followup_burst",
+                &reg,
+                &mut tags,
+                &mut attrs,
+                &mut effects,
+                &mut events
+            )
             .is_ok());
         assert!(runner.is_ability_active("ability.followup_burst"));
 
@@ -1574,17 +1653,40 @@ mod tests {
         };
         runner.grant_asset(channel, &mut reg, &mut tags, &mut attrs, &mut effects);
         runner
-            .try_activate("ability.stationary_channel", &reg, &mut tags, &mut attrs, &mut effects, &mut events)
+            .try_activate(
+                "ability.stationary_channel",
+                &reg,
+                &mut tags,
+                &mut attrs,
+                &mut effects,
+                &mut events,
+            )
             .unwrap();
         events.clear();
-        runner.tick_into(0.55, false, &reg, &mut tags, &mut attrs, &mut effects, &mut events);
+        runner.tick_into(
+            0.55,
+            false,
+            &reg,
+            &mut tags,
+            &mut attrs,
+            &mut effects,
+            &mut events,
+        );
         assert!(events
             .iter()
             .any(|e| matches!(e, AbilityExecutionEvent::DeliverPayload { .. })));
 
         // Moving interrupts the stationary channel cleanly!
         events.clear();
-        runner.tick_into(0.1, true, &reg, &mut tags, &mut attrs, &mut effects, &mut events);
+        runner.tick_into(
+            0.1,
+            true,
+            &reg,
+            &mut tags,
+            &mut attrs,
+            &mut effects,
+            &mut events,
+        );
         assert!(events
             .iter()
             .any(|e| matches!(e, AbilityExecutionEvent::Interrupted { .. })));

@@ -144,7 +144,8 @@ impl SpatialAudioEngine {
             };
         }
 
-        let atten = self.compute_attenuation(dist, params.min_distance, params.max_distance, params.curve);
+        let atten =
+            self.compute_attenuation(dist, params.min_distance, params.max_distance, params.curve);
         let occ = params.occlusion.clamp(0.0, 1.0);
 
         // Directional emission cone attenuation
@@ -252,19 +253,27 @@ impl SpatialAudioEngine {
             if itd_ms > 0.0 {
                 // Sound on right -> delay left ear & apply head-shadow LPF to left
                 let mut shifted = vec![0.0_f32; buf.left.len()];
-                shifted[delay_samples..].copy_from_slice(&buf.left[..buf.left.len() - delay_samples]);
+                shifted[delay_samples..]
+                    .copy_from_slice(&buf.left[..buf.left.len() - delay_samples]);
                 buf.left = apply_biquad(&shifted, sr, BiquadMode::LowPass, far_ear_lpf_hz, 0.707);
             } else {
                 // Sound on left -> delay right ear & apply head-shadow LPF to right
                 let mut shifted = vec![0.0_f32; buf.right.len()];
-                shifted[delay_samples..].copy_from_slice(&buf.right[..buf.right.len() - delay_samples]);
+                shifted[delay_samples..]
+                    .copy_from_slice(&buf.right[..buf.right.len() - delay_samples]);
                 buf.right = apply_biquad(&shifted, sr, BiquadMode::LowPass, far_ear_lpf_hz, 0.707);
             }
             buf.update_peaks();
         }
     }
 
-    fn compute_attenuation(&self, dist: f32, min_d: f32, max_d: f32, curve: AttenuationCurve) -> f32 {
+    fn compute_attenuation(
+        &self,
+        dist: f32,
+        min_d: f32,
+        max_d: f32,
+        curve: AttenuationCurve,
+    ) -> f32 {
         if dist <= min_d {
             return 1.0;
         }

@@ -157,7 +157,9 @@ pub fn run_camera_benchmark() {
     );
 
     // 4. Automated Director Shot Scoring (100 Candidate Cameras)
-    println!("\n--- 4. Automated Cinematic Director (100 Candidate Shots, Rule of Thirds + 180-deg) ---");
+    println!(
+        "\n--- 4. Automated Cinematic Director (100 Candidate Shots, Rule of Thirds + 180-deg) ---"
+    );
     let candidates: Vec<DirectorCandidate> = (0..100)
         .map(|i| {
             let a = i as f32 * 0.0628;
@@ -165,7 +167,12 @@ pub fn run_camera_benchmark() {
             DirectorCandidate {
                 camera_id: i as u32 + 1,
                 shot_type: ShotType::Medium,
-                pose: CameraPose::look_at(pos, Vec3::new(0.0, 1.5, 0.0), Vec3::Y, CineLensSpec::preset_50mm_standard()),
+                pose: CameraPose::look_at(
+                    pos,
+                    Vec3::new(0.0, 1.5, 0.0),
+                    Vec3::Y,
+                    CineLensSpec::preset_50mm_standard(),
+                ),
                 occlusion_factor: (i % 10) as f32 * 0.05,
                 composition_priority: 1.0,
             }
@@ -196,7 +203,9 @@ pub fn run_camera_benchmark() {
     );
 
     // 5. Replay Ring-Buffer Recording & Seek (10,000 Entity Snapshots)
-    println!("\n--- 5. Replay Recorder Ring-Buffer (500 Frames x 20 Entities = 10,000 Snapshots) ---");
+    println!(
+        "\n--- 5. Replay Recorder Ring-Buffer (500 Frames x 20 Entities = 10,000 Snapshots) ---"
+    );
     let mut replay = ReplayRecorder::new(500);
     let t_rec = Instant::now();
     for f in 0..500 {
@@ -214,7 +223,12 @@ pub fn run_camera_benchmark() {
         });
     }
     let rec_ms = t_rec.elapsed().as_secs_f64() * 1_000.0;
-    let alt_cam = CameraPose::look_at(Vec3::new(0.0, 20.0, 15.0), Vec3::ZERO, Vec3::Y, CineLensSpec::preset_24mm_wide());
+    let alt_cam = CameraPose::look_at(
+        Vec3::new(0.0, 20.0, 15.0),
+        Vec3::ZERO,
+        Vec3::Y,
+        CineLensSpec::preset_24mm_wide(),
+    );
     let t_seek = Instant::now();
     let mut hits = 0_usize;
     for i in 0..500 {

@@ -5,12 +5,12 @@
 
 use crate::gi::DynamicGiSystem;
 use crate::view_mode::RenderSettings;
+use crate::vulkan_helpers::*;
 use anyhow::{Context, Result};
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use engine_core::mesh::MeshData;
 use glam::Mat4;
-use crate::vulkan_helpers::*;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::collections::{HashMap, HashSet};
 use std::ffi::CStr;
@@ -21,16 +21,26 @@ pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 pub mod async_upload;
 #[path = "vulkan/dragon_fluid_pass.rs"]
 pub mod dragon_fluid_pass;
+#[path = "vulkan/env_ibl.rs"]
+pub(crate) mod env_ibl;
 #[path = "vulkan/gpu_driven_pass.rs"]
 pub mod gpu_driven_pass;
 #[path = "vulkan/gpu_vfx_pass.rs"]
 pub mod gpu_vfx_pass;
+#[path = "vulkan/growable_buffer.rs"]
+mod growable_buffer;
 #[path = "vulkan/hiz_pass.rs"]
 pub mod hiz_pass;
 #[path = "vulkan/live_passes.rs"]
 pub mod live_passes;
-#[path = "vulkan/growable_buffer.rs"]
-mod growable_buffer;
+#[path = "vulkan/material_sampler.rs"]
+mod material_sampler;
+#[path = "vulkan/mesh_clusters.rs"]
+mod mesh_clusters;
+#[path = "vulkan/raster_resolve.rs"]
+mod raster_resolve;
+#[path = "vulkan/render_frame.rs"]
+mod render_frame;
 #[path = "vulkan/resource_manager.rs"]
 mod resource_manager;
 #[path = "vulkan/rtx_accel.rs"]
@@ -43,29 +53,20 @@ pub mod rtx_pipeline;
 pub mod rtx_production;
 #[path = "vulkan/scene_cache.rs"]
 pub mod scene_cache;
-#[path = "vulkan/mesh_clusters.rs"]
-mod mesh_clusters;
-#[path = "vulkan/material_sampler.rs"]
-mod material_sampler;
-#[path = "vulkan/textures.rs"]
-mod textures;
 #[path = "vulkan/screenshot.rs"]
 mod screenshot;
-#[path = "vulkan/raster_resolve.rs"]
-mod raster_resolve;
-#[path = "vulkan/render_frame.rs"]
-mod render_frame;
-#[path = "vulkan/env_ibl.rs"]
-pub(crate) mod env_ibl;
+#[path = "vulkan/textures.rs"]
+mod textures;
 pub use async_upload::{AsyncUploadScheduler, UploadBudget, UploadStatus, UploadTicket};
 use growable_buffer::GrowableGpuBuffer;
 use render_frame::UiDraw;
 pub use resource_manager::GpuMemoryStats;
+use resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 pub use scene_cache::{MaterialId, MeshId, RenderSceneCache};
 pub use textures::{
-    alpha_coverage_cutoff, material_pbr_batch, MaterialPbrBatchItem, PbrTextureBatchReport, PbrTextureMapIssue,
+    alpha_coverage_cutoff, material_pbr_batch, MaterialPbrBatchItem, PbrTextureBatchReport,
+    PbrTextureMapIssue,
 };
-use resource_manager::{AllocatedBuffer, VulkanMemoryManager};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -184,20 +185,32 @@ struct SkinVertexUpdates {
 
 impl GpuMesh {
     fn vertex_buffer(&self, slot: usize) -> vk::Buffer {
-        self.skin.as_ref().and_then(|skin| skin.buffers[slot].as_ref())
+        self.skin
+            .as_ref()
+            .and_then(|skin| skin.buffers[slot].as_ref())
             .map_or(self.vb.buffer, |buffer| buffer.buffer)
     }
 
     fn previous_vertex_buffer(&self, slot: usize, frame: u64) -> vk::Buffer {
-        match self.skin.as_ref().filter(|skin| skin.pose_frame == Some(frame)) {
+        match self
+            .skin
+            .as_ref()
+            .filter(|skin| skin.pose_frame == Some(frame))
+        {
             Some(skin) if skin.previous_pose.is_empty() => self.vb.buffer,
-            Some(skin) => skin.previous_buffers[slot].as_ref().map_or(self.vb.buffer, |b| b.buffer),
+            Some(skin) => skin.previous_buffers[slot]
+                .as_ref()
+                .map_or(self.vb.buffer, |b| b.buffer),
             None => self.vertex_buffer(slot),
         }
     }
 
     /// Selects a LOD range using screen-size-adjusted distance with ±15% hysteresis to prevent threshold oscillation.
-    pub(crate) fn select_lod_with_hysteresis(&self, effective_dist: f32, prev_lod: usize) -> (usize, GpuLodRange) {
+    pub(crate) fn select_lod_with_hysteresis(
+        &self,
+        effective_dist: f32,
+        prev_lod: usize,
+    ) -> (usize, GpuLodRange) {
         if self.lod_ranges.len() <= 1 {
             return (
                 0,
@@ -404,7 +417,15 @@ pub struct VulkanRenderer {
     pub post_process: crate::post_process::PostProcessSettings,
 
     // Per-Material GPU PBR Textures (material_name -> (image, memory, view, descriptor_set))
-    material_textures: HashMap<String, (vk::Image, vk::DeviceMemory, vk::ImageView, vk::DescriptorSet)>,
+    material_textures: HashMap<
+        String,
+        (
+            vk::Image,
+            vk::DeviceMemory,
+            vk::ImageView,
+            vk::DescriptorSet,
+        ),
+    >,
     /// Mandato 33 WS27: Recycled material descriptor sets so infinite scene switches allocate zero extra pool slots.
     recycled_material_ds: Vec<vk::DescriptorSet>,
     extra_pbr_textures: Vec<(vk::Image, vk::DeviceMemory, vk::ImageView)>,
@@ -423,7 +444,15 @@ pub struct VulkanRenderer {
     pre_far_depth_image: vk::Image,
     pre_far_depth_memory: vk::DeviceMemory,
     pre_far_depth_view: vk::ImageView,
-    pre_plate_cache: HashMap<String, (vk::Image, vk::DeviceMemory, vk::ImageView, vk::DescriptorSet)>,
+    pre_plate_cache: HashMap<
+        String,
+        (
+            vk::Image,
+            vk::DeviceMemory,
+            vk::ImageView,
+            vk::DescriptorSet,
+        ),
+    >,
     pre_pipeline_layout: vk::PipelineLayout,
     pre_pipeline: vk::Pipeline,
     pub prerendered_mode: bool,
@@ -459,7 +488,11 @@ impl VulkanRenderer {
     pub fn validation_counts(&self) -> Option<(u64, u64, u64)> {
         use std::sync::atomic::Ordering::Relaxed;
         self.validation_counters.as_ref().map(|c| {
-            (c.errors.load(Relaxed), c.warnings.load(Relaxed), c.perf.load(Relaxed))
+            (
+                c.errors.load(Relaxed),
+                c.warnings.load(Relaxed),
+                c.perf.load(Relaxed),
+            )
         })
     }
 
@@ -493,7 +526,11 @@ impl VulkanRenderer {
     /// Sum of process usage over DEVICE_LOCAL heaps (MiB), from `VK_EXT_memory_budget`.
     pub fn device_local_usage_mib(&self) -> Option<f64> {
         self.query_memory_budget().map(|h| {
-            h.iter().filter(|x| x.device_local).map(|x| x.usage_bytes as f64).sum::<f64>() / (1024.0 * 1024.0)
+            h.iter()
+                .filter(|x| x.device_local)
+                .map(|x| x.usage_bytes as f64)
+                .sum::<f64>()
+                / (1024.0 * 1024.0)
         })
     }
 
@@ -502,11 +539,22 @@ impl VulkanRenderer {
     pub fn vram_budget_profile(&self) -> VramBudgetProfile {
         let budget_bytes = self
             .query_memory_budget()
-            .map(|h| h.iter().filter(|x| x.device_local).map(|x| x.budget_bytes).sum::<u64>())
+            .map(|h| {
+                h.iter()
+                    .filter(|x| x.device_local)
+                    .map(|x| x.budget_bytes)
+                    .sum::<u64>()
+            })
             .unwrap_or_else(|| unsafe {
-                let props = self.instance.get_physical_device_memory_properties(self.physical_device);
+                let props = self
+                    .instance
+                    .get_physical_device_memory_properties(self.physical_device);
                 (0..props.memory_heap_count as usize)
-                    .filter(|&i| props.memory_heaps[i].flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+                    .filter(|&i| {
+                        props.memory_heaps[i]
+                            .flags
+                            .contains(vk::MemoryHeapFlags::DEVICE_LOCAL)
+                    })
                     .map(|i| props.memory_heaps[i].size)
                     .sum()
             });
@@ -514,10 +562,17 @@ impl VulkanRenderer {
     }
 
     pub fn raster_resolve_stats(&self) -> crate::view_mode::RasterResolveStats {
-        self.raster_resolve.as_ref().map(|r| r.stats).unwrap_or_default()
+        self.raster_resolve
+            .as_ref()
+            .map(|r| r.stats)
+            .unwrap_or_default()
     }
 
-    pub fn new<W: HasWindowHandle + HasDisplayHandle>(window: &W, width: u32, height: u32) -> Result<Self> {
+    pub fn new<W: HasWindowHandle + HasDisplayHandle>(
+        window: &W,
+        width: u32,
+        height: u32,
+    ) -> Result<Self> {
         Self::new_with_pacing(
             window,
             width,
@@ -541,26 +596,35 @@ impl VulkanRenderer {
 
             let display_handle = window.display_handle()?.as_raw();
             let window_handle = window.window_handle()?.as_raw();
-            let mut instance_exts: Vec<*const i8> = ash_window::enumerate_required_extensions(display_handle)?.to_vec();
+            let mut instance_exts: Vec<*const i8> =
+                ash_window::enumerate_required_extensions(display_handle)?.to_vec();
 
             // Optional Vulkan Validation Layers + Synchronization Validation when requested via RDE_VK_VALIDATION=1 (Mandato 11D §3)
-            let want_validation = std::env::var("RDE_VK_VALIDATION").map(|v| v == "1" || v.eq_ignore_ascii_case("true")).unwrap_or(false);
+            let want_validation = std::env::var("RDE_VK_VALIDATION")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
             let mut enabled_layers: Vec<*const i8> = Vec::new();
             let mut validation_layers_active = false;
             if want_validation {
-                let avail_layers = entry.enumerate_instance_layer_properties().unwrap_or_default();
+                let avail_layers = entry
+                    .enumerate_instance_layer_properties()
+                    .unwrap_or_default();
                 let khronos_name = c"VK_LAYER_KHRONOS_validation";
-                let has_khronos = avail_layers.iter().any(|l| {
-                    CStr::from_ptr(l.layer_name.as_ptr()) == khronos_name
-                });
+                let has_khronos = avail_layers
+                    .iter()
+                    .any(|l| CStr::from_ptr(l.layer_name.as_ptr()) == khronos_name);
                 if has_khronos {
                     enabled_layers.push(khronos_name.as_ptr());
                     validation_layers_active = true;
-                    let avail_inst_exts = entry.enumerate_instance_extension_properties(None).unwrap_or_default();
+                    let avail_inst_exts = entry
+                        .enumerate_instance_extension_properties(None)
+                        .unwrap_or_default();
                     let has_debug_utils = avail_inst_exts.iter().any(|e| {
                         CStr::from_ptr(e.extension_name.as_ptr()) == ash::ext::debug_utils::NAME
                     });
-                    if has_debug_utils && !instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr()) {
+                    if has_debug_utils
+                        && !instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr())
+                    {
                         instance_exts.push(ash::ext::debug_utils::NAME.as_ptr());
                     }
                 } else {
@@ -579,9 +643,12 @@ impl VulkanRenderer {
             let mut debug_utils_loader = None;
             let mut debug_messenger = vk::DebugUtilsMessengerEXT::null();
             let mut validation_counters: Option<Box<ValidationCounters>> = None;
-            if validation_layers_active && instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr()) {
+            if validation_layers_active
+                && instance_exts.contains(&ash::ext::debug_utils::NAME.as_ptr())
+            {
                 let mut counters = Box::new(ValidationCounters::default());
-                let user_data = (&mut *counters as *mut ValidationCounters).cast::<std::ffi::c_void>();
+                let user_data =
+                    (&mut *counters as *mut ValidationCounters).cast::<std::ffi::c_void>();
                 let loader = ash::ext::debug_utils::Instance::new(&entry, &instance);
                 let create_info = vk::DebugUtilsMessengerCreateInfoEXT::default()
                     .message_severity(
@@ -603,7 +670,8 @@ impl VulkanRenderer {
             }
 
             let surface_loader = ash::khr::surface::Instance::new(&entry, &instance);
-            let surface = ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?;
+            let surface =
+                ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?;
 
             // Pick best GPU (prefer discrete GPU such as NVIDIA RTX)
             let pdevices = instance.enumerate_physical_devices()?;
@@ -613,21 +681,30 @@ impl VulkanRenderer {
                 let qfamilies = instance.get_physical_device_queue_family_properties(pd);
                 for (idx, qf) in qfamilies.iter().enumerate() {
                     let supports_gfx = qf.queue_flags.contains(vk::QueueFlags::GRAPHICS);
-                    let supports_present =
-                        surface_loader.get_physical_device_surface_support(pd, idx as u32, surface)?;
+                    let supports_present = surface_loader
+                        .get_physical_device_surface_support(pd, idx as u32, surface)?;
                     if supports_gfx && supports_present {
-                        let score = if props.device_type == vk::PhysicalDeviceType::DISCRETE_GPU { 2 } else { 1 };
+                        let score = if props.device_type == vk::PhysicalDeviceType::DISCRETE_GPU {
+                            2
+                        } else {
+                            1
+                        };
                         let name = CStr::from_ptr(props.device_name.as_ptr())
                             .to_string_lossy()
                             .into_owned();
-                        if chosen.as_ref().map(|(s, _, _, _)| score > *s).unwrap_or(true) {
+                        if chosen
+                            .as_ref()
+                            .map(|(s, _, _, _)| score > *s)
+                            .unwrap_or(true)
+                        {
                             chosen = Some((score, pd, idx as u32, name));
                         }
                     }
                 }
             }
-            let (_, physical_device, queue_family_index, gpu_name) =
-                chosen.ok_or_else(|| anyhow::anyhow!("No Vulkan GPU with graphics+present support found"))?;
+            let (_, physical_device, queue_family_index, gpu_name) = chosen.ok_or_else(|| {
+                anyhow::anyhow!("No Vulkan GPU with graphics+present support found")
+            })?;
 
             let priorities = [1.0_f32];
             let queue_info = [vk::DeviceQueueCreateInfo::default()
@@ -637,9 +714,9 @@ impl VulkanRenderer {
                 .enumerate_device_extension_properties(physical_device)
                 .unwrap_or_default();
             let has_ext = |target: &CStr| {
-                available_exts.iter().any(|e| {
-                    CStr::from_ptr(e.extension_name.as_ptr()) == target
-                })
+                available_exts
+                    .iter()
+                    .any(|e| CStr::from_ptr(e.extension_name.as_ptr()) == target)
             };
             let rt_exts_present = has_ext(ash::khr::acceleration_structure::NAME)
                 && has_ext(ash::khr::deferred_host_operations::NAME)
@@ -660,8 +737,16 @@ impl VulkanRenderer {
                 && q_vk12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE
                 && q_as.acceleration_structure == vk::TRUE
                 && q_rq.ray_query == vk::TRUE
-                && instance.get_physical_device_properties(physical_device).limits.max_per_stage_descriptor_sampled_images >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT
-                && instance.get_physical_device_properties(physical_device).limits.max_descriptor_set_sampled_images >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT;
+                && instance
+                    .get_physical_device_properties(physical_device)
+                    .limits
+                    .max_per_stage_descriptor_sampled_images
+                    >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT
+                && instance
+                    .get_physical_device_properties(physical_device)
+                    .limits
+                    .max_descriptor_set_sampled_images
+                    >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT;
 
             let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
             // Mandato 34 WS27: real OS-reported VRAM budget/usage instead of internal byte counters only.
@@ -687,9 +772,12 @@ impl VulkanRenderer {
                 vk::Format::BC1_RGBA_SRGB_BLOCK,
             ]
             .map(|format| {
-                bc_textures && format != vk::Format::UNDEFINED
-                    && instance.get_physical_device_format_properties(physical_device, format)
-                        .optimal_tiling_features.contains(pbr_bc_features)
+                bc_textures
+                    && format != vk::Format::UNDEFINED
+                    && instance
+                        .get_physical_device_format_properties(physical_device, format)
+                        .optimal_tiling_features
+                        .contains(pbr_bc_features)
             });
             let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
             let first_inst_ok = supported_feats.draw_indirect_first_instance == vk::TRUE;
@@ -705,8 +793,7 @@ impl VulkanRenderer {
                 .shader_sampled_image_array_non_uniform_indexing(true);
             let mut en_as = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
                 .acceleration_structure(true);
-            let mut en_rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default()
-                .ray_query(true);
+            let mut en_rq = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
             let mut device_info = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&queue_info)
                 .enabled_extension_names(&device_exts)
@@ -728,16 +815,17 @@ impl VulkanRenderer {
                 eprintln!("[Vulkan][P1] {}", note);
             }
             let swapchain_loader = ash::khr::swapchain::Device::new(&instance, &device);
-            let (swapchain, swapchain_format, extent, swapchain_images, swapchain_views) = create_swapchain(
-                &surface_loader,
-                &swapchain_loader,
-                physical_device,
-                &device,
-                surface,
-                width.max(1),
-                height.max(1),
-                active_present_mode,
-            )?;
+            let (swapchain, swapchain_format, extent, swapchain_images, swapchain_views) =
+                create_swapchain(
+                    &surface_loader,
+                    &swapchain_loader,
+                    physical_device,
+                    &device,
+                    surface,
+                    width.max(1),
+                    height.max(1),
+                    active_present_mode,
+                )?;
 
             let (depth_image, depth_memory, depth_view) =
                 create_depth_resources(&instance, physical_device, &device, extent)?;
@@ -779,8 +867,7 @@ impl VulkanRenderer {
                     screenshot: None,
                 });
             }
-            let transfer_fence =
-                device.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let transfer_fence = device.create_fence(&vk::FenceCreateInfo::default(), None)?;
             let staging_ring = async_upload::VulkanStagingRing::new(
                 &instance,
                 physical_device,
@@ -839,20 +926,39 @@ impl VulkanRenderer {
 
             // Default 1x1 fallback Normal (flat 0,0,1), Metallic-Roughness (1,1,1), and Emissive (1,1,1) maps
             let (pbr_normal_image, pbr_normal_memory, pbr_normal_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 1, 1, &[128, 128, 255, 255],
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+                graphics_queue,
+                1,
+                1,
+                &[128, 128, 255, 255],
             )?;
             let (pbr_mr_image, pbr_mr_memory, pbr_mr_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 1, 1, &[255, 255, 255, 255],
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+                graphics_queue,
+                1,
+                1,
+                &[255, 255, 255, 255],
             )?;
             let (pbr_emissive_image, pbr_emissive_memory, pbr_emissive_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 1, 1, &[255, 255, 255, 255],
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+                graphics_queue,
+                1,
+                1,
+                &[255, 255, 255, 255],
             )?;
             let pd_props = instance.get_physical_device_properties(physical_device);
             let min_ubo_align = pd_props.limits.min_uniform_buffer_offset_alignment.max(16);
-            let scene_ubo_stride = align_up_u64(
-                std::mem::size_of::<SceneUniforms>() as u64,
-                min_ubo_align,
-            ) as u32;
+            let scene_ubo_stride =
+                align_up_u64(std::mem::size_of::<SceneUniforms>() as u64, min_ubo_align) as u32;
             let skin_ubo_stride = align_up_u64(
                 std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as u64,
                 min_ubo_align,
@@ -965,7 +1071,13 @@ impl VulkanRenderer {
                 shadow_pipeline_layout,
                 shadow_pipeline,
                 shadow_masked_pipeline,
-            ) = create_shadow_resources(&instance, physical_device, &device, pipeline_cache, scene_desc_layout)?;
+            ) = create_shadow_resources(
+                &instance,
+                physical_device,
+                &device,
+                pipeline_cache,
+                scene_desc_layout,
+            )?;
 
             let scene_pool_sizes = [
                 vk::DescriptorPoolSize::default()
@@ -998,8 +1110,14 @@ impl VulkanRenderer {
                 (scene_ubo_stride as vk::DeviceSize) * (MAX_FRAMES_IN_FLIGHT as vk::DeviceSize),
                 vk::BufferUsageFlags::UNIFORM_BUFFER,
             )?;
-            let mut mem_mgr = VulkanMemoryManager::new(&instance, &device, physical_device, rt_hw_enabled)?;
-            let raster_env = env_ibl::RasterEnvironment::new(&device, command_pool, graphics_queue, &mut mem_mgr)?;
+            let mut mem_mgr =
+                VulkanMemoryManager::new(&instance, &device, physical_device, rt_hw_enabled)?;
+            let raster_env = env_ibl::RasterEnvironment::new(
+                &device,
+                command_pool,
+                graphics_queue,
+                &mut mem_mgr,
+            )?;
             let env_img_info = [vk::DescriptorImageInfo::default()
                 .image_view(raster_env.view())
                 .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
@@ -1028,23 +1146,82 @@ impl VulkanRenderer {
             let skin_ubo_info = [vk::DescriptorBufferInfo::default()
                 .buffer(skin_ubo.buffer)
                 .offset(0)
-                .range(std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>() as vk::DeviceSize)];
+                .range(
+                    std::mem::size_of::<crate::gpu_skinning::GpuSkinningUniform>()
+                        as vk::DeviceSize,
+                )];
             device.update_descriptor_sets(
                 &[
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&ubo_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&shadow_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&shadow_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&albedo_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(4).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(5).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(6).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&mr_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(7).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&emissive_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(8).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&skin_ubo_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(10).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(11).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(12).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&env_img_info),
-                    vk::WriteDescriptorSet::default().dst_set(scene_desc_set).dst_binding(13).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&env_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(0)
+                        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                        .buffer_info(&ubo_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(1)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&shadow_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(2)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&shadow_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(3)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&albedo_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(4)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(5)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&normal_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(6)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&mr_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(7)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&emissive_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(8)
+                        .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)
+                        .buffer_info(&skin_ubo_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(9)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(10)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(11)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(12)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&env_img_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(scene_desc_set)
+                        .dst_binding(13)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&env_samp_info),
                 ],
                 &[],
             );
@@ -1052,15 +1229,37 @@ impl VulkanRenderer {
             // Pre-rendered background and depth-mask GPU resources.
             let (pre_bg_px, pre_depth_px) = generate_demo_prerendered_mansion_plates(256, 256);
             let (pre_bg_image, pre_bg_memory, pre_bg_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 256, 256, &pre_bg_px,
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+                graphics_queue,
+                256,
+                256,
+                &pre_bg_px,
             )?;
             let (pre_depth_image, pre_depth_memory, pre_depth_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 256, 256, &pre_depth_px,
+                &instance,
+                physical_device,
+                &device,
+                command_pool,
+                graphics_queue,
+                256,
+                256,
+                &pre_depth_px,
             )?;
             let far_depth_px = vec![255u8; 4 * 4 * 4];
-            let (pre_far_depth_image, pre_far_depth_memory, pre_far_depth_view) = create_rgba_texture(
-                &instance, physical_device, &device, command_pool, graphics_queue, 4, 4, &far_depth_px,
-            )?;
+            let (pre_far_depth_image, pre_far_depth_memory, pre_far_depth_view) =
+                create_rgba_texture(
+                    &instance,
+                    physical_device,
+                    &device,
+                    command_pool,
+                    graphics_queue,
+                    4,
+                    4,
+                    &far_depth_px,
+                )?;
             let pre_bindings = [
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(0)
@@ -1083,15 +1282,23 @@ impl VulkanRenderer {
                 None,
             )?;
             let pre_pool_sizes = [
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(64),
-                vk::DescriptorPoolSize::default().ty(vk::DescriptorType::SAMPLER).descriptor_count(32),
+                vk::DescriptorPoolSize::default()
+                    .ty(vk::DescriptorType::SAMPLED_IMAGE)
+                    .descriptor_count(64),
+                vk::DescriptorPoolSize::default()
+                    .ty(vk::DescriptorType::SAMPLER)
+                    .descriptor_count(32),
             ];
             let pre_desc_pool = device.create_descriptor_pool(
-                &vk::DescriptorPoolCreateInfo::default().max_sets(32).pool_sizes(&pre_pool_sizes),
+                &vk::DescriptorPoolCreateInfo::default()
+                    .max_sets(32)
+                    .pool_sizes(&pre_pool_sizes),
                 None,
             )?;
             let pre_desc_set = device.allocate_descriptor_sets(
-                &vk::DescriptorSetAllocateInfo::default().descriptor_pool(pre_desc_pool).set_layouts(&[pre_desc_layout]),
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(pre_desc_pool)
+                    .set_layouts(&[pre_desc_layout]),
             )?[0];
             let pre_bg_info = [vk::DescriptorImageInfo::default()
                 .image_view(pre_bg_view)
@@ -1101,23 +1308,42 @@ impl VulkanRenderer {
                 .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
             device.update_descriptor_sets(
                 &[
-                    vk::WriteDescriptorSet::default().dst_set(pre_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&pre_bg_info),
-                    vk::WriteDescriptorSet::default().dst_set(pre_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&pre_depth_info),
-                    vk::WriteDescriptorSet::default().dst_set(pre_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&albedo_samp_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(pre_desc_set)
+                        .dst_binding(0)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&pre_bg_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(pre_desc_set)
+                        .dst_binding(1)
+                        .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                        .image_info(&pre_depth_info),
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(pre_desc_set)
+                        .dst_binding(2)
+                        .descriptor_type(vk::DescriptorType::SAMPLER)
+                        .image_info(&albedo_samp_info),
                 ],
                 &[],
             );
             let (pre_pipeline_layout, pre_pipeline) =
                 create_prerendered_pipeline(&device, render_pass, pre_desc_layout, pipeline_cache)?;
 
-            let gpu_driven_pass =
-                match gpu_driven_pass::GpuDrivenVulkanPass::new(&instance, physical_device, &device, pipeline_cache) {
-                    Ok(pass) => Some(pass),
-                    Err(e) => {
-                        eprintln!("[Vulkan][§1] GPU-driven compute pass fallback to traditional: {}", e);
-                        None
-                    }
-                };
+            let gpu_driven_pass = match gpu_driven_pass::GpuDrivenVulkanPass::new(
+                &instance,
+                physical_device,
+                &device,
+                pipeline_cache,
+            ) {
+                Ok(pass) => Some(pass),
+                Err(e) => {
+                    eprintln!(
+                        "[Vulkan][§1] GPU-driven compute pass fallback to traditional: {}",
+                        e
+                    );
+                    None
+                }
+            };
             let (
                 scene_pipeline_layout,
                 pipeline_fill,
@@ -1267,8 +1493,8 @@ impl VulkanRenderer {
                 raster_env,
                 raster_env_info: None,
                 last_render_graph_passes: Vec::new(),
-            cached_render_graph_key: None,
-            render_graph_compilations: 0,
+                cached_render_graph_key: None,
+                render_graph_compilations: 0,
                 upload_scheduler: AsyncUploadScheduler::default(),
                 staging_ring,
                 transfer_fence,
@@ -1287,7 +1513,7 @@ impl VulkanRenderer {
                 last_acquire_wait_ms: 0.0,
                 last_present_wait_ms: 0.0,
                 last_frame_signature: crate::render_graph::FrameGraphExecutionSignature::default(),
-            last_offscreen_gpu_samples_ms: Vec::new(),
+                last_offscreen_gpu_samples_ms: Vec::new(),
                 last_requested_extent: (extent.width, extent.height),
                 frame_counter: 0,
                 pbr_albedo_image,
@@ -1362,7 +1588,9 @@ impl VulkanRenderer {
         let cache_key = format!(
             "{}|{}",
             color_path.display(),
-            depth_path.map(|p| p.display().to_string()).unwrap_or_default()
+            depth_path
+                .map(|p| p.display().to_string())
+                .unwrap_or_default()
         );
         if let Some((_, _, _, ds)) = self.pre_plate_cache.get(&cache_key) {
             self.pre_desc_set = *ds;
@@ -1370,7 +1598,13 @@ impl VulkanRenderer {
         }
 
         let img = image::open(color_path)
-            .map_err(|e| anyhow::anyhow!("Failed loading pre-rendered plate {}: {}", color_path.display(), e))?
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "Failed loading pre-rendered plate {}: {}",
+                    color_path.display(),
+                    e
+                )
+            })?
             .to_rgba8();
         let (w, h) = img.dimensions();
         let px = img.into_raw();
@@ -1438,7 +1672,8 @@ impl VulkanRenderer {
                 ],
                 &[],
             );
-            self.pre_plate_cache.insert(cache_key, (bg_img, bg_mem, bg_view, ds));
+            self.pre_plate_cache
+                .insert(cache_key, (bg_img, bg_mem, bg_view, ds));
             self.pre_desc_set = ds;
         }
         Ok(())
@@ -1453,7 +1688,9 @@ impl VulkanRenderer {
     }
 
     /// Returns the last steady-state GPU metrics from the Production `DEVICE_LOCAL` RTX Engine.
-    pub fn last_rtx_production_metrics(&self) -> Option<&rtx_production::RtxProductionFrameMetrics> {
+    pub fn last_rtx_production_metrics(
+        &self,
+    ) -> Option<&rtx_production::RtxProductionFrameMetrics> {
         self.prod_rtx.as_ref().map(|p| &p.last_metrics)
     }
 
@@ -1686,7 +1923,10 @@ impl VulkanRenderer {
 
     /// Updates presentation, V-Sync, frame-cap and frames-in-flight settings at runtime (Mandato 11 P1/P2).
     /// Recreates the swapchain only when the resolved `vk::PresentModeKHR` changes.
-    pub fn set_frame_pacing(&mut self, config: engine_core::perf_budget::FramePacingConfig) -> Result<bool> {
+    pub fn set_frame_pacing(
+        &mut self,
+        config: engine_core::perf_budget::FramePacingConfig,
+    ) -> Result<bool> {
         let (next_mode, note) = select_present_mode(&self.supported_present_modes, &config);
         let next_fif = config.clamped_frames_in_flight();
         let mode_changed = next_mode != self.active_present_mode;
@@ -1736,16 +1976,26 @@ impl VulkanRenderer {
             )?;
             self.swapchain = sc;
             self.swapchain_views = views;
-            anyhow::ensure!(fmt == self.swapchain_format, "Surface format changed. Recreate the Vulkan renderer and its pipelines.");
+            anyhow::ensure!(
+                fmt == self.swapchain_format,
+                "Surface format changed. Recreate the Vulkan renderer and its pipelines."
+            );
             let (di, dm, dv) =
                 create_depth_resources(&self.instance, self.physical_device, &self.device, ext)?;
             self.depth_image = di;
             self.depth_memory = dm;
             self.depth_view = dv;
-            self.framebuffers = create_framebuffers(&self.device, self.render_pass, &self.swapchain_views, dv, ext)?;
+            self.framebuffers = create_framebuffers(
+                &self.device,
+                self.render_pass,
+                &self.swapchain_views,
+                dv,
+                ext,
+            )?;
             let sem_info = vk::SemaphoreCreateInfo::default();
             for _ in 0..imgs.len() {
-                self.render_finished_sems.push(self.device.create_semaphore(&sem_info, None)?);
+                self.render_finished_sems
+                    .push(self.device.create_semaphore(&sem_info, None)?);
             }
             self.images_in_flight = vec![vk::Fence::null(); imgs.len()];
             self.extent = ext;
@@ -1771,10 +2021,14 @@ impl VulkanRenderer {
         for view in self.swapchain_views.drain(..) {
             self.device.destroy_image_view(view, None);
         }
-        self.device.destroy_image_view(std::mem::take(&mut self.depth_view), None);
-        self.device.destroy_image(std::mem::take(&mut self.depth_image), None);
-        self.device.free_memory(std::mem::take(&mut self.depth_memory), None);
-        self.swapchain_loader.destroy_swapchain(std::mem::take(&mut self.swapchain), None);
+        self.device
+            .destroy_image_view(std::mem::take(&mut self.depth_view), None);
+        self.device
+            .destroy_image(std::mem::take(&mut self.depth_image), None);
+        self.device
+            .free_memory(std::mem::take(&mut self.depth_memory), None);
+        self.swapchain_loader
+            .destroy_swapchain(std::mem::take(&mut self.swapchain), None);
         self.images_in_flight.clear();
         self.swapchain_images.clear();
     }
@@ -1851,7 +2105,11 @@ impl VulkanRenderer {
         let ns_per_tick = props.limits.timestamp_period as f64;
         let fb = self.framebuffers[0];
         let aspect = (self.extent.width as f32 / self.extent.height.max(1) as f32).max(0.1);
-        let view = Mat4::look_at_rh(glam::Vec3::new(0.0, 3.0, 9.0), glam::Vec3::new(0.0, 1.5, 0.0), glam::Vec3::Y);
+        let view = Mat4::look_at_rh(
+            glam::Vec3::new(0.0, 3.0, 9.0),
+            glam::Vec3::new(0.0, 1.5, 0.0),
+            glam::Vec3::Y,
+        );
         let mut proj = Mat4::perspective_rh(60.0_f32.to_radians(), aspect, 0.1, 200.0);
         proj.y_axis.y *= -1.0;
         let draw_push = gpu_vfx_pass::GpuVfxDrawPush {
@@ -1860,8 +2118,17 @@ impl VulkanRenderer {
             cam_up: [0.0, 1.0, 0.0, 0.0],
         };
         let clears = [
-            vk::ClearValue { color: vk::ClearColorValue { float32: [0.02, 0.02, 0.04, 1.0] } },
-            vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } },
+            vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: [0.02, 0.02, 0.04, 1.0],
+                },
+            },
+            vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            },
         ];
         let viewport = vk::Viewport {
             x: 0.0,
@@ -1871,14 +2138,22 @@ impl VulkanRenderer {
             min_depth: 0.0,
             max_depth: 1.0,
         };
-        let scissor = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: self.extent };
+        let scissor = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: self.extent,
+        };
 
         let mut total_compute_ms = 0.0f64;
         let mut total_gfx_ms = 0.0f64;
         let total_runs = warmup + iterations.max(1);
         for i in 0..total_runs {
             let uniforms = gpu_vfx_pass::GpuVfxSimUniforms {
-                dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.8],
+                dt_time_count_spawn: [
+                    1.0 / 60.0,
+                    i as f32 * (1.0 / 60.0),
+                    particle_count as f32,
+                    1.8,
+                ],
                 emitter_origin_height: [0.0, 0.2, 0.0, 2.8],
                 gravity_drag: [0.0, -4.5, 0.0, 0.25],
                 vortex_turb_bounce: [4.2, 1.8, 0.0, 0.45],
@@ -1887,35 +2162,53 @@ impl VulkanRenderer {
             };
             unsafe {
                 self.device.reset_fences(&[fence])?;
-                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device
+                    .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
                 self.device.begin_command_buffer(
                     cmd,
                     &vk::CommandBufferBeginInfo::default()
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )?;
                 self.device.cmd_reset_query_pool(cmd, query_pool, 0, 3);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::TOP_OF_PIPE,
+                    query_pool,
+                    0,
+                );
             }
             pass.record_dispatch(&self.device, cmd, &uniforms, particle_count)?;
             unsafe {
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    query_pool,
+                    1,
+                );
                 let rp_info = vk::RenderPassBeginInfo::default()
                     .render_pass(self.render_pass)
                     .framebuffer(fb)
                     .render_area(scissor)
                     .clear_values(&clears);
-                self.device.cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
+                self.device
+                    .cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
                 self.device.cmd_set_viewport(cmd, 0, &[viewport]);
                 self.device.cmd_set_scissor(cmd, 0, &[scissor]);
             }
             pass.record_indirect_draw(&self.device, cmd, &draw_push);
             unsafe {
                 self.device.cmd_end_render_pass(cmd);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 2);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    query_pool,
+                    2,
+                );
                 self.device.end_command_buffer(cmd)?;
                 let cmds = [cmd];
                 let submit = [vk::SubmitInfo::default().command_buffers(&cmds)];
-                self.device.queue_submit(self.graphics_queue, &submit, fence)?;
+                self.device
+                    .queue_submit(self.graphics_queue, &submit, fence)?;
                 self.device.wait_for_fences(&[fence], true, u64::MAX)?;
             }
             if i >= warmup {
@@ -1971,18 +2264,30 @@ impl VulkanRenderer {
             .level(vk::CommandBufferLevel::PRIMARY)
             .command_buffer_count(1);
         let cmd = unsafe { self.device.allocate_command_buffers(&cmd_alloc)?[0] };
-        let fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None)? };
+        let fence = unsafe {
+            self.device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?
+        };
         let query_pool = unsafe {
             self.device.create_query_pool(
-                &vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(3),
+                &vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(3),
                 None,
             )?
         };
-        let props = unsafe { self.instance.get_physical_device_properties(self.physical_device) };
+        let props = unsafe {
+            self.instance
+                .get_physical_device_properties(self.physical_device)
+        };
         let ns_per_tick = props.limits.timestamp_period as f64;
         let fb = self.framebuffers[0];
         let aspect = (self.extent.width as f32 / self.extent.height.max(1) as f32).max(0.1);
-        let view = Mat4::look_at_rh(glam::Vec3::new(0.0, 3.0, 9.0), glam::Vec3::new(0.0, 1.5, 0.0), glam::Vec3::Y);
+        let view = Mat4::look_at_rh(
+            glam::Vec3::new(0.0, 3.0, 9.0),
+            glam::Vec3::new(0.0, 1.5, 0.0),
+            glam::Vec3::Y,
+        );
         let mut proj = Mat4::perspective_rh(60.0_f32.to_radians(), aspect, 0.1, 200.0);
         proj.y_axis.y *= -1.0;
         let vp = (proj * view).to_cols_array_2d();
@@ -1992,11 +2297,30 @@ impl VulkanRenderer {
             cam_up: [0.0, 1.0, 0.0, 0.0],
         };
         let clears = [
-            vk::ClearValue { color: vk::ClearColorValue { float32: [0.02, 0.02, 0.04, 1.0] } },
-            vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } },
+            vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: [0.02, 0.02, 0.04, 1.0],
+                },
+            },
+            vk::ClearValue {
+                depth_stencil: vk::ClearDepthStencilValue {
+                    depth: 1.0,
+                    stencil: 0,
+                },
+            },
         ];
-        let viewport = vk::Viewport { x: 0.0, y: 0.0, width: self.extent.width as f32, height: self.extent.height as f32, min_depth: 0.0, max_depth: 1.0 };
-        let scissor = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: self.extent };
+        let viewport = vk::Viewport {
+            x: 0.0,
+            y: 0.0,
+            width: self.extent.width as f32,
+            height: self.extent.height as f32,
+            min_depth: 0.0,
+            max_depth: 1.0,
+        };
+        let scissor = vk::Rect2D {
+            offset: vk::Offset2D { x: 0, y: 0 },
+            extent: self.extent,
+        };
 
         let mut total_compute_ms = 0.0f64;
         let mut total_gfx_ms = 0.0f64;
@@ -2006,7 +2330,12 @@ impl VulkanRenderer {
         for i in 0..total_runs {
             let uniforms = gpu_vfx_pass::GpuVfxCompactUniforms {
                 sim: gpu_vfx_pass::GpuVfxSimUniforms {
-                    dt_time_count_spawn: [1.0 / 60.0, i as f32 * (1.0 / 60.0), particle_count as f32, 1.8],
+                    dt_time_count_spawn: [
+                        1.0 / 60.0,
+                        i as f32 * (1.0 / 60.0),
+                        particle_count as f32,
+                        1.8,
+                    ],
                     emitter_origin_height: [0.0, 0.5, 0.0, 2.2],
                     gravity_drag: [0.0, -4.5, 0.0, 0.4],
                     vortex_turb_bounce: [2.4, 1.2, 0.0, 0.55],
@@ -2017,31 +2346,68 @@ impl VulkanRenderer {
             };
             unsafe {
                 self.device.reset_fences(&[fence])?;
-                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
-                self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+                self.device
+                    .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )?;
                 self.device.cmd_reset_query_pool(cmd, query_pool, 0, 3);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::TOP_OF_PIPE,
+                    query_pool,
+                    0,
+                );
             }
             last_groups = pass.record_dispatch(&self.device, cmd, &uniforms, particle_count)?;
             unsafe {
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
-                let rp_bi = vk::RenderPassBeginInfo::default().render_pass(self.render_pass).framebuffer(fb).render_area(scissor).clear_values(&clears);
-                self.device.cmd_begin_render_pass(cmd, &rp_bi, vk::SubpassContents::INLINE);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    query_pool,
+                    1,
+                );
+                let rp_bi = vk::RenderPassBeginInfo::default()
+                    .render_pass(self.render_pass)
+                    .framebuffer(fb)
+                    .render_area(scissor)
+                    .clear_values(&clears);
+                self.device
+                    .cmd_begin_render_pass(cmd, &rp_bi, vk::SubpassContents::INLINE);
                 self.device.cmd_set_viewport(cmd, 0, &[viewport]);
                 self.device.cmd_set_scissor(cmd, 0, &[scissor]);
             }
             pass.record_indirect_draw(&self.device, cmd, &draw_push);
             unsafe {
                 self.device.cmd_end_render_pass(cmd);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, query_pool, 2);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    query_pool,
+                    2,
+                );
                 self.device.end_command_buffer(cmd)?;
                 let cmds = [cmd];
-                self.device.queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
+                self.device.queue_submit(
+                    self.graphics_queue,
+                    &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                    fence,
+                )?;
                 self.device.wait_for_fences(&[fence], true, u64::MAX)?;
             }
             if i >= warmup {
                 let mut ts = [0u64; 3];
-                if unsafe { self.device.get_query_pool_results(query_pool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT) }.is_ok()
+                if unsafe {
+                    self.device.get_query_pool_results(
+                        query_pool,
+                        0,
+                        &mut ts,
+                        vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                    )
+                }
+                .is_ok()
                     && ts[2] >= ts[1]
                     && ts[1] >= ts[0]
                 {
@@ -2074,7 +2440,8 @@ impl VulkanRenderer {
             vertices_processed,
             last_groups,
             pass.real_vram_bytes(),
-            std::mem::size_of::<gpu_vfx_pass::GpuVfxCompactUniforms>() + std::mem::size_of::<gpu_vfx_pass::GpuVfxIndirectCmd>(),
+            std::mem::size_of::<gpu_vfx_pass::GpuVfxCompactUniforms>()
+                + std::mem::size_of::<gpu_vfx_pass::GpuVfxIndirectCmd>(),
         );
         unsafe {
             self.device.destroy_query_pool(query_pool, None);
@@ -2094,17 +2461,39 @@ impl VulkanRenderer {
         warmup: usize,
         iterations: usize,
     ) -> Result<(f64, usize, dragon_fluid_pass::DragonFluidValidationMetrics)> {
-        let pass = dragon_fluid_pass::DragonFluidGpuPass::new(&self.instance, self.physical_device, &self.device, grid_size, grid_size)?;
+        let pass = dragon_fluid_pass::DragonFluidGpuPass::new(
+            &self.instance,
+            self.physical_device,
+            &self.device,
+            grid_size,
+            grid_size,
+        )?;
         let cmd = unsafe {
             self.device.allocate_command_buffers(
-                &vk::CommandBufferAllocateInfo::default().command_pool(self.command_pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
+                &vk::CommandBufferAllocateInfo::default()
+                    .command_pool(self.command_pool)
+                    .level(vk::CommandBufferLevel::PRIMARY)
+                    .command_buffer_count(1),
             )?[0]
         };
-        let fence = unsafe { self.device.create_fence(&vk::FenceCreateInfo::default(), None)? };
-        let query_pool = unsafe {
-            self.device.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(2), None)?
+        let fence = unsafe {
+            self.device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?
         };
-        let ns_per_tick = unsafe { self.instance.get_physical_device_properties(self.physical_device) }.limits.timestamp_period as f64;
+        let query_pool = unsafe {
+            self.device.create_query_pool(
+                &vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(2),
+                None,
+            )?
+        };
+        let ns_per_tick = unsafe {
+            self.instance
+                .get_physical_device_properties(self.physical_device)
+        }
+        .limits
+        .timestamp_period as f64;
         let mut total_ms = 0.0f64;
         for i in 0..(warmup + iterations.max(1)) {
             let uniforms = dragon_fluid_pass::DragonFluidUniforms {
@@ -2119,22 +2508,49 @@ impl VulkanRenderer {
             };
             unsafe {
                 self.device.reset_fences(&[fence])?;
-                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
-                self.device.begin_command_buffer(cmd, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
+                self.device
+                    .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device.begin_command_buffer(
+                    cmd,
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                )?;
                 self.device.cmd_reset_query_pool(cmd, query_pool, 0, 2);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, query_pool, 0);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::TOP_OF_PIPE,
+                    query_pool,
+                    0,
+                );
             }
             pass.record_step(&self.device, cmd, &uniforms, jacobi_iters)?;
             unsafe {
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, query_pool, 1);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    query_pool,
+                    1,
+                );
                 self.device.end_command_buffer(cmd)?;
                 let cmds = [cmd];
-                self.device.queue_submit(self.graphics_queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
+                self.device.queue_submit(
+                    self.graphics_queue,
+                    &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                    fence,
+                )?;
                 self.device.wait_for_fences(&[fence], true, u64::MAX)?;
             }
             if i >= warmup {
                 let mut ts = [0u64; 2];
-                if unsafe { self.device.get_query_pool_results(query_pool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT) }.is_ok()
+                if unsafe {
+                    self.device.get_query_pool_results(
+                        query_pool,
+                        0,
+                        &mut ts,
+                        vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                    )
+                }
+                .is_ok()
                     && ts[1] >= ts[0]
                 {
                     total_ms += ((ts[1] - ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
@@ -2142,7 +2558,11 @@ impl VulkanRenderer {
             }
         }
         let metrics = pass.readback_scientific_validation(&self.device)?;
-        let res = (total_ms / iterations.max(1) as f64, pass.vram_bytes(), metrics);
+        let res = (
+            total_ms / iterations.max(1) as f64,
+            pass.vram_bytes(),
+            metrics,
+        );
         unsafe {
             self.device.destroy_query_pool(query_pool, None);
             self.device.destroy_fence(fence, None);
@@ -2200,7 +2620,10 @@ impl VulkanRenderer {
         iterations: usize,
         save_png: Option<&std::path::Path>,
     ) -> Result<OffscreenRasterBenchmarkMetrics> {
-        anyhow::ensure!(req_w >= 64 && req_h >= 64, "Invalid offscreen benchmark dimensions {req_w}x{req_h}");
+        anyhow::ensure!(
+            req_w >= 64 && req_h >= 64,
+            "Invalid offscreen benchmark dimensions {req_w}x{req_h}"
+        );
         // Warmup 2 live frames so scene_cache, meshes, materials, shadows, and slot-0 UBOs are 100% resident.
         for _ in 0..2 {
             self.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
@@ -2209,7 +2632,10 @@ impl VulkanRenderer {
             self.wait_in_flight_graphics_fences()?;
         }
 
-        let off_ext = vk::Extent2D { width: req_w, height: req_h };
+        let off_ext = vk::Extent2D {
+            width: req_w,
+            height: req_h,
+        };
         anyhow::ensure!(
             off_ext.width == req_w && off_ext.height == req_h,
             "Offscreen extent mismatch: got {}x{}, requested {req_w}x{req_h}",
@@ -2248,7 +2674,12 @@ impl VulkanRenderer {
             let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
             // First 64 bytes of SceneUniforms is `view_proj: [[f32; 4]; 4]`
             let vp_arr = view_proj.to_cols_array_2d();
-            upload_to_buffer_offset(&self.device, &self.scene_ubo, 0, bytemuck::bytes_of(&vp_arr))?;
+            upload_to_buffer_offset(
+                &self.device,
+                &self.scene_ubo,
+                0,
+                bytemuck::bytes_of(&vp_arr),
+            )?;
             let frustum_planes = extract_frustum_planes(view_proj);
 
             let cmd = self.device.allocate_command_buffers(
@@ -2257,7 +2688,9 @@ impl VulkanRenderer {
                     .level(vk::CommandBufferLevel::PRIMARY)
                     .command_buffer_count(1),
             )?[0];
-            let fence = self.device.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let fence = self
+                .device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?;
             let qpool = self.device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
@@ -2278,7 +2711,10 @@ impl VulkanRenderer {
                     },
                 },
                 vk::ClearValue {
-                    depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 },
+                    depth_stencil: vk::ClearDepthStencilValue {
+                        depth: 1.0,
+                        stencil: 0,
+                    },
                 },
             ];
             let viewport = vk::Viewport {
@@ -2304,26 +2740,33 @@ impl VulkanRenderer {
             for run_idx in 0..total_runs {
                 let cpu_t0 = std::time::Instant::now();
                 self.device.reset_fences(&[fence])?;
-                self.device.reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
+                self.device
+                    .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
                 self.device.begin_command_buffer(
                     cmd,
                     &vk::CommandBufferBeginInfo::default()
                         .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )?;
                 self.device.cmd_reset_query_pool(cmd, qpool, 0, 2);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, qpool, 0);
+                self.device
+                    .cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, qpool, 0);
 
                 let rp_info = vk::RenderPassBeginInfo::default()
                     .render_pass(self.render_pass)
                     .framebuffer(off_fb)
                     .render_area(scissor)
                     .clear_values(&clear_values);
-                self.device.cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
+                self.device
+                    .cmd_begin_render_pass(cmd, &rp_info, vk::SubpassContents::INLINE);
                 self.device.cmd_set_viewport(cmd, 0, &[viewport]);
                 self.device.cmd_set_scissor(cmd, 0, &[scissor]);
 
                 // 1. Atmospheric Sky Pass at native req_w x req_h
-                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.sky_pipeline);
+                self.device.cmd_bind_pipeline(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.sky_pipeline,
+                );
                 self.device.cmd_bind_descriptor_sets(
                     cmd,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -2343,7 +2786,11 @@ impl VulkanRenderer {
                 self.device.cmd_draw(cmd, 3, 1, 0, 0);
 
                 // 2. Full PBR Scene Geometry Pass at native req_w x req_h
-                self.device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.pipeline_fill);
+                self.device.cmd_bind_pipeline(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.pipeline_fill,
+                );
                 self.device.cmd_bind_descriptor_sets(
                     cmd,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -2374,7 +2821,8 @@ impl VulkanRenderer {
                         if item.translucent != pass_translucent {
                             continue;
                         }
-                        if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
+                        if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius)
+                        {
                             continue;
                         }
                         if pass_translucent != bound_translucent {
@@ -2390,53 +2838,70 @@ impl VulkanRenderer {
                             bound_translucent = pass_translucent;
                         }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
-                        let ds = self
-                            .material_textures
-                            .get(&item.mat_name)
-                            .map(|(_, _, _, d)| *d)
-                            .unwrap_or(self.scene_desc_set);
-                        if ds != last_ds {
-                            self.device.cmd_bind_descriptor_sets(
+                            let ds = self
+                                .material_textures
+                                .get(&item.mat_name)
+                                .map(|(_, _, _, d)| *d)
+                                .unwrap_or(self.scene_desc_set);
+                            if ds != last_ds {
+                                self.device.cmd_bind_descriptor_sets(
+                                    cmd,
+                                    vk::PipelineBindPoint::GRAPHICS,
+                                    self.scene_pipeline_layout,
+                                    0,
+                                    &[ds],
+                                    &dyn_offsets,
+                                );
+                                last_ds = ds;
+                            }
+                            let pc = ObjectPush {
+                                model: item.model.to_cols_array_2d(),
+                                base_color: item.color,
+                                pbr_params: item.pbr_params,
+                                emissive_flags: item.emissive_flags,
+                                alpha_params: item.alpha_params,
+                            };
+                            self.device.cmd_push_constants(
                                 cmd,
-                                vk::PipelineBindPoint::GRAPHICS,
                                 self.scene_pipeline_layout,
+                                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
                                 0,
-                                &[ds],
-                                &dyn_offsets,
+                                bytemuck::bytes_of(&pc),
                             );
-                            last_ds = ds;
+                            let vb = gm.vertex_buffer(0);
+                            if last_vb != Some(vb) {
+                                self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
+                                self.device.cmd_bind_index_buffer(
+                                    cmd,
+                                    gm.ib.buffer,
+                                    0,
+                                    gm.index_type,
+                                );
+                                last_vb = Some(vb);
+                            }
+                            let dist = item.world_center.distance(camera.position);
+                            let (_, lod_range) = gm.select_lod_with_hysteresis(dist, 0);
+                            self.device.cmd_draw_indexed(
+                                cmd,
+                                lod_range.index_count,
+                                1,
+                                lod_range.first_index,
+                                0,
+                                0,
+                            );
+                            draws += 1;
+                            tris += (lod_range.index_count / 3) as u64;
                         }
-                        let pc = ObjectPush {
-                            model: item.model.to_cols_array_2d(),
-                            base_color: item.color,
-                            pbr_params: item.pbr_params,
-                            emissive_flags: item.emissive_flags,
-                            alpha_params: item.alpha_params,
-                        };
-                        self.device.cmd_push_constants(
-                            cmd,
-                            self.scene_pipeline_layout,
-                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                            0,
-                            bytemuck::bytes_of(&pc),
-                        );
-                        let vb = gm.vertex_buffer(0);
-                        if last_vb != Some(vb) {
-                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
-                            self.device.cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                            last_vb = Some(vb);
-                        }
-                        let dist = item.world_center.distance(camera.position);
-                        let (_, lod_range) = gm.select_lod_with_hysteresis(dist, 0);
-                        self.device.cmd_draw_indexed(cmd, lod_range.index_count, 1, lod_range.first_index, 0, 0);
-                        draws += 1;
-                        tris += (lod_range.index_count / 3) as u64;
-                    }
                     }
                 }
 
                 self.device.cmd_end_render_pass(cmd);
-                self.device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, qpool, 1);
+                self.device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    qpool,
+                    1,
+                );
 
                 // Optional native-resolution PNG readback on final measured frame
                 let mut readback_buf: Option<GpuBuffer> = None;
@@ -2531,7 +2996,8 @@ impl VulkanRenderer {
                         byte_len as u64,
                         vk::MemoryMapFlags::empty(),
                     )?;
-                    let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), byte_len).to_vec();
+                    let mut pixels =
+                        std::slice::from_raw_parts(ptr.cast::<u8>(), byte_len).to_vec();
                     self.device.unmap_memory(stg.memory);
                     let bgra = matches!(
                         self.swapchain_format,
@@ -2770,7 +3236,10 @@ mod m34_vram_tier_tests {
                 "OS headroom violated for {:?}",
                 p
             );
-            assert!(p.texture_pool_mib + p.geometry_pool_mib + p.rtx_accel_pool_mib <= p.engine_ceiling_mib);
+            assert!(
+                p.texture_pool_mib + p.geometry_pool_mib + p.rtx_accel_pool_mib
+                    <= p.engine_ceiling_mib
+            );
         }
     }
 }

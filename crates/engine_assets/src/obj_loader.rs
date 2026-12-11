@@ -25,9 +25,17 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
                 let mut mat = Material::preset(m.name.clone(), PhysicalSurfaceType::Rock);
                 if let Some(d) = m.diffuse {
                     let sum = d[0] + d[1] + d[2];
-                    mat.base_color = if sum > 0.05 { [d[0], d[1], d[2], 1.0] } else { [0.85, 0.85, 0.85, 1.0] };
+                    mat.base_color = if sum > 0.05 {
+                        [d[0], d[1], d[2], 1.0]
+                    } else {
+                        [0.85, 0.85, 0.85, 1.0]
+                    };
                 }
-                if let Some(tex) = m.diffuse_texture.as_deref().filter(|s| !s.trim().is_empty()) {
+                if let Some(tex) = m
+                    .diffuse_texture
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
                     let clean = tex.trim().replace('\\', "/");
                     let full = base_dir.join(&clean);
                     mat.albedo_texture = Some(full.display().to_string());
@@ -40,7 +48,11 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
                     let full = base_dir.join(&clean);
                     mat.normal_texture = Some(full.display().to_string());
                 } else if let Some(ref alb) = mat.albedo_texture {
-                    for (from, to) in [("_diff.", "_ddn."), ("_albedo.", "_normal."), ("_basecolor.", "_normal.")] {
+                    for (from, to) in [
+                        ("_diff.", "_ddn."),
+                        ("_albedo.", "_normal."),
+                        ("_basecolor.", "_normal."),
+                    ] {
                         if alb.contains(from) {
                             let cand = alb.replace(from, to);
                             if Path::new(&cand).exists() {
@@ -54,11 +66,15 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
                 if lower.contains("chain") || lower.contains("metal") || lower.contains("vase") {
                     mat.metallic = 0.78;
                     mat.roughness = 0.28;
-                } else if lower.contains("fabric") || lower.contains("flag") || lower.contains("curtain") {
+                } else if lower.contains("fabric")
+                    || lower.contains("flag")
+                    || lower.contains("curtain")
+                {
                     mat.metallic = 0.0;
                     mat.roughness = 0.82;
                 } else if lower.contains("leaf") || lower.contains("thorn") {
-                    mat.shading_model = engine_core::material::MaterialShadingModel::TwoSidedFoliage;
+                    mat.shading_model =
+                        engine_core::material::MaterialShadingModel::TwoSidedFoliage;
                     mat.double_sided = true;
                 }
                 materials.push(mat);
@@ -73,7 +89,11 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
         let count = m.positions.len() / 3;
         let mut vertices = Vec::with_capacity(count);
         for i in 0..count {
-            let pos = [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]];
+            let pos = [
+                m.positions[i * 3],
+                m.positions[i * 3 + 1],
+                m.positions[i * 3 + 2],
+            ];
             let norm = if m.normals.len() >= (i + 1) * 3 {
                 [m.normals[i * 3], m.normals[i * 3 + 1], m.normals[i * 3 + 2]]
             } else {
@@ -84,7 +104,12 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
             } else {
                 [0.0, 0.0]
             };
-            vertices.push(Vertex { position: pos, normal: norm, uv, color: [1.0; 4] });
+            vertices.push(Vertex {
+                position: pos,
+                normal: norm,
+                uv,
+                color: [1.0; 4],
+            });
         }
         let mut md = MeshData::new(model.name, vertices, m.indices);
         if m.normals.is_empty() {
@@ -114,12 +139,15 @@ pub fn import_obj(path: &Path) -> Result<ImportedAssetBundle> {
 
 /// Batches sub-meshes sharing the same material into single merged GPU meshes (cuts draw calls on scenes like Sponza).
 pub fn merge_meshes_by_material(meshes: Vec<MeshData>, prefix: &str) -> Vec<MeshData> {
-    let mut grouped: std::collections::BTreeMap<String, (Vec<Vertex>, Vec<u32>)> = std::collections::BTreeMap::new();
+    let mut grouped: std::collections::BTreeMap<String, (Vec<Vertex>, Vec<u32>)> =
+        std::collections::BTreeMap::new();
     for m in meshes {
         let entry = grouped.entry(m.material_name.clone()).or_default();
         let base_v = entry.0.len() as u32;
         entry.0.extend(m.vertices);
-        entry.1.extend(m.indices.into_iter().map(|idx| idx + base_v));
+        entry
+            .1
+            .extend(m.indices.into_iter().map(|idx| idx + base_v));
     }
     grouped
         .into_iter()

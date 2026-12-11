@@ -175,10 +175,42 @@ impl MeleeComboState {
     pub fn step_spec(step: u8) -> (&'static str, f32, f32, f32, f32, f32, [f32; 3]) {
         // (name, duration, active_start, active_end, base_damage, crit_chance, trail_rgb)
         match step {
-            1 => ("Fendente Destro", 0.34, 0.08, 0.22, 24.0, 0.16, [0.92, 0.88, 1.0]),
-            2 => ("Rovescio Sinistro", 0.36, 0.09, 0.24, 28.0, 0.18, [0.85, 0.65, 1.0]),
-            3 => ("Fendente Verticale", 0.44, 0.12, 0.29, 42.0, 0.24, [0.68, 0.22, 1.0]),
-            _ => ("Vortice Finale", 0.56, 0.14, 0.40, 64.0, 0.36, [1.0, 0.16, 0.72]),
+            1 => (
+                "Fendente Destro",
+                0.34,
+                0.08,
+                0.22,
+                24.0,
+                0.16,
+                [0.92, 0.88, 1.0],
+            ),
+            2 => (
+                "Rovescio Sinistro",
+                0.36,
+                0.09,
+                0.24,
+                28.0,
+                0.18,
+                [0.85, 0.65, 1.0],
+            ),
+            3 => (
+                "Fendente Verticale",
+                0.44,
+                0.12,
+                0.29,
+                42.0,
+                0.24,
+                [0.68, 0.22, 1.0],
+            ),
+            _ => (
+                "Vortice Finale",
+                0.56,
+                0.14,
+                0.40,
+                64.0,
+                0.36,
+                [1.0, 0.16, 0.72],
+            ),
         }
     }
 
@@ -187,7 +219,9 @@ impl MeleeComboState {
     }
 
     pub fn is_hitbox_active(&self) -> bool {
-        self.step > 0 && self.elapsed_s >= self.active_start_s && self.elapsed_s <= self.active_end_s
+        self.step > 0
+            && self.elapsed_s >= self.active_start_s
+            && self.elapsed_s <= self.active_end_s
     }
 
     /// Triggers or buffers the next hit of the 4-hit melee combo. Returns `Some(step)` if a new swing started.
@@ -424,8 +458,10 @@ struct PendingAbility {
 
 impl Default for ActionRpgPieState {
     fn default() -> Self {
-        let mut tag_registry = engine_gameplay::foundation::GameplayTagRegistry::preset_common_gameplay_tags();
-        let attribute_schema = engine_gameplay::gas::AttributeSchemaAsset::standard_universal_template();
+        let mut tag_registry =
+            engine_gameplay::foundation::GameplayTagRegistry::preset_common_gameplay_tags();
+        let attribute_schema =
+            engine_gameplay::gas::AttributeSchemaAsset::standard_universal_template();
         let player_combatant = engine_gameplay::unified_combat::UniversalCombatant::new(
             1,
             "Player",
@@ -477,7 +513,8 @@ impl Default for ActionRpgPieState {
             boss_hp_trail_frac: 1.0,
             last_damaged_timer_s: 0.0,
             portrait_mood: PortraitMood::Normal,
-            protagonist_hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
+            protagonist_hit_reaction:
+                engine_animation::combat_reactions::HitReactionController::default(),
             jump_phase: engine_animation::combat_reactions::JumpPhaseMachine::default(),
             hud_mode: engine_ui::contextual_ui::HudContextMode::OnFoot,
             vehicle_hud: engine_ui::contextual_ui::VehicleHudState::default(),
@@ -510,7 +547,8 @@ impl Default for ActionRpgPieState {
             universal_abilities: Vec::new(),
             item_catalog: engine_gameplay::items_inventory::ProjectItemCatalog {
                 schema_version: 1,
-                equipment_slots: engine_gameplay::items_inventory::ProjectItemCatalog::default_slots(),
+                equipment_slots:
+                    engine_gameplay::items_inventory::ProjectItemCatalog::default_slots(),
                 items: Vec::new(),
                 world_placements: Vec::new(),
             },
@@ -527,18 +565,21 @@ impl Default for ActionRpgPieState {
                 engine_gameplay::items_inventory::ProjectItemCatalog::default_slots(),
             ),
             player_skill_tree: engine_gameplay::items_inventory::SkillTree::default(),
-            player_progression: engine_gameplay::factions_progression::ProgressionTracker::default(),
+            player_progression: engine_gameplay::factions_progression::ProgressionTracker::default(
+            ),
             projectile_pool: engine_gameplay::unified_combat::ProjectilePool::with_capacity(256),
             interaction_system: engine_gameplay::interaction::InteractionSystem::new(8.0),
             factions: engine_gameplay::factions_progression::FactionRegistry::default(),
-            mission_director: engine_gameplay::factions_progression::MissionAndMatchDirector::default(),
+            mission_director:
+                engine_gameplay::factions_progression::MissionAndMatchDirector::default(),
             event_tracer: engine_gameplay::validator_refs::GameplayEventTracer::with_capacity(256),
             npc_archetype_specs: Vec::new(),
             debug_draw_hitboxes: false,
             debug_draw_actor_states: false,
             active_swept_capsule_viz: None,
             combat_ctrl: engine_gameplay::advanced_combat::CombatController::new(1),
-            unarmed_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler(),
+            unarmed_combo:
+                engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler(),
             weapon_combo: engine_gameplay::advanced_combat::ComboGraphAsset::preset_heavy_weapon(),
             combo_asset_dir: None,
             unarmed_combo_load_error: None,
@@ -584,7 +625,12 @@ fn load_wav_stereo_buffer(path: &Path) -> Option<engine_audio::StereoBuffer> {
     let mut off = 12usize;
     while off + 8 <= bytes.len() {
         let id = &bytes[off..off + 4];
-        let sz = u32::from_le_bytes([bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]]) as usize;
+        let sz = u32::from_le_bytes([
+            bytes[off + 4],
+            bytes[off + 5],
+            bytes[off + 6],
+            bytes[off + 7],
+        ]) as usize;
         off += 8;
         if id == b"data" {
             let end = (off + sz).min(bytes.len());
@@ -606,22 +652,39 @@ fn load_wav_stereo_buffer(path: &Path) -> Option<engine_audio::StereoBuffer> {
             }
             let peak_l = left.iter().fold(0.0_f32, |m, &s| m.max(s.abs()));
             let peak_r = right.iter().fold(0.0_f32, |m, &s| m.max(s.abs()));
-            return Some(engine_audio::StereoBuffer { left, right, sample_rate: sr, peak_l, peak_r });
+            return Some(engine_audio::StereoBuffer {
+                left,
+                right,
+                sample_rate: sr,
+                peak_l,
+                peak_r,
+            });
         }
         off += sz;
     }
     None
 }
 
-fn load_egui_icon_texture(ui_ctx: &egui::Context, key: &str, path: &Path) -> Option<egui::TextureHandle> {
+fn load_egui_icon_texture(
+    ui_ctx: &egui::Context,
+    key: &str,
+    path: &Path,
+) -> Option<egui::TextureHandle> {
     let img = image::open(path).ok()?;
-    let small = img.resize_exact(128, 128, image::imageops::FilterType::Triangle).to_rgba8();
+    let small = img
+        .resize_exact(128, 128, image::imageops::FilterType::Triangle)
+        .to_rgba8();
     let (w, h) = small.dimensions();
-    let color_img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], small.as_raw());
+    let color_img =
+        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], small.as_raw());
     Some(ui_ctx.load_texture(key, color_img, egui::TextureOptions::LINEAR))
 }
 
-fn project_world_to_viewport(world_pos: Vec3, camera: &Camera, vp: egui::Rect) -> Option<egui::Pos2> {
+fn project_world_to_viewport(
+    world_pos: Vec3,
+    camera: &Camera,
+    vp: egui::Rect,
+) -> Option<egui::Pos2> {
     let aspect = (vp.width() / vp.height().max(1.0)).max(0.01);
     let vp_mat = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
     let clip: Vec4 = vp_mat * world_pos.extend(1.0);
@@ -637,7 +700,9 @@ fn project_world_to_viewport(world_pos: Vec3, camera: &Camera, vp: egui::Rect) -
     Some(egui::pos2(sx, sy))
 }
 
-fn load_optional_combo(path: &Path) -> Result<Option<engine_gameplay::advanced_combat::ComboGraphAsset>, String> {
+fn load_optional_combo(
+    path: &Path,
+) -> Result<Option<engine_gameplay::advanced_combat::ComboGraphAsset>, String> {
     match std::fs::metadata(path) {
         Ok(_) => engine_gameplay::advanced_combat::ComboGraphAsset::load_from_file(path).map(Some),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -658,8 +723,13 @@ impl ActionRpgPieState {
             VehicleKind::UrbanBus => Some(Prefab::build_reference_urban_bus()),
             VehicleKind::Motorcycle => Some(Prefab::build_reference_motorcycle()),
             VehicleKind::ElectricScooter => Some(Prefab::build_reference_electric_scooter()),
-            VehicleKind::CompactCar | VehicleKind::Sedan => Some(Prefab::build_reference_automobile()),
-            VehicleKind::ThreeWheeler | VehicleKind::Van | VehicleKind::Tram | VehicleKind::Boat => None,
+            VehicleKind::CompactCar | VehicleKind::Sedan => {
+                Some(Prefab::build_reference_automobile())
+            }
+            VehicleKind::ThreeWheeler
+            | VehicleKind::Van
+            | VehicleKind::Tram
+            | VehicleKind::Boat => None,
         };
         self.set_active_vehicle_cameras(prefab.map(|prefab| prefab.cameras).unwrap_or_default());
     }
@@ -675,13 +745,15 @@ impl ActionRpgPieState {
             !camera.interior_view && camera.id.to_ascii_lowercase().contains("chase")
         });
         if chase_index.is_none() {
-            self.active_vehicle_cameras.push(engine_gameplay::vehicle_hierarchy::VehicleCameraSocket {
-                id: "FallbackChase".into(),
-                local_pos: [0.0, 3.7, -5.8],
-                look_dir: [0.0, -0.15, 1.0],
-                fov_deg: 68.0,
-                interior_view: false,
-            });
+            self.active_vehicle_cameras.push(
+                engine_gameplay::vehicle_hierarchy::VehicleCameraSocket {
+                    id: "FallbackChase".into(),
+                    local_pos: [0.0, 3.7, -5.8],
+                    look_dir: [0.0, -0.15, 1.0],
+                    fov_deg: 68.0,
+                    interior_view: false,
+                },
+            );
         }
         self.vehicle_cam_idx = chase_index
             .or_else(|| self.active_vehicle_cameras.len().checked_sub(1))
@@ -721,12 +793,21 @@ impl ActionRpgPieState {
     }
 
     pub fn next_rand_01(&mut self) -> f32 {
-        self.rng_seed = self.rng_seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.rng_seed = self
+            .rng_seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.rng_seed >> 40) as f32) / ((1u64 << 24) as f32)
     }
 
     /// Spawns a pooled World-Space Floating Combat Text entry (zero per-hit heap allocations!).
-    pub fn spawn_fct(&mut self, world_pos: Vec3, text: impl Into<String>, kind: CombatTextKind, scale_mult: f32) {
+    pub fn spawn_fct(
+        &mut self,
+        world_pos: Vec3,
+        text: impl Into<String>,
+        kind: CombatTextKind,
+        scale_mult: f32,
+    ) {
         let jitter_x = (self.next_rand_01() - 0.5) * 0.9;
         let jitter_z = (self.next_rand_01() - 0.5) * 0.9;
         let slot_idx = self
@@ -737,7 +818,11 @@ impl ActionRpgPieState {
                 self.fct_pool
                     .iter()
                     .enumerate()
-                    .max_by(|a, b| a.1.age_s.partial_cmp(&b.1.age_s).unwrap_or(std::cmp::Ordering::Equal))
+                    .max_by(|a, b| {
+                        a.1.age_s
+                            .partial_cmp(&b.1.age_s)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
                     .map(|(i, _)| i)
                     .unwrap_or(0)
             });
@@ -747,7 +832,11 @@ impl ActionRpgPieState {
         slot.world_pos = world_pos + Vec3::new(jitter_x * 0.35, 0.25, jitter_z * 0.35);
         slot.vel = Vec3::new(jitter_x * 0.8, 1.85, jitter_z * 0.8);
         slot.age_s = 0.0;
-        slot.duration_s = if kind == CombatTextKind::Critical { 1.35 } else { 1.05 };
+        slot.duration_s = if kind == CombatTextKind::Critical {
+            1.35
+        } else {
+            1.05
+        };
         slot.kind = kind;
         slot.scale_mult = scale_mult;
     }
@@ -762,7 +851,11 @@ impl ActionRpgPieState {
         self.combo.decay_timer_s = 4.2;
         self.combo_total_damage += actual_damage;
         // Variety-aware Style Rank: repeating the exact same attack gives diminishing style points!
-        let gain = if self.last_attack_tag == attack_tag { 0.35 } else { 1.25 };
+        let gain = if self.last_attack_tag == attack_tag {
+            0.35
+        } else {
+            1.25
+        };
         self.combo_variety_score = (self.combo_variety_score + gain).min(18.0);
         self.last_attack_tag = attack_tag.to_string();
     }
@@ -770,19 +863,47 @@ impl ActionRpgPieState {
     pub fn style_rank_label(&self) -> (StyleRank, &'static str, egui::Color32) {
         let s = self.combo_variety_score;
         if s >= 14.0 {
-            (StyleRank::SSS, "SSS — LEGENDARY", egui::Color32::from_rgb(255, 38, 175))
+            (
+                StyleRank::SSS,
+                "SSS — LEGENDARY",
+                egui::Color32::from_rgb(255, 38, 175),
+            )
         } else if s >= 11.0 {
-            (StyleRank::SS, "SS — EXTREME", egui::Color32::from_rgb(212, 58, 255))
+            (
+                StyleRank::SS,
+                "SS — EXTREME",
+                egui::Color32::from_rgb(212, 58, 255),
+            )
         } else if s >= 8.0 {
-            (StyleRank::S, "S — SUPREME", egui::Color32::from_rgb(255, 72, 92))
+            (
+                StyleRank::S,
+                "S — SUPREME",
+                egui::Color32::from_rgb(255, 72, 92),
+            )
         } else if s >= 5.5 {
-            (StyleRank::A, "A — SAVAGE", egui::Color32::from_rgb(255, 168, 42))
+            (
+                StyleRank::A,
+                "A — SAVAGE",
+                egui::Color32::from_rgb(255, 168, 42),
+            )
         } else if s >= 3.5 {
-            (StyleRank::B, "B — BRUTAL", egui::Color32::from_rgb(0, 224, 255))
+            (
+                StyleRank::B,
+                "B — BRUTAL",
+                egui::Color32::from_rgb(0, 224, 255),
+            )
         } else if s >= 1.8 {
-            (StyleRank::C, "C — HEAVY", egui::Color32::from_rgb(130, 235, 145))
+            (
+                StyleRank::C,
+                "C — HEAVY",
+                egui::Color32::from_rgb(130, 235, 145),
+            )
         } else {
-            (StyleRank::D, "D — WEAK", egui::Color32::from_rgb(185, 192, 210))
+            (
+                StyleRank::D,
+                "D — WEAK",
+                egui::Color32::from_rgb(185, 192, 210),
+            )
         }
     }
 
@@ -792,12 +913,12 @@ impl ActionRpgPieState {
         self.combo_asset_dir = Some(data_dir.clone());
         match load_optional_combo(&data_dir.join("combo_unarmed.json")) {
             Ok(Some(graph)) => self.unarmed_combo = graph,
-            Ok(None) => {},
+            Ok(None) => {}
             Err(error) => self.unarmed_combo_load_error = Some(error),
         }
         match load_optional_combo(&data_dir.join("combo_weapon.json")) {
             Ok(Some(graph)) => self.weapon_combo = graph,
-            Ok(None) => {},
+            Ok(None) => {}
             Err(error) => self.weapon_combo_load_error = Some(error),
         }
         let ab_path = data_dir.join("abilities.json");
@@ -816,7 +937,10 @@ impl ActionRpgPieState {
         }
         let uab_path = data_dir.join("abilities_universal.json");
         if let Ok(txt) = std::fs::read_to_string(&uab_path) {
-            if let Ok(list) = serde_json::from_str::<Vec<engine_gameplay::universal_gas::UniversalAbilityAsset>>(&txt) {
+            if let Ok(list) = serde_json::from_str::<
+                Vec<engine_gameplay::universal_gas::UniversalAbilityAsset>,
+            >(&txt)
+            {
                 for uab in list {
                     self.universal_abilities.retain(|a| a.id != uab.id);
                     self.universal_abilities.push(uab);
@@ -829,7 +953,9 @@ impl ActionRpgPieState {
         }
         let attr_path = data_dir.join("attributes.json");
         if let Ok(txt) = std::fs::read_to_string(&attr_path) {
-            if let Ok(schema) = serde_json::from_str::<engine_gameplay::gas::AttributeSchemaAsset>(&txt) {
+            if let Ok(schema) =
+                serde_json::from_str::<engine_gameplay::gas::AttributeSchemaAsset>(&txt)
+            {
                 if let Ok(built) = schema.build_attribute_set() {
                     self.player_combatant.attributes = built;
                 }
@@ -837,20 +963,26 @@ impl ActionRpgPieState {
             }
         }
         for uab in self.universal_abilities.clone() {
-            self.player_combatant.grant_ability(uab, &mut self.tag_registry);
+            self.player_combatant
+                .grant_ability(uab, &mut self.tag_registry);
         }
         let items_path = data_dir.join("items.json");
-        if let Ok(catalog) = engine_gameplay::items_inventory::ProjectItemCatalog::load_from_file(&items_path) {
+        if let Ok(catalog) =
+            engine_gameplay::items_inventory::ProjectItemCatalog::load_from_file(&items_path)
+        {
             if !catalog.equipment_slots.is_empty() {
-                self.player_equipment = engine_gameplay::items_inventory::EquipmentComponent::with_slots(
-                    catalog.equipment_slots.clone(),
-                );
+                self.player_equipment =
+                    engine_gameplay::items_inventory::EquipmentComponent::with_slots(
+                        catalog.equipment_slots.clone(),
+                    );
             }
             self.item_defs = catalog.into_definition_map();
             self.item_catalog = catalog;
         }
         let factions_path = data_dir.join("factions.json");
-        if let Ok(freg) = engine_gameplay::factions_progression::FactionRegistry::load_from_file(&factions_path) {
+        if let Ok(freg) =
+            engine_gameplay::factions_progression::FactionRegistry::load_from_file(&factions_path)
+        {
             self.factions = freg;
         }
         let vfx_bind_path = data_dir.join("vfx_bindings.json");
@@ -872,18 +1004,28 @@ impl ActionRpgPieState {
                 if let Some(cc) = v["cinematic_clip"].as_str() {
                     self.cinematic_pose_clip = cc.into();
                 }
-                if let Some(sub) = v["subtitle"].as_str() { self.protagonist_subtitle = sub.into(); }
-                if let Some(mt) = v["minimap_title"].as_str() { self.minimap_title = mt.into(); }
-                if let Some(ms) = v["minimap_subtitle"].as_str() { self.minimap_subtitle = ms.into(); }
+                if let Some(sub) = v["subtitle"].as_str() {
+                    self.protagonist_subtitle = sub.into();
+                }
+                if let Some(mt) = v["minimap_title"].as_str() {
+                    self.minimap_title = mt.into();
+                }
+                if let Some(ms) = v["minimap_subtitle"].as_str() {
+                    self.minimap_subtitle = ms.into();
+                }
                 if let Some(rel) = v["portrait_icon"].as_str() {
                     let p = project_dir.join(rel);
-                    if p.exists() { self.portrait_icon_path = Some(p); }
+                    if p.exists() {
+                        self.portrait_icon_path = Some(p);
+                    }
                 }
                 if let Some(icons) = v["skill_icons"].as_object() {
                     for (ab_id, val) in icons {
                         if let Some(rel) = val.as_str() {
                             let p = project_dir.join(rel);
-                            if p.exists() { self.skill_icon_paths.insert(ab_id.clone(), p); }
+                            if p.exists() {
+                                self.skill_icon_paths.insert(ab_id.clone(), p);
+                            }
                         }
                     }
                 }
@@ -899,8 +1041,12 @@ impl ActionRpgPieState {
                 }
                 if let Some(max_hp) = v["starting_progression"]["max_hp"].as_f64() {
                     self.progression.max_hp = max_hp as f32;
-                    self.player_combatant.attributes.set_base("MaxHealth", max_hp as f32);
-                    self.player_combatant.attributes.set_base("Health", max_hp as f32);
+                    self.player_combatant
+                        .attributes
+                        .set_base("MaxHealth", max_hp as f32);
+                    self.player_combatant
+                        .attributes
+                        .set_base("Health", max_hp as f32);
                 }
             }
         }
@@ -912,7 +1058,8 @@ impl ActionRpgPieState {
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
                             if let Some(arr) = v["archetypes"].as_array() {
                                 for arch in arr {
-                                    let aname = arch["name"].as_str().unwrap_or("Enemy").to_string();
+                                    let aname =
+                                        arch["name"].as_str().unwrap_or("Enemy").to_string();
                                     let ahp = arch["hp"].as_f64().unwrap_or(85.0) as f32;
                                     let aspd = arch["speed"].as_f64().unwrap_or(4.2) as f32;
                                     let admg = arch["damage"].as_f64().unwrap_or(12.0) as f32;
@@ -924,7 +1071,8 @@ impl ActionRpgPieState {
                                                 .collect()
                                         })
                                         .unwrap_or_default();
-                                    self.npc_archetype_specs.push((aname, ahp, aspd, admg, gabs));
+                                    self.npc_archetype_specs
+                                        .push((aname, ahp, aspd, admg, gabs));
                                 }
                             }
                         }
@@ -933,7 +1081,8 @@ impl ActionRpgPieState {
                     if let Ok(txt) = std::fs::read_to_string(e.path()) {
                         let _ = self.mission_director.load_legacy_quest_json(&txt);
                         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
-                            self.quest_title = v["title"].as_str().unwrap_or("Missione Attiva").into();
+                            self.quest_title =
+                                v["title"].as_str().unwrap_or("Missione Attiva").into();
                             self.quest_objective = v["objectives"][0]["desc"]
                                 .as_str()
                                 .unwrap_or("Sconfiggi i nemici nell'area")
@@ -998,7 +1147,12 @@ impl ActionRpgPieState {
             if is_building {
                 let hx = (scl.x.abs() * 0.5).clamp(1.8, 22.0);
                 let hz = (scl.z.abs() * 0.5).clamp(1.8, 22.0);
-                let (sy, cy) = e.transform.rotation.to_euler(glam::EulerRot::YXZ).0.sin_cos();
+                let (sy, cy) = e
+                    .transform
+                    .rotation
+                    .to_euler(glam::EulerRot::YXZ)
+                    .0
+                    .sin_cos();
                 let corners = [(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)];
                 let poly: Vec<[f32; 2]> = corners
                     .iter()
@@ -1008,7 +1162,12 @@ impl ActionRpgPieState {
             } else if is_road {
                 let hx = (scl.x.abs() * 0.5).clamp(3.0, 60.0);
                 let hz = (scl.z.abs() * 0.5).clamp(3.0, 60.0);
-                let (sy, cy) = e.transform.rotation.to_euler(glam::EulerRot::YXZ).0.sin_cos();
+                let (sy, cy) = e
+                    .transform
+                    .rotation
+                    .to_euler(glam::EulerRot::YXZ)
+                    .0
+                    .sin_cos();
                 let (a, b) = if hx >= hz {
                     (
                         [pos.x - hx * cy, pos.z - hx * sy],
@@ -1085,34 +1244,65 @@ impl ActionRpgPieState {
         candidates: &[(u64, Vec3, bool)],
     ) -> Option<(AttackData, Vec<(u64, f32, Vec3)>)> {
         if self.pending_ability.is_some() {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Abilità in corso", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                "Abilità in corso",
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
         if self.active_vehicle_id.is_some() {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Scendi dal veicolo!", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                "Scendi dal veicolo!",
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
         if !self.combat_ctrl.life_state.can_act()
             || self.combat_ctrl.active_node_id.is_some()
             || self.combat_ctrl.dodge_timer_s > 0.0
-            || self.combat_ctrl.defense != engine_gameplay::advanced_combat::DefenseActionState::None
+            || self.combat_ctrl.defense
+                != engine_gameplay::advanced_combat::DefenseActionState::None
             || self.protagonist_hit_reaction.blocks_movement()
         {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Non puoi usare abilità ora", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                "Non puoi usare abilità ora",
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
         let ab = self.abilities.get(slot_index)?.clone();
         let cd = self.cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
         if cd > 0.01 {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, format!("Ricarica {:.1}s", cd), CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                format!("Ricarica {:.1}s", cd),
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
         if self.progression.energy < ab.energy_cost {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Energia insufficiente!", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                "Energia insufficiente!",
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
         if self.combat_ctrl.stamina < ab.stamina_cost {
-            self.spawn_fct(player_pos + Vec3::Y * 2.0, "Stamina insufficiente!", CombatTextKind::Blocked, 0.9);
+            self.spawn_fct(
+                player_pos + Vec3::Y * 2.0,
+                "Stamina insufficiente!",
+                CombatTextKind::Blocked,
+                0.9,
+            );
             return None;
         }
 
@@ -1136,7 +1326,8 @@ impl ActionRpgPieState {
             };
             let fov = ab.cinematic_fov_deg.unwrap_or(56.0);
             let ts = ab.cinematic_time_scale.unwrap_or(0.55);
-            self.cinematic.trigger(&ab.display_name, dur, fov, ts, ab.hitstop_s);
+            self.cinematic
+                .trigger(&ab.display_name, dur, fov, ts, ab.hitstop_s);
             self.cinematic.ability_slot = slot_index;
         }
         self.melee.combat_stance_timer_s = 5.0;
@@ -1174,7 +1365,8 @@ impl ActionRpgPieState {
         let hit_event = if overlaps_active && !pending.hit_evaluated {
             pending.hit_evaluated = true;
             let attack = pending.attack.clone();
-            let hits = evaluate_attack_hits(player_pos, player_fwd, &attack, &mut self.combo, candidates);
+            let hits =
+                evaluate_attack_hits(player_pos, player_fwd, &attack, &mut self.combo, candidates);
             if !hits.is_empty() {
                 let total_damage = hits.iter().map(|(_, damage, _)| *damage).sum();
                 self.record_combo_hit(&attack.attack_id, total_damage);
@@ -1237,7 +1429,8 @@ impl ActionRpgPieState {
             self.combo_variety_score = 0.0;
         }
         self.cinematic.tick(dt_s);
-        self.progression.energy = (self.progression.energy + dt_s * 9.5).min(self.progression.max_energy);
+        self.progression.energy =
+            (self.progression.energy + dt_s * 9.5).min(self.progression.max_energy);
         for v in self.cooldowns.values_mut() {
             *v = (*v - dt_s).max(0.0);
         }
@@ -1247,13 +1440,21 @@ impl ActionRpgPieState {
         if let Some((_, ref mut t)) = self.last_district_banner {
             *t -= dt_s;
         }
-        if self.last_district_banner.as_ref().map_or(false, |(_, t)| *t <= 0.0) {
+        if self
+            .last_district_banner
+            .as_ref()
+            .map_or(false, |(_, t)| *t <= 0.0)
+        {
             self.last_district_banner = None;
         }
         if let Some((_, _, ref mut t)) = self.quest_banner {
             *t -= dt_s;
         }
-        if self.quest_banner.as_ref().map_or(false, |(_, _, t)| *t <= 0.0) {
+        if self
+            .quest_banner
+            .as_ref()
+            .map_or(false, |(_, _, t)| *t <= 0.0)
+        {
             self.quest_banner = None;
         }
         self.notifications.tick(dt_s);
@@ -1307,33 +1508,58 @@ impl ActionRpgPieState {
             if dist > 32.0 {
                 continue;
             }
-            let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
+            let is_boss =
+                ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
             let is_locked = self.targeting.locked_target == Some(eid);
-            if let Some(sp) = project_world_to_viewport(epos + Vec3::Y * if is_boss { 2.35 } else { 2.05 }, camera, vp) {
+            if let Some(sp) = project_world_to_viewport(
+                epos + Vec3::Y * if is_boss { 2.35 } else { 2.05 },
+                camera,
+                vp,
+            ) {
                 if !vp.contains(sp) {
                     continue;
                 }
                 let bw = if is_boss { 104.0 } else { 78.0 };
                 let bar_r = egui::Rect::from_center_size(sp, egui::vec2(bw, 7.0));
-                painter.rect_filled(bar_r.expand(1.5), egui::Rounding::same(2.0), egui::Color32::from_rgba_unmultiplied(10, 8, 20, 215));
+                painter.rect_filled(
+                    bar_r.expand(1.5),
+                    egui::Rounding::same(2.0),
+                    egui::Color32::from_rgba_unmultiplied(10, 8, 20, 215),
+                );
                 let frac = (ehp / emax.max(1.0)).clamp(0.0, 1.0);
                 if frac > 0.005 {
                     painter.rect_filled(
                         egui::Rect::from_min_size(bar_r.min, egui::vec2(bw * frac, bar_r.height())),
                         egui::Rounding::same(1.5),
-                        if is_boss { egui::Color32::from_rgb(255, 175, 38) } else { egui::Color32::from_rgb(245, 42, 92) },
+                        if is_boss {
+                            egui::Color32::from_rgb(255, 175, 38)
+                        } else {
+                            egui::Color32::from_rgb(245, 42, 92)
+                        },
                     );
                 }
                 if is_locked {
-                    painter.rect_stroke(bar_r.expand(2.0), egui::Rounding::same(2.0), egui::Stroke::new(1.3_f32, egui::Color32::from_rgb(0, 238, 255)));
+                    painter.rect_stroke(
+                        bar_r.expand(2.0),
+                        egui::Rounding::same(2.0),
+                        egui::Stroke::new(1.3_f32, egui::Color32::from_rgb(0, 238, 255)),
+                    );
                 }
-                let tag = if is_boss { format!("★ {}", ename) } else { format!("Lv.1 {}", ename) };
+                let tag = if is_boss {
+                    format!("★ {}", ename)
+                } else {
+                    format!("Lv.1 {}", ename)
+                };
                 painter.text(
                     egui::pos2(sp.x, bar_r.top() - 4.0),
                     egui::Align2::CENTER_BOTTOM,
                     tag,
                     egui::FontId::proportional(9.5),
-                    if is_boss { egui::Color32::from_rgb(255, 224, 110) } else { egui::Color32::from_rgb(240, 238, 248) },
+                    if is_boss {
+                        egui::Color32::from_rgb(255, 224, 110)
+                    } else {
+                        egui::Color32::from_rgb(240, 238, 248)
+                    },
                 );
             }
         }
@@ -1347,14 +1573,35 @@ impl ActionRpgPieState {
                 // Mild deterministic vertical stagger to prevent overlapping numbers
                 sp.y -= (idx % 3) as f32 * 5.0;
                 let progress = (f.age_s / f.duration_s).clamp(0.0, 1.0);
-                let pop = if progress < 0.14 { 1.38 - (progress / 0.14) * 0.38 } else { 1.0 };
+                let pop = if progress < 0.14 {
+                    1.38 - (progress / 0.14) * 0.38
+                } else {
+                    1.0
+                };
                 let alpha = ((1.0 - ((progress - 0.62) / 0.38).clamp(0.0, 1.0)) * 255.0) as u8;
                 let base_col = f.kind.color();
-                let col = egui::Color32::from_rgba_unmultiplied(base_col.r(), base_col.g(), base_col.b(), alpha);
+                let col = egui::Color32::from_rgba_unmultiplied(
+                    base_col.r(),
+                    base_col.g(),
+                    base_col.b(),
+                    alpha,
+                );
                 let shadow = egui::Color32::from_rgba_unmultiplied(8, 6, 16, alpha);
                 let sz = (16.5 * f.scale_mult * pop).clamp(11.0, 30.0);
-                painter.text(sp + egui::vec2(1.5, 1.5), egui::Align2::CENTER_CENTER, &f.text, egui::FontId::proportional(sz), shadow);
-                painter.text(sp, egui::Align2::CENTER_CENTER, &f.text, egui::FontId::proportional(sz), col);
+                painter.text(
+                    sp + egui::vec2(1.5, 1.5),
+                    egui::Align2::CENTER_CENTER,
+                    &f.text,
+                    egui::FontId::proportional(sz),
+                    shadow,
+                );
+                painter.text(
+                    sp,
+                    egui::Align2::CENTER_CENTER,
+                    &f.text,
+                    egui::FontId::proportional(sz),
+                    col,
+                );
             }
         }
 
@@ -1392,7 +1639,9 @@ impl ActionRpgPieState {
         let prev_street = self.current_location.street.clone();
         let prev_district = self.current_location.district.clone();
         if !self.cartography.roads.is_empty() || !self.cartography.areas.is_empty() {
-            self.current_location = self.geo_query.query_at(&self.cartography, [player_pos.x, player_pos.z]);
+            self.current_location = self
+                .geo_query
+                .query_at(&self.cartography, [player_pos.x, player_pos.z]);
             if !prev_street.is_empty() && self.current_location.street != prev_street {
                 self.last_street_anim = 1.0;
             }
@@ -1452,12 +1701,21 @@ impl ActionRpgPieState {
         );
         // Subtle warm streetlamp-amber hairline behind header
         painter.line_segment(
-            [tl + egui::vec2(86.0 * s, 26.0 * s), tl + egui::vec2(342.0 * s, 26.0 * s)],
-            egui::Stroke::new(1.4_f32, egui::Color32::from_rgba_unmultiplied(255, 158, 61, 105)),
+            [
+                tl + egui::vec2(86.0 * s, 26.0 * s),
+                tl + egui::vec2(342.0 * s, 26.0 * s),
+            ],
+            egui::Stroke::new(
+                1.4_f32,
+                egui::Color32::from_rgba_unmultiplied(255, 158, 61, 105),
+            ),
         );
 
         // Integrated asymmetric portrait frame
-        let port_r = egui::Rect::from_min_size(tl + egui::vec2(10.0 * s, 10.0 * s), egui::vec2(76.0 * s, 76.0 * s));
+        let port_r = egui::Rect::from_min_size(
+            tl + egui::vec2(10.0 * s, 10.0 * s),
+            egui::vec2(76.0 * s, 76.0 * s),
+        );
         draw_angled_panel(
             &painter,
             port_r,
@@ -1488,16 +1746,31 @@ impl ActionRpgPieState {
             egui::pos2(port_r.left() + 2.0, port_r.bottom() - 16.0 * s),
             egui::vec2(port_r.width() - 4.0, 17.0 * s),
         );
-        draw_angled_panel(&painter, lvl_r, 4.0, 4.0, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::GOLD, 1.1);
+        draw_angled_panel(
+            &painter,
+            lvl_r,
+            4.0,
+            4.0,
+            MetalAnimePalette::ANTHRACITE,
+            MetalAnimePalette::GOLD,
+            1.1,
+        );
         painter.text(
             lvl_r.center(),
             egui::Align2::CENTER_CENTER,
-            format!("LIV.{} • {} ESP", self.progression.level, self.progression.xp),
+            format!(
+                "LIV.{} • {} ESP",
+                self.progression.level, self.progression.xp
+            ),
             egui::FontId::proportional(8.8 * s),
             MetalAnimePalette::WHITE,
         );
 
-        let p_name = if self.protagonist_name.is_empty() { "PROTAGONISTA" } else { &self.protagonist_name };
+        let p_name = if self.protagonist_name.is_empty() {
+            "PROTAGONISTA"
+        } else {
+            &self.protagonist_name
+        };
         painter.text(
             tl + egui::vec2(96.0 * s, 9.0 * s),
             egui::Align2::LEFT_TOP,
@@ -1515,8 +1788,15 @@ impl ActionRpgPieState {
         );
 
         // Slanted Health Bar with delayed recent-damage trail + critical pulse
-        let crit_pulse = if hp_frac < 0.25 { (t_now * 6.5).sin().abs() } else { 0.0 };
-        let hp_bg = egui::Rect::from_min_size(tl + egui::vec2(94.0 * s, 31.0 * s), egui::vec2(242.0 * s, 18.0 * s));
+        let crit_pulse = if hp_frac < 0.25 {
+            (t_now * 6.5).sin().abs()
+        } else {
+            0.0
+        };
+        let hp_bg = egui::Rect::from_min_size(
+            tl + egui::vec2(94.0 * s, 31.0 * s),
+            egui::vec2(242.0 * s, 18.0 * s),
+        );
         draw_slanted_health_bar(
             &painter,
             hp_bg,
@@ -1532,14 +1812,23 @@ impl ActionRpgPieState {
         painter.text(
             hp_bg.center(),
             egui::Align2::CENTER_CENTER,
-            format!("HP  {:.0} / {:.0}  ({:.0}%)", player_hp.max(0.0), self.progression.max_hp, hp_frac * 100.0),
+            format!(
+                "HP  {:.0} / {:.0}  ({:.0}%)",
+                player_hp.max(0.0),
+                self.progression.max_hp,
+                hp_frac * 100.0
+            ),
             egui::FontId::proportional(10.0 * s),
             MetalAnimePalette::WHITE,
         );
 
         // Segmented Cyan/Purple Energy Bar + Ultimate indicator
-        let en_frac = (self.progression.energy / self.progression.max_energy.max(1.0)).clamp(0.0, 1.0);
-        let en_bg = egui::Rect::from_min_size(tl + egui::vec2(94.0 * s, 54.0 * s), egui::vec2(242.0 * s, 12.0 * s));
+        let en_frac =
+            (self.progression.energy / self.progression.max_energy.max(1.0)).clamp(0.0, 1.0);
+        let en_bg = egui::Rect::from_min_size(
+            tl + egui::vec2(94.0 * s, 54.0 * s),
+            egui::vec2(242.0 * s, 12.0 * s),
+        );
         draw_segmented_energy_bar(&painter, en_bg, 5.0, en_frac, 8, ult_ready, t_now);
 
         let furia_lbl = if ult_ready {
@@ -1552,7 +1841,11 @@ impl ActionRpgPieState {
             egui::Align2::LEFT_TOP,
             furia_lbl,
             egui::FontId::proportional(8.8 * s),
-            if ult_ready { MetalAnimePalette::GOLD } else { MetalAnimePalette::CYAN },
+            if ult_ready {
+                MetalAnimePalette::GOLD
+            } else {
+                MetalAnimePalette::CYAN
+            },
         );
         painter.text(
             tl + egui::vec2(94.0 * s, 84.0 * s),
@@ -1567,10 +1860,16 @@ impl ActionRpgPieState {
             .targeting
             .locked_target
             .and_then(|tid| enemies.iter().find(|e| e.0 == tid && e.5))
-            .or_else(|| enemies.iter().find(|e| e.5 && (e.1.to_lowercase().contains("boss") || e.1.to_lowercase().contains("capo"))))
+            .or_else(|| {
+                enemies.iter().find(|e| {
+                    e.5 && (e.1.to_lowercase().contains("boss")
+                        || e.1.to_lowercase().contains("capo"))
+                })
+            })
             .or_else(|| enemies.iter().find(|e| e.5));
         if let Some((_, ename, _, ehp, emax, _)) = focused {
-            let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
+            let is_boss =
+                ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
             let e_frac = (*ehp / (*emax).max(1.0)).clamp(0.0, 1.0);
             if self.boss_hp_trail_frac < e_frac {
                 self.boss_hp_trail_frac = e_frac;
@@ -1603,7 +1902,11 @@ impl ActionRpgPieState {
             12.0,
             14.0,
             MetalAnimePalette::CHARCOAL,
-            if self.quest_completed { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::CYAN },
+            if self.quest_completed {
+                MetalAnimePalette::HEAL_FLASH
+            } else {
+                MetalAnimePalette::CYAN
+            },
             1.5,
         );
         painter.text(
@@ -1613,7 +1916,11 @@ impl ActionRpgPieState {
             egui::FontId::proportional(8.6 * s),
             MetalAnimePalette::GOLD,
         );
-        let q_title = if self.quest_title.is_empty() { "MISSIONE ATTIVA" } else { &self.quest_title };
+        let q_title = if self.quest_title.is_empty() {
+            "MISSIONE ATTIVA"
+        } else {
+            &self.quest_title
+        };
         painter.text(
             tr + egui::vec2(14.0, 20.0 * s),
             egui::Align2::LEFT_TOP,
@@ -1624,12 +1931,19 @@ impl ActionRpgPieState {
         let wp = self.quest_waypoint_xz.unwrap_or([0.0, 0.0]);
         let wp_dist = (player_pos.x - wp[0]).hypot(player_pos.z - wp[1]);
         let total = self.enemies_total.max(1);
-        let wp_lbl = if self.minimap_title.is_empty() { "Obiettivo" } else { &self.minimap_title };
+        let wp_lbl = if self.minimap_title.is_empty() {
+            "Obiettivo"
+        } else {
+            &self.minimap_title
+        };
         let obj1 = format!("• {} — {:.0} m", wp_lbl, wp_dist);
         let obj2 = if self.quest_completed {
             "✓ Obiettivo completato!".to_string()
         } else if !self.quest_objective.is_empty() {
-            format!("• {} ({}/{})", self.quest_objective, self.enemies_defeated, total)
+            format!(
+                "• {} ({}/{})",
+                self.quest_objective, self.enemies_defeated, total
+            )
         } else {
             format!("• Nemici sconfitti — {} / {}", self.enemies_defeated, total)
         };
@@ -1638,16 +1952,25 @@ impl ActionRpgPieState {
             egui::Align2::LEFT_TOP,
             obj1,
             egui::FontId::proportional(9.8 * s),
-            if wp_dist < 22.0 { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::SILVER },
+            if wp_dist < 22.0 {
+                MetalAnimePalette::HEAL_FLASH
+            } else {
+                MetalAnimePalette::SILVER
+            },
         );
         painter.text(
             tr + egui::vec2(14.0, 56.0 * s),
             egui::Align2::LEFT_TOP,
             obj2,
             egui::FontId::proportional(10.2 * s),
-            if self.quest_completed { MetalAnimePalette::HEAL_FLASH } else { MetalAnimePalette::WHITE },
+            if self.quest_completed {
+                MetalAnimePalette::HEAL_FLASH
+            } else {
+                MetalAnimePalette::WHITE
+            },
         );
-        let qp_bg = egui::Rect::from_min_size(tr + egui::vec2(14.0, 77.0 * s), egui::vec2(q_w - 28.0, 7.0));
+        let qp_bg =
+            egui::Rect::from_min_size(tr + egui::vec2(14.0, 77.0 * s), egui::vec2(q_w - 28.0, 7.0));
         let q_frac = (self.enemies_defeated as f32 / total as f32).clamp(0.0, 1.0);
         draw_slanted_health_bar(
             &painter,
@@ -1665,19 +1988,60 @@ impl ActionRpgPieState {
         // Stylized Combo & Style Rank Panel (`D — WEAK` .. `SSS — LEGENDARY METAL`)
         if self.combo.hit_count > 0 {
             let (_, rank_lbl, rank_col) = self.style_rank_label();
-            let c_rect = egui::Rect::from_min_size(egui::pos2(vp.right() - 232.0, tr.y + 106.0 * s), egui::vec2(218.0, 66.0));
-            draw_angled_panel(&painter, c_rect, 10.0, 10.0, MetalAnimePalette::CHARCOAL, rank_col, 1.6);
-            painter.text(c_rect.min + egui::vec2(12.0, 6.0), egui::Align2::LEFT_TOP, format!("{} COLPI", self.combo.hit_count), egui::FontId::proportional(20.0), MetalAnimePalette::WHITE);
-            painter.text(egui::pos2(c_rect.right() - 12.0, c_rect.top() + 10.0), egui::Align2::RIGHT_TOP, format!("{:.0} DANNO", self.combo_total_damage), egui::FontId::proportional(10.2), MetalAnimePalette::GOLD);
-            painter.text(c_rect.min + egui::vec2(12.0, 32.0), egui::Align2::LEFT_TOP, rank_lbl, egui::FontId::proportional(11.2), rank_col);
+            let c_rect = egui::Rect::from_min_size(
+                egui::pos2(vp.right() - 232.0, tr.y + 106.0 * s),
+                egui::vec2(218.0, 66.0),
+            );
+            draw_angled_panel(
+                &painter,
+                c_rect,
+                10.0,
+                10.0,
+                MetalAnimePalette::CHARCOAL,
+                rank_col,
+                1.6,
+            );
+            painter.text(
+                c_rect.min + egui::vec2(12.0, 6.0),
+                egui::Align2::LEFT_TOP,
+                format!("{} COLPI", self.combo.hit_count),
+                egui::FontId::proportional(20.0),
+                MetalAnimePalette::WHITE,
+            );
+            painter.text(
+                egui::pos2(c_rect.right() - 12.0, c_rect.top() + 10.0),
+                egui::Align2::RIGHT_TOP,
+                format!("{:.0} DANNO", self.combo_total_damage),
+                egui::FontId::proportional(10.2),
+                MetalAnimePalette::GOLD,
+            );
+            painter.text(
+                c_rect.min + egui::vec2(12.0, 32.0),
+                egui::Align2::LEFT_TOP,
+                rank_lbl,
+                egui::FontId::proportional(11.2),
+                rank_col,
+            );
             let t_frac = (self.combo.decay_timer_s / 4.2).clamp(0.0, 1.0);
-            let tb = egui::Rect::from_min_size(c_rect.min + egui::vec2(12.0, 52.0), egui::vec2(194.0, 5.0));
-            painter.rect_filled(tb, egui::Rounding::same(2.0), egui::Color32::from_rgb(35, 24, 52));
-            painter.rect_filled(egui::Rect::from_min_size(tb.min, egui::vec2(tb.width() * t_frac, 5.0)), egui::Rounding::same(2.0), rank_col);
+            let tb = egui::Rect::from_min_size(
+                c_rect.min + egui::vec2(12.0, 52.0),
+                egui::vec2(194.0, 5.0),
+            );
+            painter.rect_filled(
+                tb,
+                egui::Rounding::same(2.0),
+                egui::Color32::from_rgb(35, 24, 52),
+            );
+            painter.rect_filled(
+                egui::Rect::from_min_size(tb.min, egui::vec2(tb.width() * t_frac, 5.0)),
+                egui::Rounding::same(2.0),
+                rank_col,
+            );
         }
 
         // 4. BOTTOM-CENTER: Compact MMORPG Action Bar (46x46 px Square Slots + Radial Cooldown + Tooltips!)
-        let skill_slots: Vec<(usize, &AttackData)> = self.abilities.iter().enumerate().skip(1).take(4).collect();
+        let skill_slots: Vec<(usize, &AttackData)> =
+            self.abilities.iter().enumerate().skip(1).take(4).collect();
         if !skill_slots.is_empty() {
             let icon_px = (46.0 * s).clamp(40.0, 54.0);
             let gap = 5.0;
@@ -1688,31 +2052,86 @@ impl ActionRpgPieState {
                 egui::pos2(vp.center().x - bar_w * 0.5, vp.bottom() - bar_h - 12.0),
                 egui::vec2(bar_w, bar_h),
             );
-            draw_angled_panel(&painter, bar_rect, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.5);
+            draw_angled_panel(
+                &painter,
+                bar_rect,
+                8.0,
+                8.0,
+                MetalAnimePalette::CHARCOAL,
+                MetalAnimePalette::ELECTRIC_PURPLE,
+                1.5,
+            );
 
-            let mut hovered_tooltip: Option<(egui::Pos2, String, String, f32, f32, f32, String)> = None;
+            let mut hovered_tooltip: Option<(egui::Pos2, String, String, f32, f32, f32, String)> =
+                None;
 
-            let s0 = egui::Rect::from_min_size(bar_rect.min + egui::vec2(9.0, 7.0), egui::vec2(icon_px, icon_px));
+            let s0 = egui::Rect::from_min_size(
+                bar_rect.min + egui::vec2(9.0, 7.0),
+                egui::vec2(icon_px, icon_px),
+            );
             let s0_hov = pointer_pos.map(|p| s0.contains(p)).unwrap_or(false);
-            painter.rect_filled(s0, egui::Rounding::same(4.0), egui::Color32::from_rgb(20, 14, 34));
+            painter.rect_filled(
+                s0,
+                egui::Rounding::same(4.0),
+                egui::Color32::from_rgb(20, 14, 34),
+            );
             if let Some(primary_ab) = self.abilities.first() {
                 if let Some(tex) = self.skill_tex.get(&primary_ab.attack_id) {
-                    painter.image(tex.id(), s0.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::from_rgb(215, 210, 235));
+                    painter.image(
+                        tex.id(),
+                        s0.shrink(1.5),
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        egui::Color32::from_rgb(215, 210, 235),
+                    );
                 }
             }
-            painter.rect_stroke(s0, egui::Rounding::same(4.0), egui::Stroke::new(if s0_hov { 2.0_f32 } else { 1.3_f32 }, MetalAnimePalette::SILVER));
-            painter.text(s0.min + egui::vec2(3.0, 2.0), egui::Align2::LEFT_TOP, "LMB", egui::FontId::proportional(8.2), MetalAnimePalette::GOLD);
+            painter.rect_stroke(
+                s0,
+                egui::Rounding::same(4.0),
+                egui::Stroke::new(
+                    if s0_hov { 2.0_f32 } else { 1.3_f32 },
+                    MetalAnimePalette::SILVER,
+                ),
+            );
+            painter.text(
+                s0.min + egui::vec2(3.0, 2.0),
+                egui::Align2::LEFT_TOP,
+                "LMB",
+                egui::FontId::proportional(8.2),
+                MetalAnimePalette::GOLD,
+            );
             if self.melee.step > 0 {
-                painter.text(s0.max - egui::vec2(3.0, 2.0), egui::Align2::RIGHT_BOTTOM, format!("{}/4", self.melee.step), egui::FontId::proportional(9.0), MetalAnimePalette::CYAN);
+                painter.text(
+                    s0.max - egui::vec2(3.0, 2.0),
+                    egui::Align2::RIGHT_BOTTOM,
+                    format!("{}/4", self.melee.step),
+                    egui::FontId::proportional(9.0),
+                    MetalAnimePalette::CYAN,
+                );
             }
             if s0_hov {
-                let melee_name = self.abilities.first().map(|a| a.display_name.clone()).unwrap_or_else(|| "Combo Corpo a Corpo (4 Colpi)".into());
-                hovered_tooltip = Some((s0.center_top(), melee_name, "Combo 4 colpi con finisher critico".into(), 24.0, 0.0, 0.0, "Click Sinistro / J".into()));
+                let melee_name = self
+                    .abilities
+                    .first()
+                    .map(|a| a.display_name.clone())
+                    .unwrap_or_else(|| "Combo Corpo a Corpo (4 Colpi)".into());
+                hovered_tooltip = Some((
+                    s0.center_top(),
+                    melee_name,
+                    "Combo 4 colpi con finisher critico".into(),
+                    24.0,
+                    0.0,
+                    0.0,
+                    "Click Sinistro / J".into(),
+                ));
             }
 
             for (vis_idx, (ab_idx, ab)) in skill_slots.iter().enumerate() {
                 let x = bar_rect.left() + 9.0 + (vis_idx + 1) as f32 * (icon_px + gap);
-                let sr = egui::Rect::from_min_size(egui::pos2(x, bar_rect.top() + 7.0), egui::vec2(icon_px, icon_px));
+                let sr = egui::Rect::from_min_size(
+                    egui::pos2(x, bar_rect.top() + 7.0),
+                    egui::vec2(icon_px, icon_px),
+                );
                 let hov = pointer_pos.map(|p| sr.contains(p)).unwrap_or(false);
                 let cd = self.cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
                 let enough_en = self.progression.energy >= ab.energy_cost;
@@ -1724,7 +2143,11 @@ impl ActionRpgPieState {
                     2 => MetalAnimePalette::CRIMSON,
                     _ => MetalAnimePalette::CYAN,
                 };
-                painter.rect_filled(sr, egui::Rounding::same(4.0), egui::Color32::from_rgb(18, 12, 32));
+                painter.rect_filled(
+                    sr,
+                    egui::Rounding::same(4.0),
+                    egui::Color32::from_rgb(18, 12, 32),
+                );
                 if let Some(tex) = self.skill_tex.get(&ab.attack_id) {
                     let tint = if ready {
                         egui::Color32::WHITE
@@ -1733,7 +2156,12 @@ impl ActionRpgPieState {
                     } else {
                         egui::Color32::from_rgba_unmultiplied(110, 110, 125, 200)
                     };
-                    painter.image(tex.id(), sr.shrink(1.5), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), tint);
+                    painter.image(
+                        tex.id(),
+                        sr.shrink(1.5),
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        tint,
+                    );
                 }
                 if cd > 0.01 && ab.cooldown_s > 0.01 {
                     let frac = (cd / ab.cooldown_s).clamp(0.0, 1.0);
@@ -1748,10 +2176,26 @@ impl ActionRpgPieState {
                         pie.push(c + egui::vec2(a.cos() * rad, a.sin() * rad));
                     }
                     let cp = painter.with_clip_rect(sr);
-                    cp.add(egui::Shape::convex_polygon(pie, egui::Color32::from_rgba_unmultiplied(6, 5, 16, 185), egui::Stroke::NONE));
-                    painter.text(c, egui::Align2::CENTER_CENTER, format!("{:.1}", cd), egui::FontId::proportional(13.0), MetalAnimePalette::GOLD);
+                    cp.add(egui::Shape::convex_polygon(
+                        pie,
+                        egui::Color32::from_rgba_unmultiplied(6, 5, 16, 185),
+                        egui::Stroke::NONE,
+                    ));
+                    painter.text(
+                        c,
+                        egui::Align2::CENTER_CENTER,
+                        format!("{:.1}", cd),
+                        egui::FontId::proportional(13.0),
+                        MetalAnimePalette::GOLD,
+                    );
                 }
-                let border_w = if hov { 2.2_f32 } else if is_ult && ready { 2.0_f32 } else { 1.3_f32 };
+                let border_w = if hov {
+                    2.2_f32
+                } else if is_ult && ready {
+                    2.0_f32
+                } else {
+                    1.3_f32
+                };
                 let border_col = if ready {
                     if is_ult {
                         let p = 0.72 + 0.28 * (t_now * 5.0).sin();
@@ -1762,14 +2206,37 @@ impl ActionRpgPieState {
                 } else {
                     egui::Color32::from_rgb(72, 72, 92)
                 };
-                painter.rect_stroke(sr, egui::Rounding::same(4.0), egui::Stroke::new(border_w, border_col));
-                painter.text(sr.min + egui::vec2(3.5, 2.0), egui::Align2::LEFT_TOP, format!("{}", vis_idx + 1), egui::FontId::proportional(9.5), MetalAnimePalette::WHITE);
-                painter.text(sr.max - egui::vec2(3.0, 1.5), egui::Align2::RIGHT_BOTTOM, format!("{:.0}", ab.energy_cost), egui::FontId::proportional(8.2), if enough_en { MetalAnimePalette::SILVER } else { MetalAnimePalette::CRIMSON });
+                painter.rect_stroke(
+                    sr,
+                    egui::Rounding::same(4.0),
+                    egui::Stroke::new(border_w, border_col),
+                );
+                painter.text(
+                    sr.min + egui::vec2(3.5, 2.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("{}", vis_idx + 1),
+                    egui::FontId::proportional(9.5),
+                    MetalAnimePalette::WHITE,
+                );
+                painter.text(
+                    sr.max - egui::vec2(3.0, 1.5),
+                    egui::Align2::RIGHT_BOTTOM,
+                    format!("{:.0}", ab.energy_cost),
+                    egui::FontId::proportional(8.2),
+                    if enough_en {
+                        MetalAnimePalette::SILVER
+                    } else {
+                        MetalAnimePalette::CRIMSON
+                    },
+                );
                 if hov {
                     hovered_tooltip = Some((
                         sr.center_top(),
                         ab.display_name.clone(),
-                        format!("Abilità Speciale • Impatto {:.0} • Raggio/Arco attivo", ab.base_damage),
+                        format!(
+                            "Abilità Speciale • Impatto {:.0} • Raggio/Arco attivo",
+                            ab.base_damage
+                        ),
                         ab.base_damage,
                         ab.energy_cost,
                         ab.cooldown_s,
@@ -1782,14 +2249,49 @@ impl ActionRpgPieState {
                 let tw = 256.0;
                 let th = 78.0;
                 let tr_box = egui::Rect::from_min_size(
-                    egui::pos2((anchor.x - tw * 0.5).clamp(vp.left() + 8.0, vp.right() - tw - 8.0), anchor.y - th - 10.0),
+                    egui::pos2(
+                        (anchor.x - tw * 0.5).clamp(vp.left() + 8.0, vp.right() - tw - 8.0),
+                        anchor.y - th - 10.0,
+                    ),
                     egui::vec2(tw, th),
                 );
-                draw_angled_panel(&painter, tr_box, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.5);
-                painter.text(tr_box.min + egui::vec2(10.0, 6.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(11.8), MetalAnimePalette::WHITE);
-                painter.text(egui::pos2(tr_box.right() - 10.0, tr_box.top() + 7.0), egui::Align2::RIGHT_TOP, key, egui::FontId::proportional(9.5), MetalAnimePalette::GOLD);
-                painter.text(tr_box.min + egui::vec2(10.0, 24.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(9.2), MetalAnimePalette::SILVER);
-                painter.text(tr_box.min + egui::vec2(10.0, 56.0), egui::Align2::LEFT_TOP, format!("DANNO {:.0}  •  ENERGIA {:.0}  •  CD {:.1}s", dmg, en, cd_s), egui::FontId::proportional(9.5), MetalAnimePalette::CYAN);
+                draw_angled_panel(
+                    &painter,
+                    tr_box,
+                    8.0,
+                    8.0,
+                    MetalAnimePalette::CHARCOAL,
+                    MetalAnimePalette::ELECTRIC_PURPLE,
+                    1.5,
+                );
+                painter.text(
+                    tr_box.min + egui::vec2(10.0, 6.0),
+                    egui::Align2::LEFT_TOP,
+                    title,
+                    egui::FontId::proportional(11.8),
+                    MetalAnimePalette::WHITE,
+                );
+                painter.text(
+                    egui::pos2(tr_box.right() - 10.0, tr_box.top() + 7.0),
+                    egui::Align2::RIGHT_TOP,
+                    key,
+                    egui::FontId::proportional(9.5),
+                    MetalAnimePalette::GOLD,
+                );
+                painter.text(
+                    tr_box.min + egui::vec2(10.0, 24.0),
+                    egui::Align2::LEFT_TOP,
+                    desc,
+                    egui::FontId::proportional(9.2),
+                    MetalAnimePalette::SILVER,
+                );
+                painter.text(
+                    tr_box.min + egui::vec2(10.0, 56.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("DANNO {:.0}  •  ENERGIA {:.0}  •  CD {:.1}s", dmg, en, cd_s),
+                    egui::FontId::proportional(9.5),
+                    MetalAnimePalette::CYAN,
+                );
             }
         }
 
@@ -1807,9 +2309,25 @@ impl ActionRpgPieState {
             egui::pos2(mm_panel.left(), mm_panel.top() - loc_h - 6.0),
             egui::vec2(mm_w, loc_h),
         );
-        draw_angled_panel(&painter, loc_rect, 8.0, 8.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::CYAN, 1.3);
-        let city_lbl = if self.current_location.city.is_empty() { "AREA DI GIOCO" } else { &self.current_location.city };
-        let dist_lbl = if self.current_location.district.is_empty() { "ZONA ATTIVA" } else { &self.current_location.district };
+        draw_angled_panel(
+            &painter,
+            loc_rect,
+            8.0,
+            8.0,
+            MetalAnimePalette::CHARCOAL,
+            MetalAnimePalette::CYAN,
+            1.3,
+        );
+        let city_lbl = if self.current_location.city.is_empty() {
+            "AREA DI GIOCO"
+        } else {
+            &self.current_location.city
+        };
+        let dist_lbl = if self.current_location.district.is_empty() {
+            "ZONA ATTIVA"
+        } else {
+            &self.current_location.district
+        };
         let circ_lbl = if self.current_location.circoscrizione.is_empty() {
             String::new()
         } else {
@@ -1818,18 +2336,31 @@ impl ActionRpgPieState {
         painter.text(
             loc_rect.min + egui::vec2(10.0, 6.0),
             egui::Align2::LEFT_TOP,
-            format!("{} — {}{}", city_lbl.to_uppercase(), dist_lbl.to_uppercase(), circ_lbl.to_uppercase()),
+            format!(
+                "{} — {}{}",
+                city_lbl.to_uppercase(),
+                dist_lbl.to_uppercase(),
+                circ_lbl.to_uppercase()
+            ),
             egui::FontId::proportional(8.8),
             MetalAnimePalette::GOLD,
         );
         let st_lbl = if self.current_location.street.is_empty() {
-            if self.minimap_title.is_empty() { "Settore Principale".to_string() } else { self.minimap_title.clone() }
+            if self.minimap_title.is_empty() {
+                "Settore Principale".to_string()
+            } else {
+                self.minimap_title.clone()
+            }
         } else if let Some(ref hn) = self.current_location.nearest_house_number {
             format!("{} ({})", self.current_location.street, hn)
         } else {
             self.current_location.street.clone()
         };
-        let st_col = if self.last_street_anim > 0.01 { MetalAnimePalette::CYAN } else { MetalAnimePalette::WHITE };
+        let st_col = if self.last_street_anim > 0.01 {
+            MetalAnimePalette::CYAN
+        } else {
+            MetalAnimePalette::WHITE
+        };
         painter.text(
             loc_rect.min + egui::vec2(10.0, 21.0),
             egui::Align2::LEFT_TOP,
@@ -1841,45 +2372,105 @@ impl ActionRpgPieState {
             painter.text(
                 loc_rect.min + egui::vec2(10.0, 39.0),
                 egui::Align2::LEFT_TOP,
-                format!("WGS84: {:.5}, {:.5} | XZ: {:.0},{:.0}", self.current_location.wgs84_lat_lon[0], self.current_location.wgs84_lat_lon[1], player_pos.x, player_pos.z),
+                format!(
+                    "WGS84: {:.5}, {:.5} | XZ: {:.0},{:.0}",
+                    self.current_location.wgs84_lat_lon[0],
+                    self.current_location.wgs84_lat_lon[1],
+                    player_pos.x,
+                    player_pos.z
+                ),
                 egui::FontId::proportional(7.8),
                 MetalAnimePalette::SILVER,
             );
             painter.text(
                 loc_rect.min + egui::vec2(10.0, 51.0),
                 egui::Align2::LEFT_TOP,
-                format!("Edifici 2D: {} | Strade: {}", self.cartography.buildings.len(), self.cartography.roads.len()),
+                format!(
+                    "Edifici 2D: {} | Strade: {}",
+                    self.cartography.buildings.len(),
+                    self.cartography.roads.len()
+                ),
                 egui::FontId::proportional(7.8),
                 MetalAnimePalette::CYAN,
             );
         }
 
         // Minimap Card
-        draw_angled_panel(&painter, mm_panel, 10.0, 10.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::ELECTRIC_PURPLE, 1.6);
+        draw_angled_panel(
+            &painter,
+            mm_panel,
+            10.0,
+            10.0,
+            MetalAnimePalette::CHARCOAL,
+            MetalAnimePalette::ELECTRIC_PURPLE,
+            1.6,
+        );
         let radar_r = 78.0_f32;
         let mm_c = egui::pos2(mm_panel.center().x, mm_panel.top() + 22.0 + radar_r);
-        let clip_rect = egui::Rect::from_center_size(mm_c, egui::vec2(radar_r * 2.0, radar_r * 2.0));
+        let clip_rect =
+            egui::Rect::from_center_size(mm_c, egui::vec2(radar_r * 2.0, radar_r * 2.0));
 
         // Interactive header controls: [M] Map, [O/□] Shape, [N/R] Rotate, [+/-] Zoom
-        painter.text(egui::pos2(mm_panel.left() + 10.0, mm_panel.top() + 5.0), egui::Align2::LEFT_TOP, "[M] MAPPA", egui::FontId::proportional(8.8), MetalAnimePalette::CYAN);
-        let btn_rot = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 62.0, mm_panel.top() + 3.0), egui::vec2(18.0, 14.0));
-        let btn_shp = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 42.0, mm_panel.top() + 3.0), egui::vec2(18.0, 14.0));
-        let btn_zp = egui::Rect::from_min_size(egui::pos2(mm_panel.right() - 22.0, mm_panel.top() + 3.0), egui::vec2(16.0, 14.0));
+        painter.text(
+            egui::pos2(mm_panel.left() + 10.0, mm_panel.top() + 5.0),
+            egui::Align2::LEFT_TOP,
+            "[M] MAPPA",
+            egui::FontId::proportional(8.8),
+            MetalAnimePalette::CYAN,
+        );
+        let btn_rot = egui::Rect::from_min_size(
+            egui::pos2(mm_panel.right() - 62.0, mm_panel.top() + 3.0),
+            egui::vec2(18.0, 14.0),
+        );
+        let btn_shp = egui::Rect::from_min_size(
+            egui::pos2(mm_panel.right() - 42.0, mm_panel.top() + 3.0),
+            egui::vec2(18.0, 14.0),
+        );
+        let btn_zp = egui::Rect::from_min_size(
+            egui::pos2(mm_panel.right() - 22.0, mm_panel.top() + 3.0),
+            egui::vec2(16.0, 14.0),
+        );
         for (br, lbl) in [
-            (btn_rot, if self.minimap_rotate_with_player { "R" } else { "N" }),
+            (
+                btn_rot,
+                if self.minimap_rotate_with_player {
+                    "R"
+                } else {
+                    "N"
+                },
+            ),
             (btn_shp, if self.minimap_square { "□" } else { "○" }),
             (btn_zp, "+"),
         ] {
-            painter.rect_filled(br, egui::Rounding::same(2.0), MetalAnimePalette::ANTHRACITE_LIGHT);
-            painter.text(br.center(), egui::Align2::CENTER_CENTER, lbl, egui::FontId::proportional(8.5), MetalAnimePalette::WHITE);
+            painter.rect_filled(
+                br,
+                egui::Rounding::same(2.0),
+                MetalAnimePalette::ANTHRACITE_LIGHT,
+            );
+            painter.text(
+                br.center(),
+                egui::Align2::CENTER_CENTER,
+                lbl,
+                egui::FontId::proportional(8.5),
+                MetalAnimePalette::WHITE,
+            );
         }
         if ui_ctx.input(|i| i.pointer.primary_clicked()) {
             if let Some(p) = pointer_pos {
-                if btn_rot.contains(p) { self.minimap_rotate_with_player = !self.minimap_rotate_with_player; }
-                else if btn_shp.contains(p) { self.minimap_square = !self.minimap_square; }
-                else if btn_zp.contains(p) {
-                    self.minimap_zoom_m = if self.minimap_zoom_m > 55.0 { 48.0 } else { 110.0 };
-                } else if mm_panel.top() <= p.y && p.y <= mm_panel.top() + 20.0 && mm_panel.contains(p) {
+                if btn_rot.contains(p) {
+                    self.minimap_rotate_with_player = !self.minimap_rotate_with_player;
+                } else if btn_shp.contains(p) {
+                    self.minimap_square = !self.minimap_square;
+                } else if btn_zp.contains(p) {
+                    self.minimap_zoom_m = if self.minimap_zoom_m > 55.0 {
+                        48.0
+                    } else {
+                        110.0
+                    };
+                } else if mm_panel.top() <= p.y
+                    && p.y <= mm_panel.top() + 20.0
+                    && mm_panel.contains(p)
+                {
                     self.full_map.open = !self.full_map.open;
                     self.full_map.pan_xz = [player_pos.x, player_pos.z];
                 }
@@ -1888,13 +2479,21 @@ impl ActionRpgPieState {
 
         let map_painter = painter.with_clip_rect(clip_rect);
         if self.minimap_square {
-            map_painter.rect_filled(clip_rect, egui::Rounding::same(4.0), MetalAnimePalette::ANTHRACITE);
+            map_painter.rect_filled(
+                clip_rect,
+                egui::Rounding::same(4.0),
+                MetalAnimePalette::ANTHRACITE,
+            );
         } else {
             map_painter.circle_filled(mm_c, radar_r, MetalAnimePalette::ANTHRACITE);
         }
 
         let zoom_m = self.minimap_zoom_m.clamp(35.0, 180.0);
-        let rot_ang = if self.minimap_rotate_with_player { -player_yaw } else { 0.0 };
+        let rot_ang = if self.minimap_rotate_with_player {
+            -player_yaw
+        } else {
+            0.0
+        };
         let (sin_r, cos_r) = rot_ang.sin_cos();
         let to_mm = |wx: f32, wz: f32| -> egui::Pos2 {
             let dx = wx - player_pos.x;
@@ -1905,11 +2504,19 @@ impl ActionRpgPieState {
         };
 
         if self.cartography.buildings.is_empty() && self.minimap_buildings.is_empty() {
-            map_painter.text(mm_c, egui::Align2::CENTER_CENTER, "Nessun dato GIS\ncaricato", egui::FontId::proportional(9.5), MetalAnimePalette::GOLD);
+            map_painter.text(
+                mm_c,
+                egui::Align2::CENTER_CENTER,
+                "Nessun dato GIS\ncaricato",
+                egui::FontId::proportional(9.5),
+                MetalAnimePalette::GOLD,
+            );
         } else {
             // Draw Parks / Piazzas / Water first
             for area in &self.cartography.areas {
-                if area.kind == AreaKind::District { continue; }
+                if area.kind == AreaKind::District {
+                    continue;
+                }
                 if area.bbox_max[0] < player_pos.x - zoom_m - 20.0
                     || area.bbox_min[0] > player_pos.x + zoom_m + 20.0
                     || area.bbox_max[1] < player_pos.z - zoom_m - 20.0
@@ -1923,7 +2530,8 @@ impl ActionRpgPieState {
                     _ => egui::Color32::from_rgba_unmultiplied(54, 52, 74, 140),
                 };
                 if area.polygon_xz.len() >= 3 {
-                    let mut pts: Vec<egui::Pos2> = area.polygon_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    let mut pts: Vec<egui::Pos2> =
+                        area.polygon_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
                     pts.push(pts[0]);
                     map_painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5_f32, col)));
                 }
@@ -1940,18 +2548,24 @@ impl ActionRpgPieState {
                         continue;
                     }
                     let (w, col) = match r.class {
-                        RoadClass::Motorway | RoadClass::Primary => (4.5, egui::Color32::from_rgb(138, 148, 186)),
-                        RoadClass::Secondary | RoadClass::Tertiary => (3.2_f32, egui::Color32::from_rgb(108, 118, 154)),
+                        RoadClass::Motorway | RoadClass::Primary => {
+                            (4.5, egui::Color32::from_rgb(138, 148, 186))
+                        }
+                        RoadClass::Secondary | RoadClass::Tertiary => {
+                            (3.2_f32, egui::Color32::from_rgb(108, 118, 154))
+                        }
                         RoadClass::Railway => (2.0, egui::Color32::from_rgb(185, 130, 82)),
                         _ => (2.2, egui::Color32::from_rgb(82, 90, 122)),
                     };
-                    let pts: Vec<egui::Pos2> = r.points_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
+                    let pts: Vec<egui::Pos2> =
+                        r.points_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
                     if pts.len() >= 2 {
                         map_painter.add(egui::Shape::line(pts, egui::Stroke::new(w, col)));
                     }
                 }
             } else {
-                let road_stroke = egui::Stroke::new(3.0_f32, egui::Color32::from_rgb(104, 114, 158));
+                let road_stroke =
+                    egui::Stroke::new(3.0_f32, egui::Color32::from_rgb(104, 114, 158));
                 for &(a, b) in &self.minimap_roads {
                     map_painter.line_segment([to_mm(a[0], a[1]), to_mm(b[0], b[1])], road_stroke);
                 }
@@ -1976,7 +2590,11 @@ impl ActionRpgPieState {
                 for p in &b.polygon_xz {
                     let sp = to_mm(p[0], p[1]);
                     pts.push(sp);
-                    mesh.vertices.push(egui::epaint::Vertex { pos: sp, uv: egui::pos2(0.0, 0.0), color: col });
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: sp,
+                        uv: egui::pos2(0.0, 0.0),
+                        color: col,
+                    });
                 }
                 for &idx in &b.tri_indices {
                     mesh.indices.push(base_v + idx);
@@ -1991,7 +2609,9 @@ impl ActionRpgPieState {
             } else if !self.minimap_buildings.is_empty() {
                 // Fallback rendering when buildings were synthesized directly from 3D scene entities!
                 for poly in &self.minimap_buildings {
-                    if poly.len() < 3 { continue; }
+                    if poly.len() < 3 {
+                        continue;
+                    }
                     let mut pts: Vec<egui::Pos2> = poly.iter().map(|p| to_mm(p[0], p[1])).collect();
                     map_painter.add(egui::Shape::convex_polygon(pts.clone(), b_fill, b_stroke));
                     pts.push(pts[0]);
@@ -2003,8 +2623,18 @@ impl ActionRpgPieState {
         // Playable area boundary ring
         let play_r_px = (self.cartography.playable_radius_m / zoom_m) * radar_r;
         if play_r_px > 4.0 && play_r_px < radar_r * 3.0 {
-            let play_c = to_mm(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
-            map_painter.circle_stroke(play_c, play_r_px, egui::Stroke::new(1.1_f32, egui::Color32::from_rgba_unmultiplied(0, 226, 255, 110)));
+            let play_c = to_mm(
+                self.cartography.playable_center_xz[0],
+                self.cartography.playable_center_xz[1],
+            );
+            map_painter.circle_stroke(
+                play_c,
+                play_r_px,
+                egui::Stroke::new(
+                    1.1_f32,
+                    egui::Color32::from_rgba_unmultiplied(0, 226, 255, 110),
+                ),
+            );
         }
 
         // POIs, NPCs, Enemies, Boss, Quest Waypoint
@@ -2026,18 +2656,36 @@ impl ActionRpgPieState {
             }
         }
         for (eid, ename, epos, _, _, alive) in enemies {
-            if !alive { continue; }
+            if !alive {
+                continue;
+            }
             let mut p = to_mm(epos.x, epos.z);
             let off = p - mm_c;
-            if off.length() > radar_r - 6.0 { p = mm_c + off.normalized() * (radar_r - 6.0); }
-            let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
+            if off.length() > radar_r - 6.0 {
+                p = mm_c + off.normalized() * (radar_r - 6.0);
+            }
+            let is_boss =
+                ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
             if self.targeting.locked_target == Some(*eid) {
                 let pr = 6.2 + 2.0 * (t_now * 6.0).sin().abs();
-                map_painter.circle_stroke(p, pr, egui::Stroke::new(1.4_f32, MetalAnimePalette::CYAN));
+                map_painter.circle_stroke(
+                    p,
+                    pr,
+                    egui::Stroke::new(1.4_f32, MetalAnimePalette::CYAN),
+                );
             }
             if is_boss {
                 let d = 5.5_f32;
-                map_painter.add(egui::Shape::convex_polygon(vec![p + egui::vec2(0.0, -d), p + egui::vec2(d, 0.0), p + egui::vec2(0.0, d), p + egui::vec2(-d, 0.0)], MetalAnimePalette::CRIMSON, egui::Stroke::new(1.3_f32, MetalAnimePalette::GOLD)));
+                map_painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        p + egui::vec2(0.0, -d),
+                        p + egui::vec2(d, 0.0),
+                        p + egui::vec2(0.0, d),
+                        p + egui::vec2(-d, 0.0),
+                    ],
+                    MetalAnimePalette::CRIMSON,
+                    egui::Stroke::new(1.3_f32, MetalAnimePalette::GOLD),
+                ));
             } else {
                 map_painter.circle_filled(p, 3.5, MetalAnimePalette::CRIMSON);
             }
@@ -2046,50 +2694,136 @@ impl ActionRpgPieState {
         let active_wp = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz);
         if let Some(wp_xz) = active_wp {
             // Draw cached live GPS street-following route on Minimap (zero per-frame A* cost!)
-            if let Some(route) = Self::gps_route_cached(&self.cartography, &mut self.cached_gps_route, [player_pos.x, player_pos.z], wp_xz) {
+            if let Some(route) = Self::gps_route_cached(
+                &self.cartography,
+                &mut self.cached_gps_route,
+                [player_pos.x, player_pos.z],
+                wp_xz,
+            ) {
                 if route.waypoints_xz.len() >= 2 {
-                    let rpts: Vec<egui::Pos2> = route.waypoints_xz.iter().map(|p| to_mm(p[0], p[1])).collect();
-                    map_painter.add(egui::Shape::line(rpts, egui::Stroke::new(2.2_f32, MetalAnimePalette::CYAN)));
+                    let rpts: Vec<egui::Pos2> = route
+                        .waypoints_xz
+                        .iter()
+                        .map(|p| to_mm(p[0], p[1]))
+                        .collect();
+                    map_painter.add(egui::Shape::line(
+                        rpts,
+                        egui::Stroke::new(2.2_f32, MetalAnimePalette::CYAN),
+                    ));
                 }
             }
             let mut p = to_mm(wp_xz[0], wp_xz[1]);
             let off = p - mm_c;
-            if off.length() > radar_r - 5.0 { p = mm_c + off.normalized() * (radar_r - 5.0); }
+            if off.length() > radar_r - 5.0 {
+                p = mm_c + off.normalized() * (radar_r - 5.0);
+            }
             map_painter.circle_stroke(p, 5.2, egui::Stroke::new(1.8_f32, MetalAnimePalette::GOLD));
             map_painter.circle_filled(p, 2.4, MetalAnimePalette::ELECTRIC_PURPLE);
         }
 
         // Player arrow + FOV cone
-        let arrow_ang = if self.minimap_rotate_with_player { 0.0 } else { player_yaw };
+        let arrow_ang = if self.minimap_rotate_with_player {
+            0.0
+        } else {
+            player_yaw
+        };
         let cone_len = 26.0_f32;
-        let c_left = mm_c + egui::vec2((arrow_ang - 0.44).sin(), -(arrow_ang - 0.44).cos()) * cone_len;
-        let c_right = mm_c + egui::vec2((arrow_ang + 0.44).sin(), -(arrow_ang + 0.44).cos()) * cone_len;
-        map_painter.add(egui::Shape::convex_polygon(vec![mm_c, c_left, c_right], egui::Color32::from_rgba_unmultiplied(0, 226, 255, 42), egui::Stroke::NONE));
+        let c_left =
+            mm_c + egui::vec2((arrow_ang - 0.44).sin(), -(arrow_ang - 0.44).cos()) * cone_len;
+        let c_right =
+            mm_c + egui::vec2((arrow_ang + 0.44).sin(), -(arrow_ang + 0.44).cos()) * cone_len;
+        map_painter.add(egui::Shape::convex_polygon(
+            vec![mm_c, c_left, c_right],
+            egui::Color32::from_rgba_unmultiplied(0, 226, 255, 42),
+            egui::Stroke::NONE,
+        ));
         let p_dir = egui::vec2(arrow_ang.sin(), -arrow_ang.cos());
         let p_perp = egui::vec2(-p_dir.y, p_dir.x);
-        map_painter.add(egui::Shape::convex_polygon(vec![mm_c + p_dir * 7.5, mm_c - p_dir * 4.2 + p_perp * 5.0, mm_c - p_dir * 4.2 - p_perp * 5.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.2_f32, MetalAnimePalette::CYAN)));
+        map_painter.add(egui::Shape::convex_polygon(
+            vec![
+                mm_c + p_dir * 7.5,
+                mm_c - p_dir * 4.2 + p_perp * 5.0,
+                mm_c - p_dir * 4.2 - p_perp * 5.0,
+            ],
+            MetalAnimePalette::WHITE,
+            egui::Stroke::new(1.2_f32, MetalAnimePalette::CYAN),
+        ));
 
         if self.minimap_square {
-            painter.rect_stroke(clip_rect, egui::Rounding::same(4.0), egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
+            painter.rect_stroke(
+                clip_rect,
+                egui::Rounding::same(4.0),
+                egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE),
+            );
         } else {
-            painter.circle_stroke(mm_c, radar_r, egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
+            painter.circle_stroke(
+                mm_c,
+                radar_r,
+                egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE),
+            );
         }
         let n_off = egui::vec2(sin_r * radar_r, -cos_r * radar_r);
         let n_pos = mm_c + n_off;
         painter.circle_filled(n_pos, 6.8, MetalAnimePalette::CRIMSON);
-        painter.text(n_pos, egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(8.8), MetalAnimePalette::WHITE);
+        painter.text(
+            n_pos,
+            egui::Align2::CENTER_CENTER,
+            "N",
+            egui::FontId::proportional(8.8),
+            MetalAnimePalette::WHITE,
+        );
 
         // 6. CENTER-SCREEN: Stylized Skill / District / Quest Banner
         if self.cinematic.active {
-            let ban = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.top() + vp.height() * 0.22), egui::vec2(440.0, 50.0));
-            draw_angled_panel(&painter, ban, 16.0, 16.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::MAGENTA, 2.2);
-            painter.text(ban.center(), egui::Align2::CENTER_CENTER, self.cinematic.ability_title.to_uppercase(), egui::FontId::proportional(22.0), MetalAnimePalette::WHITE);
+            let ban = egui::Rect::from_center_size(
+                egui::pos2(vp.center().x, vp.top() + vp.height() * 0.22),
+                egui::vec2(440.0, 50.0),
+            );
+            draw_angled_panel(
+                &painter,
+                ban,
+                16.0,
+                16.0,
+                MetalAnimePalette::CHARCOAL,
+                MetalAnimePalette::MAGENTA,
+                2.2,
+            );
+            painter.text(
+                ban.center(),
+                egui::Align2::CENTER_CENTER,
+                self.cinematic.ability_title.to_uppercase(),
+                egui::FontId::proportional(22.0),
+                MetalAnimePalette::WHITE,
+            );
         } else if let Some((ref dname, rem)) = self.last_district_banner {
             let a = (rem.min(0.8) / 0.8 * 235.0) as u8;
-            let ban = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.top() + vp.height() * 0.18), egui::vec2(340.0, 54.0));
-            draw_angled_panel(&painter, ban, 14.0, 14.0, egui::Color32::from_rgba_unmultiplied(12, 10, 22, a), MetalAnimePalette::GOLD, 1.8);
-            painter.text(ban.center() - egui::vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, city_lbl.to_uppercase(), egui::FontId::proportional(10.0), MetalAnimePalette::GOLD);
-            painter.text(ban.center() + egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, dname.to_uppercase(), egui::FontId::proportional(19.0), MetalAnimePalette::WHITE);
+            let ban = egui::Rect::from_center_size(
+                egui::pos2(vp.center().x, vp.top() + vp.height() * 0.18),
+                egui::vec2(340.0, 54.0),
+            );
+            draw_angled_panel(
+                &painter,
+                ban,
+                14.0,
+                14.0,
+                egui::Color32::from_rgba_unmultiplied(12, 10, 22, a),
+                MetalAnimePalette::GOLD,
+                1.8,
+            );
+            painter.text(
+                ban.center() - egui::vec2(0.0, 11.0),
+                egui::Align2::CENTER_CENTER,
+                city_lbl.to_uppercase(),
+                egui::FontId::proportional(10.0),
+                MetalAnimePalette::GOLD,
+            );
+            painter.text(
+                ban.center() + egui::vec2(0.0, 8.0),
+                egui::Align2::CENTER_CENTER,
+                dname.to_uppercase(),
+                egui::FontId::proportional(19.0),
+                MetalAnimePalette::WHITE,
+            );
         }
 
         // 7. FULL-SCREEN INTERACTIVE WORLD MAP (`M` Key)
@@ -2099,30 +2833,87 @@ impl ActionRpgPieState {
 
         // 8. UNIVERSAL CONTEXTUAL INTERACTION PROMPT (World-Space Anchored + Hold Progress Ring!)
         if let Some(ref prompt) = self.active_prompt {
-            if let Some(sp) = project_world_to_viewport(Vec3::from_array(prompt.world_pos), camera, vp) {
+            if let Some(sp) =
+                project_world_to_viewport(Vec3::from_array(prompt.world_pos), camera, vp)
+            {
                 if vp.contains(sp) {
                     let pw = 210.0;
-                    let ph = if prompt.primary_action.failure_reason.is_some() { 54.0 } else { 40.0 };
-                    let pr = egui::Rect::from_center_size(sp - egui::vec2(0.0, 26.0), egui::vec2(pw, ph));
+                    let ph = if prompt.primary_action.failure_reason.is_some() {
+                        54.0
+                    } else {
+                        40.0
+                    };
+                    let pr = egui::Rect::from_center_size(
+                        sp - egui::vec2(0.0, 26.0),
+                        egui::vec2(pw, ph),
+                    );
                     let border = match prompt.primary_action.availability {
-                        engine_ui::contextual_ui::PromptAvailability::Available => MetalAnimePalette::CYAN,
-                        engine_ui::contextual_ui::PromptAvailability::InProgress => MetalAnimePalette::GOLD,
+                        engine_ui::contextual_ui::PromptAvailability::Available => {
+                            MetalAnimePalette::CYAN
+                        }
+                        engine_ui::contextual_ui::PromptAvailability::InProgress => {
+                            MetalAnimePalette::GOLD
+                        }
                         engine_ui::contextual_ui::PromptAvailability::Locked
                         | engine_ui::contextual_ui::PromptAvailability::Unavailable
-                        | engine_ui::contextual_ui::PromptAvailability::Failed => MetalAnimePalette::CRIMSON,
+                        | engine_ui::contextual_ui::PromptAvailability::Failed => {
+                            MetalAnimePalette::CRIMSON
+                        }
                         _ => MetalAnimePalette::SILVER,
                     };
-                    draw_angled_panel(&painter, pr, 8.0, 8.0, MetalAnimePalette::CHARCOAL, border, 1.5);
-                    let badge = egui::Rect::from_min_size(pr.min + egui::vec2(8.0, 8.0), egui::vec2(24.0, 24.0));
-                    painter.rect_filled(badge, egui::Rounding::same(4.0), MetalAnimePalette::ELECTRIC_PURPLE);
-                    painter.text(badge.center(), egui::Align2::CENTER_CENTER, &prompt.primary_action.input_glyph, egui::FontId::proportional(11.0), MetalAnimePalette::WHITE);
-                    painter.text(pr.min + egui::vec2(38.0, 7.0), egui::Align2::LEFT_TOP, &prompt.primary_action.label, egui::FontId::proportional(11.2), MetalAnimePalette::WHITE);
-                    painter.text(pr.min + egui::vec2(38.0, 22.0), egui::Align2::LEFT_TOP, format!("{} • {:.1} m", prompt.entity_name, prompt.distance_m), egui::FontId::proportional(8.6), MetalAnimePalette::SILVER);
+                    draw_angled_panel(
+                        &painter,
+                        pr,
+                        8.0,
+                        8.0,
+                        MetalAnimePalette::CHARCOAL,
+                        border,
+                        1.5,
+                    );
+                    let badge = egui::Rect::from_min_size(
+                        pr.min + egui::vec2(8.0, 8.0),
+                        egui::vec2(24.0, 24.0),
+                    );
+                    painter.rect_filled(
+                        badge,
+                        egui::Rounding::same(4.0),
+                        MetalAnimePalette::ELECTRIC_PURPLE,
+                    );
+                    painter.text(
+                        badge.center(),
+                        egui::Align2::CENTER_CENTER,
+                        &prompt.primary_action.input_glyph,
+                        egui::FontId::proportional(11.0),
+                        MetalAnimePalette::WHITE,
+                    );
+                    painter.text(
+                        pr.min + egui::vec2(38.0, 7.0),
+                        egui::Align2::LEFT_TOP,
+                        &prompt.primary_action.label,
+                        egui::FontId::proportional(11.2),
+                        MetalAnimePalette::WHITE,
+                    );
+                    painter.text(
+                        pr.min + egui::vec2(38.0, 22.0),
+                        egui::Align2::LEFT_TOP,
+                        format!("{} • {:.1} m", prompt.entity_name, prompt.distance_m),
+                        egui::FontId::proportional(8.6),
+                        MetalAnimePalette::SILVER,
+                    );
                     if let Some(ref reason) = prompt.primary_action.failure_reason {
-                        painter.text(pr.min + egui::vec2(38.0, 35.0), egui::Align2::LEFT_TOP, reason, egui::FontId::proportional(8.4), MetalAnimePalette::CRIMSON);
+                        painter.text(
+                            pr.min + egui::vec2(38.0, 35.0),
+                            egui::Align2::LEFT_TOP,
+                            reason,
+                            egui::FontId::proportional(8.4),
+                            MetalAnimePalette::CRIMSON,
+                        );
                     }
                     if prompt.hold_progress > 0.01 {
-                        let pb = egui::Rect::from_min_size(egui::pos2(pr.left() + 8.0, pr.bottom() - 5.0), egui::vec2((pw - 16.0) * prompt.hold_progress.clamp(0.0, 1.0), 3.0));
+                        let pb = egui::Rect::from_min_size(
+                            egui::pos2(pr.left() + 8.0, pr.bottom() - 5.0),
+                            egui::vec2((pw - 16.0) * prompt.hold_progress.clamp(0.0, 1.0), 3.0),
+                        );
                         painter.rect_filled(pb, egui::Rounding::same(1.5), MetalAnimePalette::GOLD);
                     }
                 }
@@ -2138,24 +2929,85 @@ impl ActionRpgPieState {
                 egui::vec2(nw, nh),
             );
             let accent = match notif.kind {
-                engine_ui::contextual_ui::NotificationKind::Success | engine_ui::contextual_ui::NotificationKind::Quest => MetalAnimePalette::GOLD,
-                engine_ui::contextual_ui::NotificationKind::Error | engine_ui::contextual_ui::NotificationKind::Warning => MetalAnimePalette::CRIMSON,
+                engine_ui::contextual_ui::NotificationKind::Success
+                | engine_ui::contextual_ui::NotificationKind::Quest => MetalAnimePalette::GOLD,
+                engine_ui::contextual_ui::NotificationKind::Error
+                | engine_ui::contextual_ui::NotificationKind::Warning => MetalAnimePalette::CRIMSON,
                 _ => MetalAnimePalette::CYAN,
             };
-            draw_angled_panel(&painter, nr, 8.0, 8.0, MetalAnimePalette::CHARCOAL, accent, 1.4);
-            let title = if notif.count > 1 { format!("{} (x{})", notif.title, notif.count) } else { notif.title.clone() };
-            painter.text(nr.min + egui::vec2(12.0, 7.0), egui::Align2::LEFT_TOP, title, egui::FontId::proportional(10.8), MetalAnimePalette::WHITE);
-            painter.text(nr.min + egui::vec2(12.0, 23.0), egui::Align2::LEFT_TOP, &notif.subtitle, egui::FontId::proportional(8.8), MetalAnimePalette::SILVER);
+            draw_angled_panel(
+                &painter,
+                nr,
+                8.0,
+                8.0,
+                MetalAnimePalette::CHARCOAL,
+                accent,
+                1.4,
+            );
+            let title = if notif.count > 1 {
+                format!("{} (x{})", notif.title, notif.count)
+            } else {
+                notif.title.clone()
+            };
+            painter.text(
+                nr.min + egui::vec2(12.0, 7.0),
+                egui::Align2::LEFT_TOP,
+                title,
+                egui::FontId::proportional(10.8),
+                MetalAnimePalette::WHITE,
+            );
+            painter.text(
+                nr.min + egui::vec2(12.0, 23.0),
+                egui::Align2::LEFT_TOP,
+                &notif.subtitle,
+                egui::FontId::proportional(8.8),
+                MetalAnimePalette::SILVER,
+            );
         }
 
         // 10. CONTEXTUAL VEHICLE HUD (automatically shown when HudContextMode::InVehicle)
         if self.hud_mode == engine_ui::contextual_ui::HudContextMode::InVehicle {
-            let vr = egui::Rect::from_center_size(egui::pos2(vp.center().x, vp.bottom() - 48.0), egui::vec2(260.0, 62.0));
-            draw_angled_panel(&painter, vr, 12.0, 12.0, MetalAnimePalette::CHARCOAL, MetalAnimePalette::CYAN, 1.8);
-            painter.text(vr.min + egui::vec2(16.0, 8.0), egui::Align2::LEFT_TOP, format!("{:.0} KM/H", self.vehicle_hud.speed_kmh), egui::FontId::proportional(20.0), MetalAnimePalette::WHITE);
-            painter.text(egui::pos2(vr.right() - 16.0, vr.top() + 10.0), egui::Align2::RIGHT_TOP, format!("MARCIA {} • [E] ESCI", self.vehicle_hud.gear), egui::FontId::proportional(10.5), MetalAnimePalette::GOLD);
-            let ib = egui::Rect::from_min_size(vr.min + egui::vec2(16.0, 42.0), egui::vec2(228.0, 8.0));
-            draw_slanted_health_bar(&painter, ib, 4.0, self.vehicle_hud.integrity_norm, self.vehicle_hud.integrity_norm, MetalAnimePalette::CYAN, MetalAnimePalette::ELECTRIC_PURPLE, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::CYAN, 0.0);
+            let vr = egui::Rect::from_center_size(
+                egui::pos2(vp.center().x, vp.bottom() - 48.0),
+                egui::vec2(260.0, 62.0),
+            );
+            draw_angled_panel(
+                &painter,
+                vr,
+                12.0,
+                12.0,
+                MetalAnimePalette::CHARCOAL,
+                MetalAnimePalette::CYAN,
+                1.8,
+            );
+            painter.text(
+                vr.min + egui::vec2(16.0, 8.0),
+                egui::Align2::LEFT_TOP,
+                format!("{:.0} KM/H", self.vehicle_hud.speed_kmh),
+                egui::FontId::proportional(20.0),
+                MetalAnimePalette::WHITE,
+            );
+            painter.text(
+                egui::pos2(vr.right() - 16.0, vr.top() + 10.0),
+                egui::Align2::RIGHT_TOP,
+                format!("MARCIA {} • [E] ESCI", self.vehicle_hud.gear),
+                egui::FontId::proportional(10.5),
+                MetalAnimePalette::GOLD,
+            );
+            let ib =
+                egui::Rect::from_min_size(vr.min + egui::vec2(16.0, 42.0), egui::vec2(228.0, 8.0));
+            draw_slanted_health_bar(
+                &painter,
+                ib,
+                4.0,
+                self.vehicle_hud.integrity_norm,
+                self.vehicle_hud.integrity_norm,
+                MetalAnimePalette::CYAN,
+                MetalAnimePalette::ELECTRIC_PURPLE,
+                MetalAnimePalette::ANTHRACITE,
+                MetalAnimePalette::CYAN,
+                0.0,
+            );
         }
 
         // 11. UNIVERSAL RADIAL MENU
@@ -2166,13 +3018,23 @@ impl ActionRpgPieState {
             if let Some(p) = pointer_pos {
                 self.radial_menu.update_pointer(p.x - rc.x, p.y - rc.y);
             }
-            painter.circle_filled(rc, rad_out, egui::Color32::from_rgba_unmultiplied(12, 10, 24, 224));
-            painter.circle_stroke(rc, rad_out, egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE));
+            painter.circle_filled(
+                rc,
+                rad_out,
+                egui::Color32::from_rgba_unmultiplied(12, 10, 24, 224),
+            );
+            painter.circle_stroke(
+                rc,
+                rad_out,
+                egui::Stroke::new(1.8_f32, MetalAnimePalette::ELECTRIC_PURPLE),
+            );
             painter.circle_filled(rc, rad_in, MetalAnimePalette::ANTHRACITE);
             let n = self.radial_menu.items.len();
             for (idx, item) in self.radial_menu.items.iter().enumerate() {
-                let mid_ang = -std::f32::consts::FRAC_PI_2 + ((idx as f32 + 0.5) / n as f32) * std::f32::consts::TAU;
-                let lp = rc + egui::vec2(mid_ang.cos(), mid_ang.sin()) * ((rad_in + rad_out) * 0.52);
+                let mid_ang = -std::f32::consts::FRAC_PI_2
+                    + ((idx as f32 + 0.5) / n as f32) * std::f32::consts::TAU;
+                let lp =
+                    rc + egui::vec2(mid_ang.cos(), mid_ang.sin()) * ((rad_in + rad_out) * 0.52);
                 let is_hov = self.radial_menu.hovered_index == Some(idx);
                 let col = if !item.enabled {
                     egui::Color32::from_rgb(100, 100, 120)
@@ -2181,45 +3043,81 @@ impl ActionRpgPieState {
                 } else {
                     MetalAnimePalette::WHITE
                 };
-                painter.text(lp, egui::Align2::CENTER_CENTER, &item.label, egui::FontId::proportional(if is_hov { 12.0 } else { 10.5 }), col);
+                painter.text(
+                    lp,
+                    egui::Align2::CENTER_CENTER,
+                    &item.label,
+                    egui::FontId::proportional(if is_hov { 12.0 } else { 10.5 }),
+                    col,
+                );
             }
-            let center_lbl = self.radial_menu.hovered_index
+            let center_lbl = self
+                .radial_menu
+                .hovered_index
                 .and_then(|i| self.radial_menu.items.get(i))
                 .map(|i| i.label.as_str())
                 .unwrap_or(&self.radial_menu.title);
-            painter.text(rc, egui::Align2::CENTER_CENTER, center_lbl, egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
+            painter.text(
+                rc,
+                egui::Align2::CENTER_CENTER,
+                center_lbl,
+                egui::FontId::proportional(10.0),
+                MetalAnimePalette::CYAN,
+            );
         }
 
         // 12. 3D VIEWPORT HITBOX / HURTBOX / PROJECTILE & LIVE STATE/TAG DEBUG VISUALIZER (§8)
         if self.debug_draw_hitboxes {
-            let draw_wire_sphere = |center: Vec3, radius_m: f32, color: egui::Color32, lbl: Option<&str>| {
-                if let Some(sp) = project_world_to_viewport(center, camera, vp) {
-                    let edge = project_world_to_viewport(center + Vec3::Y * radius_m, camera, vp)
-                        .map(|ep| (ep - sp).length().clamp(4.0, 140.0))
-                        .unwrap_or(14.0);
-                    painter.circle_stroke(sp, edge, egui::Stroke::new(1.6_f32, color));
-                    if let Some(txt) = lbl {
-                        painter.text(sp - egui::vec2(0.0, edge + 6.0), egui::Align2::CENTER_BOTTOM, txt, egui::FontId::monospace(8.5), color);
+            let draw_wire_sphere =
+                |center: Vec3, radius_m: f32, color: egui::Color32, lbl: Option<&str>| {
+                    if let Some(sp) = project_world_to_viewport(center, camera, vp) {
+                        let edge =
+                            project_world_to_viewport(center + Vec3::Y * radius_m, camera, vp)
+                                .map(|ep| (ep - sp).length().clamp(4.0, 140.0))
+                                .unwrap_or(14.0);
+                        painter.circle_stroke(sp, edge, egui::Stroke::new(1.6_f32, color));
+                        if let Some(txt) = lbl {
+                            painter.text(
+                                sp - egui::vec2(0.0, edge + 6.0),
+                                egui::Align2::CENTER_BOTTOM,
+                                txt,
+                                egui::FontId::monospace(8.5),
+                                color,
+                            );
+                        }
                     }
-                }
-            };
+                };
             // Player humanoid hurtboxes
-            for hb in engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(1, player_pos) {
+            for hb in
+                engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(1, player_pos)
+            {
                 let col = match hb.zone {
                     engine_gameplay::advanced_combat::HurtboxZone::Head => MetalAnimePalette::GOLD,
-                    engine_gameplay::advanced_combat::HurtboxZone::Torso => egui::Color32::from_rgb(70, 235, 130),
+                    engine_gameplay::advanced_combat::HurtboxZone::Torso => {
+                        egui::Color32::from_rgb(70, 235, 130)
+                    }
                     engine_gameplay::advanced_combat::HurtboxZone::Legs => MetalAnimePalette::CYAN,
                 };
                 draw_wire_sphere(hb.center, hb.radius, col, None);
             }
             // Enemy humanoid hurtboxes
             for (eid, _, epos, _, _, alive) in enemies {
-                if !*alive { continue; }
-                for hb in engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(*eid, *epos) {
+                if !*alive {
+                    continue;
+                }
+                for hb in
+                    engine_gameplay::advanced_combat::CharacterHurtbox::humanoid_set(*eid, *epos)
+                {
                     let col = match hb.zone {
-                        engine_gameplay::advanced_combat::HurtboxZone::Head => MetalAnimePalette::GOLD,
-                        engine_gameplay::advanced_combat::HurtboxZone::Torso => egui::Color32::from_rgb(80, 220, 120),
-                        engine_gameplay::advanced_combat::HurtboxZone::Legs => MetalAnimePalette::CYAN,
+                        engine_gameplay::advanced_combat::HurtboxZone::Head => {
+                            MetalAnimePalette::GOLD
+                        }
+                        engine_gameplay::advanced_combat::HurtboxZone::Torso => {
+                            egui::Color32::from_rgb(80, 220, 120)
+                        }
+                        engine_gameplay::advanced_combat::HurtboxZone::Legs => {
+                            MetalAnimePalette::CYAN
+                        }
                     };
                     draw_wire_sphere(hb.center, hb.radius, col, None);
                 }
@@ -2228,14 +3126,25 @@ impl ActionRpgPieState {
             if let Some((b, t, rad)) = self.active_swept_capsule_viz {
                 draw_wire_sphere(b, rad, MetalAnimePalette::CRIMSON, Some("HITBOX"));
                 draw_wire_sphere(t, rad, MetalAnimePalette::CRIMSON, None);
-                if let (Some(sb), Some(st)) = (project_world_to_viewport(b, camera, vp), project_world_to_viewport(t, camera, vp)) {
-                    painter.line_segment([sb, st], egui::Stroke::new(2.4_f32, MetalAnimePalette::CRIMSON));
+                if let (Some(sb), Some(st)) = (
+                    project_world_to_viewport(b, camera, vp),
+                    project_world_to_viewport(t, camera, vp),
+                ) {
+                    painter.line_segment(
+                        [sb, st],
+                        egui::Stroke::new(2.4_f32, MetalAnimePalette::CRIMSON),
+                    );
                 }
             }
             // Active pooled projectiles
             for p in &self.projectile_pool.slots {
                 if p.active {
-                    draw_wire_sphere(p.position, p.radius_m.max(0.18), egui::Color32::from_rgb(255, 155, 40), Some("PROJ"));
+                    draw_wire_sphere(
+                        p.position,
+                        p.radius_m.max(0.18),
+                        egui::Color32::from_rgb(255, 155, 40),
+                        Some("PROJ"),
+                    );
                 }
             }
         }
@@ -2258,10 +3167,18 @@ impl ActionRpgPieState {
                     self.combat_ctrl.stamina,
                     self.progression.energy
                 );
-                painter.text(sp, egui::Align2::CENTER_BOTTOM, badge, egui::FontId::monospace(9.5), MetalAnimePalette::CYAN);
+                painter.text(
+                    sp,
+                    egui::Align2::CENTER_BOTTOM,
+                    badge,
+                    egui::FontId::monospace(9.5),
+                    MetalAnimePalette::CYAN,
+                );
             }
             for (_, ename, epos, ehp, emax, alive) in enemies {
-                if !*alive { continue; }
+                if !*alive {
+                    continue;
+                }
                 if let Some(sp) = project_world_to_viewport(*epos + Vec3::Y * 2.05, camera, vp) {
                     painter.text(
                         sp,
@@ -2288,15 +3205,34 @@ impl ActionRpgPieState {
             egui::Order::Tooltip,
             egui::Id::new("full_world_map_overlay"),
         ));
-        draw_angled_panel(&painter, map_rect, 20.0, 20.0, egui::Color32::from_rgba_unmultiplied(12, 12, 22, 248), MetalAnimePalette::ELECTRIC_PURPLE, 2.2);
+        draw_angled_panel(
+            &painter,
+            map_rect,
+            20.0,
+            20.0,
+            egui::Color32::from_rgba_unmultiplied(12, 12, 22, 248),
+            MetalAnimePalette::ELECTRIC_PURPLE,
+            2.2,
+        );
 
         // Interactive Pan & Zoom inside map canvas
-        let canvas = egui::Rect::from_min_max(map_rect.min + egui::vec2(14.0, 48.0), map_rect.max - egui::vec2(230.0, 14.0));
+        let canvas = egui::Rect::from_min_max(
+            map_rect.min + egui::vec2(14.0, 48.0),
+            map_rect.max - egui::vec2(230.0, 14.0),
+        );
         let (scroll_y, drag_delta, right_click_pos) = ui_ctx.input(|i| {
             let hov = i.pointer.hover_pos().map_or(false, |p| canvas.contains(p));
             let sc = if hov { i.raw_scroll_delta.y } else { 0.0 };
-            let dd = if hov && i.pointer.primary_down() { i.pointer.delta() } else { egui::Vec2::ZERO };
-            let rc = if hov && i.pointer.secondary_clicked() { i.pointer.interact_pos() } else { None };
+            let dd = if hov && i.pointer.primary_down() {
+                i.pointer.delta()
+            } else {
+                egui::Vec2::ZERO
+            };
+            let rc = if hov && i.pointer.secondary_clicked() {
+                i.pointer.interact_pos()
+            } else {
+                None
+            };
             (sc, dd, rc)
         });
         if scroll_y.abs() > 0.1 {
@@ -2322,13 +3258,36 @@ impl ActionRpgPieState {
         }
 
         // Header bar
-        let map_city = if self.cartography.city_name.is_empty() { "MONDO DI GIOCO" } else { &self.cartography.city_name };
-        painter.text(map_rect.min + egui::vec2(22.0, 14.0), egui::Align2::LEFT_TOP, format!("MAPPA {}  —  RETE CARTOGRAFICA UNIFICATA", map_city.to_uppercase()), egui::FontId::proportional(15.0), MetalAnimePalette::WHITE);
-        painter.text(egui::pos2(canvas.right(), map_rect.top() + 17.0), egui::Align2::RIGHT_TOP, "Trascina: Pan • Rotella: Zoom • Click Destro: Waypoint • [M] Chiudi", egui::FontId::proportional(10.0), MetalAnimePalette::CYAN);
+        let map_city = if self.cartography.city_name.is_empty() {
+            "MONDO DI GIOCO"
+        } else {
+            &self.cartography.city_name
+        };
+        painter.text(
+            map_rect.min + egui::vec2(22.0, 14.0),
+            egui::Align2::LEFT_TOP,
+            format!(
+                "MAPPA {}  —  RETE CARTOGRAFICA UNIFICATA",
+                map_city.to_uppercase()
+            ),
+            egui::FontId::proportional(15.0),
+            MetalAnimePalette::WHITE,
+        );
+        painter.text(
+            egui::pos2(canvas.right(), map_rect.top() + 17.0),
+            egui::Align2::RIGHT_TOP,
+            "Trascina: Pan • Rotella: Zoom • Click Destro: Waypoint • [M] Chiudi",
+            egui::FontId::proportional(10.0),
+            MetalAnimePalette::CYAN,
+        );
 
         // Clip map rendering inside canvas
         let mp = painter.with_clip_rect(canvas);
-        mp.rect_filled(canvas, egui::Rounding::same(4.0), MetalAnimePalette::ANTHRACITE);
+        mp.rect_filled(
+            canvas,
+            egui::Rounding::same(4.0),
+            MetalAnimePalette::ANTHRACITE,
+        );
 
         let vis_half_w = canvas.width() * 0.5 / z + 40.0;
         let vis_half_h = canvas.height() * 0.5 / z + 40.0;
@@ -2336,8 +3295,14 @@ impl ActionRpgPieState {
 
         // Areas (Parks, Water, Piazzas)
         for a in &self.cartography.areas {
-            if a.kind == AreaKind::District { continue; }
-            if a.bbox_max[0] < cx - vis_half_w || a.bbox_min[0] > cx + vis_half_w || a.bbox_max[1] < cz - vis_half_h || a.bbox_min[1] > cz + vis_half_h {
+            if a.kind == AreaKind::District {
+                continue;
+            }
+            if a.bbox_max[0] < cx - vis_half_w
+                || a.bbox_min[0] > cx + vis_half_w
+                || a.bbox_max[1] < cz - vis_half_h
+                || a.bbox_min[1] > cz + vis_half_h
+            {
                 continue;
             }
             let col = match a.kind {
@@ -2347,7 +3312,8 @@ impl ActionRpgPieState {
                 _ => egui::Color32::TRANSPARENT,
             };
             if a.polygon_xz.len() >= 3 {
-                let mut pts: Vec<egui::Pos2> = a.polygon_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
+                let mut pts: Vec<egui::Pos2> =
+                    a.polygon_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
                 pts.push(pts[0]);
                 mp.add(egui::Shape::line(pts, egui::Stroke::new(2.0_f32, col)));
             }
@@ -2356,17 +3322,35 @@ impl ActionRpgPieState {
         // Roads with zoom-based LOD
         if self.full_map.show_roads {
             for r in &self.cartography.roads {
-                if z < 0.25 && !matches!(r.class, RoadClass::Motorway | RoadClass::Primary | RoadClass::Secondary) {
+                if z < 0.25
+                    && !matches!(
+                        r.class,
+                        RoadClass::Motorway | RoadClass::Primary | RoadClass::Secondary
+                    )
+                {
                     continue;
                 }
-                if r.bbox_max[0] < cx - vis_half_w || r.bbox_min[0] > cx + vis_half_w || r.bbox_max[1] < cz - vis_half_h || r.bbox_min[1] > cz + vis_half_h {
+                if r.bbox_max[0] < cx - vis_half_w
+                    || r.bbox_min[0] > cx + vis_half_w
+                    || r.bbox_max[1] < cz - vis_half_h
+                    || r.bbox_min[1] > cz + vis_half_h
+                {
                     continue;
                 }
                 let (w, col) = match r.class {
-                    RoadClass::Motorway | RoadClass::Primary => ((3.5 * z).clamp(1.5, 6.0), egui::Color32::from_rgb(155, 165, 205)),
-                    RoadClass::Secondary | RoadClass::Tertiary => ((2.4 * z).clamp(1.0, 4.5), egui::Color32::from_rgb(112, 122, 160)),
+                    RoadClass::Motorway | RoadClass::Primary => (
+                        (3.5 * z).clamp(1.5, 6.0),
+                        egui::Color32::from_rgb(155, 165, 205),
+                    ),
+                    RoadClass::Secondary | RoadClass::Tertiary => (
+                        (2.4 * z).clamp(1.0, 4.5),
+                        egui::Color32::from_rgb(112, 122, 160),
+                    ),
                     RoadClass::Railway => (1.8, egui::Color32::from_rgb(190, 138, 80)),
-                    _ => ((1.6 * z).clamp(0.8, 3.2), egui::Color32::from_rgb(76, 84, 115)),
+                    _ => (
+                        (1.6 * z).clamp(0.8, 3.2),
+                        egui::Color32::from_rgb(76, 84, 115),
+                    ),
                 };
                 let pts: Vec<egui::Pos2> = r.points_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
                 if pts.len() >= 2 {
@@ -2382,7 +3366,11 @@ impl ActionRpgPieState {
                 if !b.is_playable_3d && !self.full_map.show_non_playable {
                     continue;
                 }
-                if b.bbox_max[0] < cx - vis_half_w || b.bbox_min[0] > cx + vis_half_w || b.bbox_max[1] < cz - vis_half_h || b.bbox_min[1] > cz + vis_half_h {
+                if b.bbox_max[0] < cx - vis_half_w
+                    || b.bbox_min[0] > cx + vis_half_w
+                    || b.bbox_max[1] < cz - vis_half_h
+                    || b.bbox_min[1] > cz + vis_half_h
+                {
                     continue;
                 }
                 let col = if b.is_playable_3d {
@@ -2392,7 +3380,11 @@ impl ActionRpgPieState {
                 };
                 let base_v = mesh.vertices.len() as u32;
                 for p in &b.polygon_xz {
-                    mesh.vertices.push(egui::epaint::Vertex { pos: to_scr(p[0], p[1]), uv: egui::pos2(0.0, 0.0), color: col });
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: to_scr(p[0], p[1]),
+                        uv: egui::pos2(0.0, 0.0),
+                        color: col,
+                    });
                 }
                 for &idx in &b.tri_indices {
                     mesh.indices.push(base_v + idx);
@@ -2404,16 +3396,40 @@ impl ActionRpgPieState {
         }
 
         // Playable 3D area boundary highlight
-        let play_c = to_scr(self.cartography.playable_center_xz[0], self.cartography.playable_center_xz[1]);
+        let play_c = to_scr(
+            self.cartography.playable_center_xz[0],
+            self.cartography.playable_center_xz[1],
+        );
         let play_r = self.cartography.playable_radius_m * z;
-        mp.circle_stroke(play_c, play_r, egui::Stroke::new(2.0_f32, MetalAnimePalette::CYAN));
-        mp.text(play_c + egui::vec2(0.0, -play_r - 12.0), egui::Align2::CENTER_BOTTOM, "AREA 3D GIOCABILE", egui::FontId::proportional(10.5), MetalAnimePalette::CYAN);
+        mp.circle_stroke(
+            play_c,
+            play_r,
+            egui::Stroke::new(2.0_f32, MetalAnimePalette::CYAN),
+        );
+        mp.text(
+            play_c + egui::vec2(0.0, -play_r - 12.0),
+            egui::Align2::CENTER_BOTTOM,
+            "AREA 3D GIOCABILE",
+            egui::FontId::proportional(10.5),
+            MetalAnimePalette::CYAN,
+        );
 
         // District Labels
-        for a in self.cartography.areas.iter().filter(|a| a.kind == AreaKind::District) {
+        for a in self
+            .cartography
+            .areas
+            .iter()
+            .filter(|a| a.kind == AreaKind::District)
+        {
             let sp = to_scr(a.centroid_xz[0], a.centroid_xz[1]);
             if canvas.contains(sp) {
-                mp.text(sp, egui::Align2::CENTER_CENTER, a.name.to_uppercase(), egui::FontId::proportional(12.0), MetalAnimePalette::GOLD);
+                mp.text(
+                    sp,
+                    egui::Align2::CENTER_CENTER,
+                    a.name.to_uppercase(),
+                    egui::FontId::proportional(12.0),
+                    MetalAnimePalette::GOLD,
+                );
             }
         }
 
@@ -2423,13 +3439,21 @@ impl ActionRpgPieState {
                 let sp = to_scr(poi.xz[0], poi.xz[1]);
                 if canvas.contains(sp) {
                     let col = match poi.kind {
-                        MapPoiKind::TransitStop | MapPoiKind::TrainStation => MetalAnimePalette::CYAN,
+                        MapPoiKind::TransitStop | MapPoiKind::TrainStation => {
+                            MetalAnimePalette::CYAN
+                        }
                         MapPoiKind::Landmark => MetalAnimePalette::GOLD,
                         _ => MetalAnimePalette::SILVER,
                     };
                     mp.circle_filled(sp, 3.0, col);
                     if z >= 1.1 {
-                        mp.text(sp + egui::vec2(5.0, 0.0), egui::Align2::LEFT_CENTER, &poi.name, egui::FontId::proportional(8.8), col);
+                        mp.text(
+                            sp + egui::vec2(5.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            &poi.name,
+                            egui::FontId::proportional(8.8),
+                            col,
+                        );
                     }
                 }
             }
@@ -2437,16 +3461,39 @@ impl ActionRpgPieState {
 
         // Enemies, Waypoint & Player
         for (_, ename, epos, _, _, alive) in enemies {
-            if !alive { continue; }
+            if !alive {
+                continue;
+            }
             let p = to_scr(epos.x, epos.z);
-            let is_boss = ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
-            mp.circle_filled(p, if is_boss { 5.5 } else { 3.5 }, if is_boss { MetalAnimePalette::GOLD } else { MetalAnimePalette::CRIMSON });
+            let is_boss =
+                ename.to_lowercase().contains("boss") || ename.to_lowercase().contains("capo");
+            mp.circle_filled(
+                p,
+                if is_boss { 5.5 } else { 3.5 },
+                if is_boss {
+                    MetalAnimePalette::GOLD
+                } else {
+                    MetalAnimePalette::CRIMSON
+                },
+            );
         }
         if let Some(wp) = self.full_map.custom_waypoint_xz.or(self.quest_waypoint_xz) {
-            if let Some(route) = Self::gps_route_cached(&self.cartography, &mut self.cached_gps_route, [player_pos.x, player_pos.z], wp) {
+            if let Some(route) = Self::gps_route_cached(
+                &self.cartography,
+                &mut self.cached_gps_route,
+                [player_pos.x, player_pos.z],
+                wp,
+            ) {
                 if route.waypoints_xz.len() >= 2 {
-                    let rpts: Vec<egui::Pos2> = route.waypoints_xz.iter().map(|p| to_scr(p[0], p[1])).collect();
-                    mp.add(egui::Shape::line(rpts, egui::Stroke::new(3.0_f32, MetalAnimePalette::CYAN)));
+                    let rpts: Vec<egui::Pos2> = route
+                        .waypoints_xz
+                        .iter()
+                        .map(|p| to_scr(p[0], p[1]))
+                        .collect();
+                    mp.add(egui::Shape::line(
+                        rpts,
+                        egui::Stroke::new(3.0_f32, MetalAnimePalette::CYAN),
+                    ));
                 }
             }
             let p = to_scr(wp[0], wp[1]);
@@ -2455,11 +3502,30 @@ impl ActionRpgPieState {
         let pp = to_scr(player_pos.x, player_pos.z);
         let p_dir = egui::vec2(player_yaw.sin(), -player_yaw.cos());
         let p_perp = egui::vec2(-p_dir.y, p_dir.x);
-        mp.add(egui::Shape::convex_polygon(vec![pp + p_dir * 9.0, pp - p_dir * 5.0 + p_perp * 6.0, pp - p_dir * 5.0 - p_perp * 6.0], MetalAnimePalette::WHITE, egui::Stroke::new(1.5_f32, MetalAnimePalette::CYAN)));
+        mp.add(egui::Shape::convex_polygon(
+            vec![
+                pp + p_dir * 9.0,
+                pp - p_dir * 5.0 + p_perp * 6.0,
+                pp - p_dir * 5.0 - p_perp * 6.0,
+            ],
+            MetalAnimePalette::WHITE,
+            egui::Stroke::new(1.5_f32, MetalAnimePalette::CYAN),
+        ));
 
         // Right Side Search, Filter & Legend Panel
-        let side = egui::Rect::from_min_max(egui::pos2(canvas.right() + 12.0, canvas.top()), map_rect.max - egui::vec2(14.0, 14.0));
-        draw_angled_panel(&painter, side, 8.0, 8.0, MetalAnimePalette::ANTHRACITE, MetalAnimePalette::ELECTRIC_PURPLE, 1.4);
+        let side = egui::Rect::from_min_max(
+            egui::pos2(canvas.right() + 12.0, canvas.top()),
+            map_rect.max - egui::vec2(14.0, 14.0),
+        );
+        draw_angled_panel(
+            &painter,
+            side,
+            8.0,
+            8.0,
+            MetalAnimePalette::ANTHRACITE,
+            MetalAnimePalette::ELECTRIC_PURPLE,
+            1.4,
+        );
         egui::Area::new(egui::Id::new("full_map_side_controls"))
             .fixed_pos(side.min + egui::vec2(10.0, 10.0))
             .order(egui::Order::Tooltip)
@@ -2470,7 +3536,10 @@ impl ActionRpgPieState {
                 ui.checkbox(&mut self.full_map.show_buildings, "Edifici");
                 ui.checkbox(&mut self.full_map.show_roads, "Strade e Ferrovie");
                 ui.checkbox(&mut self.full_map.show_pois, "Fermate Trasporto / POI");
-                ui.checkbox(&mut self.full_map.show_non_playable, "Aree vettoriali extra-3D");
+                ui.checkbox(
+                    &mut self.full_map.show_non_playable,
+                    "Aree vettoriali extra-3D",
+                );
                 if ui.button("Centra sul Giocatore").clicked() {
                     self.full_map.pan_xz = [player_pos.x, player_pos.z];
                     self.full_map.zoom_px_per_m = 1.15;
@@ -2487,11 +3556,15 @@ impl ActionRpgPieState {
                                 self.full_map.zoom_px_per_m = 1.6;
                             }
                             shown += 1;
-                            if shown >= 5 { break; }
+                            if shown >= 5 {
+                                break;
+                            }
                         }
                     }
                     for p in &self.cartography.pois {
-                        if shown >= 8 { break; }
+                        if shown >= 8 {
+                            break;
+                        }
                         if p.name.to_lowercase().contains(&q) {
                             if ui.small_button(format!("📍 {}", p.name)).clicked() {
                                 self.full_map.pan_xz = p.xz;
@@ -2502,8 +3575,18 @@ impl ActionRpgPieState {
                     }
                 }
                 ui.separator();
-                ui.colored_label(MetalAnimePalette::CYAN, format!("Edifici totali: {}", self.cartography.buildings.len()));
-                ui.colored_label(MetalAnimePalette::SILVER, format!("Strade: {} | POI: {}", self.cartography.roads.len(), self.cartography.pois.len()));
+                ui.colored_label(
+                    MetalAnimePalette::CYAN,
+                    format!("Edifici totali: {}", self.cartography.buildings.len()),
+                );
+                ui.colored_label(
+                    MetalAnimePalette::SILVER,
+                    format!(
+                        "Strade: {} | POI: {}",
+                        self.cartography.roads.len(),
+                        self.cartography.pois.len()
+                    ),
+                );
                 ui.label("— Bordo Ciano: Zona 3D");
                 ui.label("— Grigio Scuro: Vettoriale");
             });
@@ -2560,9 +3643,15 @@ mod combo_project_tests {
     fn timed_ability_does_not_evaluate_hits_during_startup() {
         let mut state = timed_test_state();
         let candidates = timed_test_candidates();
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
-        assert!(state.tick_pending_ability(0.04, Vec3::ZERO, Vec3::Z, &candidates).is_none());
-        assert!(state.tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
+        assert!(state
+            .tick_pending_ability(0.04, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
+        assert!(state
+            .tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
         assert_eq!(state.combo.hit_count, 0);
     }
 
@@ -2570,8 +3659,12 @@ mod combo_project_tests {
     fn timed_ability_evaluates_hits_when_frame_overlaps_active_window() {
         let mut state = timed_test_state();
         let candidates = timed_test_candidates();
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
-        assert!(state.tick_pending_ability(0.09, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
+        assert!(state
+            .tick_pending_ability(0.09, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
         let hit_event = state.tick_pending_ability(0.02, Vec3::ZERO, Vec3::Z, &candidates);
         assert_eq!(hit_event.as_ref().map(|(_, hits)| hits.len()), Some(1));
         assert_eq!(hit_event.unwrap().1[0].0, 42);
@@ -2581,29 +3674,47 @@ mod combo_project_tests {
     fn timed_ability_finishes_only_after_recovery_and_blocks_another_cast() {
         let mut state = timed_test_state();
         let candidates = timed_test_candidates();
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
         assert!(state.has_pending_ability());
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
         assert!((state.combat_ctrl.stamina - 88.0).abs() < 1e-4);
         assert!((state.progression.energy - 90.0).abs() < 1e-4);
-        assert!(state.tick_pending_ability(0.10, Vec3::ZERO, Vec3::Z, &candidates).is_none());
-        assert!(state.tick_pending_ability(0.20, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .tick_pending_ability(0.10, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
+        assert!(state
+            .tick_pending_ability(0.20, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
         assert!(state.has_pending_ability());
-        assert!(state.tick_pending_ability(0.30, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state
+            .tick_pending_ability(0.30, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
         assert!(!state.has_pending_ability());
         state.tick_timers(1.1);
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
     }
 
     #[test]
     fn timed_ability_evaluates_its_active_window_only_once() {
         let mut state = timed_test_state();
         let candidates = timed_test_candidates();
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
-        assert!(state.tick_pending_ability(0.11, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
+        assert!(state
+            .tick_pending_ability(0.11, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
         let hit_count_after_first_active_tick = state.combo.hit_count;
         assert!(hit_count_after_first_active_tick > 0);
-        assert!(state.tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates).is_none());
+        assert!(state
+            .tick_pending_ability(0.05, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_none());
         assert_eq!(state.combo.hit_count, hit_count_after_first_active_tick);
     }
 
@@ -2615,11 +3726,15 @@ mod combo_project_tests {
         state.abilities.push(second_ability);
         let candidates = timed_test_candidates();
 
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
         assert!(state.has_pending_ability());
         state.cancel_pending_ability();
         assert!(!state.has_pending_ability());
-        assert!(state.try_cast_ability(1, Vec3::ZERO, Vec3::Z, &candidates).is_some());
+        assert!(state
+            .try_cast_ability(1, Vec3::ZERO, Vec3::Z, &candidates)
+            .is_some());
         assert!(state.has_pending_ability());
     }
 
@@ -2627,10 +3742,16 @@ mod combo_project_tests {
     fn stopping_pickup_session_clears_held_state_but_preserves_authored_graphs() {
         let mut state = ActionRpgPieState::default();
         let entry = state.unarmed_combo.entry_light.clone();
-        state.unarmed_combo.nodes.get_mut(&entry).unwrap().animation_clip = "AuthoredClip".into();
+        state
+            .unarmed_combo
+            .nodes
+            .get_mut(&entry)
+            .unwrap()
+            .animation_clip = "AuthoredClip".into();
         state.equipped_item_entity_id = Some(engine_core::world::EntityId::new_v4());
         state.weapon_equipped = true;
-        state.combat_ctrl.weapon_in_inventory = Some(engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat());
+        state.combat_ctrl.weapon_in_inventory =
+            Some(engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_wooden_club_or_bat());
         state.combat_ctrl.weapon_drawn_in_hand = true;
         assert!(state.edge_trigger(6, true));
         state.reset_pickup_session();
@@ -2638,29 +3759,45 @@ mod combo_project_tests {
         assert!(state.combat_ctrl.weapon_in_inventory.is_none());
         assert!(!state.weapon_equipped);
         assert!(state.edge_trigger(6, true));
-        assert_eq!(state.unarmed_combo.nodes[&entry].animation_clip, "AuthoredClip");
+        assert_eq!(
+            state.unarmed_combo.nodes[&entry].animation_clip,
+            "AuthoredClip"
+        );
     }
 
     #[test]
     fn project_load_restores_authored_combo_and_reports_corrupt_files() {
         let project = std::env::temp_dir().join(format!(
-            "red-dragon-project-combo-test-{}", engine_core::world::EntityId::new_v4()
+            "red-dragon-project-combo-test-{}",
+            engine_core::world::EntityId::new_v4()
         ));
         let data = project.join("Content").join("Data");
         let mut graph = engine_gameplay::advanced_combat::ComboGraphAsset::preset_unarmed_brawler();
-        graph.nodes.get_mut(&graph.entry_light).unwrap().animation_clip = "SavedPunch".into();
-        graph.save_to_file(&data.join("combo_unarmed.json")).unwrap();
+        graph
+            .nodes
+            .get_mut(&graph.entry_light)
+            .unwrap()
+            .animation_clip = "SavedPunch".into();
+        graph
+            .save_to_file(&data.join("combo_unarmed.json"))
+            .unwrap();
 
         let mut state = ActionRpgPieState::default();
         state.load_from_project_dir(&project, "test");
-        assert_eq!(state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip, "SavedPunch");
+        assert_eq!(
+            state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip,
+            "SavedPunch"
+        );
         assert!(state.unarmed_combo_load_error.is_none());
         assert!(state.weapon_combo_load_error.is_none()); // absent file uses the default
 
         std::fs::write(data.join("combo_weapon.json"), b"not json").unwrap();
         state.load_from_project_dir(&project, "test");
         assert!(state.weapon_combo_load_error.is_some());
-        assert_eq!(state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip, "SavedPunch");
+        assert_eq!(
+            state.unarmed_combo.nodes[&state.unarmed_combo.entry_light].animation_clip,
+            "SavedPunch"
+        );
         std::fs::remove_dir_all(project).unwrap();
     }
 
@@ -2678,7 +3815,10 @@ mod combo_project_tests {
             stamina_cost: 12.0,
             energy_cost: 10.0,
             cooldown_s: 1.0,
-            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep { range_mm: 2400, half_angle_deg: 60 },
+            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep {
+                range_mm: 2400,
+                half_angle_deg: 60,
+            },
             max_targets: 3,
             knockback_impulse: 4.0,
             launch_up_impulse: 0.0,
@@ -2695,12 +3835,16 @@ mod combo_project_tests {
         state.combat_ctrl.stamina = 100.0;
         // Seated in vehicle -> cannot cast melee abilities
         state.active_vehicle_id = Some(engine_core::world::EntityId::new_v4());
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
 
         // On foot with insufficient stamina -> blocked
         state.active_vehicle_id = None;
         state.combat_ctrl.stamina = 0.0;
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
 
         // On foot with enough stamina & energy -> succeeds and consumes stamina
         state.combat_ctrl.stamina = 50.0;
@@ -2724,7 +3868,10 @@ mod combo_project_tests {
             stamina_cost: 12.0,
             energy_cost: 10.0,
             cooldown_s: 1.0,
-            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep { range_mm: 2400, half_angle_deg: 60 },
+            hitbox: engine_gameplay::action_combat::HitboxShape::ArcSweep {
+                range_mm: 2400,
+                half_angle_deg: 60,
+            },
             max_targets: 3,
             knockback_impulse: 4.0,
             launch_up_impulse: 0.0,
@@ -2740,16 +3887,23 @@ mod combo_project_tests {
         state.progression.energy = 100.0;
         state.combat_ctrl.stamina = 100.0;
 
-        state.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Stunned;
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        state.combat_ctrl.life_state =
+            engine_gameplay::advanced_combat::CharacterLifeState::Stunned;
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
         state.combat_ctrl.life_state = engine_gameplay::advanced_combat::CharacterLifeState::Alive;
 
         state.combat_ctrl.active_node_id = Some("attack.light".into());
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
         state.combat_ctrl.active_node_id = None;
 
         state.combat_ctrl.dodge_timer_s = 0.2;
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
         state.combat_ctrl.dodge_timer_s = 0.0;
 
         assert!((state.combat_ctrl.stamina - 100.0).abs() < 1e-4);
@@ -2767,7 +3921,9 @@ mod combo_project_tests {
             engine_animation::combat_reactions::ReactionPhase::Stagger;
 
         assert!(state.protagonist_hit_reaction.blocks_movement());
-        assert!(state.try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[]).is_none());
+        assert!(state
+            .try_cast_ability(0, Vec3::ZERO, Vec3::Z, &[])
+            .is_none());
         assert!((state.combat_ctrl.stamina - 100.0).abs() < 1e-4);
         assert!((state.progression.energy - 100.0).abs() < 1e-4);
         assert!(!state.cooldowns.contains_key("test.timed_slash"));
@@ -2788,7 +3944,14 @@ mod combo_project_tests {
         assert_eq!(state.active_vehicle_camera().unwrap().id, "CloseChase");
         state.cycle_active_vehicle_camera();
         assert_eq!(state.active_vehicle_camera().unwrap().id, "TopDownChase");
-        assert_eq!(state.active_vehicle_cameras.iter().filter(|cam| cam.interior_view).count(), 2);
+        assert_eq!(
+            state
+                .active_vehicle_cameras
+                .iter()
+                .filter(|cam| cam.interior_view)
+                .count(),
+            2
+        );
 
         state.set_active_vehicle_camera_preset(engine_gameplay::vehicle::VehicleKind::Boat);
         assert_eq!(state.active_vehicle_cameras.len(), 1);
@@ -2804,7 +3967,10 @@ mod combo_project_tests {
         skin.roughness = 0.1;
         skin.metallic = 0.5;
         crate::EditorApp::tune_character_anime_material(&mut skin);
-        assert_eq!(skin.shading_model, engine_core::material::MaterialShadingModel::Subsurface);
+        assert_eq!(
+            skin.shading_model,
+            engine_core::material::MaterialShadingModel::Subsurface
+        );
         assert_eq!(skin.metallic, 0.0);
         assert!(skin.roughness >= 0.70);
 

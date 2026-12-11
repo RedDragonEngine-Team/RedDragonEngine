@@ -1,0 +1,1812 @@
+{
+  "exr_data_maps_excluded_by_semantic_classifier": 12,
+  "hdris": [
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.8471,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_cloister_4k_1024_6786f0736bf1f3ef.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.0534999999999997,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_cloister_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 9.615541458129883,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          13.190764896999964,
+          11.142535600453892,
+          8.61646615218312
+        ],
+        "irradiance_up": [
+          2.885535478591919,
+          2.398040771484375,
+          1.9273207187652588
+        ],
+        "mean_luminance": 0.9068321585655212,
+        "median_luminance": 0.27022430300712585,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 61.819602966308594,
+        "sh9": {
+          "coeffs": [
+            [
+              3.7210428714752197,
+              3.1432485580444336,
+              2.4306581020355225
+            ],
+            [
+              0.657915472984314,
+              0.6078445315361023,
+              0.5910077095031738
+            ],
+            [
+              2.968106508255005,
+              2.7206435203552246,
+              2.17294979095459
+            ],
+            [
+              0.1275644153356552,
+              0.5052217841148376,
+              0.7930296063423157
+            ],
+            [
+              0.4408581256866455,
+              0.6464381814002991,
+              0.8087173104286194
+            ],
+            [
+              0.06323209404945374,
+              0.2820401191711426,
+              0.5053616166114807
+            ],
+            [
+              2.4813623428344727,
+              1.7653473615646362,
+              0.8664873242378235
+            ],
+            [
+              -0.16085396707057953,
+              0.5570394396781921,
+              1.1453133821487427
+            ],
+            [
+              1.0972434282302856,
+              1.3339604139328003,
+              1.437977910041809
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.016174685209989548,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.7903,
+        "ddc_path": "Saved/DDC/hdri\\bellapais_abbey_ruins_4k_1024_8feb221f338f83d5.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.0658,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Abandoned & Ruins\\bellapais_abbey_ruins_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 7.329890251159668,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          3.309470258999101,
+          5.320912967623933,
+          7.7356387224939605
+        ],
+        "irradiance_up": [
+          1.513117790222168,
+          2.859678268432617,
+          4.561760902404785
+        ],
+        "mean_luminance": 0.403268039226532,
+        "median_luminance": 0.24160456657409668,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 5.931063175201416,
+        "sh9": {
+          "coeffs": [
+            [
+              0.9335835576057434,
+              1.5010006427764893,
+              2.1821815967559814
+            ],
+            [
+              0.47662317752838135,
+              1.0682196617126465,
+              1.840300440788269
+            ],
+            [
+              0.07265719771385193,
+              0.047200676053762436,
+              -0.011168076656758785
+            ],
+            [
+              0.09327330440282822,
+              0.18748429417610168,
+              0.30730611085891724
+            ],
+            [
+              0.1150524765253067,
+              0.28788435459136963,
+              0.5038530230522156
+            ],
+            [
+              0.11741585284471512,
+              0.041463665664196014,
+              -0.08644849061965942
+            ],
+            [
+              -0.233857661485672,
+              -0.48562654852867126,
+              -0.8083999156951904
+            ],
+            [
+              0.21602128446102142,
+              0.4486095905303955,
+              0.7269340753555298
+            ],
+            [
+              -0.3264945447444916,
+              -0.7365645170211792,
+              -1.2688101530075073
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.0030015308875590563,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.3882,
+        "ddc_path": "Saved/DDC/hdri\\docklands_02_4k_1024_32e3a07d00f503a5.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.8463,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.6654025316238403,
+          0.5682589411735535,
+          0.484067440032959
+        ],
+        "energy_fraction": 0.7956408858299255,
+        "irradiance_rgb": [
+          9.084473609924316,
+          9.139025688171387,
+          8.314458847045898
+        ],
+        "pixels_replaced": 100
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\docklands_02_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 23.10573387145996,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          11.093288596179155,
+          11.512626799969615,
+          11.145471293069598
+        ],
+        "irradiance_up": [
+          5.284035682678223,
+          5.53893518447876,
+          5.4380927085876465
+        ],
+        "mean_luminance": 0.9069404602050781,
+        "median_luminance": 0.13429531455039978,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 148000.9375,
+        "sh9": {
+          "coeffs": [
+            [
+              3.1293563842773438,
+              3.2476494312286377,
+              3.1440768241882324
+            ],
+            [
+              2.518221855163574,
+              2.664353847503662,
+              2.6422536373138428
+            ],
+            [
+              2.2151992321014404,
+              2.239619255065918,
+              2.0522661209106445
+            ],
+            [
+              3.0510165691375732,
+              3.0813515186309814,
+              2.8134512901306152
+            ],
+            [
+              3.8380091190338135,
+              3.8905913829803467,
+              3.566798210144043
+            ],
+            [
+              2.8017237186431885,
+              2.8381805419921875,
+              2.602433204650879
+            ],
+            [
+              -0.9029860496520996,
+              -0.9139575362205505,
+              -0.8459717631340027
+            ],
+            [
+              3.3787646293640137,
+              3.4143311977386475,
+              3.129053831100464
+            ],
+            [
+              0.67576003074646,
+              0.6808724999427795,
+              0.610009491443634
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.6654025316238403,
+          0.5682589411735535,
+          0.484067440032959
+        ],
+        "sun_energy_fraction": 0.7980491518974304,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.5867999999999998,
+        "ddc_path": "Saved/DDC/hdri\\sundowner_overlook_4k_1024_8b0616afdc7f4323.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.8697,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.7189343571662903,
+          0.4578132927417755,
+          0.523010790348053
+        ],
+        "energy_fraction": 0.7418314218521118,
+        "irradiance_rgb": [
+          9.844751358032227,
+          8.408675193786621,
+          7.814915180206299
+        ],
+        "pixels_replaced": 126
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Coast & Water\\sundowner_overlook_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 23.861968994140625,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          12.501140224953572,
+          11.468782720166473,
+          11.476166178521703
+        ],
+        "irradiance_up": [
+          4.761292457580566,
+          4.4484052658081055,
+          4.74213171005249
+        ],
+        "mean_luminance": 0.9301633238792419,
+        "median_luminance": 0.14850004017353058,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 121666.609375,
+        "sh9": {
+          "coeffs": [
+            [
+              3.526503562927246,
+              3.235281229019165,
+              3.2373640537261963
+            ],
+            [
+              2.2160258293151855,
+              2.1048471927642822,
+              2.356532573699951
+            ],
+            [
+              2.6055855751037598,
+              2.1616368293762207,
+              1.9442039728164673
+            ],
+            [
+              3.601609945297241,
+              3.151979923248291,
+              3.01700758934021
+            ],
+            [
+              3.8325283527374268,
+              3.3297858238220215,
+              3.1385905742645264
+            ],
+            [
+              2.6988365650177,
+              2.342790126800537,
+              2.1661860942840576
+            ],
+            [
+              -0.6279538869857788,
+              -0.4981005787849426,
+              -0.43069517612457275
+            ],
+            [
+              4.282118797302246,
+              3.703040361404419,
+              3.4660205841064453
+            ],
+            [
+              1.834928035736084,
+              1.6225011348724365,
+              1.5035831928253174
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.7189343571662903,
+          0.4578132927417755,
+          0.523010790348053
+        ],
+        "sun_energy_fraction": 0.7474273443222046,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.1846,
+        "ddc_path": "Saved/DDC/hdri\\aarfontein_dawn_4k_1024_00e14c7b759d4bdd.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.5347,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          -0.25510337948799133,
+          0.5219752788543701,
+          -0.8139190077781677
+        ],
+        "energy_fraction": 0.11863147467374802,
+        "irradiance_rgb": [
+          1.6170166730880737,
+          1.3194383382797241,
+          1.029488205909729
+        ],
+        "pixels_replaced": 23
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\aarfontein_dawn_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 19.827207565307617,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          12.567620957873967,
+          10.9995934556056,
+          13.02215825964719
+        ],
+        "irradiance_up": [
+          2.7661070823669434,
+          2.7074837684631348,
+          3.7594380378723145
+        ],
+        "mean_luminance": 0.9134672284126282,
+        "median_luminance": 0.1521577388048172,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 15424.4130859375,
+        "sh9": {
+          "coeffs": [
+            [
+              3.545257568359375,
+              3.1029255390167236,
+              3.6734800338745117
+            ],
+            [
+              1.0235323905944824,
+              1.0936719179153442,
+              1.6471978425979614
+            ],
+            [
+              1.5222671031951904,
+              1.0317583084106445,
+              1.0351098775863647
+            ],
+            [
+              2.62359881401062,
+              2.129502058029175,
+              2.1195621490478516
+            ],
+            [
+              0.2980620563030243,
+              0.39297112822532654,
+              0.6493184566497803
+            ],
+            [
+              -0.3595636188983917,
+              -0.23601652681827545,
+              0.006708206608891487
+            ],
+            [
+              1.241411566734314,
+              0.8699154853820801,
+              0.8094618320465088
+            ],
+            [
+              3.232008695602417,
+              2.3417346477508545,
+              2.077026128768921
+            ],
+            [
+              2.600438117980957,
+              2.205174684524536,
+              2.2869839668273926
+            ]
+          ]
+        },
+        "sun_direction": [
+          -0.25510337948799133,
+          0.5219752788543701,
+          -0.8139190077781677
+        ],
+        "sun_energy_fraction": 0.11911938339471817,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.7232,
+        "ddc_path": "Saved/DDC/hdri\\valley_of_desolation_4k_1024_c69a5ca1aa63fcab.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+        "source_width": 4096,
+        "total_ms": 4.2015,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.8002638816833496,
+          0.14369504153728485,
+          0.5821764469146729
+        ],
+        "energy_fraction": 0.7122932076454163,
+        "irradiance_rgb": [
+          11.181800842285156,
+          9.097951889038086,
+          6.175405502319336
+        ],
+        "pixels_replaced": 84
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Desert & Arid\\valley_of_desolation_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 24.036714553833008,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          14.46387154733768,
+          12.92904084842478,
+          10.756610057935761
+        ],
+        "irradiance_up": [
+          2.724902629852295,
+          2.6506223678588867,
+          2.6268019676208496
+        ],
+        "mean_luminance": 1.0423436164855957,
+        "median_luminance": 0.11543918401002884,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 135823.578125,
+        "sh9": {
+          "coeffs": [
+            [
+              4.080179214477539,
+              3.647212028503418,
+              3.034381151199341
+            ],
+            [
+              1.0352717638015747,
+              1.0550017356872559,
+              1.1223561763763428
+            ],
+            [
+              3.4998843669891357,
+              2.8612451553344727,
+              1.9419044256210327
+            ],
+            [
+              4.911182880401611,
+              4.03574800491333,
+              2.7763381004333496
+            ],
+            [
+              1.610962152481079,
+              1.3420774936676025,
+              0.9475029110908508
+            ],
+            [
+              1.167327880859375,
+              0.9670330286026001,
+              0.682050347328186
+            ],
+            [
+              0.13154402375221252,
+              0.1468992978334427,
+              0.14767371118068695
+            ],
+            [
+              6.356194972991943,
+              5.2158708572387695,
+              3.583584785461426
+            ],
+            [
+              4.470190048217773,
+              3.7871806621551514,
+              2.737043857574463
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.8002638816833496,
+          0.14369504153728485,
+          0.5821764469146729
+        ],
+        "sun_energy_fraction": 0.7243151664733887,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.8182,
+        "ddc_path": "Saved/DDC/hdri\\future_parking_4k_1024_55528c01df2afe1f.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Industrial\\future_parking_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.1199,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.7362338900566101,
+          0.41363829374313354,
+          0.5355958938598633
+        ],
+        "energy_fraction": 0.6626244187355042,
+        "irradiance_rgb": [
+          5.372307300567627,
+          4.8672380447387695,
+          3.9315662384033203
+        ],
+        "pixels_replaced": 116
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Industrial\\future_parking_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 23.038333892822266,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          7.813945721950141,
+          7.334759848926855,
+          6.903423852407478
+        ],
+        "irradiance_up": [
+          2.5316407680511475,
+          2.5843961238861084,
+          2.717555046081543
+        ],
+        "mean_luminance": 0.5893094539642334,
+        "median_luminance": 0.15059010684490204,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 75114.4921875,
+        "sh9": {
+          "coeffs": [
+            [
+              2.2042715549468994,
+              2.0690958499908447,
+              1.9474183320999146
+            ],
+            [
+              0.9959443211555481,
+              1.102691650390625,
+              1.2290937900543213
+            ],
+            [
+              1.3290268182754517,
+              1.3240259885787964,
+              1.1893293857574463
+            ],
+            [
+              1.7992533445358276,
+              1.7200466394424438,
+              1.4415725469589233
+            ],
+            [
+              1.8686578273773193,
+              1.7139575481414795,
+              1.3985412120819092
+            ],
+            [
+              1.4847385883331299,
+              1.4201815128326416,
+              1.2520205974578857
+            ],
+            [
+              -0.3407450318336487,
+              -0.30041298270225525,
+              -0.258950799703598
+            ],
+            [
+              2.5441744327545166,
+              2.297447681427002,
+              1.8963121175765991
+            ],
+            [
+              1.2246527671813965,
+              1.0537954568862915,
+              0.7696462273597717
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.7362338900566101,
+          0.41363829374313354,
+          0.5355958938598633
+        ],
+        "sun_energy_fraction": 0.6667637228965759,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.8863,
+        "ddc_path": "Saved/DDC/hdri\\hangar_interior_4k_1024_c76d76956c1ec8c6.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Industrial\\hangar_interior_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.1954000000000002,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.8328526020050049,
+          0.027608061209321022,
+          0.5528059005737305
+        ],
+        "energy_fraction": 0.005014593247324228,
+        "irradiance_rgb": [
+          0.06604497134685516,
+          0.06032627820968628,
+          0.06419400870800018
+        ],
+        "pixels_replaced": 4
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Industrial\\hangar_interior_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 14.846341133117676,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          11.270326079423729,
+          12.603644122774806,
+          12.715843730988734
+        ],
+        "irradiance_up": [
+          3.4775376319885254,
+          3.563041925430298,
+          3.113668918609619
+        ],
+        "mean_luminance": 0.9810519814491272,
+        "median_luminance": 0.10684312880039215,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 1022.2426147460938,
+        "sh9": {
+          "coeffs": [
+            [
+              3.179297685623169,
+              3.555419445037842,
+              3.5870702266693115
+            ],
+            [
+              1.3247538805007935,
+              1.3636137247085571,
+              1.1439476013183594
+            ],
+            [
+              1.9704118967056274,
+              2.544832229614258,
+              3.0096628665924072
+            ],
+            [
+              2.1409029960632324,
+              2.8587594032287598,
+              3.3831026554107666
+            ],
+            [
+              0.5033348798751831,
+              0.869292140007019,
+              1.1461175680160522
+            ],
+            [
+              0.38077467679977417,
+              0.7055407762527466,
+              0.9660322070121765
+            ],
+            [
+              0.5054445266723633,
+              0.5987805128097534,
+              0.749416708946228
+            ],
+            [
+              2.310973644256592,
+              3.1150262355804443,
+              3.730543613433838
+            ],
+            [
+              1.3297011852264404,
+              1.946122169494629,
+              2.4479825496673584
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.010361597873270512,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.8270999999999997,
+        "ddc_path": "Saved/DDC/hdri\\small_hangar_01_4k_1024_1649c942df0656ab.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Industrial\\small_hangar_01_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.1087,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Industrial\\small_hangar_01_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 12.304618835449219,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          9.124610579072518,
+          8.26932637348798,
+          7.5882322348614775
+        ],
+        "irradiance_up": [
+          1.9072725772857666,
+          1.7263484001159668,
+          1.592545747756958
+        ],
+        "mean_luminance": 0.6686076521873474,
+        "median_luminance": 0.15470173954963684,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 85.77281951904297,
+        "sh9": {
+          "coeffs": [
+            [
+              2.574002981185913,
+              2.3327319622039795,
+              2.140599012374878
+            ],
+            [
+              0.4585825800895691,
+              0.4777306616306305,
+              0.5002110600471497
+            ],
+            [
+              1.089224934577942,
+              1.1817651987075806,
+              1.3529244661331177
+            ],
+            [
+              1.7675259113311768,
+              1.640119194984436,
+              1.5138177871704102
+            ],
+            [
+              0.5448598861694336,
+              0.6028411388397217,
+              0.6479923725128174
+            ],
+            [
+              0.34193775057792664,
+              0.35527950525283813,
+              0.3986125886440277
+            ],
+            [
+              1.0171892642974854,
+              1.0754423141479492,
+              1.1946440935134888
+            ],
+            [
+              0.4094642996788025,
+              0.5168744921684265,
+              0.6546382308006287
+            ],
+            [
+              1.377936840057373,
+              1.3133001327514648,
+              1.2130932807922363
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.03477514162659645,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.2997,
+        "ddc_path": "Saved/DDC/hdri\\cowboy_town_saloon_4k_1024_acf17dc04668d6f8.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Interiors\\cowboy_town_saloon_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.5836,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.5147413015365601,
+          0.8497417569160461,
+          -0.11393126845359802
+        ],
+        "energy_fraction": 0.009925620630383492,
+        "irradiance_rgb": [
+          0.19201330840587616,
+          0.08702769875526428,
+          0.01443838607519865
+        ],
+        "pixels_replaced": 41
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Interiors\\cowboy_town_saloon_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 17.689653396606445,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          12.460530099645183,
+          9.969421057623515,
+          9.826095718822302
+        ],
+        "irradiance_up": [
+          3.8686022758483887,
+          2.100715160369873,
+          1.1864001750946045
+        ],
+        "mean_luminance": 0.8346615433692932,
+        "median_luminance": 0.05327864736318588,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 1692.0667724609375,
+        "sh9": {
+          "coeffs": [
+            [
+              3.515047788619995,
+              2.81231951713562,
+              2.771888017654419
+            ],
+            [
+              1.3987329006195068,
+              0.5768247246742249,
+              0.06324994564056396
+            ],
+            [
+              1.9905518293380737,
+              2.0573506355285645,
+              2.3710334300994873
+            ],
+            [
+              1.5678950548171997,
+              2.1184425354003906,
+              2.853813648223877
+            ],
+            [
+              -0.8897725343704224,
+              -0.5082870721817017,
+              -0.3258082866668701
+            ],
+            [
+              0.3164163827896118,
+              0.1537504643201828,
+              0.041519034653902054
+            ],
+            [
+              -0.18872858583927155,
+              0.2344646006822586,
+              0.5142513513565063
+            ],
+            [
+              2.844482421875,
+              3.2235963344573975,
+              4.048949718475342
+            ],
+            [
+              1.6889736652374268,
+              2.153264045715332,
+              2.8143224716186523
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.010360819287598133,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.1342000000000003,
+        "ddc_path": "Saved/DDC/hdri\\glasshouse_interior_4k_1024_91b923449c609f24.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Interiors\\glasshouse_interior_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.4552,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Interiors\\glasshouse_interior_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 10.45641803741455,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          11.19240533986644,
+          10.40358317694827,
+          9.595093964989916
+        ],
+        "irradiance_up": [
+          2.7770447731018066,
+          2.4962058067321777,
+          2.221770763397217
+        ],
+        "mean_luminance": 0.8365898132324219,
+        "median_luminance": 0.46748578548431396,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 41.38968276977539,
+        "sh9": {
+          "coeffs": [
+            [
+              3.1573166847229004,
+              2.9347941875457764,
+              2.706723690032959
+            ],
+            [
+              0.4822539985179901,
+              0.48044735193252563,
+              0.4734806418418884
+            ],
+            [
+              0.25521722435951233,
+              0.12018875032663345,
+              -0.07507292181253433
+            ],
+            [
+              1.6680574417114258,
+              1.606755256652832,
+              1.454059362411499
+            ],
+            [
+              0.43890175223350525,
+              0.4220541715621948,
+              0.4008536636829376
+            ],
+            [
+              0.3966471254825592,
+              0.40572571754455566,
+              0.3927921652793884
+            ],
+            [
+              0.5038307905197144,
+              0.5614773035049438,
+              0.6575972437858582
+            ],
+            [
+              0.7430786490440369,
+              0.7128896117210388,
+              0.6526124477386475
+            ],
+            [
+              0.9084337949752808,
+              1.0657730102539062,
+              1.1622065305709839
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.014395477250218391,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.9486999999999997,
+        "ddc_path": "Saved/DDC/hdri\\metro_noord_4k_1024_ab408919fa01f830.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Interiors\\metro_noord_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.2591,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          -0.9529216885566711,
+          -0.10106995701789856,
+          -0.28587606549263
+        ],
+        "energy_fraction": 0.05967465788125992,
+        "irradiance_rgb": [
+          0.47794973850250244,
+          0.4805319905281067,
+          0.5846279859542847
+        ],
+        "pixels_replaced": 22
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Interiors\\metro_noord_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 16.613740921020508,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          10.814654492293673,
+          7.664002382615215,
+          5.38483393555289
+        ],
+        "irradiance_up": [
+          5.405673027038574,
+          3.352017402648926,
+          1.6350992918014526
+        ],
+        "mean_luminance": 0.6500892639160156,
+        "median_luminance": 0.0769377052783966,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 1124.035888671875,
+        "sh9": {
+          "coeffs": [
+            [
+              3.050755262374878,
+              2.161973476409912,
+              1.51903235912323
+            ],
+            [
+              2.1577539443969727,
+              1.2829965353012085,
+              0.5274373888969421
+            ],
+            [
+              -0.15741749107837677,
+              -0.3823554813861847,
+              -0.6740065813064575
+            ],
+            [
+              -0.3961053192615509,
+              -0.4614885449409485,
+              -0.5891056656837463
+            ],
+            [
+              0.4805614650249481,
+              0.3197142481803894,
+              0.18631809949874878
+            ],
+            [
+              1.1865134239196777,
+              0.7565767765045166,
+              0.4201640486717224
+            ],
+            [
+              -0.4974029064178467,
+              -0.13281235098838806,
+              0.2247765213251114
+            ],
+            [
+              0.5483788251876831,
+              0.48170849680900574,
+              0.45440179109573364
+            ],
+            [
+              -0.8640389442443848,
+              -0.21021755039691925,
+              0.4548998177051544
+            ]
+          ]
+        },
+        "sun_direction": [
+          -0.9529216885566711,
+          -0.10106995701789856,
+          -0.28587606549263
+        ],
+        "sun_energy_fraction": 0.06250405311584473,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.9831,
+        "ddc_path": "Saved/DDC/hdri\\relax_inn_seaview_suite_4k_1024_b1b6d35dfe4d3ce1.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Interiors\\relax_inn_seaview_suite_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.2687,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.21341882646083832,
+          0.7005687355995178,
+          -0.6809227466583252
+        ],
+        "energy_fraction": 0.016472553834319115,
+        "irradiance_rgb": [
+          0.28384876251220703,
+          0.1696145236492157,
+          0.04720480740070343
+        ],
+        "pixels_replaced": 39
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Interiors\\relax_inn_seaview_suite_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 13.981439590454102,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          10.49029683964997,
+          11.424870800017054,
+          11.541639060823215
+        ],
+        "irradiance_up": [
+          2.3950486183166504,
+          2.2933835983276367,
+          1.934451937675476
+        ],
+        "mean_luminance": 0.8940205574035645,
+        "median_luminance": 0.43141019344329834,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 605.6356201171875,
+        "sh9": {
+          "coeffs": [
+            [
+              2.9592556953430176,
+              3.2228939533233643,
+              3.255833625793457
+            ],
+            [
+              0.3733695447444916,
+              0.274430513381958,
+              0.09848597645759583
+            ],
+            [
+              1.413216233253479,
+              1.7749103307724,
+              2.1456503868103027
+            ],
+            [
+              1.7891521453857422,
+              2.4014976024627686,
+              2.852135181427002
+            ],
+            [
+              -0.025139467790722847,
+              -0.05343640595674515,
+              -0.06484845280647278
+            ],
+            [
+              -0.09035410732030869,
+              -0.08581234514713287,
+              -0.04972301423549652
+            ],
+            [
+              0.19577880203723907,
+              0.13731086254119873,
+              0.18344350159168243
+            ],
+            [
+              2.1363186836242676,
+              2.982332468032837,
+              3.6332592964172363
+            ],
+            [
+              1.3078153133392334,
+              1.8871155977249146,
+              2.3454554080963135
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.01687980815768242,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 3.1111,
+        "ddc_path": "Saved/DDC/hdri\\cobblestone_parish_road_4k_1024_c81c17630ab66476.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\cobblestone_parish_road_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.4951000000000003,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\cobblestone_parish_road_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 9.438800811767578,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          8.79924981108494,
+          8.413007101128326,
+          8.106069776409981
+        ],
+        "irradiance_up": [
+          4.254061222076416,
+          4.27970552444458,
+          4.369256496429443
+        ],
+        "mean_luminance": 0.6742557883262634,
+        "median_luminance": 0.24305784702301025,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 19.478002548217773,
+        "sh9": {
+          "coeffs": [
+            [
+              2.482220411300659,
+              2.3732635974884033,
+              2.2866780757904053
+            ],
+            [
+              1.7873238325119019,
+              1.8563523292541504,
+              1.9916495084762573
+            ],
+            [
+              0.8134686350822449,
+              0.8113166689872742,
+              0.8144718408584595
+            ],
+            [
+              0.5277242660522461,
+              0.551673173904419,
+              0.6072627305984497
+            ],
+            [
+              0.5993332862854004,
+              0.6262134909629822,
+              0.6795452833175659
+            ],
+            [
+              0.7162566781044006,
+              0.745551347732544,
+              0.7788456678390503
+            ],
+            [
+              -0.008666864596307278,
+              -0.055582642555236816,
+              -0.0697856917977333
+            ],
+            [
+              1.1892902851104736,
+              1.271852970123291,
+              1.4028537273406982
+            ],
+            [
+              -0.5199585556983948,
+              -0.6130598187446594,
+              -0.6697312593460083
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.011779085732996464,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.8124000000000002,
+        "ddc_path": "Saved/DDC/hdri\\german_town_street_4k_1024_ed0e6711a79aa5b1.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\german_town_street_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.1603,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.7654746174812317,
+          0.322407603263855,
+          0.5568679571151733
+        ],
+        "energy_fraction": 0.5319397449493408,
+        "irradiance_rgb": [
+          6.977044582366943,
+          6.022317409515381,
+          5.104599952697754
+        ],
+        "pixels_replaced": 127
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\german_town_street_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 20.245037078857422,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          11.717705765538154,
+          11.517350372867599,
+          11.77350420463556
+        ],
+        "irradiance_up": [
+          3.683777332305908,
+          3.7530713081359863,
+          4.139759063720703
+        ],
+        "mean_luminance": 0.9213815331459045,
+        "median_luminance": 0.24235980212688446,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 79506.6484375,
+        "sh9": {
+          "coeffs": [
+            [
+              3.3055009841918945,
+              3.2489819526672363,
+              3.3212413787841797
+            ],
+            [
+              1.6492023468017578,
+              1.669569492340088,
+              1.8646377325057983
+            ],
+            [
+              2.4229722023010254,
+              2.1784234046936035,
+              1.945158839225769
+            ],
+            [
+              3.0875494480133057,
+              2.7816879749298096,
+              2.4901647567749023
+            ],
+            [
+              2.2780745029449463,
+              2.0664467811584473,
+              1.8766534328460693
+            ],
+            [
+              1.8062890768051147,
+              1.643156886100769,
+              1.486595630645752
+            ],
+            [
+              -0.10159008949995041,
+              -0.08585375547409058,
+              -0.09785009175539017
+            ],
+            [
+              3.8615312576293945,
+              3.4405357837677,
+              3.0358684062957764
+            ],
+            [
+              2.2340145111083984,
+              1.9952540397644043,
+              1.7154239416122437
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.7654746174812317,
+          0.322407603263855,
+          0.5568679571151733
+        ],
+        "sun_energy_fraction": 0.5403941869735718,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.7609000000000004,
+        "ddc_path": "Saved/DDC/hdri\\little_paris_eiffel_tower_4k_1024_48c4f9634d396dad.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\little_paris_eiffel_tower_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.0745999999999998,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          0.789547324180603,
+          0.21610677242279053,
+          0.5743803977966309
+        ],
+        "energy_fraction": 0.8525298237800598,
+        "irradiance_rgb": [
+          14.049838066101074,
+          10.556541442871094,
+          5.690469264984131
+        ],
+        "pixels_replaced": 137
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\little_paris_eiffel_tower_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 26.106311798095703,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          15.854646278975217,
+          12.483156760133824,
+          7.520688471681384
+        ],
+        "irradiance_up": [
+          3.725346803665161,
+          3.091480255126953,
+          2.0977377891540527
+        ],
+        "mean_luminance": 1.0219041109085083,
+        "median_luminance": 0.029900236055254936,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 159354.40625,
+        "sh9": {
+          "coeffs": [
+            [
+              4.472509384155273,
+              3.521430492401123,
+              2.1215453147888184
+            ],
+            [
+              1.6878079175949097,
+              1.4158002138137817,
+              0.9745612740516663
+            ],
+            [
+              4.139888286590576,
+              3.1861836910247803,
+              1.8049932718276978
+            ],
+            [
+              5.7209978103637695,
+              4.414375305175781,
+              2.502903699874878
+            ],
+            [
+              2.870966672897339,
+              2.222595691680908,
+              1.26352858543396
+            ],
+            [
+              2.070305824279785,
+              1.6130353212356567,
+              0.9387456774711609
+            ],
+            [
+              -0.1308615356683731,
+              -0.14240777492523193,
+              -0.15988847613334656
+            ],
+            [
+              7.452064514160156,
+              5.724547863006592,
+              3.2460687160491943
+            ],
+            [
+              4.656671047210693,
+              3.5274152755737305,
+              1.9096823930740356
+            ]
+          ]
+        },
+        "sun_direction": [
+          0.789547324180603,
+          0.21610677242279053,
+          0.5743803977966309
+        ],
+        "sun_energy_fraction": 0.857657790184021,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.7304999999999997,
+        "ddc_path": "Saved/DDC/hdri\\modern_evening_street_4k_1024_5bf40c7e9330b574.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\modern_evening_street_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.0765,
+        "width": 1024
+      },
+      "extracted_sun": {
+        "cone_deg": 3.0,
+        "direction": [
+          -0.10612168163061142,
+          0.4578132927417755,
+          0.8826919794082642
+        ],
+        "energy_fraction": 0.05018910393118858,
+        "irradiance_rgb": [
+          0.36264076828956604,
+          0.25302374362945557,
+          0.10437963157892227
+        ],
+        "pixels_replaced": 40
+      },
+      "file": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\modern_evening_street_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 18.756343841552734,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          3.881809695673717,
+          5.396802717134309,
+          8.405033600222133
+        ],
+        "irradiance_up": [
+          1.904234528541565,
+          2.808957815170288,
+          4.750260353088379
+        ],
+        "mean_luminance": 0.4211161136627197,
+        "median_luminance": 0.20302383601665497,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 5307.291015625,
+        "sh9": {
+          "coeffs": [
+            [
+              1.0950373411178589,
+              1.5224087238311768,
+              2.37101411819458
+            ],
+            [
+              0.730686604976654,
+              1.0853203535079956,
+              1.9020822048187256
+            ],
+            [
+              0.4153057336807251,
+              0.4305410087108612,
+              0.523014485836029
+            ],
+            [
+              -0.1013883650302887,
+              -0.14357197284698486,
+              -0.241779163479805
+            ],
+            [
+              -0.11126968264579773,
+              -0.16853898763656616,
+              -0.2833426296710968
+            ],
+            [
+              0.4156491160392761,
+              0.4754857122898102,
+              0.6590076684951782
+            ],
+            [
+              -0.22216932475566864,
+              -0.4533517360687256,
+              -0.9176806807518005
+            ],
+            [
+              0.1296108216047287,
+              0.17871136963367462,
+              0.27905675768852234
+            ],
+            [
+              -0.30537107586860657,
+              -0.5519733428955078,
+              -1.1076557636260986
+            ]
+          ]
+        },
+        "sun_direction": [
+          -0.10612168163061142,
+          0.4578132927417755,
+          0.8826919794082642
+        ],
+        "sun_energy_fraction": 0.050424329936504364,
+        "width": 1024
+      }
+    },
+    {
+      "ddc_load": {
+        "ddc_hit": true,
+        "ddc_io_ms": 2.7475,
+        "ddc_path": "Saved/DDC/hdri\\pergola_walkway_4k_1024_baffe4b390ba4865.rdehdri",
+        "downsample_energy_rel_error": 0.0,
+        "downsample_ms": 0.0,
+        "height": 512,
+        "nonfinite_or_negative_samples": 0,
+        "read_decode_ms": 0.0,
+        "source_height": 2048,
+        "source_path": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\pergola_walkway_4k.exr",
+        "source_width": 4096,
+        "total_ms": 3.0131,
+        "width": 1024
+      },
+      "extracted_sun": null,
+      "file": "D:\\materiale-per-engine\\HDRIs\\Streets & Town\\pergola_walkway_4k.exr",
+      "stats_1024": {
+        "dynamic_range_stops": 10.12458324432373,
+        "height": 512,
+        "integrated_radiance_rgb": [
+          8.829476898259422,
+          8.648881588187209,
+          7.34753438982395
+        ],
+        "irradiance_up": [
+          1.5739872455596924,
+          1.8007701635360718,
+          1.6652464866638184
+        ],
+        "mean_luminance": 0.6838334798812866,
+        "median_luminance": 0.29976019263267517,
+        "nonfinite_or_negative_samples": 0,
+        "peak_luminance": 30.75924301147461,
+        "sh9": {
+          "coeffs": [
+            [
+              2.4907474517822266,
+              2.439802408218384,
+              2.072699546813965
+            ],
+            [
+              -0.8770778179168701,
+              -0.6415045261383057,
+              -0.4460444152355194
+            ],
+            [
+              -0.8562369346618652,
+              -0.8140761852264404,
+              -0.6659408211708069
+            ],
+            [
+              0.5839223861694336,
+              0.5749039053916931,
+              0.5202217102050781
+            ],
+            [
+              -0.5425697565078735,
+              -0.45080330967903137,
+              -0.33886924386024475
+            ],
+            [
+              1.236761212348938,
+              1.1073987483978271,
+              0.9571560025215149
+            ],
+            [
+              -0.6212756037712097,
+              -0.6547911167144775,
+              -0.6390188336372375
+            ],
+            [
+              -0.029421532526612282,
+              0.000728660321328789,
+              0.06211774796247482
+            ],
+            [
+              -0.2569930851459503,
+              -0.3095782995223999,
+              -0.29489463567733765
+            ]
+          ]
+        },
+        "sun_direction": null,
+        "sun_energy_fraction": 0.0038136106450110674,
+        "width": 1024
+      }
+    }
+  ],
+  "verified_hdri_count": 18
+}

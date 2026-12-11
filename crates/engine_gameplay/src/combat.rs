@@ -128,7 +128,9 @@ impl DamagePipeline {
 
         let final_damage = dmg.max(0.0);
         target_attrs.modify_base(&self.target_health_attribute, -final_damage);
-        let remaining_hp = target_attrs.get(&self.target_health_attribute).unwrap_or(1.0);
+        let remaining_hp = target_attrs
+            .get(&self.target_health_attribute)
+            .unwrap_or(1.0);
 
         DamageResult {
             final_damage,
@@ -256,7 +258,11 @@ pub struct TurnBasedCombatEncounter {
 
 impl TurnBasedCombatEncounter {
     pub fn start(mut participants: Vec<TurnParticipant>) -> Self {
-        participants.sort_by(|a, b| b.initiative.cmp(&a.initiative).then(a.entity_id.cmp(&b.entity_id)));
+        participants.sort_by(|a, b| {
+            b.initiative
+                .cmp(&a.initiative)
+                .then(a.entity_id.cmp(&b.entity_id))
+        });
         Self {
             round: 1,
             turn_index: 0,
@@ -355,7 +361,10 @@ mod tests {
 
         assert_eq!(runner.tick(0.15), AttackPhase::HitWindow);
         let hit1 = runner.try_register_hit(1, 2).expect("first hit in window");
-        assert!(runner.try_register_hit(1, 2).is_none(), "duplicate hit must be rejected");
+        assert!(
+            runner.try_register_hit(1, 2).is_none(),
+            "duplicate hit must be rejected"
+        );
 
         let pipeline = DamagePipeline::default();
         let res = pipeline.evaluate_and_apply(&hit1, &reg, &target_tags, &mut target_attrs);

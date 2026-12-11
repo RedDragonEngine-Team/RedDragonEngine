@@ -7,7 +7,12 @@ use glam::{Vec2, Vec3};
 
 /// Build a 3D mesh by extruding any 2D polygon footprint (convex or concave) vertically from `base_y`
 /// to `base_y + height`. Delegates directly to `parametric::extrude_profile_with_holes` (`earcutr`).
-pub fn extrude_polygon(name: impl Into<String>, footprint_xz: &[[f32; 2]], base_y: f32, height: f32) -> MeshData {
+pub fn extrude_polygon(
+    name: impl Into<String>,
+    footprint_xz: &[[f32; 2]],
+    base_y: f32,
+    height: f32,
+) -> MeshData {
     crate::parametric::extrude_profile_with_holes(name, footprint_xz, &[], base_y, height)
 }
 
@@ -30,15 +35,30 @@ pub fn blockout_stairs(width: f32, height: f32, depth: f32, steps: u32) -> MeshD
 
         let cube_verts = [
             // Front
-            ([0.0, 0.0, -1.0], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]]),
+            (
+                [0.0, 0.0, -1.0],
+                [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]],
+            ),
             // Top
-            ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]),
+            (
+                [0.0, 1.0, 0.0],
+                [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
+            ),
             // Left
-            ([-1.0, 0.0, 0.0], [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]]),
+            (
+                [-1.0, 0.0, 0.0],
+                [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]],
+            ),
             // Right
-            ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]),
+            (
+                [1.0, 0.0, 0.0],
+                [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]],
+            ),
             // Back
-            ([0.0, 0.0, 1.0], [[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]]),
+            (
+                [0.0, 0.0, 1.0],
+                [[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]],
+            ),
         ];
         for (normal, quad) in cube_verts {
             let base = vertices.len() as u32;
@@ -109,7 +129,11 @@ pub fn round_mesh_vertices(mesh: &mut MeshData, iterations: u32, strength: f32) 
         }
     }
     for _ in 0..iterations {
-        let prev: Vec<Vec3> = mesh.vertices.iter().map(|v| Vec3::from_array(v.position)).collect();
+        let prev: Vec<Vec3> = mesh
+            .vertices
+            .iter()
+            .map(|v| Vec3::from_array(v.position))
+            .collect();
         for i in 0..vcount {
             if neighbors[i].is_empty() {
                 continue;

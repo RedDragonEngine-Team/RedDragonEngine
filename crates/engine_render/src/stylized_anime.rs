@@ -299,13 +299,25 @@ mod tests {
         assert!(leather.effective_outline_px(5.0) > leather.effective_outline_px(55.0));
 
         let mut fx = ImpactFrameController::default();
-        fx.trigger(ImpactFrameMode::HighContrastMono, 0.06, 0.95, [0.7, 0.1, 1.0], false);
+        fx.trigger(
+            ImpactFrameMode::HighContrastMono,
+            0.06,
+            0.95,
+            [0.7, 0.1, 1.0],
+            false,
+        );
         assert_eq!(fx.mode, ImpactFrameMode::HighContrastMono);
         fx.tick(0.08);
         assert_eq!(fx.mode, ImpactFrameMode::None);
 
         // Accessibility mode suppresses strobe impact frames while preserving mild readable speed lines
-        fx.trigger(ImpactFrameMode::InvertedSilhouette, 0.08, 1.0, [1.0, 0.2, 0.8], true);
+        fx.trigger(
+            ImpactFrameMode::InvertedSilhouette,
+            0.08,
+            1.0,
+            [1.0, 0.2, 0.8],
+            true,
+        );
         assert_eq!(fx.mode, ImpactFrameMode::None);
         assert!(fx.speed_lines <= 0.35);
 

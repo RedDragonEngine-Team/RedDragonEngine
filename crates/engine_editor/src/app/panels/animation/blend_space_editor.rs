@@ -31,7 +31,9 @@ pub struct BlendSpaceAsset {
     pub samples: Vec<BlendSpaceSample>,
 }
 
-fn default_sk() -> String { "SK_Mannequin_UE5".into() }
+fn default_sk() -> String {
+    "SK_Mannequin_UE5".into()
+}
 
 impl Default for BlendSpaceAsset {
     fn default() -> Self {
@@ -46,11 +48,36 @@ impl Default for BlendSpaceAsset {
             axis_y_min: 0.0,
             axis_y_max: 600.0,
             samples: vec![
-                BlendSpaceSample { clip_name: "AS_MM_Idle".into(), x: 0.0, y: 0.0, play_rate: 1.0 },
-                BlendSpaceSample { clip_name: "AS_MM_Walk_Fwd".into(), x: 0.0, y: 180.0, play_rate: 1.0 },
-                BlendSpaceSample { clip_name: "AS_MM_Run_Fwd".into(), x: 0.0, y: 520.0, play_rate: 1.0 },
-                BlendSpaceSample { clip_name: "AS_MM_Walk_Fwd".into(), x: -90.0, y: 180.0, play_rate: 1.0 },
-                BlendSpaceSample { clip_name: "AS_MM_Walk_Fwd".into(), x: 90.0, y: 180.0, play_rate: 1.0 },
+                BlendSpaceSample {
+                    clip_name: "AS_MM_Idle".into(),
+                    x: 0.0,
+                    y: 0.0,
+                    play_rate: 1.0,
+                },
+                BlendSpaceSample {
+                    clip_name: "AS_MM_Walk_Fwd".into(),
+                    x: 0.0,
+                    y: 180.0,
+                    play_rate: 1.0,
+                },
+                BlendSpaceSample {
+                    clip_name: "AS_MM_Run_Fwd".into(),
+                    x: 0.0,
+                    y: 520.0,
+                    play_rate: 1.0,
+                },
+                BlendSpaceSample {
+                    clip_name: "AS_MM_Walk_Fwd".into(),
+                    x: -90.0,
+                    y: 180.0,
+                    play_rate: 1.0,
+                },
+                BlendSpaceSample {
+                    clip_name: "AS_MM_Walk_Fwd".into(),
+                    x: 90.0,
+                    y: 180.0,
+                    play_rate: 1.0,
+                },
             ],
         }
     }
@@ -70,7 +97,10 @@ pub fn draw_blend_space_workspace(
     let mut toast: Option<String> = None;
 
     ui.horizontal_wrapped(|ui| {
-        if ui.add(egui::Button::new("💾 Save Blend Space").fill(theme::UE5_ACCENT)).clicked() {
+        if ui
+            .add(egui::Button::new("💾 Save Blend Space").fill(theme::UE5_ACCENT))
+            .clicked()
+        {
             if let Some(p) = bs_path {
                 if let Ok(json) = serde_json::to_string_pretty(bs) {
                     let _ = std::fs::write(p, json);
@@ -90,7 +120,11 @@ pub fn draw_blend_space_workspace(
                 }
             });
         if ui.button("+ Add Sample").clicked() {
-            let clip = sk.animations.first().map(|a| a.name.clone()).unwrap_or_else(|| "AS_MM_Walk_Fwd".into());
+            let clip = sk
+                .animations
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| "AS_MM_Walk_Fwd".into());
             bs.samples.push(BlendSpaceSample {
                 clip_name: clip,
                 x: *preview_x,
@@ -115,36 +149,78 @@ pub fn draw_blend_space_workspace(
     ui.horizontal_top(|ui| {
         // LEFT: 3D Preview Viewport
         ui.vertical(|ui| {
-            let (vp_rect, _) = ui.allocate_exact_size(Vec2::new(left_w, (total_h - 10.0).max(260.0)), Sense::hover());
+            let (vp_rect, _) = ui.allocate_exact_size(
+                Vec2::new(left_w, (total_h - 10.0).max(260.0)),
+                Sense::hover(),
+            );
             draw_skeletal_preview_viewport(ui, vp_rect, sk, preview, &bs.name);
         });
 
         ui.add_space(6.0);
 
         // CENTER: Interactive 2D Blend Space Grid
-        let (grid_rect, resp) = ui.allocate_exact_size(Vec2::new(center_w, (total_h - 10.0).max(260.0)), Sense::click_and_drag());
+        let (grid_rect, resp) = ui.allocate_exact_size(
+            Vec2::new(center_w, (total_h - 10.0).max(260.0)),
+            Sense::click_and_drag(),
+        );
         let p = ui.painter_at(grid_rect);
-        p.rect_filled(grid_rect, Rounding::same(4.0), Color32::from_rgb(20, 23, 28));
-        p.rect_stroke(grid_rect, Rounding::same(4.0), Stroke::new(1.0_f32, Color32::from_rgb(66, 72, 82)));
+        p.rect_filled(
+            grid_rect,
+            Rounding::same(4.0),
+            Color32::from_rgb(20, 23, 28),
+        );
+        p.rect_stroke(
+            grid_rect,
+            Rounding::same(4.0),
+            Stroke::new(1.0_f32, Color32::from_rgb(66, 72, 82)),
+        );
 
         let pad = 28.0;
-        let inner = Rect::from_min_max(grid_rect.min + Vec2::splat(pad), grid_rect.max - Vec2::splat(pad));
+        let inner = Rect::from_min_max(
+            grid_rect.min + Vec2::splat(pad),
+            grid_rect.max - Vec2::splat(pad),
+        );
         for i in 0..=4 {
             let f = i as f32 / 4.0;
             let gx = inner.left() + f * inner.width();
             let gy = inner.top() + f * inner.height();
-            p.line_segment([Pos2::new(gx, inner.top()), Pos2::new(gx, inner.bottom())], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(70, 76, 86, 120)));
-            p.line_segment([Pos2::new(inner.left(), gy), Pos2::new(inner.right(), gy)], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(70, 76, 86, 120)));
+            p.line_segment(
+                [Pos2::new(gx, inner.top()), Pos2::new(gx, inner.bottom())],
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(70, 76, 86, 120)),
+            );
+            p.line_segment(
+                [Pos2::new(inner.left(), gy), Pos2::new(inner.right(), gy)],
+                Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(70, 76, 86, 120)),
+            );
         }
-        p.text(Pos2::new(inner.center().x, grid_rect.bottom() - 10.0), Align2::CENTER_CENTER, &bs.axis_x_name, FontId::proportional(10.5), Color32::from_gray(200));
-        p.text(Pos2::new(grid_rect.left() + 8.0, grid_rect.top() + 10.0), Align2::LEFT_CENTER, &bs.axis_y_name, FontId::proportional(10.5), Color32::from_gray(200));
+        p.text(
+            Pos2::new(inner.center().x, grid_rect.bottom() - 10.0),
+            Align2::CENTER_CENTER,
+            &bs.axis_x_name,
+            FontId::proportional(10.5),
+            Color32::from_gray(200),
+        );
+        p.text(
+            Pos2::new(grid_rect.left() + 8.0, grid_rect.top() + 10.0),
+            Align2::LEFT_CENTER,
+            &bs.axis_y_name,
+            FontId::proportional(10.5),
+            Color32::from_gray(200),
+        );
 
         let x_span = (bs.axis_x_max - bs.axis_x_min).max(1.0);
         let y_span = (bs.axis_y_max - bs.axis_y_min).max(1.0);
         let to_screen = |vx: f32, vy: f32| -> Pos2 {
             let nx = ((vx - bs.axis_x_min) / x_span).clamp(0.0, 1.0);
-            let ny = if bs.is_2d { ((vy - bs.axis_y_min) / y_span).clamp(0.0, 1.0) } else { 0.5 };
-            Pos2::new(inner.left() + nx * inner.width(), inner.bottom() - ny * inner.height())
+            let ny = if bs.is_2d {
+                ((vy - bs.axis_y_min) / y_span).clamp(0.0, 1.0)
+            } else {
+                0.5
+            };
+            Pos2::new(
+                inner.left() + nx * inner.width(),
+                inner.bottom() - ny * inner.height(),
+            )
         };
 
         if resp.clicked() || resp.dragged() {
@@ -162,18 +238,49 @@ pub fn draw_blend_space_workspace(
         for (idx, s) in bs.samples.iter().enumerate() {
             let sp = to_screen(s.x, s.y);
             let is_sel = *selected_sample == Some(idx);
-            p.circle_filled(sp, if is_sel { 7.5 } else { 5.5 }, if is_sel { Color32::from_rgb(245, 198, 66) } else { Color32::from_rgb(86, 188, 232) });
-            p.text(sp + Vec2::new(8.0, -6.0), Align2::LEFT_CENTER, &s.clip_name, FontId::proportional(10.0), Color32::WHITE);
-            if ui.interact(Rect::from_center_size(sp, Vec2::splat(16.0)), ui.id().with(("bs_pt", idx)), Sense::click()).clicked() {
+            p.circle_filled(
+                sp,
+                if is_sel { 7.5 } else { 5.5 },
+                if is_sel {
+                    Color32::from_rgb(245, 198, 66)
+                } else {
+                    Color32::from_rgb(86, 188, 232)
+                },
+            );
+            p.text(
+                sp + Vec2::new(8.0, -6.0),
+                Align2::LEFT_CENTER,
+                &s.clip_name,
+                FontId::proportional(10.0),
+                Color32::WHITE,
+            );
+            if ui
+                .interact(
+                    Rect::from_center_size(sp, Vec2::splat(16.0)),
+                    ui.id().with(("bs_pt", idx)),
+                    Sense::click(),
+                )
+                .clicked()
+            {
                 *selected_sample = Some(idx);
             }
         }
 
         // Preview crosshair
         let pp = to_screen(*preview_x, *preview_y);
-        p.circle_stroke(pp, 9.0, Stroke::new(2.0_f32, Color32::from_rgb(92, 235, 132)));
-        p.line_segment([pp - Vec2::new(12.0, 0.0), pp + Vec2::new(12.0, 0.0)], Stroke::new(1.5_f32, Color32::from_rgb(92, 235, 132)));
-        p.line_segment([pp - Vec2::new(0.0, 12.0), pp + Vec2::new(0.0, 12.0)], Stroke::new(1.5_f32, Color32::from_rgb(92, 235, 132)));
+        p.circle_stroke(
+            pp,
+            9.0,
+            Stroke::new(2.0_f32, Color32::from_rgb(92, 235, 132)),
+        );
+        p.line_segment(
+            [pp - Vec2::new(12.0, 0.0), pp + Vec2::new(12.0, 0.0)],
+            Stroke::new(1.5_f32, Color32::from_rgb(92, 235, 132)),
+        );
+        p.line_segment(
+            [pp - Vec2::new(0.0, 12.0), pp + Vec2::new(0.0, 12.0)],
+            Stroke::new(1.5_f32, Color32::from_rgb(92, 235, 132)),
+        );
 
         ui.add_space(6.0);
 
@@ -188,7 +295,10 @@ pub fn draw_blend_space_workspace(
                 ui.set_min_height((total_h - 16.0).max(260.0));
                 ui.strong("🎯 Sample Details");
                 ui.separator();
-                ui.small(format!("Preview X: {:.1}  ·  Y: {:.1}", *preview_x, *preview_y));
+                ui.small(format!(
+                    "Preview X: {:.1}  ·  Y: {:.1}",
+                    *preview_x, *preview_y
+                ));
                 if let Some(si) = *selected_sample {
                     if let Some(sample) = bs.samples.get_mut(si) {
                         egui::ComboBox::from_id_salt("bs_sample_clip")
@@ -196,12 +306,22 @@ pub fn draw_blend_space_workspace(
                             .selected_text(&sample.clip_name)
                             .show_ui(ui, |ui| {
                                 for a in &sk.animations {
-                                    ui.selectable_value(&mut sample.clip_name, a.name.clone(), &a.name);
+                                    ui.selectable_value(
+                                        &mut sample.clip_name,
+                                        a.name.clone(),
+                                        &a.name,
+                                    );
                                 }
                             });
-                        ui.add(egui::Slider::new(&mut sample.x, bs.axis_x_min..=bs.axis_x_max).text("Axis X"));
+                        ui.add(
+                            egui::Slider::new(&mut sample.x, bs.axis_x_min..=bs.axis_x_max)
+                                .text("Axis X"),
+                        );
                         if bs.is_2d {
-                            ui.add(egui::Slider::new(&mut sample.y, bs.axis_y_min..=bs.axis_y_max).text("Axis Y"));
+                            ui.add(
+                                egui::Slider::new(&mut sample.y, bs.axis_y_min..=bs.axis_y_max)
+                                    .text("Axis Y"),
+                            );
                         }
                         ui.add(egui::Slider::new(&mut sample.play_rate, 0.25..=3.0).text("Rate"));
                         if ui.small_button("🗑 Remove Sample").clicked() {

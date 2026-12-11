@@ -74,7 +74,8 @@ pub fn run_rust_blueprint_benchmark() {
     let t_vm = Instant::now();
     let mut ops_total = 0usize;
     for _ in 0..50_000 {
-        let r1 = IrVm::execute_fn(&inv, "use_selected_item", &[("maybe_item", herb.clone())]).unwrap();
+        let r1 =
+            IrVm::execute_fn(&inv, "use_selected_item", &[("maybe_item", herb.clone())]).unwrap();
         let r2 = IrVm::execute_fn(&ctrl, "compute_effective_speed", &[]).unwrap();
         ops_total += r1.ops_executed + r2.ops_executed;
     }

@@ -32,12 +32,18 @@ impl UrbanSurfaceMaterials {
     pub fn from_config(config: &serde_json::Value, project: &Path) -> Option<Self> {
         let mut materials: Self =
             serde_json::from_value(config["surface_materials"].clone()).ok()?;
-        if materials.windows.is_empty() { return None; }
+        if materials.windows.is_empty() {
+            return None;
+        }
         if let Some(file) = config["surface_materials"]["traffic_signage_catalog"].as_str() {
             #[derive(Deserialize)]
-            struct Catalog { tiles: std::collections::HashMap<String, serde_json::Value> }
-            if let Some(catalog) = std::fs::read(project.join(file)).ok()
-                .and_then(|bytes| serde_json::from_slice::<Catalog>(&bytes).ok()) {
+            struct Catalog {
+                tiles: std::collections::HashMap<String, serde_json::Value>,
+            }
+            if let Some(catalog) = std::fs::read(project.join(file))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Catalog>(&bytes).ok())
+            {
                 materials.signage_tiles = std::sync::Arc::new(catalog.tiles);
             }
         }
@@ -102,9 +108,16 @@ impl<'a> CommercialSurfaces<'a> {
         };
         Self {
             materials,
-            finishes: materials.finishes.iter().map(|(role, name)| {
-                (role.clone(), material_mesh(&format!("urban_finish_{role}"), name))
-            }).collect(),
+            finishes: materials
+                .finishes
+                .iter()
+                .map(|(role, name)| {
+                    (
+                        role.clone(),
+                        material_mesh(&format!("urban_finish_{role}"), name),
+                    )
+                })
+                .collect(),
             signs: new_mesh("urban_shop_signs", &materials.sign_atlas),
             entrances: new_mesh("urban_entrances", &materials.entrance_atlas),
             shutters: new_mesh("urban_shop_shutters", &materials.shutter_atlas),
@@ -204,8 +217,12 @@ impl<'a> CommercialSurfaces<'a> {
             0 | 6 => "threshold_dark_stone",
             _ => "threshold_ceramic",
         };
-        self.finish_box(threshold, center - Vec3::Y * 1.24 + rotation * Vec3::Z * 0.18,
-            Vec3::new(0.7, 0.045, 0.19), rotation);
+        self.finish_box(
+            threshold,
+            center - Vec3::Y * 1.24 + rotation * Vec3::Z * 0.18,
+            Vec3::new(0.7, 0.045, 0.19),
+            rotation,
+        );
         atlas_quad(
             &mut self.entrances,
             center + rotation * Vec3::Z * 0.10,
@@ -221,7 +238,9 @@ impl<'a> CommercialSurfaces<'a> {
     }
 
     pub fn finish_box(&mut self, role: &str, center: Vec3, half: Vec3, rotation: Quat) -> bool {
-        let Some(mesh) = self.finish(role) else { return false; };
+        let Some(mesh) = self.finish(role) else {
+            return false;
+        };
         crate::urban_tile_importer::append_surface_box(mesh, center, half, rotation, [1.; 4]);
         true
     }

@@ -112,7 +112,10 @@ impl Default for DockLayoutState {
 
 impl DockLayoutState {
     pub fn zone(&self, panel: DockPanelId) -> DockZone {
-        self.zones.get(&panel).copied().unwrap_or_else(|| panel.default_zone())
+        self.zones
+            .get(&panel)
+            .copied()
+            .unwrap_or_else(|| panel.default_zone())
     }
 
     pub fn set_zone(&mut self, panel: DockPanelId, zone: DockZone) {
@@ -218,12 +221,16 @@ pub fn draw_ue5_dock_tab_header(
                 if grip_resp.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
                 }
-                if grip_resp.drag_started() || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5) {
+                if grip_resp.drag_started()
+                    || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5)
+                {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     act.start_drag = true;
                 }
                 grip_resp
-                    .on_hover_text("Trascina per staccare/agganciare • Click destro per opzioni Dock/Sidebar")
+                    .on_hover_text(
+                        "Trascina per staccare/agganciare • Click destro per opzioni Dock/Sidebar",
+                    )
                     .context_menu(|ui| {
                         ui.label(egui::RichText::new(format!("⚓ {}", title)).strong());
                         ui.separator();
@@ -261,7 +268,10 @@ pub fn draw_ue5_dock_tab_header(
                         }
                         ui.separator();
                         if ui
-                            .button(egui::RichText::new("✕ Nascondi Pannello").color(Color32::from_rgb(235, 96, 96)))
+                            .button(
+                                egui::RichText::new("✕ Nascondi Pannello")
+                                    .color(Color32::from_rgb(235, 96, 96)),
+                            )
                             .clicked()
                         {
                             act.hide_panel = true;
@@ -273,8 +283,12 @@ pub fn draw_ue5_dock_tab_header(
                     ui.spacing_mut().item_spacing.x = 3.0;
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED))
-                                .frame(false),
+                            egui::Button::new(
+                                egui::RichText::new("×")
+                                    .size(12.0)
+                                    .color(theme::UE5_TEXT_MUTED),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Nascondi pannello")
                         .clicked()
@@ -283,8 +297,12 @@ pub fn draw_ue5_dock_tab_header(
                     }
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new("OS").size(9.5).color(theme::UE5_TEXT_MUTED))
-                                .frame(false),
+                            egui::Button::new(
+                                egui::RichText::new("OS")
+                                    .size(9.5)
+                                    .color(theme::UE5_TEXT_MUTED),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Stacca in finestra nativa Windows OS")
                         .clicked()
@@ -294,11 +312,13 @@ pub fn draw_ue5_dock_tab_header(
                     let float_lbl = if is_floating { "Dock" } else { "Float" };
                     if ui
                         .add(
-                            egui::Button::new(
-                                egui::RichText::new(float_lbl)
-                                    .size(9.5)
-                                    .color(if is_floating { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED }),
-                            )
+                            egui::Button::new(egui::RichText::new(float_lbl).size(9.5).color(
+                                if is_floating {
+                                    theme::UE5_ACCENT
+                                } else {
+                                    theme::UE5_TEXT_MUTED
+                                },
+                            ))
                             .frame(false),
                         )
                         .on_hover_text(if is_floating {
@@ -317,11 +337,13 @@ pub fn draw_ue5_dock_tab_header(
                     let pin_lbl = if is_sidebar { "Restore" } else { "Pin" };
                     if ui
                         .add(
-                            egui::Button::new(
-                                egui::RichText::new(pin_lbl)
-                                    .size(9.5)
-                                    .color(if is_sidebar { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED }),
-                            )
+                            egui::Button::new(egui::RichText::new(pin_lbl).size(9.5).color(
+                                if is_sidebar {
+                                    theme::UE5_ACCENT
+                                } else {
+                                    theme::UE5_TEXT_MUTED
+                                },
+                            ))
                             .frame(false),
                         )
                         .on_hover_text(if is_sidebar {
@@ -366,7 +388,8 @@ pub fn draw_draggable_h_splitter(ui: &mut Ui, id_salt: &str, ratio: &mut f32, to
         Color32::from_rgb(95, 102, 116)
     };
     for dx in [-10.0_f32, 0.0, 10.0] {
-        ui.painter().circle_filled(Pos2::new(c.x + dx, c.y), 1.3, dot_col);
+        ui.painter()
+            .circle_filled(Pos2::new(c.x + dx, c.y), 1.3, dot_col);
     }
     let _ = id_salt;
 }
@@ -383,7 +406,11 @@ pub fn draw_ue5_sidebar_rail(
     if pinned.is_empty() {
         return;
     }
-    let id = if is_left { "ue5_left_sidebar_rail" } else { "ue5_right_sidebar_rail" };
+    let id = if is_left {
+        "ue5_left_sidebar_rail"
+    } else {
+        "ue5_right_sidebar_rail"
+    };
     let panel = if is_left {
         egui::SidePanel::left(id)
     } else {
@@ -403,7 +430,8 @@ pub fn draw_ue5_sidebar_rail(
                 ui.spacing_mut().item_spacing.y = 6.0;
                 for &pid in pinned {
                     let is_open = *active_drawer == Some(pid);
-                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(22.0, 74.0), Sense::click());
+                    let (rect, resp) =
+                        ui.allocate_exact_size(Vec2::new(22.0, 74.0), Sense::click());
                     let bg = if is_open {
                         Color32::from_rgb(36, 62, 104)
                     } else if resp.hovered() {
@@ -415,12 +443,26 @@ pub fn draw_ue5_sidebar_rail(
                     ui.painter().rect_stroke(
                         rect,
                         Rounding::same(4.0),
-                        Stroke::new(1.0_f32, if is_open { theme::UE5_ACCENT } else { theme::UE5_BORDER }),
+                        Stroke::new(
+                            1.0_f32,
+                            if is_open {
+                                theme::UE5_ACCENT
+                            } else {
+                                theme::UE5_BORDER
+                            },
+                        ),
                     );
                     // Side accent indicator stripe
-                    let stripe_x = if is_left { rect.left() + 1.0 } else { rect.right() - 3.0 };
+                    let stripe_x = if is_left {
+                        rect.left() + 1.0
+                    } else {
+                        rect.right() - 3.0
+                    };
                     ui.painter().rect_filled(
-                        Rect::from_min_size(Pos2::new(stripe_x, rect.top() + 5.0), Vec2::new(2.0, rect.height() - 10.0)),
+                        Rect::from_min_size(
+                            Pos2::new(stripe_x, rect.top() + 5.0),
+                            Vec2::new(2.0, rect.height() - 10.0),
+                        ),
                         1.0,
                         pid.accent(),
                     );
@@ -428,14 +470,22 @@ pub fn draw_ue5_sidebar_rail(
                     let tag = pid.short_tag();
                     let chars: Vec<char> = tag.chars().collect();
                     let step = 13.0_f32;
-                    let start_y = rect.center().y - (chars.len().saturating_sub(1) as f32 * step) * 0.5;
+                    let start_y =
+                        rect.center().y - (chars.len().saturating_sub(1) as f32 * step) * 0.5;
                     for (idx, ch) in chars.iter().enumerate() {
                         ui.painter().text(
-                            Pos2::new(rect.center().x + if is_left { 1.0 } else { -1.0 }, start_y + idx as f32 * step),
+                            Pos2::new(
+                                rect.center().x + if is_left { 1.0 } else { -1.0 },
+                                start_y + idx as f32 * step,
+                            ),
                             Align2::CENTER_CENTER,
                             ch.to_string(),
                             FontId::proportional(10.5),
-                            if is_open { Color32::WHITE } else { Color32::from_rgb(200, 206, 218) },
+                            if is_open {
+                                Color32::WHITE
+                            } else {
+                                Color32::from_rgb(200, 206, 218)
+                            },
                         );
                     }
                     if resp.clicked() {
@@ -445,17 +495,20 @@ pub fn draw_ue5_sidebar_rail(
                             *active_drawer = Some(pid);
                         }
                     }
-                    resp.on_hover_text(format!("{} (Click: Apri/Chiudi Drawer • Tasto destro: Ripristina)", pid.label()))
-                        .context_menu(|ui| {
-                            if ui.button("⚓ Ripristina nel Layout Fisso").clicked() {
-                                dock_layout.set_zone(pid, pid.default_zone());
-                                ui.close_menu();
-                            }
-                            if ui.button("🗗 Apri come Finestra Mobile (Float)").clicked() {
-                                dock_layout.set_zone(pid, DockZone::Floating);
-                                ui.close_menu();
-                            }
-                        });
+                    resp.on_hover_text(format!(
+                        "{} (Click: Apri/Chiudi Drawer • Tasto destro: Ripristina)",
+                        pid.label()
+                    ))
+                    .context_menu(|ui| {
+                        if ui.button("⚓ Ripristina nel Layout Fisso").clicked() {
+                            dock_layout.set_zone(pid, pid.default_zone());
+                            ui.close_menu();
+                        }
+                        if ui.button("🗗 Apri come Finestra Mobile (Float)").clicked() {
+                            dock_layout.set_zone(pid, DockZone::Floating);
+                            ui.close_menu();
+                        }
+                    });
                 }
             });
         });
@@ -480,22 +533,34 @@ pub fn draw_ue5_dock_drop_zones(
     let targets: [(DockZone, Rect, &str); 5] = [
         (
             DockZone::LeftSidebar,
-            Rect::from_min_size(Pos2::new(screen.left() + 4.0, top_y), Vec2::new(42.0, mid_h)),
+            Rect::from_min_size(
+                Pos2::new(screen.left() + 4.0, top_y),
+                Vec2::new(42.0, mid_h),
+            ),
             "📌\nSidebar\nSX",
         ),
         (
             DockZone::Left,
-            Rect::from_min_size(Pos2::new(screen.left() + 52.0, top_y), Vec2::new(145.0, mid_h)),
+            Rect::from_min_size(
+                Pos2::new(screen.left() + 52.0, top_y),
+                Vec2::new(145.0, mid_h),
+            ),
             "⬅ Dock Left",
         ),
         (
             DockZone::RightSidebar,
-            Rect::from_min_size(Pos2::new(screen.right() - 46.0, top_y), Vec2::new(42.0, mid_h)),
+            Rect::from_min_size(
+                Pos2::new(screen.right() - 46.0, top_y),
+                Vec2::new(42.0, mid_h),
+            ),
             "📌\nSidebar\nDX",
         ),
         (
             DockZone::Right,
-            Rect::from_min_size(Pos2::new(screen.right() - 197.0, top_y), Vec2::new(145.0, mid_h)),
+            Rect::from_min_size(
+                Pos2::new(screen.right() - 197.0, top_y),
+                Vec2::new(145.0, mid_h),
+            ),
             "➡ Dock Right",
         ),
         (
@@ -540,7 +605,11 @@ pub fn draw_ue5_dock_drop_zones(
             Align2::CENTER_CENTER,
             label,
             FontId::proportional(if is_hov { 13.5 } else { 11.5 }),
-            if is_hov { Color32::WHITE } else { Color32::from_rgb(198, 224, 255) },
+            if is_hov {
+                Color32::WHITE
+            } else {
+                Color32::from_rgb(198, 224, 255)
+            },
         );
     }
 

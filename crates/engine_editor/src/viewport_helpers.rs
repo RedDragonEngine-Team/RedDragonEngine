@@ -35,8 +35,14 @@ pub fn duplicate_entity_in_place(world: &mut World, id: EntityId) -> Option<Enti
 fn duplicate_entity_with_offset(world: &mut World, id: EntityId, offset: Vec3) -> Option<EntityId> {
     let orig = world.get(id)?.clone();
     // Generate clean UE5-style unique name (e.g. Cube -> Cube_2, Cube_2 -> Cube_3)
-    let base = orig.name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_');
-    let base = if base.is_empty() { orig.name.as_str() } else { base };
+    let base = orig
+        .name
+        .trim_end_matches(|c: char| c.is_ascii_digit() || c == '_');
+    let base = if base.is_empty() {
+        orig.name.as_str()
+    } else {
+        base
+    };
     let mut idx = 2usize;
     let mut unique_name = format!("{}_{}", base, idx);
     while world.entities.values().any(|e| e.name == unique_name) {
@@ -94,7 +100,10 @@ pub fn entity_world_aabb(
             Some("cube") | Some("sphere") => (Vec3::splat(-0.5), Vec3::splat(0.5)),
             Some("plane") => (Vec3::new(-0.5, -0.02, -0.5), Vec3::new(0.5, 0.02, 0.5)),
             Some(mname) => {
-                if let Some(md) = meshes.peek_mesh_by_name(mname).filter(|m| !m.vertices.is_empty()) {
+                if let Some(md) = meshes
+                    .peek_mesh_by_name(mname)
+                    .filter(|m| !m.vertices.is_empty())
+                {
                     let a = md.aabb();
                     (a.min, a.max)
                 } else {
@@ -172,7 +181,8 @@ pub fn snap_entity_to_floor(
             continue;
         }
         // Surface must be underneath the actor (or intersecting its lower half if slightly embedded in floor)
-        let is_below = cmax.y <= sel_min.y + 0.25 || (cmax.y < sel_max.y - 0.05 && cmin.y < sel_min.y);
+        let is_below =
+            cmax.y <= sel_min.y + 0.25 || (cmax.y < sel_max.y - 0.05 && cmin.y < sel_min.y);
         if !is_below {
             continue;
         }
@@ -200,7 +210,13 @@ pub fn snap_entity_to_floor(
 }
 
 /// Intersects a screen ray with the `Y = 0` ground plane for viewport drag-and-drop & terrain brushes.
-pub fn raycast_ground(camera: &Camera, local_x: f32, local_y: f32, vp_w: f32, vp_h: f32) -> Option<Vec3> {
+pub fn raycast_ground(
+    camera: &Camera,
+    local_x: f32,
+    local_y: f32,
+    vp_w: f32,
+    vp_h: f32,
+) -> Option<Vec3> {
     let (ro, rd) = camera.screen_ray(local_x, local_y, vp_w, vp_h);
     if rd.y.abs() < 1e-4 {
         return None;
@@ -247,9 +263,18 @@ pub fn draw_ue5_scene_visualizers(
             Vec3::new(min_b.x, max_b.y, max_b.z),
         ];
         for (a, b) in [
-            (0, 1), (1, 2), (2, 3), (3, 0),
-            (4, 5), (5, 6), (6, 7), (7, 4),
-            (0, 4), (1, 5), (2, 6), (3, 7),
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 0),
+            (4, 5),
+            (5, 6),
+            (6, 7),
+            (7, 4),
+            (0, 4),
+            (1, 5),
+            (2, 6),
+            (3, 7),
         ] {
             if let (Some(pa), Some(pb)) = (proj(c[a]), proj(c[b])) {
                 painter.line_segment([pa, pb], Stroke::new(width, col));
@@ -310,7 +335,10 @@ pub fn draw_ue5_scene_visualizers(
             if let Some(pt) = proj(target) {
                 painter.line_segment(
                     [po, pt],
-                    Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 85)),
+                    Stroke::new(
+                        1.0_f32,
+                        Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 85),
+                    ),
                 );
             }
             painter.text(
@@ -324,14 +352,27 @@ pub fn draw_ue5_scene_visualizers(
     };
 
     let draw_badge = |pos: Pos2, bg: Color32, fg: Color32, text: &str| {
-        let pill = egui::Rect::from_center_size(pos, Vec2::new((text.len() as f32 * 6.0 + 12.0).max(28.0), 17.0));
+        let pill = egui::Rect::from_center_size(
+            pos,
+            Vec2::new((text.len() as f32 * 6.0 + 12.0).max(28.0), 17.0),
+        );
         painter.rect_filled(pill, 4.0, bg);
         painter.rect_stroke(pill, 4.0, Stroke::new(1.0_f32, fg));
-        painter.text(pill.center(), Align2::CENTER_CENTER, text, FontId::proportional(10.0), fg);
+        painter.text(
+            pill.center(),
+            Align2::CENTER_CENTER,
+            text,
+            FontId::proportional(10.0),
+            fg,
+        );
     };
 
     // UE5-style 3D-projected Editor Billboard Sprite (distance-scaled medallion + crisp vector icon + selection halo)
-    let draw_billboard = |world_pos: Vec3, kind: crate::ue5_panels::ActorIconKind, accent: Color32, is_sel: bool, label: Option<&str>| {
+    let draw_billboard = |world_pos: Vec3,
+                          kind: crate::ue5_panels::ActorIconKind,
+                          accent: Color32,
+                          is_sel: bool,
+                          label: Option<&str>| {
         if let Some(sp) = proj(world_pos) {
             let dist = (camera.position - world_pos).length().max(1.0);
             let base_r = (26.0 / (0.65 + dist * 0.085)).clamp(12.5, 20.0);
@@ -348,7 +389,11 @@ pub fn draw_ue5_scene_visualizers(
             } else {
                 Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 210)
             };
-            painter.circle_stroke(sp, r, Stroke::new(if is_sel { 2.2_f32 } else { 1.3_f32 }, ring_col));
+            painter.circle_stroke(
+                sp,
+                r,
+                Stroke::new(if is_sel { 2.2_f32 } else { 1.3_f32 }, ring_col),
+            );
 
             let icon_rect = egui::Rect::from_center_size(sp, Vec2::splat(r * 1.42));
             crate::ue5_panels::paint_actor_vector_icon(painter, icon_rect, kind, accent);
@@ -365,7 +410,8 @@ pub fn draw_ue5_scene_visualizers(
     };
 
     // Precompute which entities are composite parent containers (have active child meshes)
-    let mut parents_with_child_meshes: std::collections::HashSet<EntityId> = std::collections::HashSet::new();
+    let mut parents_with_child_meshes: std::collections::HashSet<EntityId> =
+        std::collections::HashSet::new();
     for e in world.entities.values() {
         if e.active && e.mesh.is_some() {
             if let Some(pid) = e.parent {
@@ -402,7 +448,12 @@ pub fn draw_ue5_scene_visualizers(
             } else {
                 Color32::from_rgba_unmultiplied(110, 185, 235, 175)
             };
-            draw_camera_frustum(z.camera_pos, z.camera_target, cam_col, &format!("CAM {}", z.id));
+            draw_camera_frustum(
+                z.camera_pos,
+                z.camera_target,
+                cam_col,
+                &format!("CAM {}", z.id),
+            );
         }
     }
 
@@ -432,21 +483,47 @@ pub fn draw_ue5_scene_visualizers(
                 }
                 LightKind::SkyLight => crate::ue5_panels::ActorIconKind::SkyLight,
             };
-            draw_billboard(pos, icon_kind, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            draw_billboard(
+                pos,
+                icon_kind,
+                col,
+                is_sel,
+                if is_sel {
+                    Some(ent.name.as_str())
+                } else {
+                    None
+                },
+            );
 
             match lc.kind {
                 LightKind::Point if is_sel => {
-                    draw_sphere_rings(pos, lc.radius.clamp(1.0, 14.0), Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140), 1.1);
+                    draw_sphere_rings(
+                        pos,
+                        lc.radius.clamp(1.0, 14.0),
+                        Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 140),
+                        1.1,
+                    );
                 }
                 LightKind::Spot => {
                     let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
                     let right = (ent.transform.rotation * Vec3::X).normalize_or_zero();
                     let up = (ent.transform.rotation * Vec3::Y).normalize_or_zero();
-                    let cone_len = if is_sel { lc.radius.clamp(1.5, 8.0) } else { 2.0 };
-                    let cone_r = lc.outer_cone_deg.clamp(6.0, 82.0).to_radians().tan() * cone_len * 0.55;
+                    let cone_len = if is_sel {
+                        lc.radius.clamp(1.5, 8.0)
+                    } else {
+                        2.0
+                    };
+                    let cone_r =
+                        lc.outer_cone_deg.clamp(6.0, 82.0).to_radians().tan() * cone_len * 0.55;
                     let base_c = pos + fwd * cone_len;
                     if let (Some(a), Some(b)) = (proj(pos), proj(base_c)) {
-                        painter.line_segment([a, b], Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 170)));
+                        painter.line_segment(
+                            [a, b],
+                            Stroke::new(
+                                1.5_f32,
+                                Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 170),
+                            ),
+                        );
                     }
                     if is_sel {
                         let segs = 20;
@@ -460,7 +537,18 @@ pub fn draw_ue5_scene_visualizers(
                             }
                             if i % 5 == 0 {
                                 if let (Some(o), Some(p1)) = (proj(pos), cur) {
-                                    painter.line_segment([o, p1], Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 165)));
+                                    painter.line_segment(
+                                        [o, p1],
+                                        Stroke::new(
+                                            1.1_f32,
+                                            Color32::from_rgba_unmultiplied(
+                                                col.r(),
+                                                col.g(),
+                                                col.b(),
+                                                165,
+                                            ),
+                                        ),
+                                    );
                                 }
                             }
                             prev = cur;
@@ -488,7 +576,10 @@ pub fn draw_ue5_scene_visualizers(
                     ];
                     for (ia, ib) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
                         if let (Some(pa), Some(pb)) = (proj(corners[ia]), proj(corners[ib])) {
-                            painter.line_segment([pa, pb], Stroke::new(if is_sel { 1.8_f32 } else { 1.2_f32 }, col));
+                            painter.line_segment(
+                                [pa, pb],
+                                Stroke::new(if is_sel { 1.8_f32 } else { 1.2_f32 }, col),
+                            );
                         }
                     }
                     if let (Some(a), Some(b)) = (proj(pos), proj(pos + fwd * 1.6)) {
@@ -501,7 +592,10 @@ pub fn draw_ue5_scene_visualizers(
         }
 
         // B. Trigger Volumes & Invisible Walls — UE5 Volume Billboard + 3D Wireframe Box
-        if cls == "TriggerVolume" || cls == "BP_PreRenderedCameraZone" || low_name.contains("trigger") {
+        if cls == "TriggerVolume"
+            || cls == "BP_PreRenderedCameraZone"
+            || low_name.contains("trigger")
+        {
             let is_wall = ent.tags.iter().any(|t| t == "InvisibleWall");
             if is_wall && !is_sel {
                 continue;
@@ -534,10 +628,20 @@ pub fn draw_ue5_scene_visualizers(
                                     let t1 = ((s + 1) as f32 / segs as f32).min(1.0);
                                     let p0 = a.lerp(b, t0);
                                     let p1 = a.lerp(b, t1);
-                                    painter.line_segment([p0, p1], Stroke::new(if is_sel || cam_sel { 2.0_f32 } else { 1.2_f32 }, link_col));
+                                    painter.line_segment(
+                                        [p0, p1],
+                                        Stroke::new(
+                                            if is_sel || cam_sel { 2.0_f32 } else { 1.2_f32 },
+                                            link_col,
+                                        ),
+                                    );
                                 }
                             }
-                            painter.circle_filled(b, if is_sel || cam_sel { 4.2 } else { 2.8 }, link_col);
+                            painter.circle_filled(
+                                b,
+                                if is_sel || cam_sel { 4.2 } else { 2.8 },
+                                link_col,
+                            );
                         }
                     }
                     Some(format!("{} -> {}", ent.name, cam_name))
@@ -553,7 +657,11 @@ pub fn draw_ue5_scene_visualizers(
                 col,
                 is_sel,
                 if is_sel {
-                    Some(linked_label.as_deref().unwrap_or(if is_wall { "COLLIDER" } else { ent.name.as_str() }))
+                    Some(linked_label.as_deref().unwrap_or(if is_wall {
+                        "COLLIDER"
+                    } else {
+                        ent.name.as_str()
+                    }))
                 } else {
                     None
                 },
@@ -570,14 +678,24 @@ pub fn draw_ue5_scene_visualizers(
                 painter.line_segment([a, b], Stroke::new(2.4_f32, col));
                 painter.circle_filled(b, 3.8, col);
             }
-            draw_billboard(bpos, crate::ue5_panels::ActorIconKind::PlayerStart, col, is_sel, Some("PlayerStart"));
+            draw_billboard(
+                bpos,
+                crate::ue5_panels::ActorIconKind::PlayerStart,
+                col,
+                is_sel,
+                Some("PlayerStart"),
+            );
             continue;
         }
 
         // D. Camera Actors & PreRendered Level Manager — UE5 Camera Billboard + 3D Frustum + Mode Badge
         if cls == "CameraActor" || cls == "BP_PreRenderedLevelManager" || ent.camera.is_some() {
             let fwd = (ent.transform.rotation * -Vec3::Z).normalize_or_zero();
-            let col = if is_sel { Color32::from_rgb(115, 230, 255) } else { Color32::from_rgb(76, 174, 248) };
+            let col = if is_sel {
+                Color32::from_rgb(115, 230, 255)
+            } else {
+                Color32::from_rgb(76, 174, 248)
+            };
             draw_camera_frustum(pos, pos + fwd * 2.4, col, "");
             let badge_txt = if let Some(ref cc) = ent.camera {
                 let m = match cc.mode {
@@ -592,16 +710,37 @@ pub fn draw_ue5_scene_visualizers(
             } else {
                 ent.name.clone()
             };
-            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Camera, col, is_sel, Some(&badge_txt));
+            draw_billboard(
+                pos,
+                crate::ue5_panels::ActorIconKind::Camera,
+                col,
+                is_sel,
+                Some(&badge_txt),
+            );
             continue;
         }
 
         // E. Niagara VFX Actors — UE5 Niagara Sparkle Billboard
         if cls == "NiagaraActor" || ent.tags.contains("Niagara") {
             let col = crate::theme::UE5_ASSET_VFX;
-            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Niagara, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            draw_billboard(
+                pos,
+                crate::ue5_panels::ActorIconKind::Niagara,
+                col,
+                is_sel,
+                if is_sel {
+                    Some(ent.name.as_str())
+                } else {
+                    None
+                },
+            );
             if is_sel {
-                draw_sphere_rings(pos, 0.85, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 145), 1.1);
+                draw_sphere_rings(
+                    pos,
+                    0.85,
+                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 145),
+                    1.1,
+                );
             }
             continue;
         }
@@ -609,9 +748,24 @@ pub fn draw_ue5_scene_visualizers(
         // F. Ambient Sound / Audio Actors — UE5 Speaker Billboard + Attenuation Radius
         if cls == "AmbientSound" || cls == "AudioActor" || ent.tags.contains("Audio") {
             let col = Color32::from_rgb(176, 120, 245);
-            draw_billboard(pos, crate::ue5_panels::ActorIconKind::Audio, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            draw_billboard(
+                pos,
+                crate::ue5_panels::ActorIconKind::Audio,
+                col,
+                is_sel,
+                if is_sel {
+                    Some(ent.name.as_str())
+                } else {
+                    None
+                },
+            );
             if is_sel {
-                draw_sphere_rings(pos, 4.5, Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 135), 1.1);
+                draw_sphere_rings(
+                    pos,
+                    4.5,
+                    Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 135),
+                    1.1,
+                );
             }
             continue;
         }
@@ -619,23 +773,54 @@ pub fn draw_ue5_scene_visualizers(
         // G. Interactive Template Blueprint Actors (Pickup, JumpPad, LockedDoor, SaveTypewriter, Lantern)
         if cls == "BP_FlickeringLantern" {
             let col = Color32::from_rgb(255, 196, 68);
-            draw_billboard(pos + Vec3::Y * 0.25, crate::ue5_panels::ActorIconKind::PointLight, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            draw_billboard(
+                pos + Vec3::Y * 0.25,
+                crate::ue5_panels::ActorIconKind::PointLight,
+                col,
+                is_sel,
+                if is_sel {
+                    Some(ent.name.as_str())
+                } else {
+                    None
+                },
+            );
             if is_sel {
-                draw_sphere_rings(pos, 3.5, Color32::from_rgba_unmultiplied(255, 196, 68, 130), 1.1);
+                draw_sphere_rings(
+                    pos,
+                    3.5,
+                    Color32::from_rgba_unmultiplied(255, 196, 68, 130),
+                    1.1,
+                );
             }
             continue;
         } else if cls == "BP_PickupItem" {
             let col = Color32::from_rgb(78, 228, 136);
-            draw_sphere_rings(pos, 0.55, Color32::from_rgba_unmultiplied(78, 228, 136, 140), 1.0);
+            draw_sphere_rings(
+                pos,
+                0.55,
+                Color32::from_rgba_unmultiplied(78, 228, 136, 140),
+                1.0,
+            );
             if is_sel {
-                draw_billboard(pos + Vec3::Y * 0.65, crate::ue5_panels::ActorIconKind::EmptyActor, col, true, Some(ent.name.as_str()));
+                draw_billboard(
+                    pos + Vec3::Y * 0.65,
+                    crate::ue5_panels::ActorIconKind::EmptyActor,
+                    col,
+                    true,
+                    Some(ent.name.as_str()),
+                );
             }
             continue;
         } else if cls == "BP_JumpPad" {
             let col = Color32::from_rgb(72, 238, 132);
             if let (Some(a), Some(b)) = (proj(pos), proj(pos + Vec3::new(0.0, 1.8, 0.0))) {
                 painter.line_segment([a, b], Stroke::new(2.4_f32, col));
-                draw_badge(b + Vec2::new(0.0, -10.0), Color32::from_rgba_unmultiplied(12, 32, 20, 200), col, "JumpPad ↑");
+                draw_badge(
+                    b + Vec2::new(0.0, -10.0),
+                    Color32::from_rgba_unmultiplied(12, 32, 20, 200),
+                    col,
+                    "JumpPad ↑",
+                );
             }
             continue;
         } else if cls == "BP_LockedDoor" || cls == "BP_SaveTypewriter" {
@@ -655,7 +840,17 @@ pub fn draw_ue5_scene_visualizers(
             && !ent.tags.contains("PlayerPart")
         {
             let col = Color32::from_rgb(118, 174, 232);
-            draw_billboard(pos, crate::ue5_panels::ActorIconKind::EmptyActor, col, is_sel, if is_sel { Some(ent.name.as_str()) } else { None });
+            draw_billboard(
+                pos,
+                crate::ue5_panels::ActorIconKind::EmptyActor,
+                col,
+                is_sel,
+                if is_sel {
+                    Some(ent.name.as_str())
+                } else {
+                    None
+                },
+            );
         }
     }
 }
@@ -675,8 +870,12 @@ pub fn draw_ue5_selection_outline(
     use egui::{Color32, Pos2, Stroke};
     use std::collections::HashMap;
 
-    let Some(sel_id) = selected_entity else { return };
-    let Some(root_ent) = world.get(sel_id) else { return };
+    let Some(sel_id) = selected_entity else {
+        return;
+    };
+    let Some(root_ent) = world.get(sel_id) else {
+        return;
+    };
     if !root_ent.active {
         return;
     }
@@ -693,52 +892,53 @@ pub fn draw_ue5_selection_outline(
     let mut segs: Vec<(Pos2, Pos2)> = Vec::new();
 
     // Helper: draw true silhouette contour of an Oriented Bounding Box (exact 6-face front/back test)
-    let push_obb_silhouette = |out: &mut Vec<(Pos2, Pos2)>, model: glam::Mat4, min_l: Vec3, max_l: Vec3| {
-        let local_corners = [
-            Vec3::new(min_l.x, min_l.y, min_l.z), // 0
-            Vec3::new(max_l.x, min_l.y, min_l.z), // 1
-            Vec3::new(max_l.x, max_l.y, min_l.z), // 2
-            Vec3::new(min_l.x, max_l.y, min_l.z), // 3
-            Vec3::new(min_l.x, min_l.y, max_l.z), // 4
-            Vec3::new(max_l.x, min_l.y, max_l.z), // 5
-            Vec3::new(max_l.x, max_l.y, max_l.z), // 6
-            Vec3::new(min_l.x, max_l.y, max_l.z), // 7
-        ];
-        let wc: [Vec3; 8] = std::array::from_fn(|i| model.transform_point3(local_corners[i]));
-        // 6 outward-facing CCW quads: [a, b, c, d]
-        let faces: [[usize; 4]; 6] = [
-            [0, 3, 2, 1], // -Z
-            [4, 5, 6, 7], // +Z
-            [0, 1, 5, 4], // -Y
-            [3, 7, 6, 2], // +Y
-            [0, 4, 7, 3], // -X
-            [1, 2, 6, 5], // +X
-        ];
-        let mut edge_flags: HashMap<(usize, usize), (bool, bool)> = HashMap::with_capacity(12);
-        for f in &faces {
-            let n = (wc[f[1]] - wc[f[0]]).cross(wc[f[2]] - wc[f[0]]);
-            let center = (wc[f[0]] + wc[f[1]] + wc[f[2]] + wc[f[3]]) * 0.25;
-            let front = n.dot(camera.position - center) > 0.0;
-            for k in 0..4 {
-                let a = f[k];
-                let b = f[(k + 1) % 4];
-                let key = if a < b { (a, b) } else { (b, a) };
-                let entry = edge_flags.entry(key).or_insert((false, false));
-                if front {
-                    entry.0 = true;
-                } else {
-                    entry.1 = true;
+    let push_obb_silhouette =
+        |out: &mut Vec<(Pos2, Pos2)>, model: glam::Mat4, min_l: Vec3, max_l: Vec3| {
+            let local_corners = [
+                Vec3::new(min_l.x, min_l.y, min_l.z), // 0
+                Vec3::new(max_l.x, min_l.y, min_l.z), // 1
+                Vec3::new(max_l.x, max_l.y, min_l.z), // 2
+                Vec3::new(min_l.x, max_l.y, min_l.z), // 3
+                Vec3::new(min_l.x, min_l.y, max_l.z), // 4
+                Vec3::new(max_l.x, min_l.y, max_l.z), // 5
+                Vec3::new(max_l.x, max_l.y, max_l.z), // 6
+                Vec3::new(min_l.x, max_l.y, max_l.z), // 7
+            ];
+            let wc: [Vec3; 8] = std::array::from_fn(|i| model.transform_point3(local_corners[i]));
+            // 6 outward-facing CCW quads: [a, b, c, d]
+            let faces: [[usize; 4]; 6] = [
+                [0, 3, 2, 1], // -Z
+                [4, 5, 6, 7], // +Z
+                [0, 1, 5, 4], // -Y
+                [3, 7, 6, 2], // +Y
+                [0, 4, 7, 3], // -X
+                [1, 2, 6, 5], // +X
+            ];
+            let mut edge_flags: HashMap<(usize, usize), (bool, bool)> = HashMap::with_capacity(12);
+            for f in &faces {
+                let n = (wc[f[1]] - wc[f[0]]).cross(wc[f[2]] - wc[f[0]]);
+                let center = (wc[f[0]] + wc[f[1]] + wc[f[2]] + wc[f[3]]) * 0.25;
+                let front = n.dot(camera.position - center) > 0.0;
+                for k in 0..4 {
+                    let a = f[k];
+                    let b = f[(k + 1) % 4];
+                    let key = if a < b { (a, b) } else { (b, a) };
+                    let entry = edge_flags.entry(key).or_insert((false, false));
+                    if front {
+                        entry.0 = true;
+                    } else {
+                        entry.1 = true;
+                    }
                 }
             }
-        }
-        for ((a, b), (has_front, has_back)) in edge_flags {
-            if has_front && has_back {
-                if let (Some(pa), Some(pb)) = (proj(wc[a]), proj(wc[b])) {
-                    out.push((pa, pb));
+            for ((a, b), (has_front, has_back)) in edge_flags {
+                if has_front && has_back {
+                    if let (Some(pa), Some(pb)) = (proj(wc[a]), proj(wc[b])) {
+                        out.push((pa, pb));
+                    }
                 }
             }
-        }
-    };
+        };
 
     // Collect active mesh targets: if the selected actor is a composite root (e.g. `BP_ZombieEnemy`,
     // `Remy_Player`, imported GLB/FBX) with no mesh of its own, outline ONLY its real descendant meshes
@@ -782,7 +982,11 @@ pub fn draw_ue5_selection_outline(
             let radius = 0.5 * s.x.max(s.y).max(s.z);
             let to_cam = (camera.position - center).normalize_or_zero();
             if to_cam.length_squared() > 1e-4 {
-                let up_ref = if to_cam.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+                let up_ref = if to_cam.y.abs() > 0.95 {
+                    Vec3::X
+                } else {
+                    Vec3::Y
+                };
                 let right = up_ref.cross(to_cam).normalize_or_zero();
                 let up = to_cam.cross(right).normalize_or_zero();
                 let steps = 40;
@@ -806,14 +1010,22 @@ pub fn draw_ue5_selection_outline(
             continue;
         }
         if mesh_name == "plane" {
-            push_obb_silhouette(&mut segs, model, Vec3::new(-0.5, -0.02, -0.5), Vec3::new(0.5, 0.02, 0.5));
+            push_obb_silhouette(
+                &mut segs,
+                model,
+                Vec3::new(-0.5, -0.02, -0.5),
+                Vec3::new(0.5, 0.02, 0.5),
+            );
             continue;
         }
 
         // 3. Real 3D MeshData (including high-poly Skinned Characters like Zombies & Remy!):
         // true mesh silhouette contour edges (quantized so flat-shaded / UV-split faces share edges!)
         if let Some(mdata) = meshes.peek_mesh_by_name(mesh_name) {
-            if !mdata.vertices.is_empty() && mdata.indices.len() >= 3 && mdata.indices.len() <= 150_000 {
+            if !mdata.vertices.is_empty()
+                && mdata.indices.len() >= 3
+                && mdata.indices.len() <= 150_000
+            {
                 let qkey = |p: Vec3| -> (i32, i32, i32) {
                     (
                         (p.x * 500.0).round() as i32,

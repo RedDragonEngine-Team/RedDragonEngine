@@ -175,9 +175,21 @@ pub struct CommandReceipt {
 pub enum UndoDelta {
     Despawn(EntityId),
     RestoreEntity(Entity),
-    RestoreTransform { entity_id: EntityId, previous: Transform, next: Transform },
-    RestoreMesh { entity_id: EntityId, previous: Option<String>, next: Option<String> },
-    RestoreMaterial { entity_id: EntityId, previous: Option<String>, next: Option<String> },
+    RestoreTransform {
+        entity_id: EntityId,
+        previous: Transform,
+        next: Transform,
+    },
+    RestoreMesh {
+        entity_id: EntityId,
+        previous: Option<String>,
+        next: Option<String>,
+    },
+    RestoreMaterial {
+        entity_id: EntityId,
+        previous: Option<String>,
+        next: Option<String>,
+    },
     Batch(Vec<UndoDelta>),
 }
 
@@ -201,14 +213,23 @@ impl Default for CommandProcessor {
 }
 
 impl CommandProcessor {
-    pub fn validate(cmd: &EngineCommand, world: &World, budget: &CommandBudget) -> Result<(), String> {
+    pub fn validate(
+        cmd: &EngineCommand,
+        world: &World,
+        budget: &CommandBudget,
+    ) -> Result<(), String> {
         match cmd {
-            EngineCommand::SpawnEntity { name, transform, .. } => {
+            EngineCommand::SpawnEntity {
+                name, transform, ..
+            } => {
                 if name.trim().is_empty() {
                     return Err("SpawnEntity: entity name cannot be empty".into());
                 }
                 if world.entities.len() >= budget.max_total_entities {
-                    return Err(format!("SpawnEntity: world entity budget ({}) exceeded", budget.max_total_entities));
+                    return Err(format!(
+                        "SpawnEntity: world entity budget ({}) exceeded",
+                        budget.max_total_entities
+                    ));
                 }
                 Self::validate_transform(transform)?;
                 Ok(())
@@ -219,14 +240,20 @@ impl CommandProcessor {
                 }
                 Ok(())
             }
-            EngineCommand::SetTransform { entity_id, transform } => {
+            EngineCommand::SetTransform {
+                entity_id,
+                transform,
+            } => {
                 if !world.entities.contains_key(entity_id) {
                     return Err(format!("SetTransform: entity {} not found", entity_id));
                 }
                 Self::validate_transform(transform)?;
                 Ok(())
             }
-            EngineCommand::AssignMesh { entity_id, mesh_name } => {
+            EngineCommand::AssignMesh {
+                entity_id,
+                mesh_name,
+            } => {
                 if !world.entities.contains_key(entity_id) {
                     return Err(format!("AssignMesh: entity {} not found", entity_id));
                 }
@@ -235,7 +262,10 @@ impl CommandProcessor {
                 }
                 Ok(())
             }
-            EngineCommand::AssignMaterial { entity_id, material_name } => {
+            EngineCommand::AssignMaterial {
+                entity_id,
+                material_name,
+            } => {
                 if !world.entities.contains_key(entity_id) {
                     return Err(format!("AssignMaterial: entity {} not found", entity_id));
                 }
@@ -246,7 +276,11 @@ impl CommandProcessor {
             }
             EngineCommand::Batch(cmds) => {
                 if cmds.len() > budget.max_batch_size {
-                    return Err(format!("Batch size {} exceeds max_batch_size {}", cmds.len(), budget.max_batch_size));
+                    return Err(format!(
+                        "Batch size {} exceeds max_batch_size {}",
+                        cmds.len(),
+                        budget.max_batch_size
+                    ));
                 }
                 for c in cmds {
                     Self::validate(c, world, budget)?;
@@ -264,7 +298,12 @@ impl CommandProcessor {
     }
 
     /// Executes a validated `EngineCommand` on `ctx` with optional `dry_run` preview and compact `UndoDelta`.
-    pub fn execute(&mut self, ctx: &EngineContext, cmd: EngineCommand, dry_run: bool) -> Result<CommandReceipt, String> {
+    pub fn execute(
+        &mut self,
+        ctx: &EngineContext,
+        cmd: EngineCommand,
+        dry_run: bool,
+    ) -> Result<CommandReceipt, String> {
         {
             let world = ctx.world.read();
             Self::validate(&cmd, &world, &self.budget)?;
@@ -299,9 +338,19 @@ impl CommandProcessor {
         }
     }
 
-    fn apply_live(&self, ctx: &EngineContext, cmd: EngineCommand) -> Result<(CommandReceipt, UndoDelta), String> {
+    fn apply_live(
+        &self,
+        ctx: &EngineContext,
+        cmd: EngineCommand,
+    ) -> Result<(CommandReceipt, UndoDelta), String> {
         match cmd {
-            EngineCommand::SpawnEntity { name, class_name, transform, mesh, material } => {
+            EngineCommand::SpawnEntity {
+                name,
+                class_name,
+                transform,
+                mesh,
+                material,
+            } => {
                 let mut ent = Entity::new(name);
                 if let Some(cls) = class_name {
                     ent = ent.with_class(cls);
@@ -328,7 +377,9 @@ impl CommandProcessor {
                     .entities
                     .remove(&entity_id)
                     .ok_or_else(|| format!("Entity {} not found", entity_id))?;
-                ctx.changes.write().mark(entity_id, DirtyFlags::GEOMETRY_ALL);
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::GEOMETRY_ALL);
                 Ok((
                     CommandReceipt {
                         command_name: "DeleteEntity".into(),
@@ -339,16 +390,24 @@ impl CommandProcessor {
                     UndoDelta::RestoreEntity(removed),
                 ))
             }
-            EngineCommand::SetTransform { entity_id, transform } => {
+            EngineCommand::SetTransform {
+                entity_id,
+                transform,
+            } => {
                 let prev = {
                     let mut w = ctx.world.write();
-                    let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
+                    let ent = w
+                        .entities
+                        .get_mut(&entity_id)
+                        .ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.transform;
                     ent.transform = transform;
                     w.invalidate_caches();
                     old
                 };
-                ctx.changes.write().mark(entity_id, DirtyFlags::TRANSFORM_ALL);
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::TRANSFORM_ALL);
                 Ok((
                     CommandReceipt {
                         command_name: "SetTransform".into(),
@@ -356,19 +415,31 @@ impl CommandProcessor {
                         affected_entities: vec![entity_id],
                         dirty_flags: DirtyFlags::TRANSFORM_ALL,
                     },
-                    UndoDelta::RestoreTransform { entity_id, previous: prev, next: transform },
+                    UndoDelta::RestoreTransform {
+                        entity_id,
+                        previous: prev,
+                        next: transform,
+                    },
                 ))
             }
-            EngineCommand::AssignMesh { entity_id, mesh_name } => {
+            EngineCommand::AssignMesh {
+                entity_id,
+                mesh_name,
+            } => {
                 let prev = {
                     let mut w = ctx.world.write();
-                    let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
+                    let ent = w
+                        .entities
+                        .get_mut(&entity_id)
+                        .ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.mesh.clone();
                     ent.mesh = Some(mesh_name.clone());
                     w.invalidate_caches();
                     old
                 };
-                ctx.changes.write().mark(entity_id, DirtyFlags::GEOMETRY_ALL);
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::GEOMETRY_ALL);
                 Ok((
                     CommandReceipt {
                         command_name: "AssignMesh".into(),
@@ -376,19 +447,31 @@ impl CommandProcessor {
                         affected_entities: vec![entity_id],
                         dirty_flags: DirtyFlags::GEOMETRY_ALL,
                     },
-                    UndoDelta::RestoreMesh { entity_id, previous: prev, next: Some(mesh_name) },
+                    UndoDelta::RestoreMesh {
+                        entity_id,
+                        previous: prev,
+                        next: Some(mesh_name),
+                    },
                 ))
             }
-            EngineCommand::AssignMaterial { entity_id, material_name } => {
+            EngineCommand::AssignMaterial {
+                entity_id,
+                material_name,
+            } => {
                 let prev = {
                     let mut w = ctx.world.write();
-                    let ent = w.entities.get_mut(&entity_id).ok_or_else(|| format!("Entity {} not found", entity_id))?;
+                    let ent = w
+                        .entities
+                        .get_mut(&entity_id)
+                        .ok_or_else(|| format!("Entity {} not found", entity_id))?;
                     let old = ent.material.clone();
                     ent.material = Some(material_name.clone());
                     w.invalidate_caches();
                     old
                 };
-                ctx.changes.write().mark(entity_id, DirtyFlags::MATERIAL_ONLY);
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::MATERIAL_ONLY);
                 Ok((
                     CommandReceipt {
                         command_name: "AssignMaterial".into(),
@@ -396,7 +479,11 @@ impl CommandProcessor {
                         affected_entities: vec![entity_id],
                         dirty_flags: DirtyFlags::MATERIAL_ONLY,
                     },
-                    UndoDelta::RestoreMaterial { entity_id, previous: prev, next: Some(material_name) },
+                    UndoDelta::RestoreMaterial {
+                        entity_id,
+                        previous: prev,
+                        next: Some(material_name),
+                    },
                 ))
             }
             EngineCommand::Batch(cmds) => {
@@ -423,14 +510,18 @@ impl CommandProcessor {
     }
 
     pub fn undo(&mut self, ctx: &EngineContext) -> bool {
-        let Some(delta) = self.undo_stack.pop_back() else { return false; };
+        let Some(delta) = self.undo_stack.pop_back() else {
+            return false;
+        };
         let inv = Self::apply_delta(ctx, delta);
         self.redo_stack.push(inv);
         true
     }
 
     pub fn redo(&mut self, ctx: &EngineContext) -> bool {
-        let Some(delta) = self.redo_stack.pop() else { return false; };
+        let Some(delta) = self.redo_stack.pop() else {
+            return false;
+        };
         let inv = Self::apply_delta(ctx, delta);
         self.undo_stack.push_back(inv);
         true
@@ -452,35 +543,65 @@ impl CommandProcessor {
                 ctx.changes.write().mark(id, DirtyFlags::GEOMETRY_ALL);
                 UndoDelta::Despawn(id)
             }
-            UndoDelta::RestoreTransform { entity_id, previous, next } => {
+            UndoDelta::RestoreTransform {
+                entity_id,
+                previous,
+                next,
+            } => {
                 let mut w = ctx.world.write();
                 if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.transform = previous;
                     w.invalidate_caches();
                 }
                 drop(w);
-                ctx.changes.write().mark(entity_id, DirtyFlags::TRANSFORM_ALL);
-                UndoDelta::RestoreTransform { entity_id, previous: next, next: previous }
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::TRANSFORM_ALL);
+                UndoDelta::RestoreTransform {
+                    entity_id,
+                    previous: next,
+                    next: previous,
+                }
             }
-            UndoDelta::RestoreMesh { entity_id, previous, next } => {
+            UndoDelta::RestoreMesh {
+                entity_id,
+                previous,
+                next,
+            } => {
                 let mut w = ctx.world.write();
                 if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.mesh = previous.clone();
                     w.invalidate_caches();
                 }
                 drop(w);
-                ctx.changes.write().mark(entity_id, DirtyFlags::GEOMETRY_ALL);
-                UndoDelta::RestoreMesh { entity_id, previous: next, next: previous }
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::GEOMETRY_ALL);
+                UndoDelta::RestoreMesh {
+                    entity_id,
+                    previous: next,
+                    next: previous,
+                }
             }
-            UndoDelta::RestoreMaterial { entity_id, previous, next } => {
+            UndoDelta::RestoreMaterial {
+                entity_id,
+                previous,
+                next,
+            } => {
                 let mut w = ctx.world.write();
                 if let Some(ent) = w.entities.get_mut(&entity_id) {
                     ent.material = previous.clone();
                     w.invalidate_caches();
                 }
                 drop(w);
-                ctx.changes.write().mark(entity_id, DirtyFlags::MATERIAL_ONLY);
-                UndoDelta::RestoreMaterial { entity_id, previous: next, next: previous }
+                ctx.changes
+                    .write()
+                    .mark(entity_id, DirtyFlags::MATERIAL_ONLY);
+                UndoDelta::RestoreMaterial {
+                    entity_id,
+                    previous: next,
+                    next: previous,
+                }
             }
             UndoDelta::Batch(list) => {
                 let mut inv = Vec::with_capacity(list.len());
@@ -547,51 +668,99 @@ mod tests {
         let receipt = proc.execute(&ctx, spawn, false).unwrap();
         let id = receipt.affected_entities[0];
         assert!(ctx.world.read().entities.contains_key(&id));
-        assert!(ctx.changes.read().flags_for(id).contains(DirtyFlags::COLLISION));
-        assert!(ctx.changes.read().flags_for(id).contains(DirtyFlags::NAVMESH));
+        assert!(ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::COLLISION));
+        assert!(ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::NAVMESH));
 
         // Drain only COLLISION subsystem -> NAVMESH remains pending!
         let col_dirty = ctx.changes.write().drain_subsystem(DirtyFlags::COLLISION);
         assert_eq!(col_dirty, vec![id]);
-        assert!(!ctx.changes.read().flags_for(id).contains(DirtyFlags::COLLISION));
-        assert!(ctx.changes.read().flags_for(id).contains(DirtyFlags::NAVMESH));
+        assert!(!ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::COLLISION));
+        assert!(ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::NAVMESH));
 
         // Material change marks MATERIAL_ONLY (does NOT dirty COLLISION!)
         proc.execute(
             &ctx,
-            EngineCommand::AssignMaterial { entity_id: id, material_name: "brick".into() },
+            EngineCommand::AssignMaterial {
+                entity_id: id,
+                material_name: "brick".into(),
+            },
             false,
         )
         .unwrap();
-        assert!(!ctx.changes.read().flags_for(id).contains(DirtyFlags::COLLISION));
-        assert!(ctx.changes.read().flags_for(id).contains(DirtyFlags::MATERIAL_SLOTS));
+        assert!(!ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::COLLISION));
+        assert!(ctx
+            .changes
+            .read()
+            .flags_for(id)
+            .contains(DirtyFlags::MATERIAL_SLOTS));
 
         // Compact Undo restores previous material without cloning World
         assert!(proc.undo(&ctx));
-        assert_eq!(ctx.world.read().entities[&id].material.as_deref(), Some("concrete"));
+        assert_eq!(
+            ctx.world.read().entities[&id].material.as_deref(),
+            Some("concrete")
+        );
         assert!(proc.redo(&ctx));
-        assert_eq!(ctx.world.read().entities[&id].material.as_deref(), Some("brick"));
+        assert_eq!(
+            ctx.world.read().entities[&id].material.as_deref(),
+            Some("brick")
+        );
 
         // Transform update + Undo
         proc.execute(
             &ctx,
-            EngineCommand::SetTransform { entity_id: id, transform: Transform::from_xyz(50.0, 5.0, 0.0) },
+            EngineCommand::SetTransform {
+                entity_id: id,
+                transform: Transform::from_xyz(50.0, 5.0, 0.0),
+            },
             false,
         )
         .unwrap();
-        assert_eq!(ctx.world.read().entities[&id].transform.position, Vec3::new(50.0, 5.0, 0.0));
+        assert_eq!(
+            ctx.world.read().entities[&id].transform.position,
+            Vec3::new(50.0, 5.0, 0.0)
+        );
         assert!(proc.undo(&ctx));
-        assert_eq!(ctx.world.read().entities[&id].transform.position, Vec3::new(10.0, 0.0, 20.0));
+        assert_eq!(
+            ctx.world.read().entities[&id].transform.position,
+            Vec3::new(10.0, 0.0, 20.0)
+        );
     }
 
     #[test]
     fn test_asset_content_hash_deduplication_1000_shared_windows() {
         let mut reg = AssetRegistry::default();
         let window_mesh = MeshData::cube(1.2);
-        let (h0, hash0, dedup0) = register_deduplicated_mesh(&mut reg, "window_0", window_mesh.clone(), false);
+        let (h0, hash0, dedup0) =
+            register_deduplicated_mesh(&mut reg, "window_0", window_mesh.clone(), false);
         assert!(!dedup0);
         for i in 1..1000 {
-            let (hi, hashi, dedupi) = register_deduplicated_mesh(&mut reg, format!("window_{}", i), window_mesh.clone(), false);
+            let (hi, hashi, dedupi) = register_deduplicated_mesh(
+                &mut reg,
+                format!("window_{}", i),
+                window_mesh.clone(),
+                false,
+            );
             assert_eq!(hi, h0);
             assert_eq!(hashi, hash0);
             assert!(dedupi);

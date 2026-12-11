@@ -56,18 +56,22 @@ impl BlueprintGraph {
         let mut linked_outputs = HashSet::with_capacity(self.links.len());
         for l in &self.links {
             if !linked_outputs.insert((l.from_node, l.from_pin.as_str())) {
-                cache.shared_outputs.entry(l.from_node).or_default().insert(l.from_pin.clone());
+                cache
+                    .shared_outputs
+                    .entry(l.from_node)
+                    .or_default()
+                    .insert(l.from_pin.clone());
             }
-            cache
-                .outgoing_exec
-                .entry(l.from_node)
-                .or_default()
-                .push((l.from_pin.clone(), l.to_node, l.to_pin.clone()));
-            cache
-                .incoming_data
-                .entry(l.to_node)
-                .or_default()
-                .push((l.to_pin.clone(), l.from_node, l.from_pin.clone()));
+            cache.outgoing_exec.entry(l.from_node).or_default().push((
+                l.from_pin.clone(),
+                l.to_node,
+                l.to_pin.clone(),
+            ));
+            cache.incoming_data.entry(l.to_node).or_default().push((
+                l.to_pin.clone(),
+                l.from_node,
+                l.from_pin.clone(),
+            ));
         }
         self.compiled_cache = cache;
     }
@@ -76,7 +80,13 @@ impl BlueprintGraph {
         self.dispatch_event(event_name, dt, ctx, true);
     }
 
-    fn dispatch_event(&mut self, event_name: &str, dt: f32, ctx: &EngineContext, advance_timers: bool) {
+    fn dispatch_event(
+        &mut self,
+        event_name: &str,
+        dt: f32,
+        ctx: &EngineContext,
+        advance_timers: bool,
+    ) {
         self.ensure_compiled_cache();
         self.last_dt = dt;
         if advance_timers && event_name == "Tick" {
@@ -89,16 +99,13 @@ impl BlueprintGraph {
             if !self.active_delays.is_empty() {
                 let mut completed_delays = Vec::new();
                 self.active_delays.retain(|nid, remaining| {
-                    if !self
-                        .nodes
-                        .get(nid)
-                        .is_some_and(|node| {
-                            matches!(
-                                node.kind,
-                                BlueprintNodeKind::Delay { .. } | BlueprintNodeKind::RetriggerableDelay { .. }
-                            )
-                        })
-                    {
+                    if !self.nodes.get(nid).is_some_and(|node| {
+                        matches!(
+                            node.kind,
+                            BlueprintNodeKind::Delay { .. }
+                                | BlueprintNodeKind::RetriggerableDelay { .. }
+                        )
+                    }) {
                         return false;
                     }
                     *remaining -= dt;
@@ -148,7 +155,11 @@ impl BlueprintGraph {
                             } else {
                                 let mut fires = 0u32;
                                 while t.remaining <= 0.0 && fires < 16 {
-                                    to_fire.push((t.event_name.clone(), t.is_function, t.source_node));
+                                    to_fire.push((
+                                        t.event_name.clone(),
+                                        t.is_function,
+                                        t.source_node,
+                                    ));
                                     t.remaining += t.rate;
                                     fires += 1;
                                 }
@@ -166,7 +177,8 @@ impl BlueprintGraph {
                 // Remove one-shot timers BEFORE invoking callbacks so callbacks can re-set the same timer!
                 for handle in to_remove {
                     if let Some(removed) = self.active_timers.remove(&handle) {
-                        self.variables.remove(&format!("__timer_active_{}", removed.event_name));
+                        self.variables
+                            .remove(&format!("__timer_active_{}", removed.event_name));
                     }
                 }
                 for (ev_name, is_fn, src_node) in to_fire {
@@ -178,7 +190,9 @@ impl BlueprintGraph {
                             let entries: Vec<NodeId> = sub
                                 .nodes
                                 .values()
-                                .filter(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                                .filter(|n| {
+                                    matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })
+                                })
                                 .map(|n| n.id)
                                 .collect();
                             for e in entries {
@@ -214,22 +228,27 @@ impl BlueprintGraph {
                     }
                     BlueprintNodeKind::EventOnOverlap { tag_filter } => {
                         event_name == "OnOverlap"
-                            || (!tag_filter.is_empty() && event_name == format!("Overlap:{}", tag_filter))
+                            || (!tag_filter.is_empty()
+                                && event_name == format!("Overlap:{}", tag_filter))
                     }
                     BlueprintNodeKind::EventOnInterfaceMessage {
                         interface_name,
                         function_name,
                     } => {
-                        event_name.eq_ignore_ascii_case(&format!("bpi.{}.{}", interface_name, function_name))
-                            || event_name.eq_ignore_ascii_case(function_name)
+                        event_name.eq_ignore_ascii_case(&format!(
+                            "bpi.{}.{}",
+                            interface_name, function_name
+                        )) || event_name.eq_ignore_ascii_case(function_name)
                     }
                     BlueprintNodeKind::EventOnVfxFinished { tag_filter } => {
                         (tag_filter.is_empty() && event_name == "OnVfxFinished")
-                            || (!tag_filter.is_empty() && event_name == format!("OnVfxFinished:{}", tag_filter))
+                            || (!tag_filter.is_empty()
+                                && event_name == format!("OnVfxFinished:{}", tag_filter))
                     }
                     BlueprintNodeKind::EventOnVfxCollision { tag_filter } => {
                         (tag_filter.is_empty() && event_name == "OnVfxCollision")
-                            || (!tag_filter.is_empty() && event_name == format!("OnVfxCollision:{}", tag_filter))
+                            || (!tag_filter.is_empty()
+                                && event_name == format!("OnVfxCollision:{}", tag_filter))
                     }
                     BlueprintNodeKind::EventOnVfxEvent { event_name: ename } => {
                         event_name == "OnVfxEvent"
@@ -251,7 +270,10 @@ impl BlueprintGraph {
         // Also execute matching events in any additional Event Graphs created under `GRAPHS`!
         let extra_len = self.extra_graphs.len();
         for idx in 0..extra_len {
-            let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
+            let mut sub = std::mem::replace(
+                &mut self.extra_graphs[idx].graph,
+                Box::new(BlueprintGraph::new("_tmp")),
+            );
             sub.variables = self.variables.clone();
             sub.last_interface_payload = self.last_interface_payload.clone();
             sub.dispatch_event(event_name, dt, ctx, advance_timers);
@@ -291,7 +313,10 @@ impl BlueprintGraph {
         }
         let extra_len = self.extra_graphs.len();
         for idx in 0..extra_len {
-            let mut sub = std::mem::replace(&mut self.extra_graphs[idx].graph, Box::new(BlueprintGraph::new("_tmp")));
+            let mut sub = std::mem::replace(
+                &mut self.extra_graphs[idx].graph,
+                Box::new(BlueprintGraph::new("_tmp")),
+            );
             sub.variables = self.variables.clone();
             sub.execute_enhanced_input(state, dt, ctx);
             self.variables = sub.variables.clone();
@@ -299,15 +324,27 @@ impl BlueprintGraph {
         }
     }
 
-    pub(crate) fn exec_from_pin(&mut self, from: NodeId, pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
+    pub(crate) fn exec_from_pin(
+        &mut self,
+        from: NodeId,
+        pin: &str,
+        dt: f32,
+        ctx: &EngineContext,
+        steps: &mut usize,
+    ) {
         let max_steps = self.execution_budget.max_exec_steps.max(1);
         if *steps >= max_steps {
-            self.profiler.record_violation(crate::sandbox::SandboxViolation {
-                node_id: from,
-                node_title: self.nodes.get(&from).map(|n| n.title.clone()).unwrap_or_default(),
-                kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
-                detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
-            });
+            self.profiler
+                .record_violation(crate::sandbox::SandboxViolation {
+                    node_id: from,
+                    node_title: self
+                        .nodes
+                        .get(&from)
+                        .map(|n| n.title.clone())
+                        .unwrap_or_default(),
+                    kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
+                    detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
+                });
             return;
         }
         if self.debugger.paused_at.is_some() {
@@ -331,30 +368,45 @@ impl BlueprintGraph {
             }
         }
         let wall_cap_us = self.execution_budget.max_wall_time_us;
-        let dispatch_start = (wall_cap_us > 0 || self.profiler.enabled).then(std::time::Instant::now);
+        let dispatch_start =
+            (wall_cap_us > 0 || self.profiler.enabled).then(std::time::Instant::now);
         for (target, in_pin) in targets {
             if *steps >= max_steps {
-                self.profiler.record_violation(crate::sandbox::SandboxViolation {
-                    node_id: target,
-                    node_title: self.nodes.get(&target).map(|n| n.title.clone()).unwrap_or_default(),
-                    kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
-                    detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
-                });
+                self.profiler
+                    .record_violation(crate::sandbox::SandboxViolation {
+                        node_id: target,
+                        node_title: self
+                            .nodes
+                            .get(&target)
+                            .map(|n| n.title.clone())
+                            .unwrap_or_default(),
+                        kind: crate::sandbox::SandboxViolationKind::StepBudgetExceeded,
+                        detail: format!("Execution exceeded max_exec_steps ({})", max_steps),
+                    });
                 break;
             }
             if let Some(start_t) = dispatch_start {
                 if wall_cap_us > 0 && start_t.elapsed().as_micros() as u64 >= wall_cap_us {
-                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
-                        node_id: target,
-                        node_title: self.nodes.get(&target).map(|n| n.title.clone()).unwrap_or_default(),
-                        kind: crate::sandbox::SandboxViolationKind::WallTimeBudgetExceeded,
-                        detail: format!("Execution exceeded max_wall_time_us ({}us)", wall_cap_us),
-                    });
+                    self.profiler
+                        .record_violation(crate::sandbox::SandboxViolation {
+                            node_id: target,
+                            node_title: self
+                                .nodes
+                                .get(&target)
+                                .map(|n| n.title.clone())
+                                .unwrap_or_default(),
+                            kind: crate::sandbox::SandboxViolationKind::WallTimeBudgetExceeded,
+                            detail: format!(
+                                "Execution exceeded max_wall_time_us ({}us)",
+                                wall_cap_us
+                            ),
+                        });
                     break;
                 }
             }
             // Live Visual Debugger: check breakpoints & single-step allowance (§44)
-            if self.debugger.breakpoints.contains(&target) && self.debugger.step_allowance.is_none() {
+            if self.debugger.breakpoints.contains(&target) && self.debugger.step_allowance.is_none()
+            {
                 self.debugger.paused_at = Some(target);
                 break;
             }
@@ -367,24 +419,35 @@ impl BlueprintGraph {
             }
             // Sandbox capability checks (§57)
             if let Some(node) = self.nodes.get(&target) {
-                if !self.execution_budget.allow_world_mutation && crate::schema::node_mutates_world(&node.kind) {
+                if !self.execution_budget.allow_world_mutation
+                    && crate::schema::node_mutates_world(&node.kind)
+                {
                     let title = node.title.clone();
-                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
-                        node_id: target,
-                        node_title: title,
-                        kind: crate::sandbox::SandboxViolationKind::WorldMutationDenied,
-                        detail: format!("Trust level {:?} forbids world mutation", self.execution_budget.trust_level),
-                    });
+                    self.profiler
+                        .record_violation(crate::sandbox::SandboxViolation {
+                            node_id: target,
+                            node_title: title,
+                            kind: crate::sandbox::SandboxViolationKind::WorldMutationDenied,
+                            detail: format!(
+                                "Trust level {:?} forbids world mutation",
+                                self.execution_budget.trust_level
+                            ),
+                        });
                     continue;
                 }
-                if !self.execution_budget.allow_hooks && crate::schema::node_uses_hooks(&node.kind) {
+                if !self.execution_budget.allow_hooks && crate::schema::node_uses_hooks(&node.kind)
+                {
                     let title = node.title.clone();
-                    self.profiler.record_violation(crate::sandbox::SandboxViolation {
-                        node_id: target,
-                        node_title: title,
-                        kind: crate::sandbox::SandboxViolationKind::HookAccessDenied,
-                        detail: format!("Trust level {:?} forbids engine hook dispatch", self.execution_budget.trust_level),
-                    });
+                    self.profiler
+                        .record_violation(crate::sandbox::SandboxViolation {
+                            node_id: target,
+                            node_title: title,
+                            kind: crate::sandbox::SandboxViolationKind::HookAccessDenied,
+                            detail: format!(
+                                "Trust level {:?} forbids engine hook dispatch",
+                                self.execution_budget.trust_level
+                            ),
+                        });
                     continue;
                 }
                 if !self.debugger.breakpoints.is_empty() || self.debugger.step_allowance.is_some() {
@@ -396,7 +459,8 @@ impl BlueprintGraph {
             let node_t0 = self.profiler.enabled.then(std::time::Instant::now);
             self.eval_exec_node(target, &in_pin, dt, ctx, steps);
             if let Some(t0) = node_t0 {
-                self.profiler.record_node(target, t0.elapsed().as_micros() as u64);
+                self.profiler
+                    .record_node(target, t0.elapsed().as_micros() as u64);
             }
             if self.debugger.paused_at.is_some() {
                 break;
@@ -404,7 +468,12 @@ impl BlueprintGraph {
         }
     }
 
-    pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
+    pub(crate) fn eval_data_input(
+        &self,
+        node_id: NodeId,
+        pin: &str,
+        ctx: &EngineContext,
+    ) -> Option<Value> {
         let (source, output) = self.data_source(node_id, pin)?;
         let eval = PureEvaluation {
             graph: self,
@@ -419,7 +488,10 @@ impl BlueprintGraph {
         };
         let value = eval.evaluate_output(source, output, ctx);
         if let Some(error) = eval.error.get() {
-            ctx.logger.warn("Blueprint", format!("[{}] Input {pin} on node {node_id}: {error}", self.name));
+            ctx.logger.warn(
+                "Blueprint",
+                format!("[{}] Input {pin} on node {node_id}: {error}", self.name),
+            );
             return None;
         }
         value
@@ -427,12 +499,15 @@ impl BlueprintGraph {
 
     fn data_source(&self, node_id: NodeId, pin: &str) -> Option<(NodeId, &str)> {
         if self.compiled_cache.built_for == Some((self.nodes.len(), self.links.len())) {
-            self.compiled_cache.incoming_data.get(&node_id)?
+            self.compiled_cache
+                .incoming_data
+                .get(&node_id)?
                 .iter()
                 .find(|(to_pin, _, _)| to_pin == pin)
                 .map(|(_, from_node, from_pin)| (*from_node, from_pin.as_str()))
         } else {
-            self.links.iter()
+            self.links
+                .iter()
                 .find(|link| link.to_node == node_id && link.to_pin == pin)
                 .map(|link| (link.from_node, link.from_pin.as_str()))
         }
@@ -442,13 +517,23 @@ impl BlueprintGraph {
         value_to_vec3(self.eval_data_input(node_id, pin, ctx))
     }
 
-    pub(crate) fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
+    pub(crate) fn eval_string_input(
+        &self,
+        node_id: NodeId,
+        pin: &str,
+        ctx: &EngineContext,
+    ) -> String {
         value_to_string(self.eval_data_input(node_id, pin, ctx))
     }
 }
 
 impl<'a> PureEvaluation<'a> {
-    pub(crate) fn eval_data_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> Option<Value> {
+    pub(crate) fn eval_data_input(
+        &self,
+        node_id: NodeId,
+        pin: &str,
+        ctx: &EngineContext,
+    ) -> Option<Value> {
         if self.error.get().is_some() {
             return None;
         }
@@ -456,7 +541,12 @@ impl<'a> PureEvaluation<'a> {
         self.evaluate_output(source, output, ctx)
     }
 
-    fn evaluate_output(&self, from_node: NodeId, from_pin: &'a str, ctx: &EngineContext) -> Option<Value> {
+    fn evaluate_output(
+        &self,
+        from_node: NodeId,
+        from_pin: &'a str,
+        ctx: &EngineContext,
+    ) -> Option<Value> {
         let graph = self.graph;
         let src = graph.nodes.get(&from_node)?;
         let volatile = matches!(
@@ -485,8 +575,12 @@ impl<'a> PureEvaluation<'a> {
                 | BlueprintNodeKind::SphereOverlapActors { .. }
                 | BlueprintNodeKind::EventOnInterfaceMessage { .. }
         );
-        let memoize = !volatile && graph.compiled_cache.shared_outputs.get(&from_node)
-            .is_some_and(|outputs| outputs.contains(from_pin));
+        let memoize = !volatile
+            && graph
+                .compiled_cache
+                .shared_outputs
+                .get(&from_node)
+                .is_some_and(|outputs| outputs.contains(from_pin));
         let key = (from_node, from_pin);
         let volatile_before = {
             let mut state = self.state.borrow_mut();
@@ -524,28 +618,38 @@ impl<'a> PureEvaluation<'a> {
     fn compute(&self, src: &BlueprintNode, from_pin: &str, ctx: &EngineContext) -> Option<Value> {
         match &src.kind {
             BlueprintNodeKind::EventTick if from_pin == "dt" => Some(json!(self.graph.last_dt)),
-            BlueprintNodeKind::EventOnVfxCollision { .. } if from_pin == "hit_location" => {
-                self.graph.variables.get("__last_vfx_hit_pos").cloned().or_else(|| Some(json!([0.0, 0.0, 0.0])))
-            }
+            BlueprintNodeKind::EventOnVfxCollision { .. } if from_pin == "hit_location" => self
+                .graph
+                .variables
+                .get("__last_vfx_hit_pos")
+                .cloned()
+                .or_else(|| Some(json!([0.0, 0.0, 0.0]))),
             BlueprintNodeKind::ConstFloat(f) => Some(json!(f)),
             BlueprintNodeKind::ConstInt(i) => Some(json!(i)),
             BlueprintNodeKind::ConstBool(b) => Some(json!(b)),
             BlueprintNodeKind::ConstString(s) => Some(json!(s)),
             BlueprintNodeKind::ConstVec3(v) => Some(json!(v)),
             BlueprintNodeKind::LevelActorRef { actor_name, .. } => Some(json!(actor_name)),
-            BlueprintNodeKind::GetVariable { name } => self.graph
-                .variables
-                .get(name)
-                .cloned()
-                .or_else(|| {
-                    self.graph.components
+            BlueprintNodeKind::GetVariable { name } => {
+                self.graph.variables.get(name).cloned().or_else(|| {
+                    self.graph
+                        .components
                         .iter()
                         .find(|c| c.name == *name)
                         .map(|c| json!(c.name))
-                }),
-            BlueprintNodeKind::GetTargetProperty { target_name, property_name, .. } => {
+                })
+            }
+            BlueprintNodeKind::GetTargetProperty {
+                target_name,
+                property_name,
+                ..
+            } => {
                 let t_in = self.eval_string_input(src.id, "target", ctx);
-                let target = if t_in.is_empty() { target_name.as_str() } else { t_in.as_str() };
+                let target = if t_in.is_empty() {
+                    target_name.as_str()
+                } else {
+                    t_in.as_str()
+                };
                 // 1. Try local BlueprintComponent first
                 if let Some(c) = self.graph.components.iter().find(|c| c.name == target) {
                     return match property_name.as_str() {
@@ -569,14 +673,28 @@ impl<'a> PureEvaluation<'a> {
                 let ent = w.find_by_name(target)?;
                 match property_name.as_str() {
                     "Visible" | "Visibility" | "Active" => Some(json!(ent.active)),
-                    "Location" | "RelativeLocation" | "WorldLocation" => Some(json!([ent.transform.position.x, ent.transform.position.y, ent.transform.position.z])),
-                    "Rotation" | "RelativeRotation" | "WorldRotation" => Some(json!(crate::math_transform::quat_to_rotator(ent.transform.rotation))),
-                    "Scale" | "RelativeScale3D" => Some(json!([ent.transform.scale.x, ent.transform.scale.y, ent.transform.scale.z])),
+                    "Location" | "RelativeLocation" | "WorldLocation" => Some(json!([
+                        ent.transform.position.x,
+                        ent.transform.position.y,
+                        ent.transform.position.z
+                    ])),
+                    "Rotation" | "RelativeRotation" | "WorldRotation" => Some(json!(
+                        crate::math_transform::quat_to_rotator(ent.transform.rotation)
+                    )),
+                    "Scale" | "RelativeScale3D" => Some(json!([
+                        ent.transform.scale.x,
+                        ent.transform.scale.y,
+                        ent.transform.scale.z
+                    ])),
                     "Intensity" => ent.light.as_ref().map(|l| json!(l.intensity as f64)),
                     "LightColor" | "Color" => ent.light.as_ref().map(|l| json!(l.color)),
-                    "AttenuationRadius" | "Radius" => ent.light.as_ref().map(|l| json!(l.radius as f64)),
+                    "AttenuationRadius" | "Radius" => {
+                        ent.light.as_ref().map(|l| json!(l.radius as f64))
+                    }
                     "OuterConeAngle" => ent.light.as_ref().map(|l| json!(l.outer_cone_deg as f64)),
-                    "FOV" | "FieldOfView" => ent.camera.as_ref().map(|c| json!(c.fov_degrees as f64)),
+                    "FOV" | "FieldOfView" => {
+                        ent.camera.as_ref().map(|c| json!(c.fov_degrees as f64))
+                    }
                     "TrackingSpeed" => ent.camera.as_ref().map(|c| json!(c.tracking_speed as f64)),
                     "AutoPlay" => ent.cutscene.as_ref().map(|c| json!(c.auto_play)),
                     "Duration" => ent.cutscene.as_ref().map(|c| json!(c.duration as f64)),
@@ -587,14 +705,22 @@ impl<'a> PureEvaluation<'a> {
                 }
             }
             BlueprintNodeKind::IncrementVar { name, .. } => self.graph.variables.get(name).cloned(),
-            BlueprintNodeKind::ForLoop { .. } | BlueprintNodeKind::ForLoopWithBreak { .. } => {
-                self.graph.variables.get("_loop_index").cloned().or_else(|| Some(json!(0)))
-            }
-            BlueprintNodeKind::FlipFlop => {
-                Some(json!(*self.graph.flip_flop_state.get(&src.id).unwrap_or(&false)))
-            }
+            BlueprintNodeKind::ForLoop { .. } | BlueprintNodeKind::ForLoopWithBreak { .. } => self
+                .graph
+                .variables
+                .get("_loop_index")
+                .cloned()
+                .or_else(|| Some(json!(0))),
+            BlueprintNodeKind::FlipFlop => Some(json!(*self
+                .graph
+                .flip_flop_state
+                .get(&src.id)
+                .unwrap_or(&false))),
             BlueprintNodeKind::Select => {
-                let cond = self.eval_data_input(src.id, "condition", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
+                let cond = self
+                    .eval_data_input(src.id, "condition", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 if cond {
                     self.eval_data_input(src.id, "a", ctx)
                 } else {
@@ -602,16 +728,34 @@ impl<'a> PureEvaluation<'a> {
                 }
             }
             BlueprintNodeKind::ArrayGet { array_var } => {
-                let idx = self.eval_data_input(src.id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
-                self.graph.variables.get(array_var).and_then(|v| v.as_array()).and_then(|a| a.get(idx)).cloned()
+                let idx = self
+                    .eval_data_input(src.id, "index", ctx)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0)
+                    .max(0) as usize;
+                self.graph
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| a.get(idx))
+                    .cloned()
             }
             BlueprintNodeKind::ArrayLength { array_var } => {
-                let len = self.graph.variables.get(array_var).and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+                let len = self
+                    .graph
+                    .variables
+                    .get(array_var)
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.len())
+                    .unwrap_or(0);
                 Some(json!(len as i64))
             }
-            BlueprintNodeKind::ArrayAddUnique { .. } => {
-                self.graph.variables.get(&format!("__arr_unique_idx_{}", src.id)).cloned().or_else(|| Some(json!(-1)))
-            }
+            BlueprintNodeKind::ArrayAddUnique { .. } => self
+                .graph
+                .variables
+                .get(&format!("__arr_unique_idx_{}", src.id))
+                .cloned()
+                .or_else(|| Some(json!(-1))),
             BlueprintNodeKind::MapKeys { map_var } => {
                 let keys: Vec<Value> = self
                     .graph
@@ -633,77 +777,152 @@ impl<'a> PureEvaluation<'a> {
                 Some(Value::Array(vals))
             }
             BlueprintNodeKind::GetSelf => Some(json!(self.graph.name)),
-            BlueprintNodeKind::GetComponentRef { component_name } => Some(json!(format!("{}.{}", self.graph.name, component_name))),
+            BlueprintNodeKind::GetComponentRef { component_name } => {
+                Some(json!(format!("{}.{}", self.graph.name, component_name)))
+            }
             BlueprintNodeKind::Reroute { .. } => self.eval_data_input(src.id, "in", ctx),
-            BlueprintNodeKind::CreateWidget { widget_class } => self.graph
+            BlueprintNodeKind::CreateWidget { widget_class } => self
+                .graph
                 .variables
                 .get(&format!("__widget_out_{}", src.id))
                 .cloned()
                 .or_else(|| Some(json!(widget_class))),
             BlueprintNodeKind::EventCustom { event_name } => Some(json!(event_name)),
-            BlueprintNodeKind::EventOnInterfaceMessage { interface_name, function_name } if from_pin == "delegate_out" => {
+            BlueprintNodeKind::EventOnInterfaceMessage {
+                interface_name,
+                function_name,
+            } if from_pin == "delegate_out" => {
                 Some(json!(format!("bpi.{}.{}", interface_name, function_name)))
             }
             BlueprintNodeKind::MathAdd => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a + b))
             }
             BlueprintNodeKind::MathSub => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a - b))
             }
             BlueprintNodeKind::MathMul => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
                 Some(json!(a * b))
             }
             BlueprintNodeKind::MathDiv => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
                 Some(json!(if b.abs() > 1e-6 { a / b } else { 0.0 }))
             }
             BlueprintNodeKind::MathMod => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
                 Some(json!(if b.abs() > 1e-6 { a % b } else { 0.0 }))
             }
             BlueprintNodeKind::MathAbs => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.abs()))
             }
             BlueprintNodeKind::MathSin => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.sin()))
             }
             BlueprintNodeKind::MathCos => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.cos()))
             }
             BlueprintNodeKind::MathPow => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
                 Some(json!(a.powf(b)))
             }
             BlueprintNodeKind::MathMin => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.min(b)))
             }
             BlueprintNodeKind::MathMax => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.max(b)))
             }
             BlueprintNodeKind::MathLerp => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0);
-                let t = self.eval_data_input(src.id, "alpha", ctx).and_then(|v| v.as_f64()).unwrap_or(0.5);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0);
+                let t = self
+                    .eval_data_input(src.id, "alpha", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.5);
                 Some(json!(a + (b - a) * t))
             }
             BlueprintNodeKind::MathClamp { min, max } => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a.clamp(*min, *max)))
             }
             BlueprintNodeKind::RandomFloat { min, max } => {
@@ -720,68 +939,143 @@ impl<'a> PureEvaluation<'a> {
             }
             BlueprintNodeKind::GetDistance { entity_a, entity_b } => {
                 let w = ctx.world.read();
-                let pa = w.find_by_name(entity_a).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
-                let pb = w.find_by_name(entity_b).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
+                let pa = w
+                    .find_by_name(entity_a)
+                    .map(|e| e.transform.position)
+                    .unwrap_or(Vec3::ZERO);
+                let pb = w
+                    .find_by_name(entity_b)
+                    .map(|e| e.transform.position)
+                    .unwrap_or(Vec3::ZERO);
                 Some(json!(pa.distance(pb) as f64))
             }
             BlueprintNodeKind::GetActorLocation { entity_name } => {
                 let w = ctx.world.read();
-                let p = w.find_by_name(entity_name).map(|e| e.transform.position).unwrap_or(Vec3::ZERO);
+                let p = w
+                    .find_by_name(entity_name)
+                    .map(|e| e.transform.position)
+                    .unwrap_or(Vec3::ZERO);
                 Some(json!([p.x, p.y, p.z]))
             }
             BlueprintNodeKind::CompareGreater => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a > b))
             }
             BlueprintNodeKind::CompareLess => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a < b))
             }
             BlueprintNodeKind::CompareGreaterEq => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a >= b))
             }
             BlueprintNodeKind::CompareLessEq => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!(a <= b))
             }
             BlueprintNodeKind::CompareEqual => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!((a - b).abs() < 1e-4))
             }
             BlueprintNodeKind::CompareNotEqual => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 Some(json!((a - b).abs() >= 1e-4))
             }
             BlueprintNodeKind::LogicAnd => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 Some(json!(a && b))
             }
             BlueprintNodeKind::LogicOr => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 Some(json!(a || b))
             }
             BlueprintNodeKind::LogicXor => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
-                let b = self.eval_data_input(src.id, "b", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let b = self
+                    .eval_data_input(src.id, "b", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 Some(json!(a ^ b))
             }
             BlueprintNodeKind::LogicNot => {
-                let a = self.eval_data_input(src.id, "a", ctx).and_then(|v| v.as_bool()).unwrap_or(false);
+                let a = self
+                    .eval_data_input(src.id, "a", ctx)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 Some(json!(!a))
             }
             BlueprintNodeKind::MakeVec3 => {
-                let x = self.eval_data_input(src.id, "x", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                let y = self.eval_data_input(src.id, "y", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
-                let z = self.eval_data_input(src.id, "z", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let x = self
+                    .eval_data_input(src.id, "x", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32;
+                let y = self
+                    .eval_data_input(src.id, "y", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32;
+                let z = self
+                    .eval_data_input(src.id, "z", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0) as f32;
                 Some(json!([x, y, z]))
             }
             BlueprintNodeKind::BreakVec3 => {
@@ -794,16 +1088,21 @@ impl<'a> PureEvaluation<'a> {
                 }
             }
             BlueprintNodeKind::Vec3Add => {
-                let r = self.eval_vec3_input(src.id, "a", ctx) + self.eval_vec3_input(src.id, "b", ctx);
+                let r =
+                    self.eval_vec3_input(src.id, "a", ctx) + self.eval_vec3_input(src.id, "b", ctx);
                 Some(json!([r.x, r.y, r.z]))
             }
             BlueprintNodeKind::Vec3Sub => {
-                let r = self.eval_vec3_input(src.id, "a", ctx) - self.eval_vec3_input(src.id, "b", ctx);
+                let r =
+                    self.eval_vec3_input(src.id, "a", ctx) - self.eval_vec3_input(src.id, "b", ctx);
                 Some(json!([r.x, r.y, r.z]))
             }
             BlueprintNodeKind::Vec3Scale => {
                 let v = self.eval_vec3_input(src.id, "vec", ctx);
-                let s = self.eval_data_input(src.id, "scale", ctx).and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+                let s = self
+                    .eval_data_input(src.id, "scale", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(1.0) as f32;
                 let r = v * s;
                 Some(json!([r.x, r.y, r.z]))
             }
@@ -819,7 +1118,10 @@ impl<'a> PureEvaluation<'a> {
             BlueprintNodeKind::Vec3Lerp => {
                 let a = self.eval_vec3_input(src.id, "a", ctx);
                 let b = self.eval_vec3_input(src.id, "b", ctx);
-                let t = self.eval_data_input(src.id, "alpha", ctx).and_then(|v| v.as_f64()).unwrap_or(0.5) as f32;
+                let t = self
+                    .eval_data_input(src.id, "alpha", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.5) as f32;
                 let r = a.lerp(b, t);
                 Some(json!([r.x, r.y, r.z]))
             }
@@ -838,9 +1140,13 @@ impl<'a> PureEvaluation<'a> {
                 Some(json!(s))
             }
             _ => {
-                if let Some(val) = crate::math_transform::eval_math_transform_pure(self, src.id, &src.kind, from_pin, ctx) {
+                if let Some(val) = crate::math_transform::eval_math_transform_pure(
+                    self, src.id, &src.kind, from_pin, ctx,
+                ) {
                     Some(val)
-                } else if let Some(val) = crate::ue5_core_nodes::eval_ue5_core_pure(self, src.id, &src.kind, from_pin, ctx) {
+                } else if let Some(val) = crate::ue5_core_nodes::eval_ue5_core_pure(
+                    self, src.id, &src.kind, from_pin, ctx,
+                ) {
                     Some(val)
                 } else {
                     self.eval_rust_pure_node(src.id, &src.kind, from_pin, ctx)
@@ -853,13 +1159,20 @@ impl<'a> PureEvaluation<'a> {
         value_to_vec3(self.eval_data_input(node_id, pin, ctx))
     }
 
-    pub(crate) fn eval_string_input(&self, node_id: NodeId, pin: &str, ctx: &EngineContext) -> String {
+    pub(crate) fn eval_string_input(
+        &self,
+        node_id: NodeId,
+        pin: &str,
+        ctx: &EngineContext,
+    ) -> String {
         value_to_string(self.eval_data_input(node_id, pin, ctx))
     }
 }
 
 fn value_to_vec3(value: Option<Value>) -> Vec3 {
-    let Some(Value::Array(arr)) = value else { return Vec3::ZERO; };
+    let Some(Value::Array(arr)) = value else {
+        return Vec3::ZERO;
+    };
     let component = |i: usize| arr.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;
     Vec3::new(component(0), component(1), component(2))
 }
@@ -873,7 +1186,14 @@ fn value_to_string(value: Option<Value>) -> String {
 }
 
 impl BlueprintGraph {
-    fn eval_exec_node(&mut self, id: NodeId, in_pin: &str, dt: f32, ctx: &EngineContext, steps: &mut usize) {
+    fn eval_exec_node(
+        &mut self,
+        id: NodeId,
+        in_pin: &str,
+        dt: f32,
+        ctx: &EngineContext,
+        steps: &mut usize,
+    ) {
         let Some(kind) = self.nodes.get(&id).map(|n| n.kind.clone()) else {
             return;
         };
@@ -888,7 +1208,13 @@ impl BlueprintGraph {
                 let before = *steps;
                 self.exec_from_pin(id, if cond { "true" } else { "false" }, dt, ctx, steps);
                 if *steps == before {
-                    self.exec_from_pin(id, if cond { "true_out" } else { "false_out" }, dt, ctx, steps);
+                    self.exec_from_pin(
+                        id,
+                        if cond { "true_out" } else { "false_out" },
+                        dt,
+                        ctx,
+                        steps,
+                    );
                 }
             }
             BlueprintNodeKind::Sequence { count } => {
@@ -904,8 +1230,15 @@ impl BlueprintGraph {
                 }
             }
             BlueprintNodeKind::ForLoop { start, end } => {
-                let lo = self.eval_data_input(id, "first_index", ctx).and_then(|v| v.as_i64()).unwrap_or(start);
-                let hi = self.eval_data_input(id, "last_index", ctx).and_then(|v| v.as_i64()).map(|v| v + 1).unwrap_or(end);
+                let lo = self
+                    .eval_data_input(id, "first_index", ctx)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(start);
+                let hi = self
+                    .eval_data_input(id, "last_index", ctx)
+                    .and_then(|v| v.as_i64())
+                    .map(|v| v + 1)
+                    .unwrap_or(end);
                 for i in lo..hi {
                     if *steps >= MAX_EXEC_STEPS {
                         break;
@@ -925,11 +1258,22 @@ impl BlueprintGraph {
                     self.variables.insert(break_key, json!(true));
                 } else {
                     self.variables.insert(break_key.clone(), json!(false));
-                    let lo = self.eval_data_input(id, "first_index", ctx).and_then(|v| v.as_i64()).unwrap_or(start);
-                    let hi = self.eval_data_input(id, "last_index", ctx).and_then(|v| v.as_i64()).map(|v| v + 1).unwrap_or(end);
+                    let lo = self
+                        .eval_data_input(id, "first_index", ctx)
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(start);
+                    let hi = self
+                        .eval_data_input(id, "last_index", ctx)
+                        .and_then(|v| v.as_i64())
+                        .map(|v| v + 1)
+                        .unwrap_or(end);
                     for i in lo..hi {
                         if *steps >= MAX_EXEC_STEPS
-                            || self.variables.get(&break_key).and_then(|v| v.as_bool()).unwrap_or(false)
+                            || self
+                                .variables
+                                .get(&break_key)
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false)
                         {
                             break;
                         }
@@ -996,7 +1340,11 @@ impl BlueprintGraph {
                 };
                 self.exec_from_pin(id, pin, dt, ctx, steps);
             }
-            BlueprintNodeKind::SwitchOnIntCases { start_index, case_count, has_default } => {
+            BlueprintNodeKind::SwitchOnIntCases {
+                start_index,
+                case_count,
+                has_default,
+            } => {
                 let val = self
                     .eval_data_input(id, "selection", ctx)
                     .and_then(|v| v.as_i64())
@@ -1019,7 +1367,11 @@ impl BlueprintGraph {
                 };
                 self.exec_from_pin(id, pin, dt, ctx, steps);
             }
-            BlueprintNodeKind::SwitchOnStringList { cases, case_sensitive, has_default } => {
+            BlueprintNodeKind::SwitchOnStringList {
+                cases,
+                case_sensitive,
+                has_default,
+            } => {
                 let s = self.eval_string_input(id, "selection", ctx);
                 let matched = cases.iter().position(|c| {
                     if case_sensitive {
@@ -1042,10 +1394,14 @@ impl BlueprintGraph {
                     self.exec_from_pin(id, "default", dt, ctx, steps);
                 }
             }
-            BlueprintNodeKind::SwitchOnEnum { cases, has_default, .. } => {
+            BlueprintNodeKind::SwitchOnEnum {
+                cases, has_default, ..
+            } => {
                 let raw = self.eval_data_input(id, "selection", ctx);
                 let matched = match raw {
-                    Some(Value::Number(n)) => n.as_u64().map(|u| u as usize).filter(|&u| u < cases.len()),
+                    Some(Value::Number(n)) => {
+                        n.as_u64().map(|u| u as usize).filter(|&u| u < cases.len())
+                    }
                     Some(Value::String(s)) => cases.iter().position(|c| c.eq_ignore_ascii_case(&s)),
                     _ => None,
                 };
@@ -1094,7 +1450,11 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::IncrementVar { name, delta } => {
-                let cur = self.variables.get(&name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let cur = self
+                    .variables
+                    .get(&name)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 self.variables.insert(name, json!(cur + delta));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
@@ -1122,11 +1482,16 @@ impl BlueprintGraph {
                     *entry = json!([item]);
                     0
                 };
-                self.variables.insert(format!("__arr_unique_idx_{id}"), json!(out_idx));
+                self.variables
+                    .insert(format!("__arr_unique_idx_{id}"), json!(out_idx));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::ArraySetElem { array_var } => {
-                let idx = self.eval_data_input(id, "index", ctx).and_then(|v| v.as_i64()).unwrap_or(0).max(0) as usize;
+                let idx = self
+                    .eval_data_input(id, "index", ctx)
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0)
+                    .max(0) as usize;
                 let item = self.eval_data_input(id, "item", ctx).unwrap_or(json!(0));
                 let entry = self.variables.entry(array_var).or_insert_with(|| json!([]));
                 if !entry.is_array() {
@@ -1154,7 +1519,8 @@ impl BlueprintGraph {
                     other => other.to_string(),
                 });
                 let text = dynamic_msg.unwrap_or(message);
-                ctx.logger.info("Blueprint", format!("[{}] {}", self.name, text));
+                ctx.logger
+                    .info("Blueprint", format!("[{}] {}", self.name, text));
                 ctx.hooks.do_action(
                     "blueprint.print_screen",
                     &self.name,
@@ -1167,7 +1533,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SpawnEntity { name, mesh, material, position } => {
+            BlueprintNodeKind::SpawnEntity {
+                name,
+                mesh,
+                material,
+                position,
+            } => {
                 let spawned_id = ctx.world.write().spawn(
                     Entity::new(name)
                         .with_transform(Transform::from_xyz(position[0], position[1], position[2]))
@@ -1179,7 +1550,10 @@ impl BlueprintGraph {
                     .mark(spawned_id, engine_core::command::DirtyFlags::GEOMETRY_ALL);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SpawnPrefab { prefab_name, position } => {
+            BlueprintNodeKind::SpawnPrefab {
+                prefab_name,
+                position,
+            } => {
                 if let Some(pf) = ctx.prefabs.read().get(&prefab_name).cloned() {
                     let spawned = pf.spawn_into(&mut ctx.world.write(), Vec3::from_array(position));
                     let mut ch = ctx.changes.write();
@@ -1221,7 +1595,10 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetEntityPosition { entity_name, position } => {
+            BlueprintNodeKind::SetEntityPosition {
+                entity_name,
+                position,
+            } => {
                 let mut moved_id = None;
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
@@ -1238,7 +1615,10 @@ impl BlueprintGraph {
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::RotateEntityYaw { entity_name, degrees_per_sec } => {
+            BlueprintNodeKind::RotateEntityYaw {
+                entity_name,
+                degrees_per_sec,
+            } => {
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
                     if let Some(e) = world.get_mut(id_ent) {
@@ -1259,10 +1639,17 @@ impl BlueprintGraph {
                 drop(world);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::LookAtTarget { entity_name, target_name } => {
+            BlueprintNodeKind::LookAtTarget {
+                entity_name,
+                target_name,
+            } => {
                 let mut world = ctx.world.write();
-                let target_pos = world.find_by_name(&target_name).map(|e| e.transform.position);
-                if let (Some(id_ent), Some(tpos)) = (world.find_by_name(&entity_name).map(|e| e.id), target_pos) {
+                let target_pos = world
+                    .find_by_name(&target_name)
+                    .map(|e| e.transform.position);
+                if let (Some(id_ent), Some(tpos)) =
+                    (world.find_by_name(&entity_name).map(|e| e.id), target_pos)
+                {
                     if let Some(e) = world.get_mut(id_ent) {
                         let d = tpos - e.transform.position;
                         let yaw = d.x.atan2(d.z);
@@ -1272,9 +1659,16 @@ impl BlueprintGraph {
                 drop(world);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::ApplyDamage { target_name, amount } => {
+            BlueprintNodeKind::ApplyDamage {
+                target_name,
+                amount,
+            } => {
                 let hp_key = format!("{}_HP", target_name);
-                let cur_hp = self.variables.get(&hp_key).and_then(|v| v.as_f64()).unwrap_or(100.0);
+                let cur_hp = self
+                    .variables
+                    .get(&hp_key)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(100.0);
                 let next_hp = (cur_hp - amount).max(0.0);
                 self.variables.insert(hp_key, json!(next_hp));
                 ctx.hooks.do_action(
@@ -1284,7 +1678,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::AddPhysicsImpulse { entity_name, impulse } => {
+            BlueprintNodeKind::AddPhysicsImpulse {
+                entity_name,
+                impulse,
+            } => {
                 ctx.hooks.do_action(
                     "blueprint.physics_impulse",
                     &format!("blueprint:{}", self.name),
@@ -1292,7 +1689,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::PlayAnimation { entity_name, state_name } => {
+            BlueprintNodeKind::PlayAnimation {
+                entity_name,
+                state_name,
+            } => {
                 ctx.hooks.do_action(
                     "blueprint.play_animation",
                     &format!("blueprint:{}", self.name),
@@ -1404,7 +1804,9 @@ impl BlueprintGraph {
                     "BoxTraceByChannel",
                     &origin_entity,
                     distance,
-                    crate::trace::TraceShape::Box { half_extents: glam::Vec3::from_array(half_size) },
+                    crate::trace::TraceShape::Box {
+                        half_extents: glam::Vec3::from_array(half_size),
+                    },
                     &trace_channel,
                     ignore_self,
                     &ignore_actors,
@@ -1434,7 +1836,10 @@ impl BlueprintGraph {
                     "CapsuleTraceByChannel",
                     &origin_entity,
                     distance,
-                    crate::trace::TraceShape::Capsule { radius, half_height },
+                    crate::trace::TraceShape::Capsule {
+                        radius,
+                        half_height,
+                    },
                     &trace_channel,
                     ignore_self,
                     &ignore_actors,
@@ -1507,12 +1912,27 @@ impl BlueprintGraph {
                 ignore_actors,
             } => {
                 let pin_center = self.eval_opt_vec3_input(id, "center", ctx);
-                let pin_radius = self.eval_data_input(id, "radius", ctx).and_then(|v| v.as_f64()).map(|f| f as f32);
+                let pin_radius = self
+                    .eval_data_input(id, "radius", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|f| f as f32);
                 let (center, origin_id) = {
                     let w = ctx.world.read();
-                    let found = if !origin_entity.is_empty() { w.find_by_name(&origin_entity) } else { None };
-                    let oid = if ignore_self { found.map(|e| e.id) } else { None };
-                    let c = pin_center.unwrap_or_else(|| found.map(|e| e.transform.position).unwrap_or(glam::Vec3::ZERO));
+                    let found = if !origin_entity.is_empty() {
+                        w.find_by_name(&origin_entity)
+                    } else {
+                        None
+                    };
+                    let oid = if ignore_self {
+                        found.map(|e| e.id)
+                    } else {
+                        None
+                    };
+                    let c = pin_center.unwrap_or_else(|| {
+                        found
+                            .map(|e| e.transform.position)
+                            .unwrap_or(glam::Vec3::ZERO)
+                    });
                     (c, oid)
                 };
                 let ign: Vec<String> = ignore_actors
@@ -1520,7 +1940,14 @@ impl BlueprintGraph {
                     .map(|s| s.trim().to_string())
                     .filter(|s| !s.is_empty())
                     .collect();
-                let res = crate::trace::execute_sphere_overlap(ctx, center, pin_radius.unwrap_or(radius), &object_filter, origin_id, &ign);
+                let res = crate::trace::execute_sphere_overlap(
+                    ctx,
+                    center,
+                    pin_radius.unwrap_or(radius),
+                    &object_filter,
+                    origin_id,
+                    &ign,
+                );
                 self.last_overlap_actors = res.iter().map(|(n, _)| n.clone()).collect();
                 if self.last_overlap_actors.is_empty() {
                     self.exec_from_pin(id, "miss", dt, ctx, steps);
@@ -1528,7 +1955,10 @@ impl BlueprintGraph {
                     self.exec_from_pin(id, "hit", dt, ctx, steps);
                 }
             }
-            BlueprintNodeKind::MoveNpcTo { entity_name, destination } => {
+            BlueprintNodeKind::MoveNpcTo {
+                entity_name,
+                destination,
+            } => {
                 ctx.hooks.do_action(
                     "blueprint.ai_move_to",
                     &format!("blueprint:{}", self.name),
@@ -1550,13 +1980,19 @@ impl BlueprintGraph {
                 if target.trim().is_empty() || target.trim() == "L_Floor2" {
                     if let Some(title) = self.nodes.get(&id).map(|n| n.title.trim().to_string()) {
                         let low = title.to_ascii_lowercase();
-                        if !title.is_empty() && !low.starts_with("open level") && low != "openlevel" {
+                        if !title.is_empty() && !low.starts_with("open level") && low != "openlevel"
+                        {
                             target = title;
                         }
                     }
                 }
-                ctx.logger.info("Blueprint", format!("[{}] OpenLevel -> '{}'", self.name, target));
-                ctx.level_streaming.write().request_open_level(target.clone(), "Default", 0.35);
+                ctx.logger.info(
+                    "Blueprint",
+                    format!("[{}] OpenLevel -> '{}'", self.name, target),
+                );
+                ctx.level_streaming
+                    .write()
+                    .request_open_level(target.clone(), "Default", 0.35);
                 ctx.hooks.do_action(
                     "blueprint.open_level",
                     &format!("blueprint:{}", self.name),
@@ -1565,21 +2001,38 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SaveGameSlot { slot_name } => {
-                ctx.persistence.write().record_world_state(&ctx.world.read());
+                ctx.persistence
+                    .write()
+                    .record_world_state(&ctx.world.read());
                 let path = format!("saves/{}.json", slot_name);
-                let _ = ctx.persistence.read().save_to_file(std::path::Path::new(&path));
-                ctx.logger.info("Blueprint", format!("Saved game slot '{}'", path));
+                let _ = ctx
+                    .persistence
+                    .read()
+                    .save_to_file(std::path::Path::new(&path));
+                ctx.logger
+                    .info("Blueprint", format!("Saved game slot '{}'", path));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::LoadGameSlot { slot_name } => {
                 let path = format!("saves/{}.json", slot_name);
-                if ctx.persistence.write().load_from_file(std::path::Path::new(&path)).is_ok() {
-                    ctx.persistence.read().apply_to_world(&mut ctx.world.write());
-                    ctx.logger.info("Blueprint", format!("Loaded game slot '{}'", path));
+                if ctx
+                    .persistence
+                    .write()
+                    .load_from_file(std::path::Path::new(&path))
+                    .is_ok()
+                {
+                    ctx.persistence
+                        .read()
+                        .apply_to_world(&mut ctx.world.write());
+                    ctx.logger
+                        .info("Blueprint", format!("Loaded game slot '{}'", path));
                 }
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetEntityMaterial { entity_name, material } => {
+            BlueprintNodeKind::SetEntityMaterial {
+                entity_name,
+                material,
+            } => {
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
                     if let Some(e) = world.get_mut(id_ent) {
@@ -1589,7 +2042,10 @@ impl BlueprintGraph {
                 drop(world);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetEntityActive { entity_name, active } => {
+            BlueprintNodeKind::SetEntityActive {
+                entity_name,
+                active,
+            } => {
                 let mut world = ctx.world.write();
                 if let Some(id_ent) = world.find_by_name(&entity_name).map(|e| e.id) {
                     if let Some(e) = world.get_mut(id_ent) {
@@ -1615,7 +2071,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::AddMapMarker { marker_id, label, location, category } => {
+            BlueprintNodeKind::AddMapMarker {
+                marker_id,
+                label,
+                location,
+                category,
+            } => {
                 ctx.hooks.do_action(
                     "cartography.add_marker",
                     &format!("blueprint:{}", self.name),
@@ -1663,7 +2124,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::UpdateMissionTracker { quest_id, objective_text, progress, total } => {
+            BlueprintNodeKind::UpdateMissionTracker {
+                quest_id,
+                objective_text,
+                progress,
+                total,
+            } => {
                 ctx.hooks.do_action(
                     "ui.update_mission_tracker",
                     &format!("blueprint:{}", self.name),
@@ -1671,7 +2137,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetSurfaceMaterial { target_id, material_name } => {
+            BlueprintNodeKind::SetSurfaceMaterial {
+                target_id,
+                material_name,
+            } => {
                 ctx.hooks.do_action(
                     "world.set_surface_material",
                     &format!("blueprint:{}", self.name),
@@ -1687,18 +2156,29 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::NiagaraSpawnAtLocation { system_name, location, scale, tag } => {
+            BlueprintNodeKind::NiagaraSpawnAtLocation {
+                system_name,
+                location,
+                scale,
+                tag,
+            } => {
                 let loc = self
                     .eval_data_input(id, "location", ctx)
                     .and_then(|v| v.as_array().cloned())
                     .filter(|a| a.len() == 3)
-                    .map(|a| [
-                        a[0].as_f64().unwrap_or(0.0) as f32,
-                        a[1].as_f64().unwrap_or(0.0) as f32,
-                        a[2].as_f64().unwrap_or(0.0) as f32,
-                    ])
+                    .map(|a| {
+                        [
+                            a[0].as_f64().unwrap_or(0.0) as f32,
+                            a[1].as_f64().unwrap_or(0.0) as f32,
+                            a[2].as_f64().unwrap_or(0.0) as f32,
+                        ]
+                    })
                     .unwrap_or(location);
-                let sc = self.eval_data_input(id, "scale", ctx).and_then(|v| v.as_f64()).map(|v| v as f32).unwrap_or(scale);
+                let sc = self
+                    .eval_data_input(id, "scale", ctx)
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .unwrap_or(scale);
                 ctx.hooks.do_action(
                     "niagara.spawn_at_location",
                     &format!("blueprint:{}", self.name),
@@ -1706,8 +2186,16 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::NiagaraSetUserParam { instance_tag, param_name, value } => {
-                let v = self.eval_data_input(id, "value", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(value);
+            BlueprintNodeKind::NiagaraSetUserParam {
+                instance_tag,
+                param_name,
+                value,
+            } => {
+                let v = self
+                    .eval_data_input(id, "value", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(value);
                 ctx.hooks.do_action(
                     "niagara.set_user_param",
                     &format!("blueprint:{}", self.name),
@@ -1715,18 +2203,28 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::NiagaraTriggerSurfaceImpact { surface, location, intensity } => {
+            BlueprintNodeKind::NiagaraTriggerSurfaceImpact {
+                surface,
+                location,
+                intensity,
+            } => {
                 let loc = self
                     .eval_data_input(id, "location", ctx)
                     .and_then(|v| v.as_array().cloned())
                     .filter(|a| a.len() == 3)
-                    .map(|a| [
-                        a[0].as_f64().unwrap_or(0.0) as f32,
-                        a[1].as_f64().unwrap_or(0.0) as f32,
-                        a[2].as_f64().unwrap_or(0.0) as f32,
-                    ])
+                    .map(|a| {
+                        [
+                            a[0].as_f64().unwrap_or(0.0) as f32,
+                            a[1].as_f64().unwrap_or(0.0) as f32,
+                            a[2].as_f64().unwrap_or(0.0) as f32,
+                        ]
+                    })
                     .unwrap_or(location);
-                let inten = self.eval_data_input(id, "intensity", ctx).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(intensity);
+                let inten = self
+                    .eval_data_input(id, "intensity", ctx)
+                    .and_then(|x| x.as_f64())
+                    .map(|x| x as f32)
+                    .unwrap_or(intensity);
                 ctx.hooks.do_action(
                     "niagara.surface_impact",
                     &format!("blueprint:{}", self.name),
@@ -1734,7 +2232,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::AbpLinkAnimLayer { layer_name, blend_time } => {
+            BlueprintNodeKind::AbpLinkAnimLayer {
+                layer_name,
+                blend_time,
+            } => {
                 ctx.hooks.do_action(
                     "abp.link_anim_layer",
                     &format!("blueprint:{}", self.name),
@@ -1742,7 +2243,12 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::AbpPlayMontage { montage_name, slot, blend_in, blend_out } => {
+            BlueprintNodeKind::AbpPlayMontage {
+                montage_name,
+                slot,
+                blend_in,
+                blend_out,
+            } => {
                 ctx.hooks.do_action(
                     "abp.play_montage",
                     &format!("blueprint:{}", self.name),
@@ -1751,7 +2257,8 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::FireHook { hook_name, payload } => {
-                ctx.hooks.do_action(&hook_name, &format!("blueprint:{}", self.name), &payload);
+                ctx.hooks
+                    .do_action(&hook_name, &format!("blueprint:{}", self.name), &payload);
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::SetPersistenceFlag { key, value } => {
@@ -1799,7 +2306,10 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             BlueprintNodeKind::CallDispatcher { dispatcher_name } => {
-                let fval = self.eval_data_input(id, "float_val", ctx).and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let fval = self
+                    .eval_data_input(id, "float_val", ctx)
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
                 let sval = self.eval_string_input(id, "string_val", ctx);
                 let vval = self.eval_vec3_input(id, "vec3_val", ctx);
                 let payload = json!({
@@ -1810,7 +2320,11 @@ impl BlueprintGraph {
                     "vec3_val": [vval.x, vval.y, vval.z],
                 });
                 // 1. Cross-Blueprint decoupled delivery (for all Blueprints bound via BindEventToDispatcher)
-                ctx.hooks.do_action("bp.dispatcher.call", &format!("blueprint:{}", self.name), &payload);
+                ctx.hooks.do_action(
+                    "bp.dispatcher.call",
+                    &format!("blueprint:{}", self.name),
+                    &payload,
+                );
                 // 2. Engine/Plugin hook broadcast
                 ctx.hooks.do_action(
                     &format!("bp.dispatcher.{}", dispatcher_name),
@@ -1818,7 +2332,12 @@ impl BlueprintGraph {
                     &payload,
                 );
                 // 3. Local same-graph EventCustom listeners
-                self.last_interface_payload = (self.name.clone(), fval, sval.clone(), [vval.x, vval.y, vval.z]);
+                self.last_interface_payload = (
+                    self.name.clone(),
+                    fval,
+                    sval.clone(),
+                    [vval.x, vval.y, vval.z],
+                );
                 let targets: Vec<NodeId> = self
                     .nodes
                     .values()
@@ -1833,7 +2352,11 @@ impl BlueprintGraph {
             }
             BlueprintNodeKind::PlayCutscene { cutscene_actor } => {
                 let a_in = self.eval_string_input(id, "actor", ctx);
-                let target = if a_in.is_empty() { cutscene_actor } else { a_in };
+                let target = if a_in.is_empty() {
+                    cutscene_actor
+                } else {
+                    a_in
+                };
                 ctx.hooks.do_action(
                     "cutscene.play",
                     &format!("blueprint:{}", self.name),
@@ -1844,7 +2367,8 @@ impl BlueprintGraph {
             BlueprintNodeKind::CreateWidget { widget_class } => {
                 let c_in = self.eval_string_input(id, "widget_class", ctx);
                 let wclass = if c_in.is_empty() { widget_class } else { c_in };
-                self.variables.insert(format!("__widget_out_{}", id), json!(wclass));
+                self.variables
+                    .insert(format!("__widget_out_{}", id), json!(wclass));
                 ctx.hooks.do_action(
                     "ui.create_widget",
                     &format!("blueprint:{}", self.name),
@@ -1852,7 +2376,10 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::AddToViewport { widget_class, z_order } => {
+            BlueprintNodeKind::AddToViewport {
+                widget_class,
+                z_order,
+            } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
                 let wclass = if t_in.is_empty() { widget_class } else { t_in };
                 ctx.hooks.do_action(
@@ -1884,28 +2411,92 @@ impl BlueprintGraph {
                 );
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
-            BlueprintNodeKind::SetTargetProperty { target_name, property_name, default_value, .. } => {
+            BlueprintNodeKind::SetTargetProperty {
+                target_name,
+                property_name,
+                default_value,
+                ..
+            } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
                 let target = if t_in.is_empty() { target_name } else { t_in };
-                let val = self
-                    .eval_data_input(id, "value", ctx)
-                    .or_else(|| if default_value.is_null() { None } else { Some(default_value) });
+                let val = self.eval_data_input(id, "value", ctx).or_else(|| {
+                    if default_value.is_null() {
+                        None
+                    } else {
+                        Some(default_value)
+                    }
+                });
                 // 1. Try local BlueprintComponent first
                 if let Some(c) = self.components.iter_mut().find(|c| c.name == target) {
                     if let Some(ref v) = val {
                         match property_name.as_str() {
-                            "Visible" | "Visibility" => if let Some(b) = v.as_bool() { c.visible = b; },
-                            "Location" | "RelativeLocation" => { let p = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.location)); c.location = p.to_array(); }
-                            "Rotation" | "RelativeRotation" => { c.rotation_deg = crate::math_transform::parse_rotator(Some(v.clone())); }
-                            "Scale" | "RelativeScale3D" => { let s = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.scale)); c.scale = s.to_array(); }
-                            "Intensity" => if let Some(f) = v.as_f64() { c.intensity = f as f32; },
-                            "LightColor" | "Color" => { let col = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.color)); c.color = col.to_array(); }
-                            "AttenuationRadius" | "Radius" => if let Some(f) = v.as_f64() { c.radius = f as f32; },
-                            "FOV" | "FieldOfView" => if let Some(f) = v.as_f64() { c.fov_degrees = f as f32; },
-                            "TargetArmLength" | "ArmLength" => if let Some(f) = v.as_f64() { c.arm_length = f as f32; },
-                            "BoxExtent" | "Extents" => { let ex = crate::math_transform::parse_vec3(Some(v.clone()), glam::Vec3::from_array(c.extents)); c.extents = ex.to_array(); }
-                            "AssetPath" => if let Some(s) = v.as_str() { c.asset_path = s.to_string(); },
-                            "Material" | "MaterialName" => if let Some(s) = v.as_str() { c.material_name = s.to_string(); },
+                            "Visible" | "Visibility" => {
+                                if let Some(b) = v.as_bool() {
+                                    c.visible = b;
+                                }
+                            }
+                            "Location" | "RelativeLocation" => {
+                                let p = crate::math_transform::parse_vec3(
+                                    Some(v.clone()),
+                                    glam::Vec3::from_array(c.location),
+                                );
+                                c.location = p.to_array();
+                            }
+                            "Rotation" | "RelativeRotation" => {
+                                c.rotation_deg =
+                                    crate::math_transform::parse_rotator(Some(v.clone()));
+                            }
+                            "Scale" | "RelativeScale3D" => {
+                                let s = crate::math_transform::parse_vec3(
+                                    Some(v.clone()),
+                                    glam::Vec3::from_array(c.scale),
+                                );
+                                c.scale = s.to_array();
+                            }
+                            "Intensity" => {
+                                if let Some(f) = v.as_f64() {
+                                    c.intensity = f as f32;
+                                }
+                            }
+                            "LightColor" | "Color" => {
+                                let col = crate::math_transform::parse_vec3(
+                                    Some(v.clone()),
+                                    glam::Vec3::from_array(c.color),
+                                );
+                                c.color = col.to_array();
+                            }
+                            "AttenuationRadius" | "Radius" => {
+                                if let Some(f) = v.as_f64() {
+                                    c.radius = f as f32;
+                                }
+                            }
+                            "FOV" | "FieldOfView" => {
+                                if let Some(f) = v.as_f64() {
+                                    c.fov_degrees = f as f32;
+                                }
+                            }
+                            "TargetArmLength" | "ArmLength" => {
+                                if let Some(f) = v.as_f64() {
+                                    c.arm_length = f as f32;
+                                }
+                            }
+                            "BoxExtent" | "Extents" => {
+                                let ex = crate::math_transform::parse_vec3(
+                                    Some(v.clone()),
+                                    glam::Vec3::from_array(c.extents),
+                                );
+                                c.extents = ex.to_array();
+                            }
+                            "AssetPath" => {
+                                if let Some(s) = v.as_str() {
+                                    c.asset_path = s.to_string();
+                                }
+                            }
+                            "Material" | "MaterialName" => {
+                                if let Some(s) = v.as_str() {
+                                    c.material_name = s.to_string();
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -1915,22 +2506,93 @@ impl BlueprintGraph {
                     if let Some(eid) = w.find_by_name(&target).map(|e| e.id) {
                         if let Some(ent) = w.get_mut(eid) {
                             match property_name.as_str() {
-                                "Visible" | "Visibility" | "Active" => if let Some(b) = v.as_bool() { ent.active = b; },
-                                "Location" | "RelativeLocation" | "WorldLocation" => { ent.transform.position = crate::math_transform::parse_vec3(Some(v), ent.transform.position); }
-                                "Rotation" | "RelativeRotation" | "WorldRotation" => { ent.transform.rotation = crate::math_transform::rotator_to_quat(crate::math_transform::parse_rotator(Some(v))); }
-                                "Scale" | "RelativeScale3D" => { ent.transform.scale = crate::math_transform::parse_vec3(Some(v), ent.transform.scale); }
-                                "Intensity" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.intensity = f as f32; },
-                                "LightColor" | "Color" => if let Some(l) = ent.light.as_mut() { l.color = crate::math_transform::parse_vec3(Some(v), glam::Vec3::from_array(l.color)).to_array(); },
-                                "AttenuationRadius" | "Radius" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.radius = f as f32; },
-                                "OuterConeAngle" => if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) { l.outer_cone_deg = f as f32; },
-                                "FOV" | "FieldOfView" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.fov_degrees = f as f32; },
-                                "TrackingSpeed" => if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) { c.tracking_speed = f as f32; },
-                                "AutoPlay" => if let (Some(c), Some(b)) = (ent.cutscene.as_mut(), v.as_bool()) { c.auto_play = b; },
-                                "Duration" => if let (Some(c), Some(f)) = (ent.cutscene.as_mut(), v.as_f64()) { c.duration = f as f32; },
-                                "DialogueLine" => if let (Some(c), Some(s)) = (ent.cutscene.as_mut(), v.as_str()) { c.dialogue_line = s.to_string(); },
-                                "Material" | "MaterialName" => if let Some(s) = v.as_str() { ent.material = Some(s.to_string()); },
-                                "Mesh" | "AssetPath" => if let Some(s) = v.as_str() { ent.mesh = Some(s.to_string()); },
-                                other => { ent.components.insert(other.to_string(), v); }
+                                "Visible" | "Visibility" | "Active" => {
+                                    if let Some(b) = v.as_bool() {
+                                        ent.active = b;
+                                    }
+                                }
+                                "Location" | "RelativeLocation" | "WorldLocation" => {
+                                    ent.transform.position = crate::math_transform::parse_vec3(
+                                        Some(v),
+                                        ent.transform.position,
+                                    );
+                                }
+                                "Rotation" | "RelativeRotation" | "WorldRotation" => {
+                                    ent.transform.rotation = crate::math_transform::rotator_to_quat(
+                                        crate::math_transform::parse_rotator(Some(v)),
+                                    );
+                                }
+                                "Scale" | "RelativeScale3D" => {
+                                    ent.transform.scale = crate::math_transform::parse_vec3(
+                                        Some(v),
+                                        ent.transform.scale,
+                                    );
+                                }
+                                "Intensity" => {
+                                    if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) {
+                                        l.intensity = f as f32;
+                                    }
+                                }
+                                "LightColor" | "Color" => {
+                                    if let Some(l) = ent.light.as_mut() {
+                                        l.color = crate::math_transform::parse_vec3(
+                                            Some(v),
+                                            glam::Vec3::from_array(l.color),
+                                        )
+                                        .to_array();
+                                    }
+                                }
+                                "AttenuationRadius" | "Radius" => {
+                                    if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) {
+                                        l.radius = f as f32;
+                                    }
+                                }
+                                "OuterConeAngle" => {
+                                    if let (Some(l), Some(f)) = (ent.light.as_mut(), v.as_f64()) {
+                                        l.outer_cone_deg = f as f32;
+                                    }
+                                }
+                                "FOV" | "FieldOfView" => {
+                                    if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) {
+                                        c.fov_degrees = f as f32;
+                                    }
+                                }
+                                "TrackingSpeed" => {
+                                    if let (Some(c), Some(f)) = (ent.camera.as_mut(), v.as_f64()) {
+                                        c.tracking_speed = f as f32;
+                                    }
+                                }
+                                "AutoPlay" => {
+                                    if let (Some(c), Some(b)) = (ent.cutscene.as_mut(), v.as_bool())
+                                    {
+                                        c.auto_play = b;
+                                    }
+                                }
+                                "Duration" => {
+                                    if let (Some(c), Some(f)) = (ent.cutscene.as_mut(), v.as_f64())
+                                    {
+                                        c.duration = f as f32;
+                                    }
+                                }
+                                "DialogueLine" => {
+                                    if let (Some(c), Some(s)) = (ent.cutscene.as_mut(), v.as_str())
+                                    {
+                                        c.dialogue_line = s.to_string();
+                                    }
+                                }
+                                "Material" | "MaterialName" => {
+                                    if let Some(s) = v.as_str() {
+                                        ent.material = Some(s.to_string());
+                                    }
+                                }
+                                "Mesh" | "AssetPath" => {
+                                    if let Some(s) = v.as_str() {
+                                        ent.mesh = Some(s.to_string());
+                                    }
+                                }
+                                other => {
+                                    ent.components.insert(other.to_string(), v);
+                                }
                             }
                         }
                     }
@@ -1946,9 +2608,17 @@ impl BlueprintGraph {
                 bound_event,
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
-                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let source_bp = if t_in.is_empty() {
+                    target_blueprint.clone()
+                } else {
+                    t_in
+                };
                 let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
-                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
+                let resolved_ev = if ev_wired.is_empty() {
+                    bound_event.clone()
+                } else {
+                    ev_wired
+                };
                 ctx.hooks.do_action(
                     "bp.dispatcher.bind",
                     &format!("blueprint:{}", self.name),
@@ -1967,9 +2637,17 @@ impl BlueprintGraph {
                 bound_event,
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
-                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let source_bp = if t_in.is_empty() {
+                    target_blueprint.clone()
+                } else {
+                    t_in
+                };
                 let ev_wired = self.eval_string_input(id, "event_delegate", ctx);
-                let resolved_ev = if ev_wired.is_empty() { bound_event.clone() } else { ev_wired };
+                let resolved_ev = if ev_wired.is_empty() {
+                    bound_event.clone()
+                } else {
+                    ev_wired
+                };
                 ctx.hooks.do_action(
                     "bp.dispatcher.unbind",
                     &format!("blueprint:{}", self.name),
@@ -1987,7 +2665,11 @@ impl BlueprintGraph {
                 dispatcher_name,
             } => {
                 let t_in = self.eval_string_input(id, "target", ctx);
-                let source_bp = if t_in.is_empty() { target_blueprint.clone() } else { t_in };
+                let source_bp = if t_in.is_empty() {
+                    target_blueprint.clone()
+                } else {
+                    t_in
+                };
                 ctx.hooks.do_action(
                     "bp.dispatcher.unbind_all",
                     &format!("blueprint:{}", self.name),
@@ -1999,8 +2681,9 @@ impl BlueprintGraph {
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
             _ => {
-                if !crate::math_transform::exec_actor_transform_node(self, id, &kind, dt, ctx, steps)
-                    && !crate::ue5_core_nodes::exec_ue5_core_node(self, id, &kind, dt, ctx, steps)
+                if !crate::math_transform::exec_actor_transform_node(
+                    self, id, &kind, dt, ctx, steps,
+                ) && !crate::ue5_core_nodes::exec_ue5_core_node(self, id, &kind, dt, ctx, steps)
                 {
                     self.exec_rust_impure_node(id, &kind, dt, ctx, steps);
                 }
@@ -2018,7 +2701,11 @@ mod tests {
         let ctx = EngineContext::new();
         let mut graph = BlueprintGraph::new("LegacySequence");
         let entry = graph.add_node("Start", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
-        let sequence = graph.add_node("Sequence", [1.0, 0.0], BlueprintNodeKind::Sequence { count: 2 });
+        let sequence = graph.add_node(
+            "Sequence",
+            [1.0, 0.0],
+            BlueprintNodeKind::Sequence { count: 2 },
+        );
         let increment = graph.add_node(
             "Count",
             [2.0, 0.0],
@@ -2067,8 +2754,16 @@ mod tests {
         let ctx = EngineContext::new();
         let mut graph = BlueprintGraph::new("LinkedDelays");
         let begin = graph.add_node("Start", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let first = graph.add_node("First", [1.0, 0.0], BlueprintNodeKind::Delay { seconds: 0.1 });
-        let second = graph.add_node("Second", [1.0, 1.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+        let first = graph.add_node(
+            "First",
+            [1.0, 0.0],
+            BlueprintNodeKind::Delay { seconds: 0.1 },
+        );
+        let second = graph.add_node(
+            "Second",
+            [1.0, 1.0],
+            BlueprintNodeKind::Delay { seconds: 0.1 },
+        );
 
         graph.connect(begin, "exec_out", first, "exec_in");
         graph.connect(begin, "exec_out", second, "exec_in");
@@ -2088,7 +2783,11 @@ mod tests {
         let ctx = EngineContext::new();
         let mut graph = BlueprintGraph::new("RetriggeredDelay");
         let entry = graph.add_node("Start", [0.0; 2], BlueprintNodeKind::EventBeginPlay);
-        let delay = graph.add_node("Delay", [1.0, 0.0], BlueprintNodeKind::RetriggerableDelay { seconds: 1.0 });
+        let delay = graph.add_node(
+            "Delay",
+            [1.0, 0.0],
+            BlueprintNodeKind::RetriggerableDelay { seconds: 1.0 },
+        );
         let increment = graph.add_node(
             "Count",
             [2.0, 0.0],
@@ -2116,7 +2815,11 @@ mod tests {
         let ctx = EngineContext::new();
         let mut graph = BlueprintGraph::new("EditedDelay");
         let begin = graph.add_node("Start", [0.0, 0.0], BlueprintNodeKind::EventBeginPlay);
-        let delay = graph.add_node("Delay", [1.0, 0.0], BlueprintNodeKind::Delay { seconds: 0.1 });
+        let delay = graph.add_node(
+            "Delay",
+            [1.0, 0.0],
+            BlueprintNodeKind::Delay { seconds: 0.1 },
+        );
         let increment = graph.add_node(
             "Count",
             [2.0, 0.0],

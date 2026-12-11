@@ -12,7 +12,8 @@
 //!   Mechanism Playground, and 100k/1M Logical Interactables Stress Benchmark).
 
 use crate::interaction::{
-    ActorId, InteractableComponent, InteractionCondition, InteractionDefinition, InteractionInputMode,
+    ActorId, InteractableComponent, InteractionCondition, InteractionDefinition,
+    InteractionInputMode,
 };
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -45,19 +46,24 @@ pub struct OpeningMechanism {
     pub kind: OpeningKind,
     pub max_angle_deg: f32,
     pub max_slide_m: f32,
-    pub open_ratio: f32,       // 0.0 closed .. 1.0 fully open
+    pub open_ratio: f32, // 0.0 closed .. 1.0 fully open
     pub target_ratio: f32,
     pub speed_per_sec: f32,
     pub locked: bool,
     pub required_key: Option<String>,
     pub material_tag: String,
-    pub integrity: f32,        // 1.0 intact .. 0.0 detached from hinges
+    pub integrity: f32, // 1.0 intact .. 0.0 detached from hinges
     pub detached: bool,
     pub nav_link_passable: bool,
 }
 
 impl OpeningMechanism {
-    pub fn wooden_door(id: ActorId, name: impl Into<String>, max_angle_deg: f32, required_key: Option<String>) -> Self {
+    pub fn wooden_door(
+        id: ActorId,
+        name: impl Into<String>,
+        max_angle_deg: f32,
+        required_key: Option<String>,
+    ) -> Self {
         let locked = required_key.is_some();
         Self {
             id,
@@ -116,7 +122,11 @@ impl OpeningMechanism {
         let step = diff.signum() * (self.speed_per_sec * dt_s.max(0.0)).min(diff.abs());
         self.open_ratio = (self.open_ratio + step).clamp(0.0, 1.0);
         self.nav_link_passable = self.open_ratio >= 0.45;
-        Some(format!("sfx.opening.{}.{}", self.material_tag, if step > 0.0 { "open" } else { "close" }))
+        Some(format!(
+            "sfx.opening.{}.{}",
+            self.material_tag,
+            if step > 0.0 { "open" } else { "close" }
+        ))
     }
 
     pub fn apply_impact_damage(&mut self, damage: f32) {
@@ -132,16 +142,29 @@ impl OpeningMechanism {
     pub fn to_interactable(&self, pos: Vec3) -> InteractableComponent {
         let mut c = InteractableComponent::new(self.id, self.name.clone(), pos, 2.5);
         c.set_flag("locked", if self.locked { "true" } else { "false" });
-        c.set_flag("open", if self.open_ratio > 0.5 { "true" } else { "false" });
+        c.set_flag(
+            "open",
+            if self.open_ratio > 0.5 {
+                "true"
+            } else {
+                "false"
+            },
+        );
         c.actions.push(InteractionDefinition {
             action_id: "open".into(),
             display_label: "Open".into(),
             input_mode: InteractionInputMode::SinglePress,
             priority: 10,
-            visibility_condition: InteractionCondition::TargetFlagEquals { key: "open".into(), expected: "false".into() },
+            visibility_condition: InteractionCondition::TargetFlagEquals {
+                key: "open".into(),
+                expected: "false".into(),
+            },
             availability_condition: InteractionCondition::And(vec![
                 InteractionCondition::MaxDistance(2.5),
-                InteractionCondition::TargetFlagEquals { key: "locked".into(), expected: "false".into() },
+                InteractionCondition::TargetFlagEquals {
+                    key: "locked".into(),
+                    expected: "false".into(),
+                },
             ]),
             duration_s: 0.25,
             cooldown_s: 0.2,
@@ -168,7 +191,10 @@ impl OpeningMechanism {
                 display_label: "Unlock".into(),
                 input_mode: InteractionInputMode::Hold { duration_ms: 500 },
                 priority: 12,
-                visibility_condition: InteractionCondition::TargetFlagEquals { key: "locked".into(), expected: "true".into() },
+                visibility_condition: InteractionCondition::TargetFlagEquals {
+                    key: "locked".into(),
+                    expected: "true".into(),
+                },
                 availability_condition: InteractionCondition::And(vec![
                     InteractionCondition::MaxDistance(2.2),
                     InteractionCondition::HasKey(key.clone()),
@@ -232,13 +258,21 @@ impl GrabbableObject {
         (self.base_mass_kg + self.contents_mass_kg).max(0.05)
     }
 
-    pub fn try_grab(&mut self, carrier_id: ActorId, carrier_max_lift_kg: f32, mode: AttachmentMode) -> Result<(), String> {
+    pub fn try_grab(
+        &mut self,
+        carrier_id: ActorId,
+        carrier_max_lift_kg: f32,
+        mode: AttachmentMode,
+    ) -> Result<(), String> {
         if self.attached_to.is_some() {
             return Err(format!("'{}' is already held", self.name));
         }
         let m = self.total_mass_kg();
         if m > carrier_max_lift_kg {
-            return Err(format!("'{}' is too heavy ({:.1}kg > {:.1}kg lift capacity)", self.name, m, carrier_max_lift_kg));
+            return Err(format!(
+                "'{}' is too heavy ({:.1}kg > {:.1}kg lift capacity)",
+                self.name, m, carrier_max_lift_kg
+            ));
         }
         self.attached_to = Some((carrier_id, mode));
         self.ignore_collision_with = Some(carrier_id);
@@ -386,7 +420,11 @@ pub struct MechanismNetwork {
 
 impl MechanismNetwork {
     pub fn new(max_depth: usize) -> Self {
-        Self { devices: HashMap::new(), max_propagation_depth: max_depth.max(4), signal_log: Vec::new() }
+        Self {
+            devices: HashMap::new(),
+            max_propagation_depth: max_depth.max(4),
+            signal_log: Vec::new(),
+        }
     }
 
     pub fn add_device(&mut self, dev: MechanismDevice) {
@@ -426,13 +464,17 @@ impl MechanismNetwork {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::interaction::{InteractionEvent, InteractionLod, InteractionQueryContext, InteractionSystem, SmartObjectSlot};
+    use crate::interaction::{
+        InteractionEvent, InteractionLod, InteractionQueryContext, InteractionSystem,
+        SmartObjectSlot,
+    };
     use std::time::Instant;
 
     #[test]
     fn test_playground_1_interactive_house_doors_obstacles_locks_and_persistence() {
         let mut sys = InteractionSystem::new(8.0);
-        let mut door = OpeningMechanism::wooden_door(101, "FrontDoor", 110.0, Some("brass_key".into()));
+        let mut door =
+            OpeningMechanism::wooden_door(101, "FrontDoor", 110.0, Some("brass_key".into()));
         sys.register_target(door.to_interactable(Vec3::new(2.0, 0.0, 0.0)));
 
         // Without key: door is visible (Examine available), Unlock unavailable with explicit reason (§17)
@@ -464,12 +506,19 @@ mod tests {
         assert_eq!(delta.modified_flags[&101]["open"], "true");
 
         // Target destroyed mid-interaction -> clean Interruption, zero dangling active sessions (§7, §34)
-        let nid = sys.start_interaction(&ctx, 101, "examine", Some(999)).unwrap();
-        assert!(sys.start_interaction(&ctx, 101, "examine", Some(999)).is_err()); // idempotent dup guard
+        let nid = sys
+            .start_interaction(&ctx, 101, "examine", Some(999))
+            .unwrap();
+        assert!(sys
+            .start_interaction(&ctx, 101, "examine", Some(999))
+            .is_err()); // idempotent dup guard
         assert!(sys.active.contains_key(&nid));
         sys.unregister_target(101);
         assert!(sys.active.is_empty());
-        assert!(sys.events.iter().any(|e| matches!(e, InteractionEvent::Interrupted { .. })));
+        assert!(sys
+            .events
+            .iter()
+            .any(|e| matches!(e, InteractionEvent::Interrupted { .. })));
     }
 
     #[test]
@@ -482,27 +531,76 @@ mod tests {
             contents_mass_kg: 0.0,
             fragile: false,
             position: Vec3::ZERO,
-            grip_points: vec![GripPoint { name: "sides".into(), local_offset: Vec3::ZERO, hand: GripHand::TwoHanded, hand_pose_tag: "pose.crate".into() }],
+            grip_points: vec![GripPoint {
+                name: "sides".into(),
+                local_offset: Vec3::ZERO,
+                hand: GripHand::TwoHanded,
+                hand_pose_tag: "pose.crate".into(),
+            }],
             attached_to: None,
             ignore_collision_with: None,
         };
-        assert!(box_obj.try_grab(1, 25.0, AttachmentMode::PhysicsSpring).is_ok());
+        assert!(box_obj
+            .try_grab(1, 25.0, AttachmentMode::PhysicsSpring)
+            .is_ok());
         assert_eq!(box_obj.ignore_collision_with, Some(1));
         let vel = box_obj.release(Vec3::new(1.0, 0.5, 0.0), Vec3::new(20.0, 0.0, 0.0));
         assert!((vel.x - 5.0).abs() < 1e-3);
 
         box_obj.contents_mass_kg = 40.0; // now 44kg > 25kg lift limit!
-        assert!(box_obj.try_grab(1, 25.0, AttachmentMode::PhysicsSpring).is_err());
+        assert!(box_obj
+            .try_grab(1, 25.0, AttachmentMode::PhysicsSpring)
+            .is_err());
 
         // Smart placement snaps to grid & rejects overlapping obstacle
-        let (p, _r) = solve_smart_placement(Vec3::new(1.12, 0.0, 2.88), Vec3::Y, Some(0.5), Vec3::splat(0.5), &[]).unwrap();
+        let (p, _r) = solve_smart_placement(
+            Vec3::new(1.12, 0.0, 2.88),
+            Vec3::Y,
+            Some(0.5),
+            Vec3::splat(0.5),
+            &[],
+        )
+        .unwrap();
         assert!((p.x - 1.0).abs() < 1e-3 && (p.z - 3.0).abs() < 1e-3);
-        assert!(solve_smart_placement(Vec3::new(1.0, 0.0, 3.0), Vec3::Y, Some(0.5), Vec3::splat(0.5), &[(Vec3::new(1.0, 0.5, 3.0), Vec3::splat(0.5))]).is_err());
+        assert!(solve_smart_placement(
+            Vec3::new(1.0, 0.0, 3.0),
+            Vec3::Y,
+            Some(0.5),
+            Vec3::splat(0.5),
+            &[(Vec3::new(1.0, 0.5, 3.0), Vec3::splat(0.5))]
+        )
+        .is_err());
 
         // Atomic container transfer rollback on weight overflow (zero duplication/loss)
-        let mut chest = LogicalContainer { id: 301, name: "Chest".into(), max_slots: 10, max_weight_kg: 50.0, max_volume_l: 50.0, is_open: false, locked: false, items: vec![] };
-        let mut pouch = LogicalContainer { id: 302, name: "SmallPouch".into(), max_slots: 2, max_weight_kg: 2.0, max_volume_l: 5.0, is_open: true, locked: false, items: vec![] };
-        chest.insert(StoredItem { item_uid: 77, item_id: "iron_ingot".into(), weight_kg: 5.0, volume_l: 1.0, virtualized: false }).unwrap();
+        let mut chest = LogicalContainer {
+            id: 301,
+            name: "Chest".into(),
+            max_slots: 10,
+            max_weight_kg: 50.0,
+            max_volume_l: 50.0,
+            is_open: false,
+            locked: false,
+            items: vec![],
+        };
+        let mut pouch = LogicalContainer {
+            id: 302,
+            name: "SmallPouch".into(),
+            max_slots: 2,
+            max_weight_kg: 2.0,
+            max_volume_l: 5.0,
+            is_open: true,
+            locked: false,
+            items: vec![],
+        };
+        chest
+            .insert(StoredItem {
+                item_uid: 77,
+                item_id: "iron_ingot".into(),
+                weight_kg: 5.0,
+                volume_l: 1.0,
+                virtualized: false,
+            })
+            .unwrap();
         assert!(chest.items[0].virtualized); // closed container keeps items virtualized!
         assert!(LogicalContainer::transfer_item_to(&mut chest, &mut pouch, 77).is_err());
         assert_eq!(chest.items.len(), 1); // rolled back cleanly!
@@ -511,7 +609,16 @@ mod tests {
         // Playground 3: Smart Object multi-slot reservation prevents double-sitting (§13)
         let mut sys = InteractionSystem::new(8.0);
         let mut bench = InteractableComponent::new(401, "ParkBench", Vec3::new(3.0, 0.0, 0.0), 3.0);
-        bench.slots.push(SmartObjectSlot { slot_id: 1, name: "LeftSeat".into(), anchor_offset: Vec3::new(-0.5, 0.0, 0.0), facing_dir: Vec3::Z, hand_ik_offset: None, animation_tag: "anim.sit".into(), occupant: None, reserved_until_s: 0.0 });
+        bench.slots.push(SmartObjectSlot {
+            slot_id: 1,
+            name: "LeftSeat".into(),
+            anchor_offset: Vec3::new(-0.5, 0.0, 0.0),
+            facing_dir: Vec3::Z,
+            hand_ik_offset: None,
+            animation_tag: "anim.sit".into(),
+            occupant: None,
+            reserved_until_s: 0.0,
+        });
         sys.register_target(bench);
         assert!(sys.reserve_slot(401, 10, 10.0).is_ok()); // NPC 10 reserves slot 1
         assert!(sys.reserve_slot(401, 11, 10.0).is_err()); // NPC 11 blocked cleanly!
@@ -520,9 +627,30 @@ mod tests {
 
         // Playground 4: Mechanism Network (Lever -> Gate + Light) + Infinite Cycle Guard (§15)
         let mut net = MechanismNetwork::new(16);
-        net.add_device(MechanismDevice { id: 501, name: "Lever".into(), kind: DeviceKind::Lever, powered: true, active: false, targets: vec![502, 503] });
-        net.add_device(MechanismDevice { id: 502, name: "CastleGate".into(), kind: DeviceKind::Gate, powered: true, active: false, targets: vec![501] }); // cycle back to 501!
-        net.add_device(MechanismDevice { id: 503, name: "TorchLight".into(), kind: DeviceKind::Light, powered: true, active: false, targets: vec![] });
+        net.add_device(MechanismDevice {
+            id: 501,
+            name: "Lever".into(),
+            kind: DeviceKind::Lever,
+            powered: true,
+            active: false,
+            targets: vec![502, 503],
+        });
+        net.add_device(MechanismDevice {
+            id: 502,
+            name: "CastleGate".into(),
+            kind: DeviceKind::Gate,
+            powered: true,
+            active: false,
+            targets: vec![501],
+        }); // cycle back to 501!
+        net.add_device(MechanismDevice {
+            id: 503,
+            name: "TorchLight".into(),
+            kind: DeviceKind::Light,
+            powered: true,
+            active: false,
+            targets: vec![],
+        });
         let count = net.trigger(501, true);
         assert_eq!(count, 3); // visited guard stops cycle cleanly!
         assert!(net.devices[&502].active && net.devices[&503].active);
@@ -576,7 +704,12 @@ mod tests {
         }
         samples_us.sort_unstable();
         let p99_us = samples_us[98];
-        assert!(p99_us < 1000, "100k interactables spatial query P99 took {}us (reg {:.1}ms)", p99_us, reg_ms);
+        assert!(
+            p99_us < 1000,
+            "100k interactables spatial query P99 took {}us (reg {:.1}ms)",
+            p99_us,
+            reg_ms
+        );
 
         // Ticking 0 active interactions across 100,000 registered objects is O(1) (~0 us)!
         let t_tick = Instant::now();

@@ -439,7 +439,11 @@ impl UrbanWorldModel {
             .collect()
     }
 
-    pub fn query_available_parking(&self, center: [f32; 3], radius: f32) -> Vec<&UrbanParkingStall> {
+    pub fn query_available_parking(
+        &self,
+        center: [f32; 3],
+        radius: f32,
+    ) -> Vec<&UrbanParkingStall> {
         let r2 = radius * radius;
         self.parking_stalls
             .iter()
@@ -498,7 +502,10 @@ mod tests {
         assert!(model.set_building_floors(id, 7));
         assert!(model.regenerate_building(id));
         let b = model.buildings.iter().find(|b| b.id == id).unwrap();
-        assert_eq!(b.floors, 7, "Manual floor override must survive regeneration");
+        assert_eq!(
+            b.floors, 7,
+            "Manual floor override must survive regeneration"
+        );
 
         assert!(model.reset_building_to_procedural(id));
         let b = model.buildings.iter().find(|b| b.id == id).unwrap();
@@ -569,6 +576,10 @@ mod tests {
         let nearby = model.query_nearby_buildings([100.0, 0.0, 100.0], 60.0);
         let elapsed = start.elapsed();
         assert!(!nearby.is_empty());
-        assert!(elapsed.as_millis() < 50, "1000-building query took {:?}", elapsed);
+        assert!(
+            elapsed.as_millis() < 50,
+            "1000-building query took {:?}",
+            elapsed
+        );
     }
 }

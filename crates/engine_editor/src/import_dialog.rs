@@ -69,7 +69,14 @@ pub fn open_windows_file_picker() -> Vec<PathBuf> {
         "foreach ($f in $d.FileNames) { [Console]::WriteLine($f) } }"
     );
     let Ok(out) = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", ps])
+        .args([
+            "-NoProfile",
+            "-STA",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            ps,
+        ])
         .output()
     else {
         return Vec::new();
@@ -109,7 +116,8 @@ pub fn draw_import_dialog(
     state: &mut ImportDialogState,
     content_folders: &[String],
 ) -> Option<ImportExecuteRequest> {
-    let (t, frame) = crate::ue5_panels::animate_window_open(ui_ctx, "asset_import_dialog", state.open);
+    let (t, frame) =
+        crate::ue5_panels::animate_window_open(ui_ctx, "asset_import_dialog", state.open);
     if !state.open {
         return None;
     }

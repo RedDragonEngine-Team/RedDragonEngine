@@ -13,9 +13,10 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
     if is_binary {
         if let Ok(glb_path) = convert_fbx_via_blender(path) {
             if let Ok(mut bundle) = import_gltf(&glb_path) {
-                bundle
-                    .warnings
-                    .push(format!("Converted Binary FBX via Blender CLI -> {}", glb_path.display()));
+                bundle.warnings.push(format!(
+                    "Converted Binary FBX via Blender CLI -> {}",
+                    glb_path.display()
+                ));
                 return Ok(bundle);
             }
         }
@@ -85,10 +86,15 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
 
     let vertices: Vec<Vertex> = positions
         .into_iter()
-        .map(|p| Vertex { position: p, ..Default::default() })
+        .map(|p| Vertex {
+            position: p,
+            ..Default::default()
+        })
         .collect();
     let mut md = MeshData::new(
-        path.file_stem().and_then(|s| s.to_str()).unwrap_or("fbx_mesh"),
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("fbx_mesh"),
         vertices,
         indices,
     );
@@ -96,7 +102,11 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
 
     Ok(ImportedAssetBundle {
         source_path: path.display().to_string(),
-        meshes: if md.vertices.is_empty() { Vec::new() } else { vec![md] },
+        meshes: if md.vertices.is_empty() {
+            Vec::new()
+        } else {
+            vec![md]
+        },
         materials: Vec::new(),
         skeletons: Vec::new(),
         animations: Vec::new(),
@@ -113,7 +123,9 @@ pub fn import_stl(path: &Path) -> Result<ImportedAssetBundle> {
     if data.len() < 84 {
         anyhow::bail!("STL file too short");
     }
-    let tri_bytes: [u8; 4] = data[80..84].try_into().context("Invalid STL triangle count header")?;
+    let tri_bytes: [u8; 4] = data[80..84]
+        .try_into()
+        .context("Invalid STL triangle count header")?;
     let tri_count = u32::from_le_bytes(tri_bytes) as usize;
     let max_tris = (data.len().saturating_sub(84)) / 50;
     let safe_tris = tri_count.min(max_tris);
@@ -141,7 +153,10 @@ pub fn import_stl(path: &Path) -> Result<ImportedAssetBundle> {
         }
         offset += 50;
     }
-    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("stl_mesh");
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("stl_mesh");
     Ok(ImportedAssetBundle {
         source_path: path.display().to_string(),
         meshes: vec![MeshData::new(name, vertices, indices)],
@@ -177,7 +192,11 @@ pub fn load_texture_with_mipmaps(path: &Path, max_dim: u32) -> Result<TextureAss
     }
 
     Ok(TextureAsset {
-        name: path.file_stem().and_then(|s| s.to_str()).unwrap_or("tex").to_string(),
+        name: path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("tex")
+            .to_string(),
         width: base_w,
         height: base_h,
         mip_levels,
@@ -209,7 +228,8 @@ pub fn convert_fbx_via_blender(fbx_path: &Path) -> Result<std::path::PathBuf> {
         fbx_path.display(),
         out_glb.display()
     );
-    let blender_exe = find_blender_executable().unwrap_or_else(|| std::path::PathBuf::from("blender"));
+    let blender_exe =
+        find_blender_executable().unwrap_or_else(|| std::path::PathBuf::from("blender"));
     let status = std::process::Command::new(&blender_exe)
         .args(["--background", "--python-expr", &py_expr])
         .status()

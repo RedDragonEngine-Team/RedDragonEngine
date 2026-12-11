@@ -35,7 +35,11 @@ pub fn optimize_mesh_topology(mesh: &mut MeshData) {
     mesh.indices = meshopt::optimize_vertex_cache(&mesh.indices, vcount);
 
     let pos_bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
-    if let Ok(adapter) = VertexDataAdapter::new(pos_bytes, std::mem::size_of::<engine_core::mesh::Vertex>(), 0) {
+    if let Ok(adapter) = VertexDataAdapter::new(
+        pos_bytes,
+        std::mem::size_of::<engine_core::mesh::Vertex>(),
+        0,
+    ) {
         meshopt::optimize_overdraw_in_place(&mut mesh.indices, &adapter, 1.05);
     }
     mesh.vertices = meshopt::optimize_vertex_fetch(&mut mesh.indices, &mesh.vertices);
@@ -61,7 +65,8 @@ pub fn generate_qem_lods(mesh: &mut MeshData, levels: &[(f32, f32)]) -> Vec<f32>
     };
 
     for &(distance, ratio) in levels {
-        let target_index_count = (((mesh.indices.len() as f32) * ratio.clamp(0.05, 0.95)) as usize / 3 * 3).max(6);
+        let target_index_count =
+            (((mesh.indices.len() as f32) * ratio.clamp(0.05, 0.95)) as usize / 3 * 3).max(6);
         let mut result_error = 0.0f32;
         let simplified = meshopt::simplify(
             &mesh.indices,
@@ -110,7 +115,11 @@ pub fn evaluate_quantization_quality(mesh: &MeshData) -> QuantizationReport {
         index_bytes_optimal: icount * if uses_u16 { 2 } else { 4 },
         uses_u16_indices: uses_u16,
         max_normal_error_deg: max_n_err,
-        avg_normal_error_deg: if vcount > 0 { sum_n_err / vcount as f32 } else { 0.0 },
+        avg_normal_error_deg: if vcount > 0 {
+            sum_n_err / vcount as f32
+        } else {
+            0.0
+        },
         max_uv_error: max_uv_err,
         uv_safe_for_f16: max_abs_uv <= 16.0 && max_uv_err < 0.01,
     }
@@ -137,7 +146,11 @@ mod tests {
         assert_eq!(std::mem::size_of::<CompactVertex>(), 24);
         assert!(q.uses_u16_indices);
         assert!(q.compact_vb_bytes * 2 == q.original_vb_bytes);
-        assert!(q.max_normal_error_deg < 0.1, "Octahedral normal error too high: {}", q.max_normal_error_deg);
+        assert!(
+            q.max_normal_error_deg < 0.1,
+            "Octahedral normal error too high: {}",
+            q.max_normal_error_deg
+        );
         assert!(q.uv_safe_for_f16);
     }
 }

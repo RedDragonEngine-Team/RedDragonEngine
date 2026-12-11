@@ -17,7 +17,9 @@ use std::path::Path;
 // 1. FACTIONS, RELATIONS, REPUTATION & TEAMS (§7)
 // ============================================================================
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 pub enum FactionAttitude {
     Hostile,
     Unfriendly,
@@ -123,7 +125,8 @@ impl FactionRegistry {
             attitude,
             symmetric,
         });
-        self.compiled_matrix.insert((a.clone(), b.clone()), attitude);
+        self.compiled_matrix
+            .insert((a.clone(), b.clone()), attitude);
         if symmetric {
             self.compiled_matrix.insert((b, a), attitude);
         }
@@ -763,9 +766,16 @@ mod tests {
             friendly_fire_enabled: false,
             default_attitude_to_others: FactionAttitude::Hostile,
         });
-        factions.set_relation("faction.defenders", "faction.raiders", FactionAttitude::Hostile, true);
+        factions.set_relation(
+            "faction.defenders",
+            "faction.raiders",
+            FactionAttitude::Hostile,
+            true,
+        );
 
-        assert!(factions.attitude_between("faction.defenders", "faction.raiders").is_hostile());
+        assert!(factions
+            .attitude_between("faction.defenders", "faction.raiders")
+            .is_hostile());
         assert!(!factions.can_damage(1, "faction.defenders", 2, "faction.defenders"));
         assert!(factions.can_damage(1, "faction.defenders", 10, "faction.raiders"));
 

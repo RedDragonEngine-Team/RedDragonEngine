@@ -8,7 +8,8 @@ use engine_audio::device::enumerate_output_devices;
 use engine_audio::dialogue_audio::{DialogueLine, DialogueVoicePlayer};
 use engine_audio::domain_systems::{
     CharacterAudioRig, CombatAudioDirector, FootwearKind, MusicStemDirector,
-    OpenWorldAmbienceDirector, PhysicsAudioCoordinator, VehicleAcousticPerspective, VehicleAudioRig,
+    OpenWorldAmbienceDirector, PhysicsAudioCoordinator, VehicleAcousticPerspective,
+    VehicleAudioRig,
 };
 use engine_audio::metasound::{AudioBus, MetaSoundPatch, StereoBuffer};
 use engine_audio::middleware::spatial::ExtendedSpatialParams;
@@ -136,7 +137,10 @@ pub fn run_audio_validation(out_path: Option<&Path>) -> Result<Value> {
             triggered += 1;
         }
     }
-    ensure!(triggered < 6, "Cooldown failed to throttle collision storm ({triggered})");
+    ensure!(
+        triggered < 6,
+        "Cooldown failed to throttle collision storm ({triggered})"
+    );
 
     // Scene 4: Mixer Buses, Solo, Aux Reverb, Snapshot & WAV Export
     mixer.set_bus_sends(AudioBus::Sfx, 0.4, 0.2);
@@ -151,7 +155,12 @@ pub fn run_audio_validation(out_path: Option<&Path>) -> Result<Value> {
     let lib = MetaSoundPatch::default_library();
     ensure!(lib.len() >= 30, "Expected 30+ presets, got {}", lib.len());
     let temp_wav = std::env::temp_dir().join(format!("rde_audio_val_{}.wav", Uuid::new_v4()));
-    let hit_buf = mixer.play_patch(&MetaSoundPatch::preset_combat_strike(true), &HashMap::new(), 0.8, 0.8);
+    let hit_buf = mixer.play_patch(
+        &MetaSoundPatch::preset_combat_strike(true),
+        &HashMap::new(),
+        0.8,
+        0.8,
+    );
     export_wav(&hit_buf, &temp_wav).map_err(|e| anyhow::anyhow!(e))?;
     ensure!(temp_wav.exists());
     let _ = std::fs::remove_file(&temp_wav);
@@ -166,7 +175,10 @@ pub fn run_audio_validation(out_path: Option<&Path>) -> Result<Value> {
             break;
         }
     }
-    ensure!(bar_switched, "Music director did not quantize to bar boundary");
+    ensure!(
+        bar_switched,
+        "Music director did not quantize to bar boundary"
+    );
 
     // Scene 7: Combat Layering & Slow-Mo
     let mut combat = CombatAudioDirector::default();

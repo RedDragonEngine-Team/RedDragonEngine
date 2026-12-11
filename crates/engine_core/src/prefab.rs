@@ -82,7 +82,11 @@ pub struct Prefab {
 }
 
 impl Prefab {
-    pub fn from_entity(name: impl Into<String>, category: impl Into<String>, entity: &Entity) -> Self {
+    pub fn from_entity(
+        name: impl Into<String>,
+        category: impl Into<String>,
+        entity: &Entity,
+    ) -> Self {
         let mut e = entity.clone();
         e.transform.position = Vec3::ZERO;
         Self {
@@ -403,7 +407,11 @@ mod tests {
 
         let mut world = World::new("PrefabTest");
         let ids = variant.spawn_into_ex(&mut world, &lib, Vec3::new(2.0, 0.0, 3.0), 0);
-        assert_eq!(ids.len(), 2, "Variant + nested child prefab should spawn 2 entities");
+        assert_eq!(
+            ids.len(),
+            2,
+            "Variant + nested child prefab should spawn 2 entities"
+        );
         assert_eq!(world.get(ids[0]).unwrap().material.as_deref(), Some("iron"));
         assert!(world.get(ids[0]).unwrap().tags.contains("Armored"));
         assert_eq!(world.get(ids[1]).unwrap().parent, Some(ids[0]));
@@ -416,8 +424,11 @@ mod tests {
         let mut updated_var = variant;
         updated_var.version = 3;
         updated_var.variant_overrides[0].scale_mult = Some(Vec3::splat(1.5));
-        let (updated, preserved) =
-            updated_var.propagate_to_world(&mut world, &lib, ConflictPolicy::PreserveInstanceOverride);
+        let (updated, preserved) = updated_var.propagate_to_world(
+            &mut world,
+            &lib,
+            ConflictPolicy::PreserveInstanceOverride,
+        );
         assert_eq!(updated, 1);
         assert_eq!(preserved, 1);
         assert_eq!(world.get(ids[0]).unwrap().material.as_deref(), Some("gold"));

@@ -56,7 +56,8 @@ pub fn decode_hdri_file(path: &Path) -> Result<(HdriImage, u64)> {
         ext == "exr" || ext == "hdr",
         "unsupported HDRI container '.{ext}' (supported: .exr, .hdr)"
     );
-    let dynimg = image::open(path).with_context(|| format!("failed to decode HDRI '{}'", path.display()))?;
+    let dynimg =
+        image::open(path).with_context(|| format!("failed to decode HDRI '{}'", path.display()))?;
     let rgb = dynimg.into_rgb32f();
     let (w, h) = rgb.dimensions();
     let mut bad = 0u64;
@@ -73,7 +74,14 @@ pub fn decode_hdri_file(path: &Path) -> Result<(HdriImage, u64)> {
             c
         })
         .collect();
-    Ok((HdriImage { width: w, height: h, pixels }, bad))
+    Ok((
+        HdriImage {
+            width: w,
+            height: h,
+            pixels,
+        },
+        bad,
+    ))
 }
 
 /// Exact box-integral weights mapping `src_n` source cells onto `dst_n` destination cells.
@@ -127,7 +135,11 @@ pub fn downsample_equirect(img: &HdriImage, dst_w: u32, dst_h: u32) -> HdriImage
     }
     let vy = box_weights(sh, dh);
     let row_sin: Vec<f64> = (0..sh)
-        .map(|y| ((y as f64 + 0.5) / sh as f64 * std::f64::consts::PI).sin().max(1e-6))
+        .map(|y| {
+            ((y as f64 + 0.5) / sh as f64 * std::f64::consts::PI)
+                .sin()
+                .max(1e-6)
+        })
         .collect();
     let mut out = vec![[0.0f32; 3]; dw * dh];
     for (y, taps) in vy.iter().enumerate() {
@@ -143,10 +155,18 @@ pub fn downsample_equirect(img: &HdriImage, dst_w: u32, dst_h: u32) -> HdriImage
                 ws += w;
             }
             let inv = 1.0 / ws.max(1e-12);
-            out[y * dw + x] = [(acc[0] * inv) as f32, (acc[1] * inv) as f32, (acc[2] * inv) as f32];
+            out[y * dw + x] = [
+                (acc[0] * inv) as f32,
+                (acc[1] * inv) as f32,
+                (acc[2] * inv) as f32,
+            ];
         }
     }
-    HdriImage { width: dw as u32, height: dh as u32, pixels: out }
+    HdriImage {
+        width: dw as u32,
+        height: dh as u32,
+        pixels: out,
+    }
 }
 
 /// Solid-angle-integrated radiant power proxy `∫ L(ω) dω` per channel.
@@ -232,7 +252,11 @@ pub fn compute_stats(img: &HdriImage, bad_samples: u64) -> HdriStats {
     lums.retain(|&l| l > 0.0);
     lums.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let median = lums.get(lums.len() / 2).copied().unwrap_or(0.0);
-    let p1 = lums.get(lums.len() / 100).copied().unwrap_or(1e-6).max(1e-6);
+    let p1 = lums
+        .get(lums.len() / 100)
+        .copied()
+        .unwrap_or(1e-6)
+        .max(1e-6);
     let sh9 = Sh9Irradiance::from_hdri(img);
     let up = sh9.evaluate(Vec3::Y);
     HdriStats {
@@ -331,7 +355,12 @@ impl EnvImportanceSampler {
 
     /// Samples a direction proportional to `L(ω)`; returns `(dir, pdf_solid_angle)`.
     pub fn sample(&self, u1: f32, u2: f32) -> (Vec3, f32) {
-        let (v, pdf_v, row) = Self::sample_1d(&self.marginal_cdf, &self.marginal_func, self.marginal_int, u2);
+        let (v, pdf_v, row) = Self::sample_1d(
+            &self.marginal_cdf,
+            &self.marginal_func,
+            self.marginal_int,
+            u2,
+        );
         let w = self.width as usize;
         let cdf = &self.cond_cdf[row * (w + 1)..(row + 1) * (w + 1)];
         let func = &self.cond_func[row * w..(row + 1) * w];
@@ -339,7 +368,11 @@ impl EnvImportanceSampler {
         let theta = v * PI;
         let st = theta.sin();
         let pdf_uv = pdf_u * pdf_v;
-        let pdf = if st > 1e-6 { pdf_uv / (2.0 * PI * PI * st) } else { 0.0 };
+        let pdf = if st > 1e-6 {
+            pdf_uv / (2.0 * PI * PI * st)
+        } else {
+            0.0
+        };
         (uv_to_dir(u, v), pdf)
     }
 
@@ -358,7 +391,12 @@ impl EnvImportanceSampler {
 }
 
 /// ACES (Narkowicz fit) tonemapped, auto-exposed sRGB thumbnail.
-pub fn write_thumbnail_png(img: &HdriImage, path: &Path, thumb_w: u32, exposure_ev: f32) -> Result<()> {
+pub fn write_thumbnail_png(
+    img: &HdriImage,
+    path: &Path,
+    thumb_w: u32,
+    exposure_ev: f32,
+) -> Result<()> {
     let tw = thumb_w.max(8);
     let th = (tw / 2).max(4);
     let small = downsample_equirect(img, tw, th);
@@ -384,7 +422,14 @@ pub fn write_thumbnail_png(img: &HdriImage, path: &Path, thumb_w: u32, exposure_
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    image::save_buffer_with_format(path, &bytes, tw, th, image::ColorType::Rgb8, image::ImageFormat::Png)?;
+    image::save_buffer_with_format(
+        path,
+        &bytes,
+        tw,
+        th,
+        image::ColorType::Rgb8,
+        image::ImageFormat::Png,
+    )?;
     Ok(())
 }
 
@@ -415,9 +460,17 @@ pub fn sample_bilinear(img: &HdriImage, dir: Vec3) -> [f32; 3] {
 /// Energy-preserving box pyramid down to `min_w` texels wide.
 pub fn box_pyramid(base: &HdriImage, min_w: u32) -> Vec<HdriImage> {
     let mut out = vec![base.clone()];
-    while out.last().map(|i| i.width / 2 >= min_w.max(2)).unwrap_or(false) {
+    while out
+        .last()
+        .map(|i| i.width / 2 >= min_w.max(2))
+        .unwrap_or(false)
+    {
         let prev = out.last().unwrap();
-        out.push(downsample_equirect(prev, prev.width / 2, (prev.height / 2).max(1)));
+        out.push(downsample_equirect(
+            prev,
+            prev.width / 2,
+            (prev.height / 2).max(1),
+        ));
     }
     out
 }
@@ -450,7 +503,11 @@ pub fn prefilter_ggx_pyramid(base: &HdriImage, levels: usize, samples: u32) -> V
             return a;
         }
         let b = sample_bilinear(&src[l1], dir);
-        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+        [
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t,
+        ]
     };
     let mut out = vec![base.clone()];
     for k in 1..levels {
@@ -494,11 +551,19 @@ pub fn prefilter_ggx_pyramid(base: &HdriImage, levels: usize, samples: u32) -> V
                         wsum += ndl as f64;
                     }
                     let inv = 1.0 / wsum.max(1e-9);
-                    [(acc[0] * inv) as f32, (acc[1] * inv) as f32, (acc[2] * inv) as f32]
+                    [
+                        (acc[0] * inv) as f32,
+                        (acc[1] * inv) as f32,
+                        (acc[2] * inv) as f32,
+                    ]
                 })
             })
             .collect();
-        out.push(HdriImage { width: w as u32, height: h as u32, pixels });
+        out.push(HdriImage {
+            width: w as u32,
+            height: h as u32,
+            pixels,
+        });
     }
     out
 }
@@ -537,7 +602,10 @@ pub fn extract_sun(img: &mut HdriImage, cone_deg: f32) -> Option<SunExtraction> 
             }
         }
     }
-    let sun_dir = uv_to_dir(((peak_idx % w) as f32 + 0.5) / w as f32, ((peak_idx / w) as f32 + 0.5) / h as f32);
+    let sun_dir = uv_to_dir(
+        ((peak_idx % w) as f32 + 0.5) / w as f32,
+        ((peak_idx / w) as f32 + 0.5) / h as f32,
+    );
     let cos_in = cone_deg.to_radians().cos();
     let cos_out = (cone_deg * 2.5).to_radians().cos();
     // Ring mean around the disc.
@@ -561,7 +629,11 @@ pub fn extract_sun(img: &mut HdriImage, cone_deg: f32) -> Option<SunExtraction> 
         }
     }
     let ring_mean = if ring_w > 0.0 {
-        [(ring[0] / ring_w) as f32, (ring[1] / ring_w) as f32, (ring[2] / ring_w) as f32]
+        [
+            (ring[0] / ring_w) as f32,
+            (ring[1] / ring_w) as f32,
+            (ring[2] / ring_w) as f32,
+        ]
     } else {
         return None;
     };
@@ -632,7 +704,11 @@ pub fn bake_environment(
         downsample_equirect(&img, base_w, (base_w / 2).max(1))
     };
     let stats = compute_stats(&base, load.nonfinite_or_negative_samples);
-    let sun = if extract { extract_sun(&mut base, 3.0) } else { None };
+    let sun = if extract {
+        extract_sun(&mut base, 3.0)
+    } else {
+        None
+    };
     let t = Instant::now();
     let sh9 = Sh9Irradiance::from_hdri(&base);
     let sh9_ms = t.elapsed().as_secs_f64() * 1e3;
@@ -660,7 +736,11 @@ pub fn bake_environment(
 /// `rotation_rad` (inverse of the shader mapping `rd = (x cos − z sin, y, x sin + z cos)`).
 pub fn env_dir_to_world(d_env: Vec3, rotation_rad: f32) -> Vec3 {
     let (s, c) = rotation_rad.sin_cos();
-    Vec3::new(d_env.x * c + d_env.z * s, d_env.y, -d_env.x * s + d_env.z * c)
+    Vec3::new(
+        d_env.x * c + d_env.z * s,
+        d_env.y,
+        -d_env.x * s + d_env.z * c,
+    )
 }
 
 /// Converts an extracted sun into the engine's legacy directional light parameters
@@ -722,7 +802,13 @@ fn ddc_key(path: &Path, max_w: u32) -> Result<String> {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("hdri");
     let slug: String = stem
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
         .collect();
     Ok(format!("{slug}_{max_w}_{hsh:016x}.rdehdri"))
 }
@@ -753,7 +839,10 @@ fn read_ddc(path: &Path) -> Result<(HdriImage, u32, u32)> {
     let rd = |o: usize| u32::from_le_bytes([hdr[o], hdr[o + 1], hdr[o + 2], hdr[o + 3]]);
     anyhow::ensure!(rd(8) == HDRI_DDC_VERSION, "stale HDRI DDC version");
     let (w, h, sw, sh) = (rd(12), rd(16), rd(20), rd(24));
-    anyhow::ensure!(w > 0 && h > 0 && w <= 16384 && h <= 16384, "invalid HDRI DDC dimensions {w}x{h}");
+    anyhow::ensure!(
+        w > 0 && h > 0 && w <= 16384 && h <= 16384,
+        "invalid HDRI DDC dimensions {w}x{h}"
+    );
     let n = (w as usize)
         .checked_mul(h as usize)
         .ok_or_else(|| anyhow::anyhow!("HDRI DDC dimension overflow"))?;
@@ -761,11 +850,25 @@ fn read_ddc(path: &Path) -> Result<(HdriImage, u32, u32)> {
         .checked_add((n as u64).saturating_mul(12))
         .ok_or_else(|| anyhow::anyhow!("HDRI DDC byte length overflow"))?;
     let actual_len = f.metadata()?.len();
-    anyhow::ensure!(actual_len == expected_len, "truncated/corrupt HDRI DDC size {actual_len} != {expected_len}");
+    anyhow::ensure!(
+        actual_len == expected_len,
+        "truncated/corrupt HDRI DDC size {actual_len} != {expected_len}"
+    );
     let mut pixels = vec![[0.0f32; 3]; n];
     f.read_exact(bytemuck::cast_slice_mut(&mut pixels))?;
-    anyhow::ensure!(pixels.iter().all(|p| p.iter().all(|c| c.is_finite())), "corrupt HDRI DDC payload");
-    Ok((HdriImage { width: w, height: h, pixels }, sw, sh))
+    anyhow::ensure!(
+        pixels.iter().all(|p| p.iter().all(|c| c.is_finite())),
+        "corrupt HDRI DDC payload"
+    );
+    Ok((
+        HdriImage {
+            width: w,
+            height: h,
+            pixels,
+        },
+        sw,
+        sh,
+    ))
 }
 
 /// Default DDC directory for HDRI derived data.
@@ -775,9 +878,16 @@ pub fn default_ddc_dir() -> PathBuf {
 
 /// Loads an HDRI downsampled (energy-preserving) to at most `max_w × max_w/2`, using / filling the
 /// DDC. A corrupt or stale DDC entry is ignored and rebuilt (recovery path).
-pub fn load_hdri_cached(path: &Path, max_w: u32, ddc_dir: Option<&Path>) -> Result<(HdriImage, HdriLoadReport)> {
+pub fn load_hdri_cached(
+    path: &Path,
+    max_w: u32,
+    ddc_dir: Option<&Path>,
+) -> Result<(HdriImage, HdriLoadReport)> {
     let t0 = Instant::now();
-    let mut rep = HdriLoadReport { source_path: path.display().to_string(), ..Default::default() };
+    let mut rep = HdriLoadReport {
+        source_path: path.display().to_string(),
+        ..Default::default()
+    };
     let ddc_file = match ddc_dir {
         Some(d) => Some(d.join(ddc_key(path, max_w)?)),
         None => None,
@@ -835,7 +945,11 @@ pub fn to_rgba16f_bytes(img: &HdriImage) -> Vec<u8> {
     let mut out = Vec::with_capacity(img.pixels.len() * 8);
     for p in &img.pixels {
         for c in [p[0], p[1], p[2], 1.0] {
-            let v = if c.is_finite() { c.clamp(0.0, 65504.0) } else { 0.0 };
+            let v = if c.is_finite() {
+                c.clamp(0.0, 65504.0)
+            } else {
+                0.0
+            };
             out.extend_from_slice(&half::f16::from_f32(v).to_le_bytes());
         }
     }
@@ -852,7 +966,11 @@ mod tests {
         let sx = (0.3 * w as f32) as u32;
         let sy = (0.3 * h as f32) as u32;
         px[(sy * w + sx) as usize] = [50_000.0, 48_000.0, 45_000.0];
-        HdriImage { width: w, height: h, pixels: px }
+        HdriImage {
+            width: w,
+            height: h,
+            pixels: px,
+        }
     }
 
     #[test]
@@ -876,10 +994,20 @@ mod tests {
         assert_eq!(pyr.len(), 5);
         assert_eq!((pyr[4].width, pyr[4].height), (8, 4));
         // Roughest level: the sun must be spread out (peak far below the point-sun radiance)
-        let peak_last = pyr[4].pixels.iter().map(|&p| luminance(p)).fold(0.0f32, f32::max);
-        assert!(peak_last < 5_000.0, "rough level still has a point sun: {peak_last}");
+        let peak_last = pyr[4]
+            .pixels
+            .iter()
+            .map(|&p| luminance(p))
+            .fold(0.0f32, f32::max);
+        assert!(
+            peak_last < 5_000.0,
+            "rough level still has a point sun: {peak_last}"
+        );
         // All values finite and non-negative
-        assert!(pyr.iter().all(|l| l.pixels.iter().all(|p| p.iter().all(|c| c.is_finite() && *c >= 0.0))));
+        assert!(pyr.iter().all(|l| l
+            .pixels
+            .iter()
+            .all(|p| p.iter().all(|c| c.is_finite() && *c >= 0.0))));
     }
 
     #[test]
@@ -888,15 +1016,27 @@ mod tests {
         let e_before = integrate_radiance(&img);
         let sun = extract_sun(&mut img, 2.0).expect("sun");
         let e_after = integrate_radiance(&img);
-        assert!(sun.energy_fraction > 0.5, "fraction {}", sun.energy_fraction);
+        assert!(
+            sun.energy_fraction > 0.5,
+            "fraction {}",
+            sun.energy_fraction
+        );
         assert!(Vec3::from_array(sun.direction).dot(uv_to_dir(0.3, 0.3)) > 0.99);
         // Energy conservation: E_env_before ≈ E_env_after + E_sun (luminance, solid-angle integral)
         let lum = |e: [f64; 3]| 0.2126 * e[0] + 0.7152 * e[1] + 0.0722 * e[2];
-        let es = [sun.irradiance_rgb[0] as f64, sun.irradiance_rgb[1] as f64, sun.irradiance_rgb[2] as f64];
+        let es = [
+            sun.irradiance_rgb[0] as f64,
+            sun.irradiance_rgb[1] as f64,
+            sun.irradiance_rgb[2] as f64,
+        ];
         let rel = (lum(e_before) - lum(e_after) - lum(es)).abs() / lum(e_before);
         assert!(rel < 1e-3, "energy mismatch {rel}");
         // No sun in a uniform environment
-        let mut flat = HdriImage { width: 64, height: 32, pixels: vec![[1.0; 3]; 64 * 32] };
+        let mut flat = HdriImage {
+            width: 64,
+            height: 32,
+            pixels: vec![[1.0; 3]; 64 * 32],
+        };
         assert!(extract_sun(&mut flat, 2.0).is_none());
     }
 
@@ -917,7 +1057,9 @@ mod tests {
         let mut integ = 0.0f64;
         for y in 0..h {
             let v = (y as f32 + 0.5) / h as f32;
-            let dw = (v * PI).sin() as f64 * (2.0 * std::f64::consts::PI / w as f64) * (std::f64::consts::PI / h as f64);
+            let dw = (v * PI).sin() as f64
+                * (2.0 * std::f64::consts::PI / w as f64)
+                * (std::f64::consts::PI / h as f64);
             for x in 0..w {
                 integ += s.pdf(uv_to_dir((x as f32 + 0.5) / w as f32, v)) as f64 * dw;
             }

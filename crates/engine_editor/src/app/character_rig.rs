@@ -104,7 +104,9 @@ impl EditorApp {
                     ] {
                         let cpath = remy_dir.join(fname);
                         if cpath.exists() {
-                            if let Ok(extra) = engine_assets::import_gltf_animations_for_skeleton(&cpath, &skel) {
+                            if let Ok(extra) =
+                                engine_assets::import_gltf_animations_for_skeleton(&cpath, &skel)
+                            {
                                 if let Some(mut clip) = extra.into_iter().next() {
                                     clip.name = canonical.into();
                                     clip.looping = looping;
@@ -126,13 +128,20 @@ impl EditorApp {
                         }
                     }
 
-                    crate::app::survival_horror_anims::install_locomotion_jump_and_fall_clips(&skel, &mut clips);
+                    crate::app::survival_horror_anims::install_locomotion_jump_and_fall_clips(
+                        &skel, &mut clips,
+                    );
 
                     let idle_name = clips
                         .keys()
                         .find(|k| k.to_lowercase() == "idle")
                         .cloned()
-                        .or_else(|| clips.keys().find(|k| k.to_lowercase().contains("idle")).cloned())
+                        .or_else(|| {
+                            clips
+                                .keys()
+                                .find(|k| k.to_lowercase().contains("idle"))
+                                .cloned()
+                        })
                         .or_else(|| clips.keys().next().cloned())
                         .unwrap_or_else(|| "Idle".into());
                     let walk_name = clips
@@ -225,7 +234,13 @@ impl EditorApp {
 
         let (base, skel, clips, sm) = create_demo_mannequin_rig();
         ctx.insert_mutable_mesh("SK_Mannequin", base.clone());
-        (vec![("SK_Mannequin".into(), base, "plastic".into())], 1.0, skel, clips, sm)
+        (
+            vec![("SK_Mannequin".into(), base, "plastic".into())],
+            1.0,
+            skel,
+            clips,
+            sm,
+        )
     }
 
     /// Spawns the root `Remy_Player` Character entity (instance of `BP_ThirdPersonCharacter`)
@@ -266,27 +281,91 @@ impl EditorApp {
         use engine_scripting::{BlueprintVariable, PinType};
         let mut bp = BlueprintGraph::new("BP_ThirdPersonCharacter");
 
-        let mut add_var = |name: &str, vt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
-            let mut v = BlueprintVariable::new(name, vt);
-            v.default_value = val;
-            v.category = cat.into();
-            v.tooltip = tip.into();
-            v.instance_editable = true;
-            bp.add_variable(v);
-        };
-        add_var("WalkSpeed", PinType::Float, json!(4.8), "Movement", "Base walking speed (m/s) — synced live to PlayerController");
-        add_var("SprintMultiplier", PinType::Float, json!(1.70), "Movement", "Speed multiplier while holding Shift");
-        add_var("JumpVelocity", PinType::Float, json!(7.2), "Movement", "Initial vertical jump velocity (m/s)");
-        add_var("Gravity", PinType::Float, json!(-24.5), "Movement", "Gravity acceleration (m/s^2)");
-        add_var("CameraDistance", PinType::Float, json!(4.8), "Camera", "Third-person spring arm boom length (m)");
-        add_var("Health", PinType::Float, json!(100.0), "Combat", "Current character health points");
-        add_var("MaxHealth", PinType::Float, json!(100.0), "Combat", "Maximum character health points");
-        add_var("Stamina", PinType::Float, json!(100.0), "Combat", "Current sprint stamina");
-        add_var("bCanDoubleJump", PinType::Bool, json!(false), "Movement", "Allow mid-air double jump");
+        let mut add_var =
+            |name: &str, vt: PinType, val: serde_json::Value, cat: &str, tip: &str| {
+                let mut v = BlueprintVariable::new(name, vt);
+                v.default_value = val;
+                v.category = cat.into();
+                v.tooltip = tip.into();
+                v.instance_editable = true;
+                bp.add_variable(v);
+            };
+        add_var(
+            "WalkSpeed",
+            PinType::Float,
+            json!(4.8),
+            "Movement",
+            "Base walking speed (m/s) — synced live to PlayerController",
+        );
+        add_var(
+            "SprintMultiplier",
+            PinType::Float,
+            json!(1.70),
+            "Movement",
+            "Speed multiplier while holding Shift",
+        );
+        add_var(
+            "JumpVelocity",
+            PinType::Float,
+            json!(7.2),
+            "Movement",
+            "Initial vertical jump velocity (m/s)",
+        );
+        add_var(
+            "Gravity",
+            PinType::Float,
+            json!(-24.5),
+            "Movement",
+            "Gravity acceleration (m/s^2)",
+        );
+        add_var(
+            "CameraDistance",
+            PinType::Float,
+            json!(4.8),
+            "Camera",
+            "Third-person spring arm boom length (m)",
+        );
+        add_var(
+            "Health",
+            PinType::Float,
+            json!(100.0),
+            "Combat",
+            "Current character health points",
+        );
+        add_var(
+            "MaxHealth",
+            PinType::Float,
+            json!(100.0),
+            "Combat",
+            "Maximum character health points",
+        );
+        add_var(
+            "Stamina",
+            PinType::Float,
+            json!(100.0),
+            "Combat",
+            "Current sprint stamina",
+        );
+        add_var(
+            "bCanDoubleJump",
+            PinType::Bool,
+            json!(false),
+            "Movement",
+            "Allow mid-air double jump",
+        );
 
         // 1. Initialization (BeginPlay)
-        bp.add_comment("Initialization (BeginPlay)", [20.0, 20.0], [720.0, 175.0], [45, 92, 152]);
-        let n_begin = bp.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
+        bp.add_comment(
+            "Initialization (BeginPlay)",
+            [20.0, 20.0],
+            [720.0, 175.0],
+            [45, 92, 152],
+        );
+        let n_begin = bp.add_node(
+            "Event BeginPlay",
+            [45.0, 75.0],
+            BlueprintNodeKind::EventBeginPlay,
+        );
         let n_log = bp.add_node(
             "Print Log",
             [260.0, 75.0],
@@ -306,16 +385,25 @@ impl EditorApp {
         bp.connect(n_log, "exec_out", n_hud, "exec_in");
 
         // 2. Input Actions (Jump / Interact / Heal)
-        bp.add_comment("Input Actions (Space: Jump | E: Interact | F: Heal)", [20.0, 225.0], [760.0, 325.0], [42, 128, 82]);
+        bp.add_comment(
+            "Input Actions (Space: Jump | E: Interact | F: Heal)",
+            [20.0, 225.0],
+            [760.0, 325.0],
+            [42, 128, 82],
+        );
         let n_jump = bp.add_node(
             "Input: Space (Jump)",
             [45.0, 275.0],
-            BlueprintNodeKind::EventInputKey { key: "Space".into() },
+            BlueprintNodeKind::EventInputKey {
+                key: "Space".into(),
+            },
         );
         let n_jump_sfx = bp.add_node(
             "Play Footstep SFX",
             [285.0, 275.0],
-            BlueprintNodeKind::PlaySoundSurface { surface: "concrete".into() },
+            BlueprintNodeKind::PlaySoundSurface {
+                surface: "concrete".into(),
+            },
         );
         let n_jump_anim = bp.add_node(
             "Play Anim: Jump",
@@ -353,7 +441,9 @@ impl EditorApp {
         let n_call_interact = bp.add_node(
             "Call InteractAction",
             [545.0, 375.0],
-            BlueprintNodeKind::CallFunction { function_name: "InteractAction".into() },
+            BlueprintNodeKind::CallFunction {
+                function_name: "InteractAction".into(),
+            },
         );
         bp.connect(n_interact, "exec_out", n_trace, "exec_in");
         bp.connect(n_trace, "hit", n_call_interact, "exec_in");
@@ -366,21 +456,33 @@ impl EditorApp {
         let n_call_heal = bp.add_node(
             "Call HealPlayer",
             [285.0, 465.0],
-            BlueprintNodeKind::CallFunction { function_name: "HealPlayer".into() },
+            BlueprintNodeKind::CallFunction {
+                function_name: "HealPlayer".into(),
+            },
         );
         bp.connect(n_heal_key, "exec_out", n_call_heal, "exec_in");
 
         // 3. Combat & Damage (TakeDamage)
-        bp.add_comment("Combat & Damage (TakeDamage)", [20.0, 580.0], [920.0, 185.0], [150, 56, 56]);
+        bp.add_comment(
+            "Combat & Damage (TakeDamage)",
+            [20.0, 580.0],
+            [920.0, 185.0],
+            [150, 56, 56],
+        );
         let n_dmg = bp.add_node(
             "Custom Event: TakeDamage",
             [45.0, 635.0],
-            BlueprintNodeKind::EventCustom { event_name: "TakeDamage".into() },
+            BlueprintNodeKind::EventCustom {
+                event_name: "TakeDamage".into(),
+            },
         );
         let n_sub_hp = bp.add_node(
             "Health -= 15",
             [285.0, 635.0],
-            BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: -15.0 },
+            BlueprintNodeKind::IncrementVar {
+                name: "Health".into(),
+                delta: -15.0,
+            },
         );
         let n_shake = bp.add_node(
             "Camera Shake",
@@ -390,7 +492,9 @@ impl EditorApp {
         let n_disp = bp.add_node(
             "Call OnPlayerDamaged",
             [685.0, 635.0],
-            BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnPlayerDamaged".into() },
+            BlueprintNodeKind::CallDispatcher {
+                dispatcher_name: "OnPlayerDamaged".into(),
+            },
         );
         bp.connect(n_dmg, "exec_out", n_sub_hp, "exec_in");
         bp.connect(n_sub_hp, "exec_out", n_shake, "exec_in");
@@ -400,26 +504,47 @@ impl EditorApp {
         bp.add_function("InteractAction");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "InteractAction") {
             f.category = "Gameplay".into();
-            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
-            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            let entry_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                .map(|n| n.id);
+            let ret_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn))
+                .map(|n| n.id);
             if let Some(eid) = entry_id {
-                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&eid) {
+                    n.position = [40.0, 120.0];
+                }
             }
             if let Some(rid) = ret_id {
-                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&rid) {
+                    n.position = [780.0, 120.0];
+                }
             }
             if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
-                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+                f.graph
+                    .links
+                    .retain(|l| !(l.from_node == eid && l.to_node == rid));
             }
             let log_n = f.graph.add_node(
                 "Print Log",
                 [280.0, 120.0],
-                BlueprintNodeKind::PrintLog { message: "InteractAction triggered!".into() },
+                BlueprintNodeKind::PrintLog {
+                    message: "InteractAction triggered!".into(),
+                },
             );
             let hook_n = f.graph.add_node(
                 "Fire Hook: player_interact",
                 [530.0, 120.0],
-                BlueprintNodeKind::FireHook { hook_name: "player_interact".into(), payload: json!({ "actor": "Player" }) },
+                BlueprintNodeKind::FireHook {
+                    hook_name: "player_interact".into(),
+                    payload: json!({ "actor": "Player" }),
+                },
             );
             if let Some(eid) = entry_id {
                 f.graph.connect(eid, "exec_out", log_n, "exec_in");
@@ -432,26 +557,47 @@ impl EditorApp {
         bp.add_function("HealPlayer");
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == "HealPlayer") {
             f.category = "Combat".into();
-            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
-            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            let entry_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                .map(|n| n.id);
+            let ret_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn))
+                .map(|n| n.id);
             if let Some(eid) = entry_id {
-                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&eid) {
+                    n.position = [40.0, 120.0];
+                }
             }
             if let Some(rid) = ret_id {
-                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [780.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&rid) {
+                    n.position = [780.0, 120.0];
+                }
             }
             if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
-                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+                f.graph
+                    .links
+                    .retain(|l| !(l.from_node == eid && l.to_node == rid));
             }
             let inc_n = f.graph.add_node(
                 "Health += 20",
                 [280.0, 120.0],
-                BlueprintNodeKind::IncrementVar { name: "Health".into(), delta: 20.0 },
+                BlueprintNodeKind::IncrementVar {
+                    name: "Health".into(),
+                    delta: 20.0,
+                },
             );
             let sfx_n = f.graph.add_node(
                 "Play Heal SFX",
                 [530.0, 120.0],
-                BlueprintNodeKind::PlaySoundSurface { surface: "glass".into() },
+                BlueprintNodeKind::PlaySoundSurface {
+                    surface: "glass".into(),
+                },
             );
             if let Some(eid) = entry_id {
                 f.graph.connect(eid, "exec_out", inc_n, "exec_in");
@@ -463,26 +609,61 @@ impl EditorApp {
         }
         bp.add_macro("CheckAlive");
         if let Some(m) = bp.macros.iter_mut().find(|m| m.name == "CheckAlive") {
-            m.description = "Verifica se Health > 0; se <= 0 segnala sconfitta del giocatore.".into();
-            let entry_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
-            let exit_id = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
+            m.description =
+                "Verifica se Health > 0; se <= 0 segnala sconfitta del giocatore.".into();
+            let entry_id = m
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. }))
+                .map(|n| n.id);
+            let exit_id = m
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput))
+                .map(|n| n.id);
             if let Some(eid) = entry_id {
-                if let Some(n) = m.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                if let Some(n) = m.graph.nodes.get_mut(&eid) {
+                    n.position = [40.0, 120.0];
+                }
             }
             if let Some(xid) = exit_id {
-                if let Some(n) = m.graph.nodes.get_mut(&xid) { n.position = [840.0, 120.0]; }
+                if let Some(n) = m.graph.nodes.get_mut(&xid) {
+                    n.position = [840.0, 120.0];
+                }
             }
             if let (Some(eid), Some(xid)) = (entry_id, exit_id) {
-                m.graph.links.retain(|l| !(l.from_node == eid && l.to_node == xid));
+                m.graph
+                    .links
+                    .retain(|l| !(l.from_node == eid && l.to_node == xid));
             }
-            let get_hp = m.graph.add_node("Get Health", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "Health".into() });
-            let zero = m.graph.add_node("0.0", [80.0, 340.0], BlueprintNodeKind::ConstFloat(0.0));
-            let cmp = m.graph.add_node("Health > 0", [300.0, 260.0], BlueprintNodeKind::CompareGreater);
-            let branch = m.graph.add_node("Branch (Is Alive?)", [360.0, 120.0], BlueprintNodeKind::Branch);
+            let get_hp = m.graph.add_node(
+                "Get Health",
+                [80.0, 240.0],
+                BlueprintNodeKind::GetVariable {
+                    name: "Health".into(),
+                },
+            );
+            let zero = m
+                .graph
+                .add_node("0.0", [80.0, 340.0], BlueprintNodeKind::ConstFloat(0.0));
+            let cmp = m.graph.add_node(
+                "Health > 0",
+                [300.0, 260.0],
+                BlueprintNodeKind::CompareGreater,
+            );
+            let branch = m.graph.add_node(
+                "Branch (Is Alive?)",
+                [360.0, 120.0],
+                BlueprintNodeKind::Branch,
+            );
             let dead_log = m.graph.add_node(
                 "Print Defeated",
                 [590.0, 220.0],
-                BlueprintNodeKind::PrintLog { message: "Player Health <= 0 (Defeated)!".into() },
+                BlueprintNodeKind::PrintLog {
+                    message: "Player Health <= 0 (Defeated)!".into(),
+                },
             );
             m.graph.connect(get_hp, "value", cmp, "a");
             m.graph.connect(zero, "value", cmp, "b");
@@ -526,14 +707,48 @@ impl EditorApp {
             "CharacterMovementComponent".into(),
         ];
         cls.properties = vec![
-            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(4.8), "Base walking speed (m/s)"),
-            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.70), "Sprint speed multiplier"),
-            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(7.2), "Jump velocity (m/s)"),
-            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-24.5), "Gravity acceleration (m/s^2)"),
-            engine_core::actor_class::PropertyDef::new("CameraDistance", "Camera", json!(4.8), "Third-person camera boom distance"),
-            engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
+            engine_core::actor_class::PropertyDef::new(
+                "WalkSpeed",
+                "Movement",
+                json!(4.8),
+                "Base walking speed (m/s)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "SprintMultiplier",
+                "Movement",
+                json!(1.70),
+                "Sprint speed multiplier",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "JumpVelocity",
+                "Movement",
+                json!(7.2),
+                "Jump velocity (m/s)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "Gravity",
+                "Movement",
+                json!(-24.5),
+                "Gravity acceleration (m/s^2)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "CameraDistance",
+                "Camera",
+                json!(4.8),
+                "Third-person camera boom distance",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "Health",
+                "Combat",
+                json!(100.0),
+                "Character health",
+            ),
         ];
-        self.ctx.classes.write().classes.insert("BP_ThirdPersonCharacter".into(), cls);
+        self.ctx
+            .classes
+            .write()
+            .classes
+            .insert("BP_ThirdPersonCharacter".into(), cls);
     }
 
     /// Installs `BP_FirstPersonCharacter` (eye-level camera, capsule & movement; no third-person mesh).
@@ -550,7 +765,8 @@ impl EditorApp {
                 v.default_value = json!(0.0);
             }
         }
-        bp.components.retain(|c| c.name != "SpringArm" && c.name != "ThirdPersonMesh");
+        bp.components
+            .retain(|c| c.name != "SpringArm" && c.name != "ThirdPersonMesh");
         bp.compile();
         self.blueprints.write().insert(bp);
         self.active_blueprint_name = "BP_FirstPersonCharacter".into();
@@ -571,13 +787,42 @@ impl EditorApp {
             "CharacterMovementComponent".into(),
         ];
         cls.properties = vec![
-            engine_core::actor_class::PropertyDef::new("WalkSpeed", "Movement", json!(5.0), "Base walking speed (m/s)"),
-            engine_core::actor_class::PropertyDef::new("SprintMultiplier", "Movement", json!(1.70), "Sprint speed multiplier"),
-            engine_core::actor_class::PropertyDef::new("JumpVelocity", "Movement", json!(7.2), "Jump velocity (m/s)"),
-            engine_core::actor_class::PropertyDef::new("Gravity", "Movement", json!(-24.5), "Gravity acceleration (m/s^2)"),
-            engine_core::actor_class::PropertyDef::new("Health", "Combat", json!(100.0), "Character health"),
+            engine_core::actor_class::PropertyDef::new(
+                "WalkSpeed",
+                "Movement",
+                json!(5.0),
+                "Base walking speed (m/s)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "SprintMultiplier",
+                "Movement",
+                json!(1.70),
+                "Sprint speed multiplier",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "JumpVelocity",
+                "Movement",
+                json!(7.2),
+                "Jump velocity (m/s)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "Gravity",
+                "Movement",
+                json!(-24.5),
+                "Gravity acceleration (m/s^2)",
+            ),
+            engine_core::actor_class::PropertyDef::new(
+                "Health",
+                "Combat",
+                json!(100.0),
+                "Character health",
+            ),
         ];
-        self.ctx.classes.write().classes.insert("BP_FirstPersonCharacter".into(), cls);
+        self.ctx
+            .classes
+            .write()
+            .classes
+            .insert("BP_FirstPersonCharacter".into(), cls);
     }
 
     /// Live-syncs exposed Blueprint variables from `BP_ThirdPersonCharacter` into `self.player_ctrl`
@@ -635,14 +880,15 @@ impl EditorApp {
         if let Some(v) = get_f32("WalkSpeed") {
             self.player_ctrl.walk_speed = v.clamp(0.5, 30.0);
             self.character_debug.profile.run_speed_m_s = self.player_ctrl.walk_speed;
-            self.character_debug.profile.walk_speed_m_s = (self.player_ctrl.walk_speed * 0.65).max(0.4);
+            self.character_debug.profile.walk_speed_m_s =
+                (self.player_ctrl.walk_speed * 0.65).max(0.4);
         }
         if let Some(v) = get_f32("SprintMultiplier") {
             self.player_ctrl.sprint_multiplier = v.clamp(1.0, 5.0);
         }
-        self.character_debug.profile.sprint_speed_m_s =
-            (self.player_ctrl.walk_speed * self.player_ctrl.sprint_multiplier)
-                .max(self.character_debug.profile.run_speed_m_s);
+        self.character_debug.profile.sprint_speed_m_s = (self.player_ctrl.walk_speed
+            * self.player_ctrl.sprint_multiplier)
+            .max(self.character_debug.profile.run_speed_m_s);
         if let Some(v) = get_f32("JumpVelocity") {
             self.player_ctrl.jump_speed = v.clamp(1.0, 25.0);
             self.character_debug.profile.jump_velocity_m_s = self.player_ctrl.jump_speed;
@@ -698,7 +944,18 @@ impl EditorApp {
                         }
                     }
                     if alb_opt.is_some() || norm_opt.is_some() {
-                        batch.push((mname.clone(), alb_opt, norm_opt, None, None, mats.get(&mname).map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff), mats.get(&mname).is_some_and(|mat| mat.linear_color_factors), mats.get(&mname).map_or([None; 4], |mat| mat.texture_samplers)));
+                        batch.push((
+                            mname.clone(),
+                            alb_opt,
+                            norm_opt,
+                            None,
+                            None,
+                            mats.get(&mname)
+                                .map_or(0, engine_render::vulkan_renderer::alpha_coverage_cutoff),
+                            mats.get(&mname).is_some_and(|mat| mat.linear_color_factors),
+                            mats.get(&mname)
+                                .map_or([None; 4], |mat| mat.texture_samplers),
+                        ));
                     }
                 }
             }
@@ -811,32 +1068,47 @@ impl EditorApp {
             &mut self.mannequin_clips,
         );
         if self.mannequin_clips.contains_key("RE_Idle") {
-            self.mannequin_sm.state_clips.insert("Idle".into(), "RE_Idle".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("Idle".into(), "RE_Idle".into());
         }
         if self.mannequin_clips.contains_key("RE_Walk") {
-            self.mannequin_sm.state_clips.insert("Walk".into(), "RE_Walk".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("Walk".into(), "RE_Walk".into());
         }
         if self.mannequin_clips.contains_key("RE_WalkBack") {
-            self.mannequin_sm.state_clips.insert("WalkBack".into(), "RE_WalkBack".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("WalkBack".into(), "RE_WalkBack".into());
         }
         if self.mannequin_clips.contains_key("RE_TurnLeft") {
-            self.mannequin_sm.state_clips.insert("TurnLeft".into(), "RE_TurnLeft".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("TurnLeft".into(), "RE_TurnLeft".into());
         }
         if self.mannequin_clips.contains_key("RE_TurnRight") {
-            self.mannequin_sm.state_clips.insert("TurnRight".into(), "RE_TurnRight".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("TurnRight".into(), "RE_TurnRight".into());
         }
         if self.mannequin_clips.contains_key("PistolIdle") {
-            self.mannequin_sm.state_clips.insert("Aim".into(), "PistolIdle".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("Aim".into(), "PistolIdle".into());
         }
         if self.mannequin_clips.contains_key("Shooting") {
-            self.mannequin_sm.state_clips.insert("Shooting".into(), "Shooting".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("Shooting".into(), "Shooting".into());
         }
         if self.mannequin_clips.contains_key("RE_DefensiveStab") {
-            self.mannequin_sm.state_clips.insert("DefensiveStab".into(), "RE_DefensiveStab".into());
+            self.mannequin_sm
+                .state_clips
+                .insert("DefensiveStab".into(), "RE_DefensiveStab".into());
         }
         self.mannequin_sm.current_state = "Idle".into();
         self.mannequin_sm.current_time = 0.0;
         self.ensure_player_pistol_attached();
     }
 }
-

@@ -1,6 +1,8 @@
 //! UE5 Bottom Drawer: Content Browser, Blueprint Graph, Output Log, Profiler & AI Agents MCP.
 
-use super::cb_windows::{draw_folder_context_menu_items, draw_recursive_folder_tree_node, FolderTreeAction};
+use super::cb_windows::{
+    draw_folder_context_menu_items, draw_recursive_folder_tree_node, FolderTreeAction,
+};
 use crate::{theme, ue5_panels, DraggedAsset, EditorApp};
 use egui::Color32;
 
@@ -11,87 +13,128 @@ use engine_scripting::BlueprintGraph;
 use glam::Vec3;
 
 impl EditorApp {
-    pub(crate) fn draw_bottom_drawer(&mut self, ui_ctx: &egui::Context, level_name: &str, latest_metrics: Option<&FrameMetrics>) {
-            // Unreal Engine 5 shortcut: Ctrl+Space toggles Content Drawer!
-            if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Space)) {
-                self.show_bottom_drawer = !self.show_bottom_drawer;
-            }
+    pub(crate) fn draw_bottom_drawer(
+        &mut self,
+        ui_ctx: &egui::Context,
+        level_name: &str,
+        latest_metrics: Option<&FrameMetrics>,
+    ) {
+        // Unreal Engine 5 shortcut: Ctrl+Space toggles Content Drawer!
+        if ui_ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Space)) {
+            self.show_bottom_drawer = !self.show_bottom_drawer;
+        }
 
-            // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float + Drag-to-Dock!)
-            let dock_mode_id = egui::Id::new("ue5_content_drawer_dock_mode");
-            // 0 = Drawer (UE5 overlay), 1 = DockedBottom, 2 = DockedSidebar, 3 = Floating
-            let cb_zone = self.dock_layout.zone(crate::docking::DockPanelId::ContentBrowser);
-            let mut dock_mode: u8 = ui_ctx.data(|d| {
-                d.get_temp::<u8>(dock_mode_id)
-                    .unwrap_or(if self.content_floating { 3 } else { 1 })
-            });
-            match cb_zone {
-                crate::docking::DockZone::Floating => dock_mode = 3,
-                crate::docking::DockZone::Left | crate::docking::DockZone::LeftSidebar => dock_mode = 2,
-                crate::docking::DockZone::Bottom if dock_mode != 0 => dock_mode = 1,
-                _ => {}
-            }
-            if self.content_floating && dock_mode != 3 {
-                dock_mode = 3;
-            }
+        // 3. CONTENT DRAWER / CONTENT BROWSER (UE5.9 Modes: Drawer | Dock in Layout | Dock to Sidebar | Float + Drag-to-Dock!)
+        let dock_mode_id = egui::Id::new("ue5_content_drawer_dock_mode");
+        // 0 = Drawer (UE5 overlay), 1 = DockedBottom, 2 = DockedSidebar, 3 = Floating
+        let cb_zone = self
+            .dock_layout
+            .zone(crate::docking::DockPanelId::ContentBrowser);
+        let mut dock_mode: u8 = ui_ctx.data(|d| {
+            d.get_temp::<u8>(dock_mode_id)
+                .unwrap_or(if self.content_floating { 3 } else { 1 })
+        });
+        match cb_zone {
+            crate::docking::DockZone::Floating => dock_mode = 3,
+            crate::docking::DockZone::Left | crate::docking::DockZone::LeftSidebar => dock_mode = 2,
+            crate::docking::DockZone::Bottom if dock_mode != 0 => dock_mode = 1,
+            _ => {}
+        }
+        if self.content_floating && dock_mode != 3 {
+            dock_mode = 3;
+        }
 
-            let cb_slide_t = ue5_panels::animate_panel_slide(
-                ui_ctx,
-                "ue5_content_drawer_slide",
-                self.show_bottom_drawer && !self.pie_active,
-                0.24,
-            );
-            if self.show_bottom_drawer || (dock_mode == 1 && cb_slide_t > 0.01) {
-                let mut next_dock_mode = dock_mode;
-                let mut cb_start_drag = false;
-                let mut draw_content_browser = |ui: &mut egui::Ui| {
-                    egui::Frame::none()
-                        .fill(theme::UE5_BG_DARKEST)
-                        .inner_margin(egui::Margin::symmetric(6.0, 3.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                let title = if next_dock_mode == 0 { "Content Drawer" } else { "Content Browser" };
-                                let (grip_rect, grip_resp) =
-                                    ui.allocate_exact_size(egui::vec2(142.0, 18.0), egui::Sense::click_and_drag());
-                                ui.painter().text(
-                                    grip_rect.left_center(),
-                                    egui::Align2::LEFT_CENTER,
-                                    "⋮⋮",
-                                    egui::FontId::proportional(11.0),
-                                    if grip_resp.hovered() { Color32::WHITE } else { Color32::from_rgb(115, 122, 136) },
-                                );
-                                ui.painter().text(
-                                    grip_rect.left_center() + egui::vec2(14.0, 0.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    "■",
-                                    egui::FontId::proportional(11.0),
-                                    theme::UE5_FOLDER_GOLD,
-                                );
-                                ui.painter().text(
-                                    grip_rect.left_center() + egui::vec2(26.0, 0.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    title,
-                                    egui::FontId::proportional(12.0),
-                                    Color32::from_rgb(232, 234, 238),
-                                );
+        let cb_slide_t = ue5_panels::animate_panel_slide(
+            ui_ctx,
+            "ue5_content_drawer_slide",
+            self.show_bottom_drawer && !self.pie_active,
+            0.24,
+        );
+        if self.show_bottom_drawer || (dock_mode == 1 && cb_slide_t > 0.01) {
+            let mut next_dock_mode = dock_mode;
+            let mut cb_start_drag = false;
+            let mut draw_content_browser = |ui: &mut egui::Ui| {
+                egui::Frame::none()
+                    .fill(theme::UE5_BG_DARKEST)
+                    .inner_margin(egui::Margin::symmetric(6.0, 3.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let title = if next_dock_mode == 0 {
+                                "Content Drawer"
+                            } else {
+                                "Content Browser"
+                            };
+                            let (grip_rect, grip_resp) = ui.allocate_exact_size(
+                                egui::vec2(142.0, 18.0),
+                                egui::Sense::click_and_drag(),
+                            );
+                            ui.painter().text(
+                                grip_rect.left_center(),
+                                egui::Align2::LEFT_CENTER,
+                                "⋮⋮",
+                                egui::FontId::proportional(11.0),
                                 if grip_resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                                }
-                                if grip_resp.drag_started() || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5) {
-                                    cb_start_drag = true;
-                                }
-                                grip_resp.on_hover_text("Trascina per staccare/agganciare il Content Browser");
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    Color32::WHITE
+                                } else {
+                                    Color32::from_rgb(115, 122, 136)
+                                },
+                            );
+                            ui.painter().text(
+                                grip_rect.left_center() + egui::vec2(14.0, 0.0),
+                                egui::Align2::LEFT_CENTER,
+                                "■",
+                                egui::FontId::proportional(11.0),
+                                theme::UE5_FOLDER_GOLD,
+                            );
+                            ui.painter().text(
+                                grip_rect.left_center() + egui::vec2(26.0, 0.0),
+                                egui::Align2::LEFT_CENTER,
+                                title,
+                                egui::FontId::proportional(12.0),
+                                Color32::from_rgb(232, 234, 238),
+                            );
+                            if grip_resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                            }
+                            if grip_resp.drag_started()
+                                || (grip_resp.dragged() && grip_resp.drag_delta().length() > 1.5)
+                            {
+                                cb_start_drag = true;
+                            }
+                            grip_resp.on_hover_text(
+                                "Trascina per staccare/agganciare il Content Browser",
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
                                     ui.spacing_mut().item_spacing.x = 4.0;
                                     if ui
-                                        .add(egui::Button::new(egui::RichText::new("×").size(12.0).color(theme::UE5_TEXT_MUTED)).frame(false))
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("×")
+                                                    .size(12.0)
+                                                    .color(theme::UE5_TEXT_MUTED),
+                                            )
+                                            .frame(false),
+                                        )
                                         .on_hover_text("Close Content Drawer (Ctrl+Space)")
                                         .clicked()
                                     {
                                         self.show_bottom_drawer = false;
                                     }
                                     if ui
-                                        .add(egui::Button::new(egui::RichText::new("Float").size(10.5).color(if next_dock_mode == 3 { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED })).frame(false))
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("Float").size(10.5).color(
+                                                    if next_dock_mode == 3 {
+                                                        theme::UE5_ACCENT
+                                                    } else {
+                                                        theme::UE5_TEXT_MUTED
+                                                    },
+                                                ),
+                                            )
+                                            .frame(false),
+                                        )
                                         .on_hover_text("Pop out as movable Floating Window")
                                         .clicked()
                                     {
@@ -99,7 +142,18 @@ impl EditorApp {
                                         self.content_floating = true;
                                     }
                                     if ui
-                                        .add(egui::Button::new(egui::RichText::new("Dock to Sidebar").size(10.5).color(if next_dock_mode == 2 { theme::UE5_ACCENT } else { theme::UE5_TEXT_MUTED })).frame(false))
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("Dock to Sidebar")
+                                                    .size(10.5)
+                                                    .color(if next_dock_mode == 2 {
+                                                        theme::UE5_ACCENT
+                                                    } else {
+                                                        theme::UE5_TEXT_MUTED
+                                                    }),
+                                            )
+                                            .frame(false),
+                                        )
                                         .on_hover_text("Dock Content Browser to Left Sidebar")
                                         .clicked()
                                     {
@@ -108,214 +162,259 @@ impl EditorApp {
                                     }
                                     if next_dock_mode != 1 {
                                         if ui
-                                            .add(egui::Button::new(egui::RichText::new("Dock in Layout").size(10.5).color(Color32::from_rgb(218, 224, 234))).fill(theme::UE5_HEADER))
-                                            .on_hover_text("Dock Content Browser permanently under Viewport")
+                                            .add(
+                                                egui::Button::new(
+                                                    egui::RichText::new("Dock in Layout")
+                                                        .size(10.5)
+                                                        .color(Color32::from_rgb(218, 224, 234)),
+                                                )
+                                                .fill(theme::UE5_HEADER),
+                                            )
+                                            .on_hover_text(
+                                                "Dock Content Browser permanently under Viewport",
+                                            )
                                             .clicked()
                                         {
                                             next_dock_mode = 1;
                                             self.content_floating = false;
                                         }
                                     } else if ui
-                                        .add(egui::Button::new(egui::RichText::new("Drawer").size(10.5).color(theme::UE5_TEXT_MUTED)).frame(false))
-                                        .on_hover_text("Switch to UE5 Overlay Content Drawer (Ctrl+Space)")
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("Drawer")
+                                                    .size(10.5)
+                                                    .color(theme::UE5_TEXT_MUTED),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .on_hover_text(
+                                            "Switch to UE5 Overlay Content Drawer (Ctrl+Space)",
+                                        )
                                         .clicked()
                                     {
                                         next_dock_mode = 0;
                                         self.content_floating = false;
                                     }
-                                });
-                            });
+                                },
+                            );
                         });
-                    ui.add_space(2.0);
+                    });
+                ui.add_space(2.0);
 
-                    {
-                            ui.horizontal(|ui| {
-                                let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
-                                let add_pos_id = egui::Id::new("ue5_cb_add_menu_x");
-                                let add_frame_id = egui::Id::new("ue5_cb_add_menu_opened_frame");
-                                let cur_pass = ui_ctx.cumulative_pass_nr();
-                                let mut add_open = ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
-                                let add_btn_resp = ui
-                                    .add(
-                                        egui::Button::new(egui::RichText::new(" + Add ").color(Color32::WHITE).strong())
-                                            .fill(if add_open {
-                                                Color32::from_rgb(48, 175, 90)
-                                            } else {
-                                                theme::UE5_ADD_GREEN
-                                            }),
-                                    );
-                                if add_btn_resp.clicked() {
-                                    add_open = !add_open;
-                                    ui_ctx.data_mut(|d| {
-                                        d.insert_temp(add_popup_id, add_open);
-                                        d.insert_temp(add_pos_id, add_btn_resp.rect.left());
-                                        d.insert_temp(add_frame_id, cur_pass);
-                                    });
-                                }
-                                if add_open {
-                                    let screen = ui_ctx.screen_rect();
-                                    let menu_h = (screen.height() - 104.0).clamp(420.0, 740.0);
-                                    let req_x = ui_ctx.data(|d| d.get_temp::<f32>(add_pos_id).unwrap_or(add_btn_resp.rect.left()));
-                                    let anchor_x = req_x.clamp(screen.left() + 8.0, (screen.right() - 290.0).max(screen.left() + 8.0));
-                                    let anchor_y = (screen.top() + 58.0).min((add_btn_resp.rect.top() - 460.0).max(screen.top() + 48.0));
-                                    let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
-                                        .order(egui::Order::Foreground)
-                                        .fixed_pos(egui::pos2(anchor_x, anchor_y))
-                                        .show(ui_ctx, |ui| {
-                                            egui::Frame::popup(ui.style())
-                                                .fill(Color32::from_rgb(26, 28, 33))
-                                                .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(66, 72, 84)))
-                                                .rounding(egui::Rounding::same(5.0))
-                                                .inner_margin(egui::Margin::same(6.0))
-                                                .show(ui, |ui| {
-                                                    ui.set_max_height(menu_h);
-                                                    self.draw_ue5_content_context_menu(ui);
-                                                });
+                {
+                    ui.horizontal(|ui| {
+                        let add_popup_id = egui::Id::new("ue5_cb_add_menu_open");
+                        let add_pos_id = egui::Id::new("ue5_cb_add_menu_x");
+                        let add_frame_id = egui::Id::new("ue5_cb_add_menu_opened_frame");
+                        let cur_pass = ui_ctx.cumulative_pass_nr();
+                        let mut add_open =
+                            ui_ctx.data(|d| d.get_temp::<bool>(add_popup_id).unwrap_or(false));
+                        let add_btn_resp = ui.add(
+                            egui::Button::new(
+                                egui::RichText::new(" + Add ")
+                                    .color(Color32::WHITE)
+                                    .strong(),
+                            )
+                            .fill(if add_open {
+                                Color32::from_rgb(48, 175, 90)
+                            } else {
+                                theme::UE5_ADD_GREEN
+                            }),
+                        );
+                        if add_btn_resp.clicked() {
+                            add_open = !add_open;
+                            ui_ctx.data_mut(|d| {
+                                d.insert_temp(add_popup_id, add_open);
+                                d.insert_temp(add_pos_id, add_btn_resp.rect.left());
+                                d.insert_temp(add_frame_id, cur_pass);
+                            });
+                        }
+                        if add_open {
+                            let screen = ui_ctx.screen_rect();
+                            let menu_h = (screen.height() - 104.0).clamp(420.0, 740.0);
+                            let req_x = ui_ctx.data(|d| {
+                                d.get_temp::<f32>(add_pos_id)
+                                    .unwrap_or(add_btn_resp.rect.left())
+                            });
+                            let anchor_x = req_x.clamp(
+                                screen.left() + 8.0,
+                                (screen.right() - 290.0).max(screen.left() + 8.0),
+                            );
+                            let anchor_y = (screen.top() + 58.0)
+                                .min((add_btn_resp.rect.top() - 460.0).max(screen.top() + 48.0));
+                            let area_resp = egui::Area::new(egui::Id::new("ue5_cb_add_menu_area"))
+                                .order(egui::Order::Foreground)
+                                .fixed_pos(egui::pos2(anchor_x, anchor_y))
+                                .show(ui_ctx, |ui| {
+                                    egui::Frame::popup(ui.style())
+                                        .fill(Color32::from_rgb(26, 28, 33))
+                                        .stroke(egui::Stroke::new(
+                                            1.0_f32,
+                                            Color32::from_rgb(66, 72, 84),
+                                        ))
+                                        .rounding(egui::Rounding::same(5.0))
+                                        .inner_margin(egui::Margin::same(6.0))
+                                        .show(ui, |ui| {
+                                            ui.set_max_height(menu_h);
+                                            self.draw_ue5_content_context_menu(ui);
                                         });
-                                    // Close immediately when clicking anywhere outside the menu/submenus or pressing Escape
-                                    let opened_pass = ui_ctx.data(|d| d.get_temp::<u64>(add_frame_id).unwrap_or(0));
-                                    let just_opened = cur_pass <= opened_pass.saturating_add(1);
-                                    let (any_pressed, press_pos, esc_pressed) = ui_ctx.input(|i| {
-                                        (
-                                            i.pointer.primary_pressed() || i.pointer.secondary_pressed(),
-                                            i.pointer.interact_pos(),
-                                            i.key_pressed(egui::Key::Escape),
-                                        )
-                                    });
-                                    let clicked_outside = !just_opened
-                                        && any_pressed
-                                        && press_pos
-                                            .map(|p| {
-                                                let in_main = area_resp.response.rect.contains(p);
-                                                let in_btn = add_btn_resp.rect.contains(p);
-                                                let in_submenu = ui_ctx
-                                                    .layer_id_at(p)
-                                                    .is_some_and(|l| l.order == egui::Order::Foreground);
-                                                !in_main && !in_btn && !in_submenu
-                                            })
-                                            .unwrap_or(false);
-                                    if clicked_outside || esc_pressed {
-                                        ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
-                                    }
+                                });
+                            // Close immediately when clicking anywhere outside the menu/submenus or pressing Escape
+                            let opened_pass =
+                                ui_ctx.data(|d| d.get_temp::<u64>(add_frame_id).unwrap_or(0));
+                            let just_opened = cur_pass <= opened_pass.saturating_add(1);
+                            let (any_pressed, press_pos, esc_pressed) = ui_ctx.input(|i| {
+                                (
+                                    i.pointer.primary_pressed() || i.pointer.secondary_pressed(),
+                                    i.pointer.interact_pos(),
+                                    i.key_pressed(egui::Key::Escape),
+                                )
+                            });
+                            let clicked_outside = !just_opened
+                                && any_pressed
+                                && press_pos
+                                    .map(|p| {
+                                        let in_main = area_resp.response.rect.contains(p);
+                                        let in_btn = add_btn_resp.rect.contains(p);
+                                        let in_submenu = ui_ctx
+                                            .layer_id_at(p)
+                                            .is_some_and(|l| l.order == egui::Order::Foreground);
+                                        !in_main && !in_btn && !in_submenu
+                                    })
+                                    .unwrap_or(false);
+                            if clicked_outside || esc_pressed {
+                                ui_ctx.data_mut(|d| d.insert_temp(add_popup_id, false));
+                            }
+                        }
+                        if ue5_panels::draw_icon_button(
+                            ui,
+                            ue5_panels::UiIconKind::Folder,
+                            theme::UE5_FOLDER_GOLD,
+                            "New Folder",
+                            None,
+                            "Create a real folder inside Content/",
+                        ) {
+                            self.show_new_folder_input = !self.show_new_folder_input;
+                        }
+                        if ue5_panels::draw_icon_button(
+                            ui,
+                            ue5_panels::UiIconKind::Import,
+                            Color32::WHITE,
+                            "Import",
+                            Some(theme::UE5_ACCENT),
+                            "Open UE5 Asset Import Suite (FBX, GLB, OBJ, Textures, Audio)",
+                        ) {
+                            self.import_dialog.open = true;
+                        }
+                        if ue5_panels::draw_icon_button(
+                            ui,
+                            ue5_panels::UiIconKind::Save,
+                            Color32::from_rgb(122, 188, 252),
+                            "Save All",
+                            None,
+                            "Save Full Project",
+                        ) {
+                            self.save_current_project();
+                        }
+                        ui.separator();
+                        // Clickable UE5 Breadcrumb Path (`MyProject > Content > Folder > Subfolder`) + Up button
+                        ui.small(
+                            egui::RichText::new(&self.project_name).color(theme::UE5_TEXT_MUTED),
+                        );
+                        ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                        if ui
+                            .add(
+                                egui::Button::new(egui::RichText::new("Content").small().color(
+                                    if self.selected_folder == "All Content" {
+                                        Color32::WHITE
+                                    } else {
+                                        Color32::from_rgb(168, 198, 236)
+                                    },
+                                ))
+                                .frame(false),
+                            )
+                            .clicked()
+                        {
+                            self.selected_folder = "All Content".into();
+                        }
+                        if self.selected_folder != "All Content" {
+                            let segs: Vec<String> = self
+                                .selected_folder
+                                .split('/')
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.to_string())
+                                .collect();
+                            let mut accum = String::new();
+                            for (i, seg) in segs.iter().enumerate() {
+                                if !accum.is_empty() {
+                                    accum.push('/');
                                 }
-                                if ue5_panels::draw_icon_button(
-                                    ui,
-                                    ue5_panels::UiIconKind::Folder,
-                                    theme::UE5_FOLDER_GOLD,
-                                    "New Folder",
-                                    None,
-                                    "Create a real folder inside Content/",
-                                ) {
-                                    self.show_new_folder_input = !self.show_new_folder_input;
-                                }
-                                if ue5_panels::draw_icon_button(
-                                    ui,
-                                    ue5_panels::UiIconKind::Import,
-                                    Color32::WHITE,
-                                    "Import",
-                                    Some(theme::UE5_ACCENT),
-                                    "Open UE5 Asset Import Suite (FBX, GLB, OBJ, Textures, Audio)",
-                                ) {
-                                    self.import_dialog.open = true;
-                                }
-                                if ue5_panels::draw_icon_button(
-                                    ui,
-                                    ue5_panels::UiIconKind::Save,
-                                    Color32::from_rgb(122, 188, 252),
-                                    "Save All",
-                                    None,
-                                    "Save Full Project",
-                                ) {
-                                    self.save_current_project();
-                                }
-                                ui.separator();
-                                // Clickable UE5 Breadcrumb Path (`MyProject > Content > Folder > Subfolder`) + Up button
-                                ui.small(egui::RichText::new(&self.project_name).color(theme::UE5_TEXT_MUTED));
+                                accum.push_str(seg);
                                 ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
+                                let is_last = i + 1 == segs.len();
+                                let target = accum.clone();
                                 if ui
                                     .add(
-                                        egui::Button::new(
-                                            egui::RichText::new("Content")
-                                                .small()
-                                                .color(if self.selected_folder == "All Content" {
-                                                    Color32::WHITE
-                                                } else {
-                                                    Color32::from_rgb(168, 198, 236)
-                                                }),
-                                        )
+                                        egui::Button::new(egui::RichText::new(seg).small().color(
+                                            if is_last {
+                                                Color32::WHITE
+                                            } else {
+                                                Color32::from_rgb(168, 198, 236)
+                                            },
+                                        ))
                                         .frame(false),
                                     )
                                     .clicked()
                                 {
+                                    self.selected_folder = target;
+                                }
+                            }
+                            if ui
+                                .small_button("↑ Up")
+                                .on_hover_text("Torna alla cartella superiore")
+                                .clicked()
+                            {
+                                if let Some((parent, _)) = self.selected_folder.rsplit_once('/') {
+                                    self.selected_folder = parent.to_string();
+                                } else {
                                     self.selected_folder = "All Content".into();
                                 }
-                                if self.selected_folder != "All Content" {
-                                    let segs: Vec<String> = self
-                                        .selected_folder
-                                        .split('/')
-                                        .filter(|s| !s.is_empty())
-                                        .map(|s| s.to_string())
-                                        .collect();
-                                    let mut accum = String::new();
-                                    for (i, seg) in segs.iter().enumerate() {
-                                        if !accum.is_empty() {
-                                            accum.push('/');
-                                        }
-                                        accum.push_str(seg);
-                                        ui.small(egui::RichText::new(">").color(theme::UE5_TEXT_MUTED));
-                                        let is_last = i + 1 == segs.len();
-                                        let target = accum.clone();
-                                        if ui
-                                            .add(
-                                                egui::Button::new(
-                                                    egui::RichText::new(seg)
-                                                        .small()
-                                                        .color(if is_last {
-                                                            Color32::WHITE
-                                                        } else {
-                                                            Color32::from_rgb(168, 198, 236)
-                                                        }),
-                                                )
-                                                .frame(false),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.selected_folder = target;
-                                        }
-                                    }
-                                    if ui
-                                        .small_button("↑ Up")
-                                        .on_hover_text("Torna alla cartella superiore")
-                                        .clicked()
-                                    {
-                                        if let Some((parent, _)) = self.selected_folder.rsplit_once('/') {
-                                            self.selected_folder = parent.to_string();
-                                        } else {
-                                            self.selected_folder = "All Content".into();
-                                        }
-                                    }
-                                }
-                                // UE5 Content Browser View Mode Switcher: Griglia (Grid) | Lista (List) | Colonne (Columns)
-                                ui.separator();
-                                let vm_id = egui::Id::new(ue5_panels::CB_VIEW_MODE_ID);
-                                let mut cur_vm = ui
-                                    .ctx()
-                                    .data(|d| d.get_temp::<ue5_panels::ContentViewMode>(vm_id).unwrap_or_default());
-                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Grid, "⊞ Griglia")
-                                    .on_hover_text("Visualizzazione a Griglia (Tiles)");
-                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::List, "☰ Lista")
-                                    .on_hover_text("Visualizzazione a Lista compatta");
-                                ui.selectable_value(&mut cur_vm, ue5_panels::ContentViewMode::Columns, "▥ Colonne")
-                                    .on_hover_text("Visualizzazione tabellare a Colonne (Badge | Nome | Tipo)");
-                                ui.ctx().data_mut(|d| d.insert_temp(vm_id, cur_vm));
-                            });
-                            if self.show_new_folder_input {
-                                let parent_label = if self.selected_folder == "All Content" {
-                                    "Content/".to_string()
-                                } else {
-                                    format!("Content/{}/", self.selected_folder)
-                                };
-                                ui.horizontal_wrapped(|ui| {
+                            }
+                        }
+                        // UE5 Content Browser View Mode Switcher: Griglia (Grid) | Lista (List) | Colonne (Columns)
+                        ui.separator();
+                        let vm_id = egui::Id::new(ue5_panels::CB_VIEW_MODE_ID);
+                        let mut cur_vm = ui.ctx().data(|d| {
+                            d.get_temp::<ue5_panels::ContentViewMode>(vm_id)
+                                .unwrap_or_default()
+                        });
+                        ui.selectable_value(
+                            &mut cur_vm,
+                            ue5_panels::ContentViewMode::Grid,
+                            "⊞ Griglia",
+                        )
+                        .on_hover_text("Visualizzazione a Griglia (Tiles)");
+                        ui.selectable_value(
+                            &mut cur_vm,
+                            ue5_panels::ContentViewMode::List,
+                            "☰ Lista",
+                        )
+                        .on_hover_text("Visualizzazione a Lista compatta");
+                        ui.selectable_value(
+                            &mut cur_vm,
+                            ue5_panels::ContentViewMode::Columns,
+                            "▥ Colonne",
+                        )
+                        .on_hover_text("Visualizzazione tabellare a Colonne (Badge | Nome | Tipo)");
+                        ui.ctx().data_mut(|d| d.insert_temp(vm_id, cur_vm));
+                    });
+                    if self.show_new_folder_input {
+                        let parent_label = if self.selected_folder == "All Content" {
+                            "Content/".to_string()
+                        } else {
+                            format!("Content/{}/", self.selected_folder)
+                        };
+                        ui.horizontal_wrapped(|ui| {
                                     ui.small(
                                         egui::RichText::new(format!("Nuova cartella in {}", parent_label))
                                             .color(theme::UE5_FOLDER_GOLD),
@@ -391,11 +490,11 @@ impl EditorApp {
                                         self.show_new_folder_input = false;
                                     }
                                 });
-                            }
-                            ui.separator();
+                    }
+                    ui.separator();
 
-                            let avail_h = ui.available_height().max(90.0);
-                            ui.horizontal(|ui| {
+                    let avail_h = ui.available_height().max(90.0);
+                    ui.horizontal(|ui| {
                                 ui.allocate_ui(egui::vec2(200.0, avail_h), |ui| {
                                     egui::ScrollArea::vertical().id_salt("cb_tree").auto_shrink([false, false]).show(ui, |ui| {
                                         let tree_bg_rect = egui::Rect::from_min_size(
@@ -2215,116 +2314,126 @@ impl EditorApp {
                                     });
                                 });
                             });
-                    }
-                };
+                }
+            };
 
-                match dock_mode {
-                    0 => {
-                        // UE5 Overlay Content Drawer anchored right above the bottom status bar
-                        let screen = ui_ctx.screen_rect();
-                        let w = (screen.width() - 40.0).max(520.0);
-                        let h = (screen.height() * 0.34).clamp(210.0, 380.0);
-                        egui::Area::new(egui::Id::new("ue5_content_drawer_overlay"))
-                            .order(egui::Order::Foreground)
-                            .fixed_pos(egui::pos2(20.0, screen.bottom() - h - 28.0))
-                            .show(ui_ctx, |ui| {
-                                egui::Frame::none()
-                                    .fill(theme::UE5_PANEL)
-                                    .stroke(egui::Stroke::new(1.0_f32, theme::UE5_ACCENT))
-                                    .rounding(egui::Rounding { nw: 6.0, ne: 6.0, sw: 0.0, se: 0.0 })
-                                    .inner_margin(egui::Margin::same(4.0))
-                                    .show(ui, |ui| {
-                                        ui.set_min_size(egui::vec2(w, h));
-                                        ui.set_max_size(egui::vec2(w, h));
-                                        draw_content_browser(ui);
-                                    });
-                            });
+            match dock_mode {
+                0 => {
+                    // UE5 Overlay Content Drawer anchored right above the bottom status bar
+                    let screen = ui_ctx.screen_rect();
+                    let w = (screen.width() - 40.0).max(520.0);
+                    let h = (screen.height() * 0.34).clamp(210.0, 380.0);
+                    egui::Area::new(egui::Id::new("ue5_content_drawer_overlay"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(egui::pos2(20.0, screen.bottom() - h - 28.0))
+                        .show(ui_ctx, |ui| {
+                            egui::Frame::none()
+                                .fill(theme::UE5_PANEL)
+                                .stroke(egui::Stroke::new(1.0_f32, theme::UE5_ACCENT))
+                                .rounding(egui::Rounding {
+                                    nw: 6.0,
+                                    ne: 6.0,
+                                    sw: 0.0,
+                                    se: 0.0,
+                                })
+                                .inner_margin(egui::Margin::same(4.0))
+                                .show(ui, |ui| {
+                                    ui.set_min_size(egui::vec2(w, h));
+                                    ui.set_max_size(egui::vec2(w, h));
+                                    draw_content_browser(ui);
+                                });
+                        });
+                }
+                2 => {
+                    // Docked to Left Sidebar
+                    egui::SidePanel::left("ue5_content_sidebar")
+                        .default_width(320.0)
+                        .min_width(240.0)
+                        .max_width(520.0)
+                        .frame(
+                            egui::Frame::none()
+                                .fill(theme::UE5_PANEL)
+                                .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
+                                .inner_margin(egui::Margin::same(4.0)),
+                        )
+                        .show(ui_ctx, draw_content_browser);
+                }
+                3 => {
+                    let (cb_t, cb_frame) =
+                        ue5_panels::animate_window_open(ui_ctx, "content_browser_float", true);
+                    let win_resp = egui::Window::new("Content Browser")
+                        .frame(cb_frame)
+                        .default_size([780.0, 290.0])
+                        .resizable(true)
+                        .show(ui_ctx, |ui| {
+                            ui.multiply_opacity(cb_t);
+                            draw_content_browser(ui);
+                        });
+                    if let Some(ir) = win_resp {
+                        if ir.response.dragged() {
+                            cb_start_drag = true;
+                        }
                     }
-                    2 => {
-                        // Docked to Left Sidebar
-                        egui::SidePanel::left("ue5_content_sidebar")
-                            .default_width(320.0)
-                            .min_width(240.0)
-                            .max_width(520.0)
+                }
+                _ => {
+                    // Default (1): Docked cleanly under Viewport with smooth UE5 slide-up / slide-down animation!
+                    let h_id = egui::Id::new("ue5_cb_saved_height");
+                    let saved_h = ui_ctx.data(|d| d.get_temp::<f32>(h_id).unwrap_or(215.0));
+                    let slide_t = cb_slide_t;
+                    if slide_t > 0.01 {
+                        let panel = if slide_t < 0.995 {
+                            egui::TopBottomPanel::bottom("ue5_content_browser")
+                                .exact_height((saved_h * slide_t).max(8.0))
+                                .resizable(false)
+                        } else {
+                            egui::TopBottomPanel::bottom("ue5_content_browser")
+                                .default_height(saved_h)
+                                .min_height(110.0)
+                                .resizable(true)
+                        };
+                        let resp = panel
                             .frame(
                                 egui::Frame::none()
                                     .fill(theme::UE5_PANEL)
                                     .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
                                     .inner_margin(egui::Margin::same(4.0)),
                             )
-                            .show(ui_ctx, draw_content_browser);
-                    }
-                    3 => {
-                        let (cb_t, cb_frame) = ue5_panels::animate_window_open(ui_ctx, "content_browser_float", true);
-                        let win_resp = egui::Window::new("Content Browser")
-                            .frame(cb_frame)
-                            .default_size([780.0, 290.0])
-                            .resizable(true)
                             .show(ui_ctx, |ui| {
-                                ui.multiply_opacity(cb_t);
+                                ui.multiply_opacity(slide_t);
                                 draw_content_browser(ui);
                             });
-                        if let Some(ir) = win_resp {
-                            if ir.response.dragged() {
-                                cb_start_drag = true;
-                            }
-                        }
-                    }
-                    _ => {
-                        // Default (1): Docked cleanly under Viewport with smooth UE5 slide-up / slide-down animation!
-                        let h_id = egui::Id::new("ue5_cb_saved_height");
-                        let saved_h = ui_ctx.data(|d| d.get_temp::<f32>(h_id).unwrap_or(215.0));
-                        let slide_t = cb_slide_t;
-                        if slide_t > 0.01 {
-                            let panel = if slide_t < 0.995 {
-                                egui::TopBottomPanel::bottom("ue5_content_browser")
-                                    .exact_height((saved_h * slide_t).max(8.0))
-                                    .resizable(false)
-                            } else {
-                                egui::TopBottomPanel::bottom("ue5_content_browser")
-                                    .default_height(saved_h)
-                                    .min_height(110.0)
-                                    .resizable(true)
-                            };
-                            let resp = panel
-                                .frame(
-                                    egui::Frame::none()
-                                        .fill(theme::UE5_PANEL)
-                                        .stroke(egui::Stroke::new(1.0_f32, theme::UE5_BORDER))
-                                        .inner_margin(egui::Margin::same(4.0)),
-                                )
-                                .show(ui_ctx, |ui| {
-                                    ui.multiply_opacity(slide_t);
-                                    draw_content_browser(ui);
-                                });
-                            if slide_t >= 0.995 {
-                                let cur_h = resp.response.rect.height();
-                                if cur_h >= 110.0 {
-                                    ui_ctx.data_mut(|d| d.insert_temp(h_id, cur_h));
-                                }
+                        if slide_t >= 0.995 {
+                            let cur_h = resp.response.rect.height();
+                            if cur_h >= 110.0 {
+                                ui_ctx.data_mut(|d| d.insert_temp(h_id, cur_h));
                             }
                         }
                     }
                 }
-                if cb_start_drag {
-                    next_dock_mode = 3;
-                    self.content_floating = true;
-                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, crate::docking::DockZone::Floating);
-                    self.dock_layout.dragging_panel = Some(crate::docking::DockPanelId::ContentBrowser);
-                } else if next_dock_mode != dock_mode {
-                    let nz = match next_dock_mode {
-                        2 => crate::docking::DockZone::LeftSidebar,
-                        3 => crate::docking::DockZone::Floating,
-                        _ => crate::docking::DockZone::Bottom,
-                    };
-                    self.dock_layout.set_zone(crate::docking::DockPanelId::ContentBrowser, nz);
-                }
-                ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
             }
+            if cb_start_drag {
+                next_dock_mode = 3;
+                self.content_floating = true;
+                self.dock_layout.set_zone(
+                    crate::docking::DockPanelId::ContentBrowser,
+                    crate::docking::DockZone::Floating,
+                );
+                self.dock_layout.dragging_panel = Some(crate::docking::DockPanelId::ContentBrowser);
+            } else if next_dock_mode != dock_mode {
+                let nz = match next_dock_mode {
+                    2 => crate::docking::DockZone::LeftSidebar,
+                    3 => crate::docking::DockZone::Floating,
+                    _ => crate::docking::DockZone::Bottom,
+                };
+                self.dock_layout
+                    .set_zone(crate::docking::DockPanelId::ContentBrowser, nz);
+            }
+            ui_ctx.data_mut(|d| d.insert_temp(dock_mode_id, next_dock_mode));
+        }
 
-            self.draw_cb_tool_windows(ui_ctx, latest_metrics);
-            self.draw_new_level_dialog(ui_ctx);
-            self.draw_anim_creation_modals(ui_ctx);
-            self.draw_pending_asset_creation_dialog(ui_ctx);
+        self.draw_cb_tool_windows(ui_ctx, latest_metrics);
+        self.draw_new_level_dialog(ui_ctx);
+        self.draw_anim_creation_modals(ui_ctx);
+        self.draw_pending_asset_creation_dialog(ui_ctx);
     }
 }

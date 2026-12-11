@@ -60,16 +60,35 @@ pub struct MaterialMechanics {
 impl MaterialMechanics {
     pub fn for_kind(kind: MaterialKind) -> Self {
         match kind {
-            MaterialKind::Glass | MaterialKind::TemperedGlass | MaterialKind::Ceramic | MaterialKind::Ice => Self {
+            MaterialKind::Glass
+            | MaterialKind::TemperedGlass
+            | MaterialKind::Ceramic
+            | MaterialKind::Ice => Self {
                 kind,
                 fracture_model: FractureModel::Brittle,
                 youngs_modulus_gpa: if kind == MaterialKind::Ice { 9.0 } else { 70.0 },
-                yield_strength_mpa: if kind == MaterialKind::TemperedGlass { 120.0 } else { 35.0 },
-                ultimate_strength_mpa: if kind == MaterialKind::TemperedGlass { 130.0 } else { 40.0 },
+                yield_strength_mpa: if kind == MaterialKind::TemperedGlass {
+                    120.0
+                } else {
+                    35.0
+                },
+                ultimate_strength_mpa: if kind == MaterialKind::TemperedGlass {
+                    130.0
+                } else {
+                    40.0
+                },
                 anisotropy_cross_ratio: 1.0,
                 ignition_temp_c: None,
-                melting_temp_c: Some(if kind == MaterialKind::Ice { 0.0 } else { 1400.0 }),
-                specific_heat_j_kg_k: if kind == MaterialKind::Ice { 2090.0 } else { 840.0 },
+                melting_temp_c: Some(if kind == MaterialKind::Ice {
+                    0.0
+                } else {
+                    1400.0
+                }),
+                specific_heat_j_kg_k: if kind == MaterialKind::Ice {
+                    2090.0
+                } else {
+                    840.0
+                },
                 corrosion_rate_per_hour: 0.0,
             },
             MaterialKind::Steel
@@ -103,9 +122,21 @@ impl MaterialMechanics {
                 },
                 anisotropy_cross_ratio: 1.0,
                 ignition_temp_c: None,
-                melting_temp_c: Some(match kind { MaterialKind::Aluminum => 660.0, MaterialKind::Copper => 1085.0, _ => 1450.0 }),
-                specific_heat_j_kg_k: if kind == MaterialKind::Copper { 385.0 } else { 490.0 },
-                corrosion_rate_per_hour: if kind == MaterialKind::Iron { 0.008 } else { 0.002 },
+                melting_temp_c: Some(match kind {
+                    MaterialKind::Aluminum => 660.0,
+                    MaterialKind::Copper => 1085.0,
+                    _ => 1450.0,
+                }),
+                specific_heat_j_kg_k: if kind == MaterialKind::Copper {
+                    385.0
+                } else {
+                    490.0
+                },
+                corrosion_rate_per_hour: if kind == MaterialKind::Iron {
+                    0.008
+                } else {
+                    0.002
+                },
             },
             MaterialKind::LaminatedGlass => Self {
                 kind,
@@ -122,24 +153,65 @@ impl MaterialMechanics {
             MaterialKind::CarbonFiber | MaterialKind::Fiberglass => Self {
                 kind,
                 fracture_model: FractureModel::Fibrous,
-                youngs_modulus_gpa: if kind == MaterialKind::CarbonFiber { 135.0 } else { 38.0 },
-                yield_strength_mpa: if kind == MaterialKind::CarbonFiber { 600.0 } else { 310.0 },
-                ultimate_strength_mpa: if kind == MaterialKind::CarbonFiber { 780.0 } else { 420.0 },
+                youngs_modulus_gpa: if kind == MaterialKind::CarbonFiber {
+                    135.0
+                } else {
+                    38.0
+                },
+                yield_strength_mpa: if kind == MaterialKind::CarbonFiber {
+                    600.0
+                } else {
+                    310.0
+                },
+                ultimate_strength_mpa: if kind == MaterialKind::CarbonFiber {
+                    780.0
+                } else {
+                    420.0
+                },
                 anisotropy_cross_ratio: 0.45,
                 ignition_temp_c: Some(450.0),
                 melting_temp_c: None,
                 specific_heat_j_kg_k: 1100.0,
                 corrosion_rate_per_hour: 0.0,
             },
-            MaterialKind::WoodLight | MaterialKind::WoodHard | MaterialKind::Fabric | MaterialKind::Leather
-            | MaterialKind::Paper | MaterialKind::Cardboard => Self {
+            MaterialKind::WoodLight
+            | MaterialKind::WoodHard
+            | MaterialKind::Fabric
+            | MaterialKind::Leather
+            | MaterialKind::Paper
+            | MaterialKind::Cardboard => Self {
                 kind,
                 fracture_model: FractureModel::Fibrous,
-                youngs_modulus_gpa: match kind { MaterialKind::Paper => 4.0, MaterialKind::Cardboard => 2.5, _ => 11.0 },
-                yield_strength_mpa: match kind { MaterialKind::Paper => 4.0, MaterialKind::Cardboard => 7.0, _ => 45.0 },
-                ultimate_strength_mpa: match kind { MaterialKind::Paper => 8.0, MaterialKind::Cardboard => 16.0, _ => 75.0 },
-                anisotropy_cross_ratio: if matches!(kind, MaterialKind::Paper | MaterialKind::Cardboard) { 0.55 } else { 0.35 },
-                ignition_temp_c: Some(if matches!(kind, MaterialKind::Paper | MaterialKind::Cardboard) { 230.0 } else { 280.0 }),
+                youngs_modulus_gpa: match kind {
+                    MaterialKind::Paper => 4.0,
+                    MaterialKind::Cardboard => 2.5,
+                    _ => 11.0,
+                },
+                yield_strength_mpa: match kind {
+                    MaterialKind::Paper => 4.0,
+                    MaterialKind::Cardboard => 7.0,
+                    _ => 45.0,
+                },
+                ultimate_strength_mpa: match kind {
+                    MaterialKind::Paper => 8.0,
+                    MaterialKind::Cardboard => 16.0,
+                    _ => 75.0,
+                },
+                anisotropy_cross_ratio: if matches!(
+                    kind,
+                    MaterialKind::Paper | MaterialKind::Cardboard
+                ) {
+                    0.55
+                } else {
+                    0.35
+                },
+                ignition_temp_c: Some(
+                    if matches!(kind, MaterialKind::Paper | MaterialKind::Cardboard) {
+                        230.0
+                    } else {
+                        280.0
+                    },
+                ),
                 melting_temp_c: None,
                 specific_heat_j_kg_k: 1700.0,
                 corrosion_rate_per_hour: 0.004,
@@ -232,7 +304,10 @@ impl ProgressiveDamageState {
         cross_grain_factor: f32,
         budget: &mut DestructionBudgetManager,
     ) -> ImpactResponse {
-        if self.sim_lod < MaterialSimLod::InteractiveSurface || !impact_energy_j.is_finite() || impact_energy_j <= 0.0 {
+        if self.sim_lod < MaterialSimLod::InteractiveSurface
+            || !impact_energy_j.is_finite()
+            || impact_energy_j <= 0.0
+        {
             return ImpactResponse {
                 fracture_model: self.mechanics.fracture_model,
                 new_stage: self.stage,
@@ -242,9 +317,15 @@ impl ProgressiveDamageState {
             };
         }
 
-        let aniso = 1.0 - (1.0 - self.mechanics.anisotropy_cross_ratio) * cross_grain_factor.clamp(0.0, 1.0);
+        let aniso = 1.0
+            - (1.0 - self.mechanics.anisotropy_cross_ratio) * cross_grain_factor.clamp(0.0, 1.0);
         let corrosion_penalty = (1.0 - self.wear_corrosion * 0.5).max(0.25);
-        let effective_capacity_j = (self.mechanics.ultimate_strength_mpa * self.thickness_m * 120.0 * aniso * corrosion_penalty).max(1.0);
+        let effective_capacity_j = (self.mechanics.ultimate_strength_mpa
+            * self.thickness_m
+            * 120.0
+            * aniso
+            * corrosion_penalty)
+            .max(1.0);
         let dmg_frac = (impact_energy_j / effective_capacity_j).clamp(0.0, 1.5);
 
         let mut desired_frags = 0u32;
@@ -357,10 +438,30 @@ impl LayeredCompositeMaterial {
         Self {
             name: "CarBodyPanel".into(),
             layers: vec![
-                MaterialLayer { name: "ClearCoat".into(), kind: MaterialKind::Plastic, thickness_mm: 0.05, integrity: 1.0 },
-                MaterialLayer { name: "ColorPaint".into(), kind: MaterialKind::Plastic, thickness_mm: 0.04, integrity: 1.0 },
-                MaterialLayer { name: "Primer".into(), kind: MaterialKind::Plastic, thickness_mm: 0.03, integrity: 1.0 },
-                MaterialLayer { name: "SheetSteel".into(), kind: MaterialKind::Steel, thickness_mm: 0.90, integrity: 1.0 },
+                MaterialLayer {
+                    name: "ClearCoat".into(),
+                    kind: MaterialKind::Plastic,
+                    thickness_mm: 0.05,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "ColorPaint".into(),
+                    kind: MaterialKind::Plastic,
+                    thickness_mm: 0.04,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "Primer".into(),
+                    kind: MaterialKind::Plastic,
+                    thickness_mm: 0.03,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "SheetSteel".into(),
+                    kind: MaterialKind::Steel,
+                    thickness_mm: 0.90,
+                    integrity: 1.0,
+                },
             ],
         }
     }
@@ -369,9 +470,24 @@ impl LayeredCompositeMaterial {
         Self {
             name: "LaminatedWindshield".into(),
             layers: vec![
-                MaterialLayer { name: "OuterGlass".into(), kind: MaterialKind::TemperedGlass, thickness_mm: 2.1, integrity: 1.0 },
-                MaterialLayer { name: "PvbInterlayer".into(), kind: MaterialKind::Polycarbonate, thickness_mm: 0.76, integrity: 1.0 },
-                MaterialLayer { name: "InnerGlass".into(), kind: MaterialKind::Glass, thickness_mm: 2.1, integrity: 1.0 },
+                MaterialLayer {
+                    name: "OuterGlass".into(),
+                    kind: MaterialKind::TemperedGlass,
+                    thickness_mm: 2.1,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "PvbInterlayer".into(),
+                    kind: MaterialKind::Polycarbonate,
+                    thickness_mm: 0.76,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "InnerGlass".into(),
+                    kind: MaterialKind::Glass,
+                    thickness_mm: 2.1,
+                    integrity: 1.0,
+                },
             ],
         }
     }
@@ -380,10 +496,30 @@ impl LayeredCompositeMaterial {
         Self {
             name: "UpholsteredSeat".into(),
             layers: vec![
-                MaterialLayer { name: "LeatherCover".into(), kind: MaterialKind::Leather, thickness_mm: 1.4, integrity: 1.0 },
-                MaterialLayer { name: "ComfortFoam".into(), kind: MaterialKind::FoamPadding, thickness_mm: 45.0, integrity: 1.0 },
-                MaterialLayer { name: "ShellFrame".into(), kind: MaterialKind::Polycarbonate, thickness_mm: 4.0, integrity: 1.0 },
-                MaterialLayer { name: "SteelRail".into(), kind: MaterialKind::StructuralSteel, thickness_mm: 3.0, integrity: 1.0 },
+                MaterialLayer {
+                    name: "LeatherCover".into(),
+                    kind: MaterialKind::Leather,
+                    thickness_mm: 1.4,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "ComfortFoam".into(),
+                    kind: MaterialKind::FoamPadding,
+                    thickness_mm: 45.0,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "ShellFrame".into(),
+                    kind: MaterialKind::Polycarbonate,
+                    thickness_mm: 4.0,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "SteelRail".into(),
+                    kind: MaterialKind::StructuralSteel,
+                    thickness_mm: 3.0,
+                    integrity: 1.0,
+                },
             ],
         }
     }
@@ -392,10 +528,30 @@ impl LayeredCompositeMaterial {
         Self {
             name: "RadialTireAssembly".into(),
             layers: vec![
-                MaterialLayer { name: "TreadCompound".into(), kind: MaterialKind::TireRubber, thickness_mm: 9.5, integrity: 1.0 },
-                MaterialLayer { name: "ReinforcementBelt".into(), kind: MaterialKind::CarbonFiber, thickness_mm: 2.2, integrity: 1.0 },
-                MaterialLayer { name: "InnerLiner".into(), kind: MaterialKind::Rubber, thickness_mm: 2.0, integrity: 1.0 },
-                MaterialLayer { name: "AlloyRim".into(), kind: MaterialKind::Aluminum, thickness_mm: 6.5, integrity: 1.0 },
+                MaterialLayer {
+                    name: "TreadCompound".into(),
+                    kind: MaterialKind::TireRubber,
+                    thickness_mm: 9.5,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "ReinforcementBelt".into(),
+                    kind: MaterialKind::CarbonFiber,
+                    thickness_mm: 2.2,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "InnerLiner".into(),
+                    kind: MaterialKind::Rubber,
+                    thickness_mm: 2.0,
+                    integrity: 1.0,
+                },
+                MaterialLayer {
+                    name: "AlloyRim".into(),
+                    kind: MaterialKind::Aluminum,
+                    thickness_mm: 6.5,
+                    integrity: 1.0,
+                },
             ],
         }
     }
@@ -405,7 +561,8 @@ impl LayeredCompositeMaterial {
         let mut rem = energy_j.max(0.0);
         for layer in &mut self.layers {
             let mech = MaterialMechanics::for_kind(layer.kind);
-            let layer_cap = (mech.ultimate_strength_mpa * (layer.thickness_mm * 0.001) * 150.0).max(0.5);
+            let layer_cap =
+                (mech.ultimate_strength_mpa * (layer.thickness_mm * 0.001) * 150.0).max(0.5);
             if rem >= layer_cap * layer.integrity {
                 rem -= layer_cap * layer.integrity;
                 layer.integrity = 0.0;
@@ -437,7 +594,15 @@ pub struct StructuralGraph {
 
 impl StructuralGraph {
     pub fn add_node(&mut self, id: u32, is_foundation_anchor: bool) {
-        self.nodes.insert(id, StructuralNode { id, is_foundation_anchor, intact: true, neighbors: Vec::new() });
+        self.nodes.insert(
+            id,
+            StructuralNode {
+                id,
+                is_foundation_anchor,
+                intact: true,
+                neighbors: Vec::new(),
+            },
+        );
     }
 
     pub fn connect(&mut self, a: u32, b: u32) {
@@ -503,7 +668,7 @@ pub enum ThermalPhase {
 pub struct ThermalMaterialState {
     pub mechanics: MaterialMechanics,
     pub temperature_c: f32,
-    pub moisture: f32, // 0.0..1.0
+    pub moisture: f32,       // 0.0..1.0
     pub fuel_remaining: f32, // 1.0..0.0
     pub phase: ThermalPhase,
 }
@@ -585,7 +750,9 @@ impl DestructionBudgetManager {
         if requested == 0 || self.fractures_this_frame >= self.max_fractures_per_frame {
             return 0;
         }
-        let room = self.max_active_fragments.saturating_sub(self.active_fragments);
+        let room = self
+            .max_active_fragments
+            .saturating_sub(self.active_fragments);
         let granted = requested.min(room);
         if granted > 0 {
             self.active_fragments += granted;
@@ -607,8 +774,10 @@ mod tests {
         budget.begin_frame();
 
         // Brittle Glass shatters vs Ductile Steel dents under identical 500J impact!
-        let mut glass = ProgressiveDamageState::new(MaterialKind::Glass, 0.01, MaterialSimLod::Destructible);
-        let mut steel = ProgressiveDamageState::new(MaterialKind::Steel, 0.01, MaterialSimLod::Destructible);
+        let mut glass =
+            ProgressiveDamageState::new(MaterialKind::Glass, 0.01, MaterialSimLod::Destructible);
+        let mut steel =
+            ProgressiveDamageState::new(MaterialKind::Steel, 0.01, MaterialSimLod::Destructible);
         let r_glass = glass.apply_impact(500.0, 0.0, &mut budget);
         let r_steel = steel.apply_impact(500.0, 0.0, &mut budget);
         assert_eq!(r_glass.fracture_model, FractureModel::Brittle);
@@ -617,8 +786,10 @@ mod tests {
         assert!(r_steel.plastic_dent_mm > 0.0);
 
         // Anisotropic wood breaks faster across grain than along grain
-        let mut wood_along = ProgressiveDamageState::new(MaterialKind::WoodHard, 0.05, MaterialSimLod::Destructible);
-        let mut wood_across = ProgressiveDamageState::new(MaterialKind::WoodHard, 0.05, MaterialSimLod::Destructible);
+        let mut wood_along =
+            ProgressiveDamageState::new(MaterialKind::WoodHard, 0.05, MaterialSimLod::Destructible);
+        let mut wood_across =
+            ProgressiveDamageState::new(MaterialKind::WoodHard, 0.05, MaterialSimLod::Destructible);
         wood_along.apply_impact(200.0, 0.0, &mut budget);
         wood_across.apply_impact(200.0, 1.0, &mut budget);
         assert!(wood_across.integrity < wood_along.integrity);
@@ -647,10 +818,17 @@ mod tests {
         for _ in 0..8 {
             wood.step_thermal(120.0, 25.0, 1.0);
         }
-        assert!(matches!(wood.phase, ThermalPhase::Charred | ThermalPhase::Ash));
+        assert!(matches!(
+            wood.phase,
+            ThermalPhase::Charred | ThermalPhase::Ash
+        ));
 
         // Analytical aging: Iron corrodes in high humidity
-        let mut iron = ProgressiveDamageState::new(MaterialKind::Iron, 0.02, MaterialSimLod::AdvancedSimulation);
+        let mut iron = ProgressiveDamageState::new(
+            MaterialKind::Iron,
+            0.02,
+            MaterialSimLod::AdvancedSimulation,
+        );
         iron.apply_analytical_aging(50.0, 0.9);
         assert!(iron.wear_corrosion > 0.4);
     }
@@ -662,7 +840,11 @@ mod tests {
         budget.begin_frame();
         let mut objs: Vec<ProgressiveDamageState> = (0..10_000)
             .map(|i| {
-                let lod = if i < 50 { MaterialSimLod::Destructible } else { MaterialSimLod::VisualOnly };
+                let lod = if i < 50 {
+                    MaterialSimLod::Destructible
+                } else {
+                    MaterialSimLod::VisualOnly
+                };
                 ProgressiveDamageState::new(MaterialKind::Concrete, 0.2, lod)
             })
             .collect();

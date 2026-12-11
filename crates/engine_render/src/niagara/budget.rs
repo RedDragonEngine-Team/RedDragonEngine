@@ -205,7 +205,13 @@ pub struct ActiveEffectSlot {
 }
 
 impl ActiveEffectSlot {
-    pub fn simple(id: u64, name: impl Into<String>, priority: VfxPriority, particle_count: usize, dynamic_lights: usize) -> Self {
+    pub fn simple(
+        id: u64,
+        name: impl Into<String>,
+        priority: VfxPriority,
+        particle_count: usize,
+        dynamic_lights: usize,
+    ) -> Self {
         Self {
             id,
             name: name.into(),
@@ -435,8 +441,13 @@ impl VfxBudgetManager {
                 out.push(VfxOptimizationAdvice {
                     system_name: s.name.clone(),
                     severity: "Warning",
-                    issue: format!("Overdraw elevato ({:.1}x layer sovrapposti)", s.overdraw_estimate),
-                    suggestion: "Riduci SpriteSize finale del 25% o attiva Alpha Cutoff / Flipbook trim.".into(),
+                    issue: format!(
+                        "Overdraw elevato ({:.1}x layer sovrapposti)",
+                        s.overdraw_estimate
+                    ),
+                    suggestion:
+                        "Riduci SpriteSize finale del 25% o attiva Alpha Cutoff / Flipbook trim."
+                            .into(),
                     estimated_gpu_saving_pct: 32.0,
                 });
             }
@@ -444,8 +455,12 @@ impl VfxBudgetManager {
                 out.push(VfxOptimizationAdvice {
                     system_name: s.name.clone(),
                     severity: "Critical",
-                    issue: format!("Effetto ambientale '{}' usa {} particelle", s.name, s.particle_count),
-                    suggestion: "Abilita GPU Compute Sim + Distance LOD Policy (Medium a 35m).".into(),
+                    issue: format!(
+                        "Effetto ambientale '{}' usa {} particelle",
+                        s.name, s.particle_count
+                    ),
+                    suggestion: "Abilita GPU Compute Sim + Distance LOD Policy (Medium a 35m)."
+                        .into(),
                     estimated_gpu_saving_pct: 48.0,
                 });
             }

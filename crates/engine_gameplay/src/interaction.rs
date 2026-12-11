@@ -112,64 +112,127 @@ pub struct ConditionEval {
 }
 
 impl InteractionCondition {
-    pub fn evaluate(&self, ctx: &InteractionQueryContext, target_pos: Vec3, target_flags: &HashMap<String, String>) -> ConditionEval {
+    pub fn evaluate(
+        &self,
+        ctx: &InteractionQueryContext,
+        target_pos: Vec3,
+        target_flags: &HashMap<String, String>,
+    ) -> ConditionEval {
         match self {
-            Self::Always => ConditionEval { passed: true, reason: None },
+            Self::Always => ConditionEval {
+                passed: true,
+                reason: None,
+            },
             Self::MaxDistance(max_d) => {
                 let d = ctx.source_pos.distance(target_pos);
                 if d <= *max_d {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("Out of range ({:.1}m > {:.1}m)", d, max_d)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!("Out of range ({:.1}m > {:.1}m)", d, max_d)),
+                    }
                 }
             }
             Self::RequireLineOfSight => {
                 if ctx.has_line_of_sight {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some("Line of sight blocked".into()) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some("Line of sight blocked".into()),
+                    }
                 }
             }
             Self::HasTag(tag) => {
                 if ctx.source_tags.contains(tag) {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("Missing tag '{}'", tag)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!("Missing tag '{}'", tag)),
+                    }
                 }
             }
             Self::HasKey(key) => {
                 if ctx.source_keys.contains(key) {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("Requires key '{}'", key)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!("Requires key '{}'", key)),
+                    }
                 }
             }
             Self::MinStrength(req) => {
                 if ctx.source_strength >= *req {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("Requires strength {:.0} (have {:.0})", req, ctx.source_strength)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!(
+                            "Requires strength {:.0} (have {:.0})",
+                            req, ctx.source_strength
+                        )),
+                    }
                 }
             }
             Self::RequiresPower => {
                 if ctx.world_power_available {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some("No electrical power".into()) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some("No electrical power".into()),
+                    }
                 }
             }
             Self::MinParticipants(min_p) => {
                 if ctx.active_participants >= *min_p {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("Requires {} participants", min_p)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!("Requires {} participants", min_p)),
+                    }
                 }
             }
             Self::TargetFlagEquals { key, expected } => {
-                if target_flags.get(key).map(|v| v == expected).unwrap_or(false) {
-                    ConditionEval { passed: true, reason: None }
+                if target_flags
+                    .get(key)
+                    .map(|v| v == expected)
+                    .unwrap_or(false)
+                {
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some(format!("State '{}' != '{}'", key, expected)) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some(format!("State '{}' != '{}'", key, expected)),
+                    }
                 }
             }
             Self::And(list) => {
@@ -179,7 +242,10 @@ impl InteractionCondition {
                         return r;
                     }
                 }
-                ConditionEval { passed: true, reason: None }
+                ConditionEval {
+                    passed: true,
+                    reason: None,
+                }
             }
             Self::Or(list) => {
                 let mut last_err = None;
@@ -190,14 +256,23 @@ impl InteractionCondition {
                     }
                     last_err = r.reason;
                 }
-                ConditionEval { passed: false, reason: last_err.or_else(|| Some("No OR branch satisfied".into())) }
+                ConditionEval {
+                    passed: false,
+                    reason: last_err.or_else(|| Some("No OR branch satisfied".into())),
+                }
             }
             Self::Not(inner) => {
                 let r = inner.evaluate(ctx, target_pos, target_flags);
                 if !r.passed {
-                    ConditionEval { passed: true, reason: None }
+                    ConditionEval {
+                        passed: true,
+                        reason: None,
+                    }
                 } else {
-                    ConditionEval { passed: false, reason: Some("Negated condition failed".into()) }
+                    ConditionEval {
+                        passed: false,
+                        reason: Some("Negated condition failed".into()),
+                    }
                 }
             }
         }
@@ -296,13 +371,45 @@ pub struct InteractionCandidate {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum InteractionEvent {
-    FocusChanged { source_id: ActorId, target_id: Option<ActorId> },
-    Started { net_id: InteractionNetId, source_id: ActorId, target_id: ActorId, action_id: String },
-    Completed { net_id: InteractionNetId, source_id: ActorId, target_id: ActorId, action_id: String, audio: Option<String>, vfx: Option<String> },
-    Interrupted { net_id: InteractionNetId, source_id: ActorId, target_id: ActorId, reason: String },
-    Cancelled { net_id: InteractionNetId, source_id: ActorId, target_id: ActorId },
-    SlotReserved { target_id: ActorId, slot_id: u32, actor_id: ActorId },
-    SlotReleased { target_id: ActorId, slot_id: u32, actor_id: ActorId },
+    FocusChanged {
+        source_id: ActorId,
+        target_id: Option<ActorId>,
+    },
+    Started {
+        net_id: InteractionNetId,
+        source_id: ActorId,
+        target_id: ActorId,
+        action_id: String,
+    },
+    Completed {
+        net_id: InteractionNetId,
+        source_id: ActorId,
+        target_id: ActorId,
+        action_id: String,
+        audio: Option<String>,
+        vfx: Option<String>,
+    },
+    Interrupted {
+        net_id: InteractionNetId,
+        source_id: ActorId,
+        target_id: ActorId,
+        reason: String,
+    },
+    Cancelled {
+        net_id: InteractionNetId,
+        source_id: ActorId,
+        target_id: ActorId,
+    },
+    SlotReserved {
+        target_id: ActorId,
+        slot_id: u32,
+        actor_id: ActorId,
+    },
+    SlotReleased {
+        target_id: ActorId,
+        slot_id: u32,
+        actor_id: ActorId,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -416,20 +523,34 @@ impl InteractionSystem {
     fn remove_from_cell(&mut self, cell: IVec3, target_id: ActorId) {
         if let Some(list) = self.spatial_cells.get_mut(&cell) {
             list.retain(|&id| id != target_id);
-            if list.is_empty() { self.spatial_cells.remove(&cell); }
+            if list.is_empty() {
+                self.spatial_cells.remove(&cell);
+            }
         }
     }
 
     /// Move an existing target without leaving stale entries in the spatial index.
-    pub fn update_target_position(&mut self, target_id: ActorId, position: Vec3) -> Result<(), String> {
-        if !position.is_finite() { return Err("Target position must be finite".into()); }
-        let old_position = self.targets.get(&target_id)
-            .ok_or_else(|| format!("Target {target_id} not found"))?.position;
+    pub fn update_target_position(
+        &mut self,
+        target_id: ActorId,
+        position: Vec3,
+    ) -> Result<(), String> {
+        if !position.is_finite() {
+            return Err("Target position must be finite".into());
+        }
+        let old_position = self
+            .targets
+            .get(&target_id)
+            .ok_or_else(|| format!("Target {target_id} not found"))?
+            .position;
         let old_cell = self.cell_of(old_position);
         let new_cell = self.cell_of(position);
         if old_cell != new_cell {
             self.remove_from_cell(old_cell, target_id);
-            self.spatial_cells.entry(new_cell).or_default().push(target_id);
+            self.spatial_cells
+                .entry(new_cell)
+                .or_default()
+                .push(target_id);
         }
         self.targets.get_mut(&target_id).unwrap().position = position;
         Ok(())
@@ -472,12 +593,18 @@ impl InteractionSystem {
         hysteresis_bonus: f32,
     ) -> Option<InteractionCandidate> {
         self.diagnostics.spatial_queries_executed += 1;
-        if !ctx.source_pos.is_finite() || !ctx.source_forward.is_finite()
-            || !search_radius_m.is_finite() || search_radius_m <= 0.0
-            || !self.cell_size_m.is_finite() || self.cell_size_m <= 0.0
+        if !ctx.source_pos.is_finite()
+            || !ctx.source_forward.is_finite()
+            || !search_radius_m.is_finite()
+            || search_radius_m <= 0.0
+            || !self.cell_size_m.is_finite()
+            || self.cell_size_m <= 0.0
         {
             if self.focused_target.remove(&ctx.source_id).is_some() {
-                self.events.push(InteractionEvent::FocusChanged { source_id: ctx.source_id, target_id: None });
+                self.events.push(InteractionEvent::FocusChanged {
+                    source_id: ctx.source_id,
+                    target_id: None,
+                });
             }
             return None;
         }
@@ -490,15 +617,24 @@ impl InteractionSystem {
         } else {
             None
         };
-        let hysteresis_bonus = if hysteresis_bonus.is_finite() { hysteresis_bonus } else { 0.0 };
+        let hysteresis_bonus = if hysteresis_bonus.is_finite() {
+            hysteresis_bonus
+        } else {
+            0.0
+        };
 
         let mut best: Option<InteractionCandidate> = None;
         {
             let mut consider = |ids: &[ActorId]| {
                 for &tid in ids {
-                    let Some(target) = self.targets.get(&tid) else { continue; };
-                    if !target.enabled || tid == ctx.source_id || target.lod == InteractionLod::L3Virtualized
-                        || !target.position.is_finite() || !target.interaction_radius_m.is_finite()
+                    let Some(target) = self.targets.get(&tid) else {
+                        continue;
+                    };
+                    if !target.enabled
+                        || tid == ctx.source_id
+                        || target.lod == InteractionLod::L3Virtualized
+                        || !target.position.is_finite()
+                        || !target.interaction_radius_m.is_finite()
                     {
                         continue;
                     }
@@ -516,23 +652,42 @@ impl InteractionSystem {
                     let mut visible_actions = Vec::new();
                     let mut max_prio = i32::MIN;
                     for act in &target.actions {
-                        let vis = act.visibility_condition.evaluate(ctx, target.position, &target.state_flags);
+                        let vis = act.visibility_condition.evaluate(
+                            ctx,
+                            target.position,
+                            &target.state_flags,
+                        );
                         if !vis.passed {
                             continue;
                         }
-                        let avail = act.availability_condition.evaluate(ctx, target.position, &target.state_flags);
+                        let avail = act.availability_condition.evaluate(
+                            ctx,
+                            target.position,
+                            &target.state_flags,
+                        );
                         max_prio = max_prio.max(act.priority);
-                        visible_actions.push((act.action_id.clone(), act.display_label.clone(), avail.passed, avail.reason));
+                        visible_actions.push((
+                            act.action_id.clone(),
+                            act.display_label.clone(),
+                            avail.passed,
+                            avail.reason,
+                        ));
                     }
                     if visible_actions.is_empty() {
                         continue;
                     }
 
-                    let mut score = (1.0 - (dist / r).clamp(0.0, 1.0)) * 50.0 + dot * 30.0 + max_prio as f32 * 5.0;
+                    let mut score = (1.0 - (dist / r).clamp(0.0, 1.0)) * 50.0
+                        + dot * 30.0
+                        + max_prio as f32 * 5.0;
                     if prev_focus == Some(tid) {
                         score += hysteresis_bonus;
                     }
-                    if best.as_ref().map(|b| score > b.score || (score == b.score && tid < b.target_id)).unwrap_or(true) {
+                    if best
+                        .as_ref()
+                        .map(|b| score > b.score || (score == b.score && tid < b.target_id))
+                        .unwrap_or(true)
+                    {
                         best = Some(InteractionCandidate {
                             target_id: tid,
                             target_name: target.name.clone(),
@@ -561,7 +716,9 @@ impl InteractionSystem {
                     for dy in -span..=span {
                         for dx in -span..=span {
                             if let (Some(x), Some(y), Some(z)) = (
-                                center.x.checked_add(dx), center.y.checked_add(dy), center.z.checked_add(dz),
+                                center.x.checked_add(dx),
+                                center.y.checked_add(dy),
+                                center.z.checked_add(dz),
                             ) {
                                 if let Some(ids) = self.spatial_cells.get(&IVec3::new(x, y, z)) {
                                     consider(ids);
@@ -576,36 +733,70 @@ impl InteractionSystem {
         let new_focus = best.as_ref().map(|b| b.target_id);
         if new_focus != prev_focus {
             match new_focus {
-                Some(tid) => { self.focused_target.insert(ctx.source_id, tid); }
-                None => { self.focused_target.remove(&ctx.source_id); }
+                Some(tid) => {
+                    self.focused_target.insert(ctx.source_id, tid);
+                }
+                None => {
+                    self.focused_target.remove(&ctx.source_id);
+                }
             }
-            self.events.push(InteractionEvent::FocusChanged { source_id: ctx.source_id, target_id: new_focus });
+            self.events.push(InteractionEvent::FocusChanged {
+                source_id: ctx.source_id,
+                target_id: new_focus,
+            });
         }
         best
     }
 
     /// Reserves a free Smart Object slot for an actor (Player or NPC), preventing double-occupation (§13).
-    pub fn reserve_slot(&mut self, target_id: ActorId, actor_id: ActorId, lease_s: f64) -> Result<u32, String> {
+    pub fn reserve_slot(
+        &mut self,
+        target_id: ActorId,
+        actor_id: ActorId,
+        lease_s: f64,
+    ) -> Result<u32, String> {
         let now = self.sim_time_s;
-        let target = self.targets.get_mut(&target_id).ok_or_else(|| format!("Target {} not found", target_id))?;
+        let target = self
+            .targets
+            .get_mut(&target_id)
+            .ok_or_else(|| format!("Target {} not found", target_id))?;
         for slot in &mut target.slots {
-            if slot.occupant.is_none() || slot.reserved_until_s < now || slot.occupant == Some(actor_id) {
+            if slot.occupant.is_none()
+                || slot.reserved_until_s < now
+                || slot.occupant == Some(actor_id)
+            {
                 slot.occupant = Some(actor_id);
                 slot.reserved_until_s = now + lease_s.max(1.0);
                 let sid = slot.slot_id;
-                self.events.push(InteractionEvent::SlotReserved { target_id, slot_id: sid, actor_id });
+                self.events.push(InteractionEvent::SlotReserved {
+                    target_id,
+                    slot_id: sid,
+                    actor_id,
+                });
                 return Ok(sid);
             }
         }
-        Err(format!("All {} slots on '{}' are occupied", target.slots.len(), target.name))
+        Err(format!(
+            "All {} slots on '{}' are occupied",
+            target.slots.len(),
+            target.name
+        ))
     }
 
     pub fn release_slot(&mut self, target_id: ActorId, slot_id: u32, actor_id: ActorId) {
         if let Some(target) = self.targets.get_mut(&target_id) {
-            if let Some(slot) = target.slots.iter_mut().find(|s| s.slot_id == slot_id && s.occupant == Some(actor_id)) {
+            if let Some(slot) = target
+                .slots
+                .iter_mut()
+                .find(|s| s.slot_id == slot_id && s.occupant == Some(actor_id))
+            {
                 slot.occupant = None;
                 slot.reserved_until_s = 0.0;
-                self.events.push(InteractionEvent::SlotReleased { target_id, slot_id, actor_id });
+                self.events.push(InteractionEvent::SlotReleased {
+                    target_id,
+                    slot_id,
+                    actor_id,
+                });
             }
         }
     }
@@ -632,12 +823,17 @@ impl InteractionSystem {
         }
 
         let (def, needs_slot) = {
-            let target = self.targets.get(&target_id).ok_or_else(|| "Target not found".to_string())?;
+            let target = self
+                .targets
+                .get(&target_id)
+                .ok_or_else(|| "Target not found".to_string())?;
             if !target.enabled {
                 return Err("Target is disabled".into());
             }
-            if !ctx.source_pos.is_finite() || !target.position.is_finite()
-                || !target.interaction_radius_m.is_finite() || target.interaction_radius_m <= 0.0
+            if !ctx.source_pos.is_finite()
+                || !target.position.is_finite()
+                || !target.interaction_radius_m.is_finite()
+                || target.interaction_radius_m <= 0.0
                 || ctx.source_pos.distance(target.position) > target.interaction_radius_m
             {
                 return Err("Target is out of interaction range".into());
@@ -648,7 +844,9 @@ impl InteractionSystem {
                 .find(|a| a.action_id == action_id)
                 .cloned()
                 .ok_or_else(|| format!("Action '{}' not found on '{}'", action_id, target.name))?;
-            let eval = def.availability_condition.evaluate(ctx, target.position, &target.state_flags);
+            let eval =
+                def.availability_condition
+                    .evaluate(ctx, target.position, &target.state_flags);
             if !eval.passed {
                 let reason = eval.reason.unwrap_or_else(|| "Condition failed".into());
                 self.diagnostics.last_failure_reason = Some(reason.clone());
@@ -658,12 +856,18 @@ impl InteractionSystem {
         };
 
         let slot_id = if needs_slot {
-            Some(self.reserve_slot(target_id, ctx.source_id, (def.duration_s as f64 + 5.0).max(5.0))?)
+            Some(self.reserve_slot(
+                target_id,
+                ctx.source_id,
+                (def.duration_s as f64 + 5.0).max(5.0),
+            )?)
         } else {
             None
         };
 
-        if let Some(key) = request_key { self.processed_request_keys.insert(key); }
+        if let Some(key) = request_key {
+            self.processed_request_keys.insert(key);
+        }
 
         let net_id = self.next_net_id;
         self.next_net_id += 1;
@@ -677,7 +881,11 @@ impl InteractionSystem {
                     duration_ms as f32 / 1000.0
                 }
             }
-            InteractionInputMode::RepeatedPress { .. } if self.accessibility.single_press_replaces_mash => 0.0,
+            InteractionInputMode::RepeatedPress { .. }
+                if self.accessibility.single_press_replaces_mash =>
+            {
+                0.0
+            }
             _ => def.duration_s.max(0.0),
         };
         let initial_state = match def.input_mode {
@@ -710,7 +918,9 @@ impl InteractionSystem {
     }
 
     pub fn cancel_interaction(&mut self, net_id: InteractionNetId) -> bool {
-        let Some(act) = self.active.remove(&net_id) else { return false; };
+        let Some(act) = self.active.remove(&net_id) else {
+            return false;
+        };
         if let Some(sid) = act.slot_id {
             self.release_slot(act.target_id, sid, act.source_id);
         }
@@ -843,7 +1053,10 @@ impl InteractionSystem {
                     .map(|a| (a.audio_event.clone(), a.vfx_event.clone(), a.cooldown_s))
                     .unwrap_or((None, None, 0.0));
                 if cd > 0.0 {
-                    self.cooldowns.insert((act.target_id, act.action_id.clone()), self.sim_time_s + cd as f64);
+                    self.cooldowns.insert(
+                        (act.target_id, act.action_id.clone()),
+                        self.sim_time_s + cd as f64,
+                    );
                 }
                 self.events.push(InteractionEvent::Completed {
                     net_id: nid,
@@ -899,7 +1112,10 @@ impl InteractionSystem {
                 modified.insert(id, t.state_flags.clone());
             }
         }
-        InteractionPersistenceDelta { schema_version: 1, modified_flags: modified }
+        InteractionPersistenceDelta {
+            schema_version: 1,
+            modified_flags: modified,
+        }
     }
 
     pub fn apply_persistence_delta(&mut self, delta: &InteractionPersistenceDelta) -> usize {
@@ -922,12 +1138,17 @@ mod spatial_tests {
     fn target(id: ActorId, position: Vec3, radius: f32) -> InteractableComponent {
         let mut target = InteractableComponent::new(id, "Target", position, radius);
         target.actions.push(InteractionDefinition {
-            action_id: "use".into(), display_label: "Use".into(),
-            input_mode: InteractionInputMode::SinglePress, priority: 1,
+            action_id: "use".into(),
+            display_label: "Use".into(),
+            input_mode: InteractionInputMode::SinglePress,
+            priority: 1,
             visibility_condition: InteractionCondition::Always,
             availability_condition: InteractionCondition::Always,
-            duration_s: 0.0, cooldown_s: 0.0,
-            audio_event: None, vfx_event: None, animation_tag: None,
+            duration_s: 0.0,
+            cooldown_s: 0.0,
+            audio_event: None,
+            vfx_event: None,
+            animation_tag: None,
         });
         target
     }
@@ -935,13 +1156,23 @@ mod spatial_tests {
     #[test]
     fn respects_target_radius_and_searches_all_vertical_cells_in_range() {
         let mut system = InteractionSystem::new(2.0);
-        let mut ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        let mut ctx = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
         system.register_target(target(2, Vec3::new(3.0, 0.0, 0.0), 1.0));
         assert!(system.detect_best_candidate(&ctx, 8.0, 0.0).is_none());
         system.unregister_target(2);
         system.register_target(target(3, Vec3::new(0.0, 5.0, 0.0), 6.0));
         ctx.source_forward = Vec3::Y;
-        assert_eq!(system.detect_best_candidate(&ctx, 8.0, 0.0).unwrap().target_id, 3);
+        assert_eq!(
+            system
+                .detect_best_candidate(&ctx, 8.0, 0.0)
+                .unwrap()
+                .target_id,
+            3
+        );
     }
 
     #[test]
@@ -950,7 +1181,11 @@ mod spatial_tests {
         system.register_target(target(2, Vec3::ZERO, 3.0));
         system.register_target(target(2, Vec3::new(20.0, 0.0, 0.0), 3.0));
         system.register_target(target(2, Vec3::new(20.5, 0.0, 0.0), 3.0));
-        let indexed: Vec<_> = system.spatial_cells.iter().flat_map(|(cell, ids)| ids.iter().map(move |id| (*cell, *id))).collect();
+        let indexed: Vec<_> = system
+            .spatial_cells
+            .iter()
+            .flat_map(|(cell, ids)| ids.iter().map(move |id| (*cell, *id)))
+            .collect();
         assert_eq!(indexed, vec![(IVec3::new(10, 0, 0), 2)]);
         system.unregister_target(2);
         assert!(system.spatial_cells.is_empty());
@@ -961,25 +1196,50 @@ mod spatial_tests {
         let mut system = InteractionSystem::default();
         assert!(system.cell_size_m > 0.0);
         system.register_target(target(2, Vec3::ZERO, 3.0));
-        system.update_target_position(2, Vec3::new(24.0, 0.0, 0.0)).unwrap();
-        let old = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        system
+            .update_target_position(2, Vec3::new(24.0, 0.0, 0.0))
+            .unwrap();
+        let old = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
         assert!(system.detect_best_candidate(&old, 4.0, 0.0).is_none());
-        let near = InteractionQueryContext { source_pos: Vec3::new(23.0, 0.0, 0.0), ..old };
-        assert_eq!(system.detect_best_candidate(&near, 4.0, 0.0).unwrap().target_id, 2);
-        assert!(system.update_target_position(2, Vec3::splat(f32::NAN)).is_err());
+        let near = InteractionQueryContext {
+            source_pos: Vec3::new(23.0, 0.0, 0.0),
+            ..old
+        };
+        assert_eq!(
+            system
+                .detect_best_candidate(&near, 4.0, 0.0)
+                .unwrap()
+                .target_id,
+            2
+        );
+        assert!(system
+            .update_target_position(2, Vec3::splat(f32::NAN))
+            .is_err());
         assert!(system.update_target_position(999, Vec3::ZERO).is_err());
         assert_eq!(system.targets[&2].position, Vec3::new(24.0, 0.0, 0.0));
         assert_eq!(system.targets[&2].actions.len(), 1);
-        assert!(system.detect_best_candidate(&near, f32::INFINITY, 0.0).is_none());
+        assert!(system
+            .detect_best_candidate(&near, f32::INFINITY, 0.0)
+            .is_none());
     }
 
     #[test]
     fn direct_requests_respect_range_and_retry_after_failed_validation() {
         let mut system = InteractionSystem::new(4.0);
         system.register_target(target(2, Vec3::new(3.0, 0.0, 0.0), 1.0));
-        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        let ctx = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
         assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_err());
-        system.update_target_position(2, Vec3::new(0.5, 0.0, 0.0)).unwrap();
+        system
+            .update_target_position(2, Vec3::new(0.5, 0.0, 0.0))
+            .unwrap();
         assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_ok());
         assert!(system.start_interaction(&ctx, 2, "use", Some(77)).is_err());
     }
@@ -990,7 +1250,11 @@ mod spatial_tests {
         let mut component = target(2, Vec3::X, 2.0);
         component.actions[0].visibility_condition = InteractionCondition::HasTag("show".into());
         system.register_target(component);
-        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
+        let ctx = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
         assert!(system.detect_best_candidate(&ctx, 2.0, 0.0).is_none());
         assert!(system.start_interaction(&ctx, 2, "use", None).is_ok());
     }
@@ -1000,20 +1264,41 @@ mod spatial_tests {
         let mut system = InteractionSystem::new(8.0);
         system.register_target(target(4, Vec3::new(1_000_000.0, 0.0, 0.0), f32::MAX));
         system.register_target(target(3, Vec3::new(1_000_000.0, 0.0, 0.0), f32::MAX));
-        let ctx = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
-        assert_eq!(system.detect_best_candidate(&ctx, f32::MAX, 0.0).unwrap().target_id, 3);
-        assert!(system.detect_best_candidate(&ctx, f32::INFINITY, 0.0).is_none());
-        assert!(matches!(system.events.last(), Some(InteractionEvent::FocusChanged { source_id: 1, target_id: None })));
+        let ctx = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
+        assert_eq!(
+            system
+                .detect_best_candidate(&ctx, f32::MAX, 0.0)
+                .unwrap()
+                .target_id,
+            3
+        );
+        assert!(system
+            .detect_best_candidate(&ctx, f32::INFINITY, 0.0)
+            .is_none());
+        assert!(matches!(
+            system.events.last(),
+            Some(InteractionEvent::FocusChanged {
+                source_id: 1,
+                target_id: None
+            })
+        ));
     }
 
     #[test]
     fn cooperative_timed_hold_interruption_and_accessibility_auto_complete() {
         let mut system = InteractionSystem::new(4.0);
-        let mut heavy_gate = InteractableComponent::new(50, "CoopGate", Vec3::new(1.0, 0.0, 0.0), 3.0);
+        let mut heavy_gate =
+            InteractableComponent::new(50, "CoopGate", Vec3::new(1.0, 0.0, 0.0), 3.0);
         heavy_gate.actions.push(InteractionDefinition {
             action_id: "lift_gate".into(),
             display_label: "Lift Heavy Gate".into(),
-            input_mode: InteractionInputMode::Cooperative { min_participants: 2 },
+            input_mode: InteractionInputMode::Cooperative {
+                min_participants: 2,
+            },
             priority: 10,
             visibility_condition: InteractionCondition::Always,
             availability_condition: InteractionCondition::Always,
@@ -1038,10 +1323,20 @@ mod spatial_tests {
         });
         system.register_target(heavy_gate);
 
-        let p1 = InteractionQueryContext { source_id: 1, source_forward: Vec3::X, ..Default::default() };
-        let nid = system.start_interaction(&p1, 50, "lift_gate", None).unwrap();
+        let p1 = InteractionQueryContext {
+            source_id: 1,
+            source_forward: Vec3::X,
+            ..Default::default()
+        };
+        let nid = system
+            .start_interaction(&p1, 50, "lift_gate", None)
+            .unwrap();
         assert_eq!(system.active[&nid].state, InteractionState::Waiting);
-        assert_eq!(system.tick_active(0.6), 0, "Cooperative gate must wait for 2nd participant");
+        assert_eq!(
+            system.tick_active(0.6),
+            0,
+            "Cooperative gate must wait for 2nd participant"
+        );
 
         // Ally NPC (id=2) joins -> transitions to Executing and completes after 1.0s!
         system.join_cooperative_interaction(50, 2).unwrap();
@@ -1049,7 +1344,9 @@ mod spatial_tests {
         assert_eq!(system.tick_active(1.05), 1);
 
         // Timed hold interrupted mid-progress by damage
-        let _hold_id = system.start_interaction(&p1, 50, "pry_panel", None).unwrap();
+        let _hold_id = system
+            .start_interaction(&p1, 50, "pry_panel", None)
+            .unwrap();
         system.tick_active(0.4);
         let (_, _, _, prog) = system.active_progress_for_actor(1).unwrap();
         assert!(prog > 0.25 && prog < 0.5);
@@ -1058,7 +1355,9 @@ mod spatial_tests {
 
         // Accessibility auto-complete turns Hold into immediate completion
         system.accessibility.auto_complete_holds = true;
-        let _acc_id = system.start_interaction(&p1, 50, "pry_panel", None).unwrap();
+        let _acc_id = system
+            .start_interaction(&p1, 50, "pry_panel", None)
+            .unwrap();
         assert_eq!(system.tick_active(0.01), 1);
     }
 }

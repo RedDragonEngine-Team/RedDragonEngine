@@ -130,7 +130,11 @@ impl ThreadSafeAnimVars {
         }
 
         let delta_yaw = (yaw - prev_yaw).clamp(-1.5, 1.5);
-        let target_lean = if dt > 1e-4 { (delta_yaw / dt).clamp(-1.0, 1.0) * 18.0 } else { 0.0 };
+        let target_lean = if dt > 1e-4 {
+            (delta_yaw / dt).clamp(-1.0, 1.0) * 18.0
+        } else {
+            0.0
+        };
         self.lean_angle += (target_lean - self.lean_angle) * (dt * 6.0).clamp(0.0, 1.0);
         yaw
     }
@@ -268,7 +272,10 @@ pub struct BlendSpace2D {
 
 impl BlendSpace2D {
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), samples: Vec::new() }
+        Self {
+            name: name.into(),
+            samples: Vec::new(),
+        }
     }
 
     pub fn add_sample(&mut self, direction_deg: f32, speed: f32, clip_name: impl Into<String>) {
@@ -315,7 +322,10 @@ pub struct ChildAnimOverrides {
 
 impl ChildAnimOverrides {
     pub fn resolve<'a>(&'a self, base_clip: &'a str) -> &'a str {
-        self.clip_overrides.get(base_clip).map(|s| s.as_str()).unwrap_or(base_clip)
+        self.clip_overrides
+            .get(base_clip)
+            .map(|s| s.as_str())
+            .unwrap_or(base_clip)
     }
 }
 
@@ -345,7 +355,12 @@ impl Default for UpdateRateOptimization {
 
 impl UpdateRateOptimization {
     /// Returns `Some(effective_dt)` when this skeleton should evaluate this frame, or `None` to skip.
-    pub fn should_tick(&mut self, dt: f32, distance_to_camera: f32, is_rendered: bool) -> Option<f32> {
+    pub fn should_tick(
+        &mut self,
+        dt: f32,
+        distance_to_camera: f32,
+        is_rendered: bool,
+    ) -> Option<f32> {
         if !self.enabled {
             return Some(dt);
         }

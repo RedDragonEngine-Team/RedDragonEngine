@@ -34,23 +34,56 @@ pub enum RustVal {
 /// Compile-time graph diagnostic enforcing Rust's type safety, borrow checker & exhaustive `match`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CompileDiagnostic {
-    UseAfterMove { node_id: u32, var_name: String },
-    MutableBorrowConflict { node_id: u32, var_name: String },
-    NonExhaustiveMatch { node_id: u32, enum_name: String, missing_variants: Vec<String> },
-    TypeMismatch { node_id: u32, expected: String, found: String },
-    MissingTraitBound { node_id: u32, type_name: String, required_trait: String },
-    UnknownEnum { node_id: u32, enum_name: String },
+    UseAfterMove {
+        node_id: u32,
+        var_name: String,
+    },
+    MutableBorrowConflict {
+        node_id: u32,
+        var_name: String,
+    },
+    NonExhaustiveMatch {
+        node_id: u32,
+        enum_name: String,
+        missing_variants: Vec<String>,
+    },
+    TypeMismatch {
+        node_id: u32,
+        expected: String,
+        found: String,
+    },
+    MissingTraitBound {
+        node_id: u32,
+        type_name: String,
+        required_trait: String,
+    },
+    UnknownEnum {
+        node_id: u32,
+        enum_name: String,
+    },
 }
 
 /// Declarative Rust Blueprint node operation (maps 1:1 to Rust AST & IR bytecode).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum RustGraphOp {
     /// Declare / initialize a typed local or member variable.
-    LetBind { var: String, ty: RustType, value: RustVal },
+    LetBind {
+        var: String,
+        ty: RustType,
+        value: RustVal,
+    },
     /// Borrow or move a variable into a downstream operation (checked by `BorrowAndTypeChecker`).
-    AccessVar { var: String, mode: OwnershipMode },
+    AccessVar {
+        var: String,
+        mode: OwnershipMode,
+    },
     /// Construct an `enum` variant with payload.
-    MakeEnum { out_var: String, enum_name: String, variant: String, fields: Vec<(String, RustVal)> },
+    MakeEnum {
+        out_var: String,
+        enum_name: String,
+        variant: String,
+        fields: Vec<(String, RustVal)>,
+    },
     /// Exhaustive Rust `match` on an `enum` variable (`arms`: variant_name -> sub-ops; `wildcard`: optional `_`).
     MatchEnum {
         scrutinee_var: String,
@@ -59,25 +92,58 @@ pub enum RustGraphOp {
         wildcard: Option<Vec<RustGraphOp>>,
     },
     /// Rust `?` operator on `Option<T>` or `Result<T, E>`: unwraps `Some`/`Ok` into `out_var` or returns early cleanly.
-    TryPropagate { input_var: String, out_var: String },
+    TryPropagate {
+        input_var: String,
+        out_var: String,
+    },
     /// Rust `for item in vec_var` iterator loop with optional `Break` / `Continue`.
-    ForEachVec { vec_var: String, item_var: String, body: Vec<RustGraphOp> },
+    ForEachVec {
+        vec_var: String,
+        item_var: String,
+        body: Vec<RustGraphOp>,
+    },
     /// Bounded `while` loop (`cond_var == true`) with safe iteration guard.
-    WhileTrue { cond_var: String, max_iters: u32, body: Vec<RustGraphOp> },
+    WhileTrue {
+        cond_var: String,
+        max_iters: u32,
+        body: Vec<RustGraphOp>,
+    },
     Break,
     Continue,
     /// Push a value onto a `Vec<T>` via `&mut`.
-    VecPush { vec_var: String, item_var: String },
+    VecPush {
+        vec_var: String,
+        item_var: String,
+    },
     /// Pure floating-point arithmetic (`out = a op b`).
-    FloatBinary { out_var: String, lhs_var: String, op: ArithmeticOp, rhs: f32 },
+    FloatBinary {
+        out_var: String,
+        lhs_var: String,
+        op: ArithmeticOp,
+        rhs: f32,
+    },
     /// Call a Trait / Blueprint Interface method (`where Target: Trait`).
-    CallTraitMethod { target_type: String, trait_name: String, method_name: String, out_var: Option<String> },
+    CallTraitMethod {
+        target_type: String,
+        trait_name: String,
+        method_name: String,
+        out_var: Option<String>,
+    },
     /// Emit a UE5 Event Dispatcher / Engine Hook notification.
-    EmitDispatcher { dispatcher_name: String, payload_var: Option<String> },
+    EmitDispatcher {
+        dispatcher_name: String,
+        payload_var: Option<String>,
+    },
     /// Call an Engine API subsystem (Transform, Physics, Audio, UI, Animation, Spawn).
-    EngineApiCall { subsystem: String, method: String, arg_var: Option<String> },
+    EngineApiCall {
+        subsystem: String,
+        method: String,
+        arg_var: Option<String>,
+    },
     /// Return a value from the current function / event graph.
-    ReturnVar { var: String },
+    ReturnVar {
+        var: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,7 +274,12 @@ fn validate_ops(
                     }
                 }
             }
-            RustGraphOp::MatchEnum { enum_name, arms, wildcard, .. } => {
+            RustGraphOp::MatchEnum {
+                enum_name,
+                arms,
+                wildcard,
+                ..
+            } => {
                 if let Some(def) = registry.enums.get(enum_name) {
                     if wildcard.is_none() {
                         let covered: HashSet<&str> = arms.iter().map(|(n, _)| n.as_str()).collect();
@@ -248,7 +319,11 @@ fn validate_ops(
                     );
                 }
             }
-            RustGraphOp::CallTraitMethod { target_type, trait_name, .. } => {
+            RustGraphOp::CallTraitMethod {
+                target_type,
+                trait_name,
+                ..
+            } => {
                 if !registry.implements_trait(target_type, trait_name) {
                     diags.push(CompileDiagnostic::MissingTraitBound {
                         node_id: nid,
@@ -277,7 +352,10 @@ fn validate_ops(
 /// Deterministic Rust Code Generator: lowers a `RustBlueprintUnit` into clean, idiomatic Rust source.
 pub fn compile_to_rust_source(unit: &RustBlueprintUnit) -> String {
     let mut out = String::new();
-    out.push_str(&format!("// Auto-generated from RedDragonEngine Blueprint `{}`\n", unit.name));
+    out.push_str(&format!(
+        "// Auto-generated from RedDragonEngine Blueprint `{}`\n",
+        unit.name
+    ));
     out.push_str(&format!("pub struct {} {{\n", unit.name));
     for (vn, vt, _) in &unit.member_vars {
         out.push_str(&format!("    pub {}: {},\n", vn, vt.to_rust_syntax()));
@@ -292,7 +370,13 @@ pub fn compile_to_rust_source(unit: &RustBlueprintUnit) -> String {
             let gs: Vec<String> = f
                 .generic_params
                 .iter()
-                .map(|(g, b)| if b.is_empty() { g.clone() } else { format!("{g}: {}", b.join(" + ")) })
+                .map(|(g, b)| {
+                    if b.is_empty() {
+                        g.clone()
+                    } else {
+                        format!("{g}: {}", b.join(" + "))
+                    }
+                })
                 .collect();
             format!("<{}>", gs.join(", "))
         };
@@ -320,12 +404,27 @@ fn emit_ops_rust(ops: &[RustGraphOp], indent: usize, out: &mut String) {
     for op in ops {
         match op {
             RustGraphOp::LetBind { var, ty, .. } => {
-                out.push_str(&format!("{pad}let mut {var}: {} = Default::default();\n", ty.to_rust_syntax()));
+                out.push_str(&format!(
+                    "{pad}let mut {var}: {} = Default::default();\n",
+                    ty.to_rust_syntax()
+                ));
             }
-            RustGraphOp::MakeEnum { out_var, enum_name, variant, .. } => {
-                out.push_str(&format!("{pad}let {out_var} = {enum_name}::{variant} {{ /* fields */ }};\n"));
+            RustGraphOp::MakeEnum {
+                out_var,
+                enum_name,
+                variant,
+                ..
+            } => {
+                out.push_str(&format!(
+                    "{pad}let {out_var} = {enum_name}::{variant} {{ /* fields */ }};\n"
+                ));
             }
-            RustGraphOp::MatchEnum { scrutinee_var, enum_name, arms, wildcard } => {
+            RustGraphOp::MatchEnum {
+                scrutinee_var,
+                enum_name,
+                arms,
+                wildcard,
+            } => {
                 out.push_str(&format!("{pad}match {scrutinee_var} {{\n"));
                 for (v, body) in arms {
                     out.push_str(&format!("{pad}    {enum_name}::{v} {{ .. }} => {{\n"));
@@ -342,12 +441,21 @@ fn emit_ops_rust(ops: &[RustGraphOp], indent: usize, out: &mut String) {
             RustGraphOp::TryPropagate { input_var, out_var } => {
                 out.push_str(&format!("{pad}let {out_var} = {input_var}?;\n"));
             }
-            RustGraphOp::ForEachVec { vec_var, item_var, body } => {
+            RustGraphOp::ForEachVec {
+                vec_var,
+                item_var,
+                body,
+            } => {
                 out.push_str(&format!("{pad}for {item_var} in {vec_var}.iter() {{\n"));
                 emit_ops_rust(body, indent + 1, out);
                 out.push_str(&format!("{pad}}}\n"));
             }
-            RustGraphOp::FloatBinary { out_var, lhs_var, op, rhs } => {
+            RustGraphOp::FloatBinary {
+                out_var,
+                lhs_var,
+                op,
+                rhs,
+            } => {
                 let sym = match op {
                     ArithmeticOp::Add => "+",
                     ArithmeticOp::Sub => "-",
@@ -358,10 +466,16 @@ fn emit_ops_rust(ops: &[RustGraphOp], indent: usize, out: &mut String) {
                 };
                 out.push_str(&format!("{pad}{out_var} = {lhs_var} {sym} {rhs:.3};\n"));
             }
-            RustGraphOp::EmitDispatcher { dispatcher_name, .. } => {
-                out.push_str(&format!("{pad}self.emit_dispatcher(\"{dispatcher_name}\");\n"));
+            RustGraphOp::EmitDispatcher {
+                dispatcher_name, ..
+            } => {
+                out.push_str(&format!(
+                    "{pad}self.emit_dispatcher(\"{dispatcher_name}\");\n"
+                ));
             }
-            RustGraphOp::EngineApiCall { subsystem, method, .. } => {
+            RustGraphOp::EngineApiCall {
+                subsystem, method, ..
+            } => {
                 out.push_str(&format!("{pad}engine::{subsystem}::{method}();\n"));
             }
             RustGraphOp::ReturnVar { var } => {
@@ -428,7 +542,12 @@ impl IrVm {
                 RustGraphOp::LetBind { var, value, .. } => {
                     env.insert(var.clone(), value.clone());
                 }
-                RustGraphOp::MakeEnum { out_var, enum_name, variant, fields } => {
+                RustGraphOp::MakeEnum {
+                    out_var,
+                    enum_name,
+                    variant,
+                    fields,
+                } => {
                     env.insert(
                         out_var.clone(),
                         RustVal::EnumVariant {
@@ -438,9 +557,17 @@ impl IrVm {
                         },
                     );
                 }
-                RustGraphOp::MatchEnum { scrutinee_var, arms, wildcard, .. } => {
+                RustGraphOp::MatchEnum {
+                    scrutinee_var,
+                    arms,
+                    wildcard,
+                    ..
+                } => {
                     let matched = env.get(scrutinee_var).cloned();
-                    if let Some(RustVal::EnumVariant { variant, fields, .. }) = matched {
+                    if let Some(RustVal::EnumVariant {
+                        variant, fields, ..
+                    }) = matched
+                    {
                         for (fk, fv) in fields {
                             env.insert(fk, fv);
                         }
@@ -476,7 +603,11 @@ impl IrVm {
                         _ => {}
                     }
                 }
-                RustGraphOp::ForEachVec { vec_var, item_var, body } => {
+                RustGraphOp::ForEachVec {
+                    vec_var,
+                    item_var,
+                    body,
+                } => {
                     if let Some(RustVal::Vec(items)) = env.get(vec_var).cloned() {
                         for it in items {
                             env.insert(item_var.clone(), it);
@@ -488,7 +619,11 @@ impl IrVm {
                         }
                     }
                 }
-                RustGraphOp::WhileTrue { cond_var, max_iters, body } => {
+                RustGraphOp::WhileTrue {
+                    cond_var,
+                    max_iters,
+                    body,
+                } => {
                     for _ in 0..(*max_iters).min(10_000) {
                         if !matches!(env.get(cond_var), Some(RustVal::Bool(true))) {
                             break;
@@ -509,7 +644,12 @@ impl IrVm {
                         }
                     }
                 }
-                RustGraphOp::FloatBinary { out_var, lhs_var, op, rhs } => {
+                RustGraphOp::FloatBinary {
+                    out_var,
+                    lhs_var,
+                    op,
+                    rhs,
+                } => {
                     let lhs = match env.get(lhs_var) {
                         Some(RustVal::F32(x)) => *x,
                         Some(RustVal::F64(x)) => *x as f32,
@@ -519,16 +659,26 @@ impl IrVm {
                         ArithmeticOp::Add => lhs + rhs,
                         ArithmeticOp::Sub => lhs - rhs,
                         ArithmeticOp::Mul => lhs * rhs,
-                        ArithmeticOp::Div => if rhs.abs() > 1e-6 { lhs / rhs } else { 0.0 },
+                        ArithmeticOp::Div => {
+                            if rhs.abs() > 1e-6 {
+                                lhs / rhs
+                            } else {
+                                0.0
+                            }
+                        }
                         ArithmeticOp::ClampMin => lhs.max(*rhs),
                         ArithmeticOp::ClampMax => lhs.min(*rhs),
                     };
                     env.insert(out_var.clone(), RustVal::F32(res));
                 }
-                RustGraphOp::EmitDispatcher { dispatcher_name, .. } => {
+                RustGraphOp::EmitDispatcher {
+                    dispatcher_name, ..
+                } => {
                     out.emitted_dispatchers.push(dispatcher_name.clone());
                 }
-                RustGraphOp::EngineApiCall { subsystem, method, .. } => {
+                RustGraphOp::EngineApiCall {
+                    subsystem, method, ..
+                } => {
                     out.engine_calls.push(format!("{subsystem}::{method}"));
                 }
                 RustGraphOp::ReturnVar { var } => {

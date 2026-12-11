@@ -8,9 +8,13 @@
 //!   lightning, rings, crystals) + live animated 3D particles (`niagara_mesh`) + dynamic lights
 //!   illuminating the 3D Arena & interactive Target Dummy!
 
-use engine_assets::dragonvault::{open_default_dragonvault, ContentMetadata, DragonVaultIndex, VaultQuery};
+use engine_assets::dragonvault::{
+    open_default_dragonvault, ContentMetadata, DragonVaultIndex, VaultQuery,
+};
 use engine_core::camera::Camera;
-use engine_core::material::{Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType};
+use engine_core::material::{
+    Material, MaterialBlendMode, MaterialShadingModel, PhysicalSurfaceType,
+};
 use engine_core::mesh::{MeshData, Vertex};
 use engine_core::perf_budget::{FramePacingConfig, PresentModePreference};
 use engine_core::world::{Entity, EntityId, LightComponent, LightKind, Transform};
@@ -148,15 +152,23 @@ enum PreviewParticleStyle {
 fn layer_has_module(layer: Option<&serde_json::Value>, module: &str) -> bool {
     layer
         .and_then(|value| value["modules"].as_array())
-        .is_some_and(|modules| modules.iter().any(|id| {
-            id.as_str().and_then(|id| id.rsplit('.').next()) == Some(module)
-        }))
+        .is_some_and(|modules| {
+            modules
+                .iter()
+                .any(|id| id.as_str().and_then(|id| id.rsplit('.').next()) == Some(module))
+        })
 }
 
 impl PreviewParticleStyle {
-    fn for_layer(renderer: &str, shape: &str, layer: Option<&serde_json::Value>, material: Option<&serde_json::Value>) -> Self {
+    fn for_layer(
+        renderer: &str,
+        shape: &str,
+        layer: Option<&serde_json::Value>,
+        material: Option<&serde_json::Value>,
+    ) -> Self {
         let family = material.and_then(|value| value["family"].as_str());
-        let material_name = material.and_then(|value| value["material_id"].as_str())
+        let material_name = material
+            .and_then(|value| value["material_id"].as_str())
             .and_then(|id| id.rsplit('.').next());
         match (renderer, shape, family, material_name) {
             ("Decal", ..) => Self::Decal,
@@ -199,15 +211,29 @@ impl PreviewParticleStyle {
     }
 
     fn quad(
-        self, width: f32, variation: f32, camera_right: Vec3, camera_up: Vec3,
-        forward: Vec3, velocity: Vec3, ribbon: bool,
+        self,
+        width: f32,
+        variation: f32,
+        camera_right: Vec3,
+        camera_up: Vec3,
+        forward: Vec3,
+        velocity: Vec3,
+        ribbon: bool,
     ) -> (Vec3, Vec3, f32) {
         let projected = (velocity - forward * velocity.dot(forward)).normalize_or_zero();
-        let along = if projected == Vec3::ZERO { camera_up } else { projected };
+        let along = if projected == Vec3::ZERO {
+            camera_up
+        } else {
+            projected
+        };
         let across = forward.cross(along);
         match self {
             // Fire tongues rise even when the underlying vortex motion is mostly horizontal.
-            Self::Fire => (camera_right * width * 2.8, (camera_up * 0.78 + along * 0.22) * width * 6.3, 0.54),
+            Self::Fire => (
+                camera_right * width * 2.8,
+                (camera_up * 0.78 + along * 0.22) * width * 6.3,
+                0.54,
+            ),
             Self::Wind => (across * width * 0.78, along * width * 6.4, 0.38),
             Self::Water => (across * width * 0.9, along * width * 2.65, 0.64),
             Self::Arc => (along * width * 3.5, -across * width * 0.85, 0.66),
@@ -248,7 +274,9 @@ fn preview_quality_profiles(payload: &serde_json::Value) -> [PreviewQuality; 4] 
         PreviewQuality {
             density: profile["density_scale"]
                 .as_f64()
-                .map_or([0.3, 0.65, 1.0, 1.6][index], |value| value.clamp(0.0, 4.0) as f32),
+                .map_or([0.3, 0.65, 1.0, 1.6][index], |value| {
+                    value.clamp(0.0, 4.0) as f32
+                }),
             secondary_layers: profile["secondary_layers"].as_bool().unwrap_or(true),
             lights: profile["lights"].as_bool().unwrap_or(true),
         }
@@ -256,7 +284,11 @@ fn preview_quality_profiles(payload: &serde_json::Value) -> [PreviewQuality; 4] 
 }
 
 fn preview_color(value: &serde_json::Value) -> Option<[f32; 3]> {
-    Some([value.get(0)?.as_f64()? as f32, value.get(1)?.as_f64()? as f32, value.get(2)?.as_f64()? as f32])
+    Some([
+        value.get(0)?.as_f64()? as f32,
+        value.get(1)?.as_f64()? as f32,
+        value.get(2)?.as_f64()? as f32,
+    ])
 }
 
 impl ActiveEffectInstance {
@@ -331,17 +363,22 @@ impl ParticleProfile {
     ) -> Self {
         let profile = Self::for_layer(renderer, shape);
         let first = first_layer.filter(|first| {
-            first.get("shape").and_then(serde_json::Value::as_str)
+            first
+                .get("shape")
+                .and_then(serde_json::Value::as_str)
                 .is_some_and(|first_shape| first_shape.eq_ignore_ascii_case(shape))
         });
-        let has_module = |name| [layer, first].into_iter().flatten().any(|entry| {
-            entry.get("modules")
-                .and_then(serde_json::Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(serde_json::Value::as_str)
-                .any(|id| id.rsplit('.').next() == Some(name))
-        });
+        let has_module = |name| {
+            [layer, first].into_iter().flatten().any(|entry| {
+                entry
+                    .get("modules")
+                    .and_then(serde_json::Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(serde_json::Value::as_str)
+                    .any(|id| id.rsplit('.').next() == Some(name))
+            })
+        };
         if matches!(profile, Self::Cylinder) {
             if has_module("reassembly") {
                 return Self::Teleport { converging: true };
@@ -350,9 +387,15 @@ impl ParticleProfile {
                 return Self::Teleport { converging: false };
             }
         }
-        let material = [layer, first].into_iter().flatten().find_map(|entry| {
-            entry.get("material_ref").and_then(serde_json::Value::as_str)
-        }).and_then(|id| id.rsplit('.').next());
+        let material = [layer, first]
+            .into_iter()
+            .flatten()
+            .find_map(|entry| {
+                entry
+                    .get("material_ref")
+                    .and_then(serde_json::Value::as_str)
+            })
+            .and_then(|id| id.rsplit('.').next());
         if matches!(profile, Self::Helix(_)) {
             return Self::Helix(match material {
                 Some("anime_energy") if has_module("filament") => HelixMotion::Dragon,
@@ -367,12 +410,15 @@ impl ParticleProfile {
         if !matches!(profile, Self::Cylinder | Self::Spline) || !has_module("trail") {
             return profile;
         }
-        let leading_module = first.or(layer)
+        let leading_module = first
+            .or(layer)
             .and_then(|entry| entry.pointer("/modules/0"))
             .and_then(serde_json::Value::as_str)
             .and_then(|id| id.rsplit('.').next());
         Self::Trail(match material {
-            Some("lightning_arc") if leading_module == Some("lightning") => TrailMotion::LightningArc,
+            Some("lightning_arc") if leading_module == Some("lightning") => {
+                TrailMotion::LightningArc
+            }
             Some("lightning_arc") => TrailMotion::Lightning,
             Some("fire_stylized") => TrailMotion::Fire,
             Some("smoke_cel" | "dust_ground") => TrailMotion::Smoke,
@@ -384,7 +430,10 @@ impl ParticleProfile {
     }
 
     fn uses_particle_silhouette(self) -> bool {
-        matches!(self, Self::Trail(_) | Self::Teleport { .. } | Self::Helix(HelixMotion::Smoke))
+        matches!(
+            self,
+            Self::Trail(_) | Self::Teleport { .. } | Self::Helix(HelixMotion::Smoke)
+        )
     }
 
     fn sample_phase(self, particle_phase: f32, effect_phase: f32) -> f32 {
@@ -462,7 +511,11 @@ impl ParticleProfile {
             Self::Beam => {
                 let radius = 0.44 + 0.07 * v;
                 let along = (w + phase).fract();
-                Some(Vec3::new(angle.cos() * radius, angle.sin() * radius, -9.0 * along))
+                Some(Vec3::new(
+                    angle.cos() * radius,
+                    angle.sin() * radius,
+                    -9.0 * along,
+                ))
             }
             Self::Crescent => {
                 let across = 0.15 + 0.7 * (v + phase * 0.35).fract();
@@ -483,31 +536,53 @@ impl ParticleProfile {
                     let fire = matches!(motion, HelixMotion::FireTornado);
                     let turbulence = (height * 13.0 + strand as f32 * 2.0).sin()
                         * (height * 7.0 - strand as f32).cos();
-                    let width = if fire { 0.46 + height * 0.22 } else { 0.22 + height * 0.48 };
+                    let width = if fire {
+                        0.46 + height * 0.22
+                    } else {
+                        0.22 + height * 0.48
+                    };
                     let mut point = spec.point(
-                        height, strand,
-                        (u - 0.5) * (0.32 + height * 0.36) + turbulence * if fire { 0.31 } else { 0.16 },
+                        height,
+                        strand,
+                        (u - 0.5) * (0.32 + height * 0.36)
+                            + turbulence * if fire { 0.31 } else { 0.16 },
                         (v - 0.5) * width + turbulence * 0.16,
                     );
                     point.y += (u - 0.5) * width;
                     return Some(point);
                 }
-                let spread = if matches!(motion, HelixMotion::Smoke) { 0.68 } else { 0.23 };
+                let spread = if matches!(motion, HelixMotion::Smoke) {
+                    0.68
+                } else {
+                    0.23
+                };
                 Some(spec.point(height, strand, (u - 0.5) * 0.22, (v - 0.5) * spread))
             }
             Self::Plume => {
                 let height = (w + phase).fract();
                 let radius = (0.12 + 1.15 * height) * v.sqrt();
-                Some(Vec3::new(angle.cos() * radius, height * 2.8, angle.sin() * radius))
+                Some(Vec3::new(
+                    angle.cos() * radius,
+                    height * 2.8,
+                    angle.sin() * radius,
+                ))
             }
             Self::Ring => {
                 let radius = 1.65 + 0.26 * (v * 2.0 - 1.0);
-                Some(Vec3::new(angle.cos() * radius, (w - 0.5) * 0.25, angle.sin() * radius))
+                Some(Vec3::new(
+                    angle.cos() * radius,
+                    (w - 0.5) * 0.25,
+                    angle.sin() * radius,
+                ))
             }
             Self::Cylinder => {
                 let height = (w + phase).fract();
                 let radius = 0.35 + v * 0.52;
-                Some(Vec3::new(angle.cos() * radius, (height - 0.5) * 3.2, angle.sin() * radius))
+                Some(Vec3::new(
+                    angle.cos() * radius,
+                    (height - 0.5) * 3.2,
+                    angle.sin() * radius,
+                ))
             }
             Self::Spline => {
                 let along = (w + phase).fract();
@@ -523,7 +598,11 @@ impl ParticleProfile {
                 let extent = progress * progress * (3.0 - 2.0 * progress);
                 let spin = angle + progress * std::f32::consts::TAU;
                 let radius = 0.12 + (0.50 + 1.65 * v) * extent;
-                Some(Vec3::new(spin.cos() * radius, (w - 0.5) * (0.4 + 3.2 * extent), spin.sin() * radius))
+                Some(Vec3::new(
+                    spin.cos() * radius,
+                    (w - 0.5) * (0.4 + 3.2 * extent),
+                    spin.sin() * radius,
+                ))
             }
             Self::Cloud => {
                 let y = 2.0 * v - 1.0;
@@ -544,22 +623,54 @@ impl TrailMotion {
         let y = v - 0.5;
         let wave = along * std::f32::consts::TAU;
         match self {
-            Self::Energy => Vec3::new(wave.sin() * 0.44 + x * 0.22, 0.45 * wave.cos() + y * 0.22, -5.0 * along),
+            Self::Energy => Vec3::new(
+                wave.sin() * 0.44 + x * 0.22,
+                0.45 * wave.cos() + y * 0.22,
+                -5.0 * along,
+            ),
             Self::Lightning => {
                 // Triangle waves keep the bolt angular, with a narrow envelope around each bend.
                 let bend = ((along * 5.0).fract() - 0.5).abs() * 4.0 - 1.0;
-                Vec3::new(bend * 0.62 + x * 0.17, (bend * 0.7 + y) * 0.45, -5.8 * along)
+                Vec3::new(
+                    bend * 0.62 + x * 0.17,
+                    (bend * 0.7 + y) * 0.45,
+                    -5.8 * along,
+                )
             }
             Self::LightningArc => {
                 let bow = (along * std::f32::consts::PI).sin();
                 let kink = ((along * 8.0).fract() - 0.5).abs() * 4.0 - 1.0;
-                Vec3::new(kink * 0.20 + x * 0.15, 1.55 * bow + kink * 0.09 + y * 0.13, -4.4 * along)
+                Vec3::new(
+                    kink * 0.20 + x * 0.15,
+                    1.55 * bow + kink * 0.09 + y * 0.13,
+                    -4.4 * along,
+                )
             }
-            Self::Fire => Vec3::new(wave.sin() * 0.3 + x * (0.2 + along), along.powf(1.7) * (1.2 + v), -4.1 * along),
-            Self::Smoke => Vec3::new(x * (0.45 + 2.2 * along), 0.20 + along * (0.1 + v), -3.4 * along),
-            Self::Wind => Vec3::new(x * (2.1 - along), y * 0.18 + wave.sin() * 0.13, -6.2 * along),
-            Self::Ice => Vec3::new(x.signum() * (0.24 + x.abs() * 0.9), y * 0.12 + 0.55 * v * along, -4.8 * along),
-            Self::Water => Vec3::new(x * along * 1.6, (along * std::f32::consts::PI).sin() * (0.28 + 0.57 * v), -4.5 * along),
+            Self::Fire => Vec3::new(
+                wave.sin() * 0.3 + x * (0.2 + along),
+                along.powf(1.7) * (1.2 + v),
+                -4.1 * along,
+            ),
+            Self::Smoke => Vec3::new(
+                x * (0.45 + 2.2 * along),
+                0.20 + along * (0.1 + v),
+                -3.4 * along,
+            ),
+            Self::Wind => Vec3::new(
+                x * (2.1 - along),
+                y * 0.18 + wave.sin() * 0.13,
+                -6.2 * along,
+            ),
+            Self::Ice => Vec3::new(
+                x.signum() * (0.24 + x.abs() * 0.9),
+                y * 0.12 + 0.55 * v * along,
+                -4.8 * along,
+            ),
+            Self::Water => Vec3::new(
+                x * along * 1.6,
+                (along * std::f32::consts::PI).sin() * (0.28 + 0.57 * v),
+                -4.5 * along,
+            ),
         }
     }
 }
@@ -582,7 +693,12 @@ fn slash_rotations(id: &str) -> &'static [f32] {
     }
 }
 
-fn particle_in_effect(profile: ParticleProfile, asset_id: &str, seed: u32, phase: f32) -> Option<Vec3> {
+fn particle_in_effect(
+    profile: ParticleProfile,
+    asset_id: &str,
+    seed: u32,
+    phase: f32,
+) -> Option<Vec3> {
     let local = profile.local_position(seed, phase)?;
     if matches!(profile, ParticleProfile::Crescent) {
         let rotations = slash_rotations(asset_id);
@@ -650,20 +766,23 @@ fn append_weapon_ribbons(
             let along = head + (tail - head) * u;
             let local = crescent_point(along, 0.48);
             let center = inst.origin + orientation * (local * scale);
-            let tangent = (orientation * (
-                crescent_point((along + 0.01).min(1.0), 0.48)
-                    - crescent_point((along - 0.01).max(0.0), 0.48)
-            )).normalize_or_zero();
+            let tangent = (orientation
+                * (crescent_point((along + 0.01).min(1.0), 0.48)
+                    - crescent_point((along - 0.01).max(0.0), 0.48)))
+            .normalize_or_zero();
             let radial = orientation * Vec3::new(local.x, 0.0, local.z).normalize_or_zero();
             let facing = tangent.cross(view_forward).normalize_or_zero();
-            let facing = if radial.dot(facing) < 0.0 { -facing } else { facing };
+            let facing = if radial.dot(facing) < 0.0 {
+                -facing
+            } else {
+                facing
+            };
             // An edge-on blade keeps a narrow camera-facing core without changing its sweep path.
             let side = radial.lerp(facing, 0.38).normalize_or_zero();
             let center_taper = (along * std::f32::consts::PI).sin().max(0.0).sqrt();
             let tip_taper = (u * (1.0 - u)).sqrt() * 2.0;
             let width = scale * (0.035 + 0.48 * center_taper * tip_taper * (1.0 - 0.64 * u));
-            let color = (primary.lerp(secondary, u * 0.56) * strength)
-                .clamp(Vec3::ZERO, Vec3::ONE);
+            let color = (primary.lerp(secondary, u * 0.56) * strength).clamp(Vec3::ZERO, Vec3::ONE);
             for v in [0.0, 1.0] {
                 vertices.push(Vertex {
                     position: (center + side * width * (v - 0.5)).to_array(),
@@ -691,7 +810,14 @@ impl HelixMotion {
             Self::Water => (2.10, 3.2, 1.16, 0.66, 2, 0.23),
             Self::Smoke => (1.10, 3.8, 0.55, 1.26, 2, 0.20),
         };
-        HelixSpec { turns, height, base_radius, tip_radius, strands, width }
+        HelixSpec {
+            turns,
+            height,
+            base_radius,
+            tip_radius,
+            strands,
+            width,
+        }
     }
 }
 
@@ -702,9 +828,14 @@ impl HelixSpec {
 
     fn point(self, progress: f32, strand: u32, azimuth_offset: f32, radial_offset: f32) -> Vec3 {
         let angle = (progress * self.turns + strand as f32 / self.strands as f32)
-            * std::f32::consts::TAU + azimuth_offset;
+            * std::f32::consts::TAU
+            + azimuth_offset;
         let radius = self.radius(progress) + radial_offset;
-        Vec3::new(angle.cos() * radius, -0.5 + progress * self.height, angle.sin() * radius)
+        Vec3::new(
+            angle.cos() * radius,
+            -0.5 + progress * self.height,
+            angle.sin() * radius,
+        )
     }
 }
 
@@ -757,9 +888,17 @@ fn palette_for_family(family: &str, slug: &str) -> ([f32; 3], [f32; 3]) {
         ([1.0, 0.14, 0.24], [0.22, 0.02, 0.18])
     } else if s.contains("solar") || s.contains("gold") || s.contains("thunder_god") {
         ([1.0, 0.88, 0.28], [1.0, 0.42, 0.04])
-    } else if s.contains("void") || s.contains("portal") || s.contains("gravity") || s.contains("reality") {
+    } else if s.contains("void")
+        || s.contains("portal")
+        || s.contains("gravity")
+        || s.contains("reality")
+    {
         ([0.62, 0.14, 1.0], [0.12, 0.02, 0.32])
-    } else if f.contains("fire") || s.contains("fire") || s.contains("inferno") || s.contains("phoenix") {
+    } else if f.contains("fire")
+        || s.contains("fire")
+        || s.contains("inferno")
+        || s.contains("phoenix")
+    {
         ([1.0, 0.52, 0.08], [0.95, 0.12, 0.02])
     } else if f.contains("ice") || s.contains("ice") || s.contains("frost") || s.contains("snow") {
         ([0.62, 0.94, 1.0], [0.18, 0.56, 0.98])
@@ -767,9 +906,14 @@ fn palette_for_family(family: &str, slug: &str) -> ([f32; 3], [f32; 3]) {
         ([0.16, 0.84, 0.96], [0.06, 0.36, 0.78])
     } else if f.contains("lightning") || s.contains("lightning") || s.contains("electric") {
         ([0.55, 0.88, 1.0], [0.25, 0.42, 1.0])
-    } else if f.contains("smoke") || f.contains("dust") || s.contains("smoke") || s.contains("sand") {
+    } else if f.contains("smoke") || f.contains("dust") || s.contains("smoke") || s.contains("sand")
+    {
         ([0.74, 0.70, 0.64], [0.28, 0.26, 0.25])
-    } else if f.contains("magic") || f.contains("cosmic") || s.contains("arcane") || s.contains("heal") {
+    } else if f.contains("magic")
+        || f.contains("cosmic")
+        || s.contains("arcane")
+        || s.contains("heal")
+    {
         ([0.36, 0.95, 0.68], [0.48, 0.22, 1.0])
     } else if f.contains("wind") || s.contains("wind") || s.contains("sonic") {
         ([0.82, 0.96, 1.0], [0.42, 0.78, 0.92])
@@ -788,7 +932,12 @@ fn make_uv_sphere(name: &str, radius: f32, rings: u32, sectors: u32) -> MeshData
             let u = s as f32 / sectors as f32;
             let theta = u * std::f32::consts::TAU;
             let n = Vec3::new(phi.sin() * theta.cos(), phi.cos(), phi.sin() * theta.sin());
-            verts.push(Vertex { position: (n * radius).to_array(), normal: n.to_array(), uv: [u, v], color: [1.0; 4] });
+            verts.push(Vertex {
+                position: (n * radius).to_array(),
+                normal: n.to_array(),
+                uv: [u, v],
+                color: [1.0; 4],
+            });
         }
     }
     let stride = sectors + 1;
@@ -810,8 +959,18 @@ fn make_cylinder(name: &str, radius: f32, height: f32, segs: u32, taper_top: f32
         let u = i as f32 / segs as f32;
         let a = u * std::f32::consts::TAU;
         let (c, s) = (a.cos(), a.sin());
-        verts.push(Vertex { position: [c * radius, -half, s * radius], normal: [c, 0.0, s], uv: [u, 0.0], color: [1.0; 4] });
-        verts.push(Vertex { position: [c * radius * taper_top, half, s * radius * taper_top], normal: [c, 0.0, s], uv: [u, 1.0], color: [1.0; 4] });
+        verts.push(Vertex {
+            position: [c * radius, -half, s * radius],
+            normal: [c, 0.0, s],
+            uv: [u, 0.0],
+            color: [1.0; 4],
+        });
+        verts.push(Vertex {
+            position: [c * radius * taper_top, half, s * radius * taper_top],
+            normal: [c, 0.0, s],
+            uv: [u, 1.0],
+            color: [1.0; 4],
+        });
     }
     for i in 0..segs {
         let b = i * 2;
@@ -831,7 +990,12 @@ fn make_torus(name: &str, major: f32, minor: f32, maj_s: u32, min_s: u32) -> Mes
             let v = j as f32 / min_s as f32;
             let b = v * std::f32::consts::TAU;
             let n = Vec3::new(a.cos() * b.cos(), b.sin(), a.sin() * b.cos());
-            verts.push(Vertex { position: (center + n * minor).to_array(), normal: n.to_array(), uv: [u, v], color: [1.0; 4] });
+            verts.push(Vertex {
+                position: (center + n * minor).to_array(),
+                normal: n.to_array(),
+                uv: [u, v],
+                color: [1.0; 4],
+            });
         }
     }
     let stride = min_s + 1;
@@ -917,11 +1081,36 @@ fn build_procedural_vfx_mesh(inst: &ActiveEffectInstance) -> MeshData {
         for seg in segs {
             let base = verts.len() as u32;
             let side = Vec3::new(0.0, seg.thickness.max(0.06) * sc, 0.0);
-            let col = [inst.primary_color[0], inst.primary_color[1], inst.primary_color[2], 1.0];
-            verts.push(Vertex { position: (seg.start - side).to_array(), normal: [0.0, 1.0, 0.0], uv: [0.0, 0.0], color: col });
-            verts.push(Vertex { position: (seg.start + side).to_array(), normal: [0.0, 1.0, 0.0], uv: [0.0, 1.0], color: col });
-            verts.push(Vertex { position: (seg.end + side).to_array(), normal: [0.0, 1.0, 0.0], uv: [1.0, 1.0], color: col });
-            verts.push(Vertex { position: (seg.end - side).to_array(), normal: [0.0, 1.0, 0.0], uv: [1.0, 0.0], color: col });
+            let col = [
+                inst.primary_color[0],
+                inst.primary_color[1],
+                inst.primary_color[2],
+                1.0,
+            ];
+            verts.push(Vertex {
+                position: (seg.start - side).to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [0.0, 0.0],
+                color: col,
+            });
+            verts.push(Vertex {
+                position: (seg.start + side).to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [0.0, 1.0],
+                color: col,
+            });
+            verts.push(Vertex {
+                position: (seg.end + side).to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [1.0, 1.0],
+                color: col,
+            });
+            verts.push(Vertex {
+                position: (seg.end - side).to_array(),
+                normal: [0.0, 1.0, 0.0],
+                uv: [1.0, 0.0],
+                color: col,
+            });
             inds.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
         if !verts.is_empty() {
@@ -1037,7 +1226,9 @@ struct DragonFxDemoApp {
 const TEMPORAL_CAPTURE_DT: f32 = 1.0 / 60.0;
 
 fn temporal_sample_frames(duration_s: f32) -> Vec<u32> {
-    let last = ((duration_s / TEMPORAL_CAPTURE_DT).ceil() as u32).saturating_sub(1).max(1);
+    let last = ((duration_s / TEMPORAL_CAPTURE_DT).ceil() as u32)
+        .saturating_sub(1)
+        .max(1);
     let mut frames = vec![1, last.div_ceil(3), (last * 2).div_ceil(3), last];
     frames.dedup();
     frames
@@ -1116,7 +1307,8 @@ impl DragonFxDemoApp {
             last_frame_ms: 16.6,
             last_cpu_ms: 1.0,
             gpu_name: String::new(),
-            status_toast: "DragonFX Showcase 3D pronto — seleziona qualsiasi effetto da DragonVault!".into(),
+            status_toast:
+                "DragonFX Showcase 3D pronto — seleziona qualsiasi effetto da DragonVault!".into(),
             frame_counter: 0,
             capture_dir,
             capture_catalog,
@@ -1132,10 +1324,18 @@ impl DragonFxDemoApp {
         ppp: f32,
     ) -> anyhow::Result<()> {
         let is_visual = |record: &&ContentMetadata| {
-            matches!(record.content_type.as_str(), "vfx" | "skill" | "vfx_material")
+            matches!(
+                record.content_type.as_str(),
+                "vfx" | "skill" | "vfx_material"
+            )
         };
         let mut records: Vec<ContentMetadata> = if targets.is_empty() {
-            self.vault.all_records().iter().filter(is_visual).cloned().collect()
+            self.vault
+                .all_records()
+                .iter()
+                .filter(is_visual)
+                .cloned()
+                .collect()
         } else {
             targets
                 .iter()
@@ -1170,7 +1370,10 @@ impl DragonFxDemoApp {
         for meta in records {
             anyhow::ensure!(
                 !meta.id.is_empty()
-                    && meta.id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_')),
+                    && meta
+                        .id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_')),
                 "Asset identifier cannot be used in a capture filename: '{}'",
                 meta.id,
             );
@@ -1185,11 +1388,19 @@ impl DragonFxDemoApp {
             self.spawn_vault_asset(&meta, Vec3::ZERO);
             let mut phase = 1;
             loop {
-                let effect_id = self.active_effects.first()
-                    .ok_or_else(|| anyhow::anyhow!("{} phase {phase} did not spawn a layer", meta.id))?
-                    .asset_id.clone();
+                let effect_id = self
+                    .active_effects
+                    .first()
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("{} phase {phase} did not spawn a layer", meta.id)
+                    })?
+                    .asset_id
+                    .clone();
                 let duration_s = self.skill_phase_remaining().unwrap_or_else(|| {
-                    self.active_effects.iter().map(|layer| layer.duration_s).fold(0.0, f32::max)
+                    self.active_effects
+                        .iter()
+                        .map(|layer| layer.duration_s)
+                        .fold(0.0, f32::max)
                 });
                 anyhow::ensure!(
                     duration_s.is_finite() && duration_s > 0.0,
@@ -1211,7 +1422,13 @@ impl DragonFxDemoApp {
                     renderer.elapsed_time = elapsed_s;
                     renderer.request_screenshot_png(&self.ctx, &dir.join(&file))?;
                     renderer.render_frame(
-                        &self.ctx, &self.camera, None, Some(&mesh), &[], ppp, 0.0,
+                        &self.ctx,
+                        &self.camera,
+                        None,
+                        Some(&mesh),
+                        &[],
+                        ppp,
+                        0.0,
                     )?;
                     samples.push(TemporalSample {
                         asset_id: meta.id.clone(),
@@ -1221,7 +1438,11 @@ impl DragonFxDemoApp {
                         frame,
                         elapsed_s,
                         layer_count: self.active_effects.len(),
-                        particle_count: self.active_effects.iter().map(|layer| layer.particles.len()).sum(),
+                        particle_count: self
+                            .active_effects
+                            .iter()
+                            .map(|layer| layer.particles.len())
+                            .sum(),
                         particle_mesh_vertices: mesh.vertices.len(),
                         file,
                     });
@@ -1240,10 +1461,13 @@ impl DragonFxDemoApp {
 
         // Renderer teardown waits for the remaining frame-owned screenshot readbacks.
         drop(self.renderer.take());
-        for file in std::iter::once(reference_file).chain(samples.iter().map(|sample| sample.file.as_str())) {
+        for file in
+            std::iter::once(reference_file).chain(samples.iter().map(|sample| sample.file.as_str()))
+        {
             let path = dir.join(file);
-            image::image_dimensions(&path)
-                .map_err(|error| anyhow::anyhow!("Invalid screenshot {}: {error}", path.display()))?;
+            image::image_dimensions(&path).map_err(|error| {
+                anyhow::anyhow!("Invalid screenshot {}: {error}", path.display())
+            })?;
         }
         let index = serde_json::json!({
             "schema_version": 1,
@@ -1254,7 +1478,10 @@ impl DragonFxDemoApp {
             "gpu": self.gpu_name,
             "samples": samples,
         });
-        std::fs::write(dir.join("temporal-capture.json"), serde_json::to_vec_pretty(&index)?)?;
+        std::fs::write(
+            dir.join("temporal-capture.json"),
+            serde_json::to_vec_pretty(&index)?,
+        )?;
         Ok(())
     }
 
@@ -1296,7 +1523,8 @@ impl DragonFxDemoApp {
         // 8 perimeter arena pillars for spatial depth & dynamic light reflections
         for i in 0..8 {
             let ang = (i as f32 / 8.0) * std::f32::consts::TAU;
-            let mut pil = Entity::new(format!("ArenaPillar_{}", i)).with_mesh("cube", "demo_pillar");
+            let mut pil =
+                Entity::new(format!("ArenaPillar_{}", i)).with_mesh("cube", "demo_pillar");
             pil.transform = Transform {
                 position: Vec3::new(ang.cos() * 11.5, 2.5, ang.sin() * 11.5),
                 rotation: Quat::from_rotation_y(-ang),
@@ -1431,13 +1659,24 @@ impl DragonFxDemoApp {
             let Some(id) = phase.get("vfx_asset_id").and_then(|value| value.as_str()) else {
                 continue;
             };
-            if let Some(effect) = self.vault.get(id).filter(|effect| effect.content_type == "vfx") {
-                let duration = phase.get("duration_s").and_then(|value| value.as_f64()).unwrap_or(0.5);
-                let hits_target = phase.get("hitbox_radius_m").and_then(|value| value.as_f64())
+            if let Some(effect) = self
+                .vault
+                .get(id)
+                .filter(|effect| effect.content_type == "vfx")
+            {
+                let duration = phase
+                    .get("duration_s")
+                    .and_then(|value| value.as_f64())
+                    .unwrap_or(0.5);
+                let hits_target = phase
+                    .get("hitbox_radius_m")
+                    .and_then(|value| value.as_f64())
                     .is_some_and(|radius| radius > 0.0);
                 queued.push_back((effect.clone(), duration.max(0.016) as f32, hits_target));
             } else {
-                self.ctx.logger.warn("DragonFX", format!("{}: effetto mancante {id}", meta.id));
+                self.ctx
+                    .logger
+                    .warn("DragonFX", format!("{}: effetto mancante {id}", meta.id));
             }
         }
         self.skill_previews.push(SkillPreview {
@@ -1473,8 +1712,13 @@ impl DragonFxDemoApp {
     fn advance_skill(&mut self, preview: &mut SkillPreview) -> bool {
         let preserve_controls = preview.effect.is_some() && self.edit_preview_id != preview.effect;
         let controls = (
-            self.edit_preview_id, self.edit_primary, self.edit_secondary, self.edit_intensity,
-            self.edit_scale, self.edit_speed, self.edit_duration,
+            self.edit_preview_id,
+            self.edit_primary,
+            self.edit_secondary,
+            self.edit_intensity,
+            self.edit_scale,
+            self.edit_speed,
+            self.edit_duration,
         );
         if let Some(id) = preview.effect.take() {
             self.remove_effect_preview(id);
@@ -1487,8 +1731,13 @@ impl DragonFxDemoApp {
         self.selected_asset_id = selection;
         if preserve_controls {
             (
-                self.edit_preview_id, self.edit_primary, self.edit_secondary, self.edit_intensity,
-                self.edit_scale, self.edit_speed, self.edit_duration,
+                self.edit_preview_id,
+                self.edit_primary,
+                self.edit_secondary,
+                self.edit_intensity,
+                self.edit_scale,
+                self.edit_speed,
+                self.edit_duration,
             ) = controls;
         }
         preview.remaining += duration;
@@ -1567,7 +1816,11 @@ impl DragonFxDemoApp {
             self.status_toast = format!("Effetto senza layer: {}", meta.id);
             return None;
         };
-        let existing_layers = if self.multi_effect_mode { self.active_effects.len() } else { 0 };
+        let existing_layers = if self.multi_effect_mode {
+            self.active_effects.len()
+        } else {
+            0
+        };
         if layer_count > MAX_PREVIEW_LAYERS - existing_layers {
             self.status_toast = format!("Limite anteprima: {MAX_PREVIEW_LAYERS} layer");
             return None;
@@ -1579,16 +1832,26 @@ impl DragonFxDemoApp {
         let preview_id = self.next_preview_id;
         self.next_preview_id += 1;
         let (family_primary, family_secondary) = palette_for_family(&meta.subcategory, &meta.id);
-        let asset_color = preview_color(&payload["base_color"])
-            .or_else(|| payload.pointer("/exposed_parameters/PrimaryColor/default").and_then(preview_color));
+        let asset_color = preview_color(&payload["base_color"]).or_else(|| {
+            payload
+                .pointer("/exposed_parameters/PrimaryColor/default")
+                .and_then(preview_color)
+        });
         self.edit_primary = asset_color.unwrap_or(family_primary);
-        self.edit_secondary = payload.pointer("/exposed_parameters/SecondaryColor/default")
+        self.edit_secondary = payload
+            .pointer("/exposed_parameters/SecondaryColor/default")
             .and_then(preview_color)
             .unwrap_or(family_secondary);
-        self.edit_intensity = payload["hdr_intensity"].as_f64()
-            .or_else(|| payload.pointer("/exposed_parameters/Intensity/default")?.as_f64())
+        self.edit_intensity = payload["hdr_intensity"]
+            .as_f64()
+            .or_else(|| {
+                payload
+                    .pointer("/exposed_parameters/Intensity/default")?
+                    .as_f64()
+            })
             .unwrap_or(5.5) as f32;
-        self.edit_duration = payload["duration_s"].as_f64()
+        self.edit_duration = payload["duration_s"]
+            .as_f64()
             .or_else(|| payload["timeline_phases"].as_array()?.last()?["end_s"].as_f64())
             .unwrap_or(3.5)
             .clamp(0.5, 12.0) as f32;
@@ -1601,19 +1864,31 @@ impl DragonFxDemoApp {
         let first = layers.and_then(|items| items.first());
         for index in 0..layer_count {
             let layer = layers.and_then(|items| items.get(index));
-            let renderer = layer.and_then(|value| value["renderer"].as_str()).unwrap_or("Billboard");
-            let shape = layer.and_then(|value| value["shape"].as_str()).unwrap_or("Sphere");
+            let renderer = layer
+                .and_then(|value| value["renderer"].as_str())
+                .unwrap_or("Billboard");
+            let shape = layer
+                .and_then(|value| value["shape"].as_str())
+                .unwrap_or("Sphere");
             let layer_material = layer
                 .and_then(|value| value["material_ref"].as_str())
                 .and_then(|id| self.vault.get(id))
                 .and_then(Self::read_vault_payload);
-            let material = if is_material { Some(&payload) } else { layer_material.as_ref() };
-            let primary_color = material.and_then(|value| preview_color(&value["base_color"]))
+            let material = if is_material {
+                Some(&payload)
+            } else {
+                layer_material.as_ref()
+            };
+            let primary_color = material
+                .and_then(|value| preview_color(&value["base_color"]))
                 .or(asset_color)
                 .unwrap_or(family_primary);
-            let intensity = material.and_then(|value| value["hdr_intensity"].as_f64())
+            let intensity = material
+                .and_then(|value| value["hdr_intensity"].as_f64())
                 .map_or(self.edit_intensity, |value| value as f32);
-            let title = layer.and_then(|value| value["name"].as_str()).unwrap_or(&meta.title);
+            let title = layer
+                .and_then(|value| value["name"].as_str())
+                .unwrap_or(&meta.title);
             if index == 0 {
                 self.edit_primary = primary_color;
                 self.edit_intensity = intensity;
@@ -1639,10 +1914,19 @@ impl DragonFxDemoApp {
                 elapsed_s: 0.0,
                 looping: true,
                 enabled: true,
-                base_budget: layer.and_then(|value| value["particle_budget"].as_u64()).unwrap_or(0).min(1_000_000) as usize,
+                base_budget: layer
+                    .and_then(|value| value["particle_budget"].as_u64())
+                    .unwrap_or(0)
+                    .min(1_000_000) as usize,
                 quality_profiles,
-                light_intensity: dynamic_light["intensity_peak"].as_f64().unwrap_or(0.0).clamp(0.0, 100.0) as f32,
-                light_radius: dynamic_light["radius_m"].as_f64().unwrap_or(14.0).clamp(0.0, 100.0) as f32,
+                light_intensity: dynamic_light["intensity_peak"]
+                    .as_f64()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, 100.0) as f32,
+                light_radius: dynamic_light["radius_m"]
+                    .as_f64()
+                    .unwrap_or(14.0)
+                    .clamp(0.0, 100.0) as f32,
                 particles: Vec::new(),
                 mesh_entity: None,
                 light_entity: None,
@@ -1651,13 +1935,19 @@ impl DragonFxDemoApp {
             };
 
             let show_surface = is_material
-                || (index == 0 && renderer == "Ribbon" && shape == "Helix"
-                    && !matches!(inst.profile, ParticleProfile::Helix(HelixMotion::Tornado | HelixMotion::FireTornado)))
+                || (index == 0
+                    && renderer == "Ribbon"
+                    && shape == "Helix"
+                    && !matches!(
+                        inst.profile,
+                        ParticleProfile::Helix(HelixMotion::Tornado | HelixMotion::FireTornado)
+                    ))
                 || (matches!(renderer, "Beam" | "Tube" | "ProceduralSurface" | "Decal")
                     && !is_weapon_crescent(&inst)
                     && !inst.profile.uses_particle_silhouette());
             if show_surface {
-                let mut vfx_mat = Material::preset(inst.mat_name.clone(), PhysicalSurfaceType::Metal);
+                let mut vfx_mat =
+                    Material::preset(inst.mat_name.clone(), PhysicalSurfaceType::Metal);
                 vfx_mat.base_color = [primary_color[0], primary_color[1], primary_color[2], 0.92];
                 vfx_mat.emissive = primary_color.map(|channel| channel * intensity * 0.55);
                 vfx_mat.roughness = 0.2;
@@ -1666,13 +1956,17 @@ impl DragonFxDemoApp {
                 vfx_mat.shading_model = MaterialShadingModel::Unlit;
                 vfx_mat.blend_mode = match material.and_then(|value| value["blend_mode"].as_str()) {
                     Some("Additive") => MaterialBlendMode::Additive,
-                    Some("Alpha" | "AlphaBlend" | "Premultiplied") => MaterialBlendMode::Translucent,
+                    Some("Alpha" | "AlphaBlend" | "Premultiplied") => {
+                        MaterialBlendMode::Translucent
+                    }
                     Some("Masked") => MaterialBlendMode::Masked,
                     _ => MaterialBlendMode::Opaque,
                 };
                 self.ctx.materials.write().insert(vfx_mat);
-                self.ctx.insert_mesh(inst.mesh_name.clone(), build_procedural_vfx_mesh(&inst));
-                let mut entity = Entity::new(format!("VFX_{title}")).with_mesh(&inst.mesh_name, &inst.mat_name);
+                self.ctx
+                    .insert_mesh(inst.mesh_name.clone(), build_procedural_vfx_mesh(&inst));
+                let mut entity =
+                    Entity::new(format!("VFX_{title}")).with_mesh(&inst.mesh_name, &inst.mat_name);
                 entity.transform.position = inst.mesh_origin();
                 entity.transform.scale = Vec3::splat(inst.scale);
                 inst.mesh_entity = Some(self.ctx.world.write().spawn(entity));
@@ -1704,14 +1998,18 @@ impl DragonFxDemoApp {
 
     fn refresh_preview_quality(&mut self) {
         let index = preview_quality_index(self.quality);
-        let requested: Vec<_> = self.active_effects.iter().map(|inst| {
-            let quality = inst.quality_profiles[index];
-            if inst.visible_at(quality) {
-                ((inst.base_budget as f32 * quality.density) as usize).min(4500)
-            } else {
-                0
-            }
-        }).collect();
+        let requested: Vec<_> = self
+            .active_effects
+            .iter()
+            .map(|inst| {
+                let quality = inst.quality_profiles[index];
+                if inst.visible_at(quality) {
+                    ((inst.base_budget as f32 * quality.density) as usize).min(4500)
+                } else {
+                    0
+                }
+            })
+            .collect();
         let mut remaining_requested = requested.iter().sum::<usize>();
         let mut remaining_budget = remaining_requested.min(MAX_PREVIEW_PARTICLES);
         let mut world = self.ctx.world.write();
@@ -1723,12 +2021,17 @@ impl DragonFxDemoApp {
             if let Some(entity) = inst.light_entity.and_then(|id| world.get_mut(id)) {
                 entity.active = inst.visible_at(quality) && quality.lights;
             }
-            let count = if remaining_requested == 0 { 0 } else { requested * remaining_budget / remaining_requested };
+            let count = if remaining_requested == 0 {
+                0
+            } else {
+                requested * remaining_budget / remaining_requested
+            };
             remaining_requested -= requested;
             remaining_budget -= count;
             inst.particles.truncate(count);
             for particle_index in inst.particles.len()..count {
-                inst.particles.push(Self::make_preview_particle(inst, particle_index));
+                inst.particles
+                    .push(Self::make_preview_particle(inst, particle_index));
             }
         }
     }
@@ -1742,7 +2045,9 @@ impl DragonFxDemoApp {
         let radius = s1.sqrt() * 1.3;
         let sample_phase = inst.profile.sample_phase(s0, 0.0);
         let local = particle_in_effect(inst.profile, &inst.asset_id, seed, sample_phase)
-            .unwrap_or_else(|| Vec3::new(angle.cos() * radius, (s2 - 0.3) * 1.6, angle.sin() * radius));
+            .unwrap_or_else(|| {
+                Vec3::new(angle.cos() * radius, (s2 - 0.3) * 1.6, angle.sin() * radius)
+            });
         LiveParticle {
             pos: inst.origin + local * inst.scale,
             vel: Vec3::new(angle.cos() * 1.8, 1.4 + s2 * 2.8, angle.sin() * 1.8),
@@ -1791,15 +2096,32 @@ impl DragonFxDemoApp {
         }
 
         if self.mode == DemoMode::FreeShowcase {
-            let fwd = Vec3::new(-self.orbit_yaw.sin(), 0.0, -self.orbit_yaw.cos()).normalize_or_zero();
+            let fwd =
+                Vec3::new(-self.orbit_yaw.sin(), 0.0, -self.orbit_yaw.cos()).normalize_or_zero();
             let right = fwd.cross(Vec3::Y).normalize_or_zero();
-            let spd = if self.keys_held.contains(&KeyCode::ShiftLeft) { 11.0 } else { 5.5 } * dt;
-            if self.keys_held.contains(&KeyCode::KeyW) { self.orbit_center += fwd * spd; }
-            if self.keys_held.contains(&KeyCode::KeyS) { self.orbit_center -= fwd * spd; }
-            if self.keys_held.contains(&KeyCode::KeyD) { self.orbit_center += right * spd; }
-            if self.keys_held.contains(&KeyCode::KeyA) { self.orbit_center -= right * spd; }
-            if self.keys_held.contains(&KeyCode::KeyE) { self.orbit_center.y += spd; }
-            if self.keys_held.contains(&KeyCode::KeyQ) { self.orbit_center.y = (self.orbit_center.y - spd).max(0.5); }
+            let spd = if self.keys_held.contains(&KeyCode::ShiftLeft) {
+                11.0
+            } else {
+                5.5
+            } * dt;
+            if self.keys_held.contains(&KeyCode::KeyW) {
+                self.orbit_center += fwd * spd;
+            }
+            if self.keys_held.contains(&KeyCode::KeyS) {
+                self.orbit_center -= fwd * spd;
+            }
+            if self.keys_held.contains(&KeyCode::KeyD) {
+                self.orbit_center += right * spd;
+            }
+            if self.keys_held.contains(&KeyCode::KeyA) {
+                self.orbit_center -= right * spd;
+            }
+            if self.keys_held.contains(&KeyCode::KeyE) {
+                self.orbit_center.y += spd;
+            }
+            if self.keys_held.contains(&KeyCode::KeyQ) {
+                self.orbit_center.y = (self.orbit_center.y - spd).max(0.5);
+            }
         }
 
         let cp = self.orbit_pitch.clamp(-1.1, 1.35);
@@ -1868,7 +2190,12 @@ impl DragonFxDemoApp {
             }
             if let Some(mat) = self.ctx.materials.write().get_mut(&inst.mat_name) {
                 let pulse = 0.75 + 0.35 * (t * 6.0).sin().abs();
-                mat.base_color = [inst.primary_color[0], inst.primary_color[1], inst.primary_color[2], 0.92];
+                mat.base_color = [
+                    inst.primary_color[0],
+                    inst.primary_color[1],
+                    inst.primary_color[2],
+                    0.92,
+                ];
                 mat.emissive = [
                     inst.primary_color[0] * inst.intensity * 0.65 * pulse,
                     inst.primary_color[1] * inst.intensity * 0.65 * pulse,
@@ -1888,10 +2215,11 @@ impl DragonFxDemoApp {
             // Step live 3D particles with vortex + curl + buoyancy + floor bounce
             for p in &mut inst.particles {
                 p.age += eff_dt;
-                let phase = inst.profile.sample_phase((p.age / p.life).fract(), t / inst.duration_s.max(0.01));
-                if let Some(local) = particle_in_effect(
-                    inst.profile, &inst.asset_id, p.seed, phase
-                ) {
+                let phase = inst
+                    .profile
+                    .sample_phase((p.age / p.life).fract(), t / inst.duration_s.max(0.01));
+                if let Some(local) = particle_in_effect(inst.profile, &inst.asset_id, p.seed, phase)
+                {
                     if p.age >= p.life {
                         p.age %= p.life;
                     }
@@ -1903,7 +2231,11 @@ impl DragonFxDemoApp {
                     continue;
                 }
                 if p.age >= p.life {
-                    let s0 = fast_hash_f32(p.seed.wrapping_mul(747_796_405).wrapping_add((t * 1000.0) as u32));
+                    let s0 = fast_hash_f32(
+                        p.seed
+                            .wrapping_mul(747_796_405)
+                            .wrapping_add((t * 1000.0) as u32),
+                    );
                     let s1 = fast_hash_f32(p.seed.wrapping_mul(2_891_336_453).wrapping_add(19));
                     let s2 = fast_hash_f32(p.seed.wrapping_mul(1_664_525).wrapping_add(53));
                     let ang = s0 * std::f32::consts::TAU;
@@ -1911,7 +2243,12 @@ impl DragonFxDemoApp {
                     p.age = 0.0;
                     p.life = (0.7 + s2 * 1.6) / inst.speed.max(0.2);
                     p.size = 0.055 + s1 * 0.11;
-                    p.pos = inst.origin + Vec3::new(ang.cos() * rad, (s2 - 0.2) * 1.1 * inst.scale, ang.sin() * rad);
+                    p.pos = inst.origin
+                        + Vec3::new(
+                            ang.cos() * rad,
+                            (s2 - 0.2) * 1.1 * inst.scale,
+                            ang.sin() * rad,
+                        );
                     p.vel = Vec3::new(ang.cos() * 1.4, 1.8 + s2 * 2.5, ang.sin() * 1.4);
                 } else {
                     let rel = p.pos - inst.origin;
@@ -1921,7 +2258,8 @@ impl DragonFxDemoApp {
                         (p.pos.x * 2.3 + t * 3.5).cos(),
                         (p.pos.z * 2.9 - t * 4.2).sin(),
                     ) * 1.2;
-                    p.vel = (p.vel + (vortex + turb + Vec3::new(0.0, -1.8, 0.0)) * eff_dt) * (1.0 - 0.4 * eff_dt).max(0.0);
+                    p.vel = (p.vel + (vortex + turb + Vec3::new(0.0, -1.8, 0.0)) * eff_dt)
+                        * (1.0 - 0.4 * eff_dt).max(0.0);
                     p.pos += p.vel * eff_dt;
                     if p.pos.y < 0.05 {
                         p.pos.y = 0.05;
@@ -1970,24 +2308,52 @@ impl DragonFxDemoApp {
                     continue;
                 }
                 let variation = fast_hash_f32(p.seed.wrapping_mul(3_265_489_917));
-                let style = inst.particle_style.effective_style(inst.profile, inst.layer_index, variation);
-                let spread = if style == PreviewParticleStyle::Smoke { 0.65 + 0.62 * u } else { 1.0 - 0.55 * u };
+                let style =
+                    inst.particle_style
+                        .effective_style(inst.profile, inst.layer_index, variation);
+                let spread = if style == PreviewParticleStyle::Smoke {
+                    0.65 + 0.62 * u
+                } else {
+                    1.0 - 0.55 * u
+                };
                 let sz = p.size * inst.scale * inst.profile.particle_size_factor() * spread;
-                let (rx, uy, opacity) = style.quad(sz, variation, cam_right, cam_up, forward, p.vel, inst.renderer_kind == "Ribbon");
-                let normal = [style.shader_mode(), variation, fast_hash_f32(p.seed.wrapping_add(127))];
+                let (rx, uy, opacity) = style.quad(
+                    sz,
+                    variation,
+                    cam_right,
+                    cam_up,
+                    forward,
+                    p.vel,
+                    inst.renderer_kind == "Ribbon",
+                );
+                let normal = [
+                    style.shader_mode(),
+                    variation,
+                    fast_hash_f32(p.seed.wrapping_add(127)),
+                ];
                 let primary = Vec3::from_array(inst.primary_color);
                 let secondary = Vec3::from_array(inst.secondary_color);
                 let hdr = (inst.intensity * 0.35).clamp(0.6, 3.0);
                 let rgb = match (style, inst.particle_style) {
-                    (PreviewParticleStyle::Smoke, PreviewParticleStyle::Fire) => primary.lerp(Vec3::splat(0.10), 0.89),
+                    (PreviewParticleStyle::Smoke, PreviewParticleStyle::Fire) => {
+                        primary.lerp(Vec3::splat(0.10), 0.89)
+                    }
                     (PreviewParticleStyle::Fire, _) => primary.lerp(secondary, u * 0.23) * hdr,
                     (PreviewParticleStyle::Smoke, _) => primary.lerp(secondary, u * 0.52),
                     _ => primary.lerp(secondary, u) * hdr,
-                }.clamp(Vec3::ZERO, Vec3::ONE);
+                }
+                .clamp(Vec3::ZERO, Vec3::ONE);
                 let col = [rgb.x, rgb.y, rgb.z, (1.0 - u) * opacity * weapon_fade];
                 if inst.renderer_kind == "InstancedMesh" {
                     let base = verts.len() as u32;
-                    for direction in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::Y, Vec3::NEG_Y] {
+                    for direction in [
+                        Vec3::X,
+                        Vec3::Z,
+                        Vec3::NEG_X,
+                        Vec3::NEG_Z,
+                        Vec3::Y,
+                        Vec3::NEG_Y,
+                    ] {
                         verts.push(Vertex {
                             position: (p.pos + direction * sz).to_array(),
                             normal: [0.0, 0.0, normal[2]],
@@ -1997,16 +2363,30 @@ impl DragonFxDemoApp {
                     }
                     for ring in 0..4 {
                         let next = (ring + 1) % 4;
-                        inds.extend_from_slice(&[base + ring, base + next, base + 4, base + next, base + ring, base + 5]);
+                        inds.extend_from_slice(&[
+                            base + ring,
+                            base + next,
+                            base + 4,
+                            base + next,
+                            base + ring,
+                            base + 5,
+                        ]);
                     }
                     continue;
                 }
                 let base = verts.len() as u32;
                 for (offset, uv) in [
-                    (-rx - uy, [0.0, 0.0]), (rx - uy, [1.0, 0.0]),
-                    (rx + uy, [1.0, 1.0]), (-rx + uy, [0.0, 1.0]),
+                    (-rx - uy, [0.0, 0.0]),
+                    (rx - uy, [1.0, 0.0]),
+                    (rx + uy, [1.0, 1.0]),
+                    (-rx + uy, [0.0, 1.0]),
                 ] {
-                    verts.push(Vertex { position: (p.pos + offset).to_array(), normal, uv, color: col });
+                    verts.push(Vertex {
+                        position: (p.pos + offset).to_array(),
+                        normal,
+                        uv,
+                        color: col,
+                    });
                 }
                 inds.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
             }
@@ -2014,7 +2394,12 @@ impl DragonFxDemoApp {
         MeshData::new("dragonfx_live_particles", verts, inds)
     }
 
-    fn build_ui(&mut self, win_w: f32, win_h: f32, ppp: f32) -> (Vec<egui::ClippedPrimitive>, egui::TexturesDelta) {
+    fn build_ui(
+        &mut self,
+        win_w: f32,
+        win_h: f32,
+        ppp: f32,
+    ) -> (Vec<egui::ClippedPrimitive>, egui::TexturesDelta) {
         let raw = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -2211,7 +2596,11 @@ impl DragonFxDemoApp {
         });
 
         if params_changed {
-            for layer in self.active_effects.iter_mut().filter(|layer| Some(layer.preview_id) == self.edit_preview_id) {
+            for layer in self
+                .active_effects
+                .iter_mut()
+                .filter(|layer| Some(layer.preview_id) == self.edit_preview_id)
+            {
                 if self.edit_primary != previous_primary {
                     layer.primary_color = self.edit_primary;
                 }
@@ -2233,7 +2622,11 @@ impl DragonFxDemoApp {
         }
         if let Some(meta) = spawn_req {
             let offset = if self.multi_effect_mode {
-                let k = self.active_effects.iter().filter(|layer| layer.layer_index == 0).count() as f32;
+                let k = self
+                    .active_effects
+                    .iter()
+                    .filter(|layer| layer.layer_index == 0)
+                    .count() as f32;
                 Vec3::new((k * 2.2).sin() * 2.5, 0.0, (k * 1.7).cos() * 2.0)
             } else {
                 Vec3::ZERO
@@ -2254,9 +2647,14 @@ impl DragonFxDemoApp {
             self.status_toast = format!("Qualità impostata su {:?}", self.quality);
         }
         if screenshot_req {
-            let p = PathBuf::from(format!("docs/screenshots/dragonfx_demo_capture_{}.png", self.frame_counter));
+            let p = PathBuf::from(format!(
+                "docs/screenshots/dragonfx_demo_capture_{}.png",
+                self.frame_counter
+            ));
             if let Some(r) = self.renderer.as_mut() {
-                if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
+                if let Some(parent) = p.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
                 let _ = r.request_screenshot_png(&self.ctx, &p);
                 self.status_toast = format!("Screenshot salvato in {}", p.display());
             }
@@ -2283,7 +2681,11 @@ impl ApplicationHandler for DragonFxDemoApp {
             .with_title("RedDragonEngine — DragonFX 3D Interactive Showcase")
             .with_inner_size(LogicalSize::new(1360.0, 780.0))
             .with_visible(visible);
-        let win = Arc::new(event_loop.create_window(attrs).expect("create dragonfx-demo window"));
+        let win = Arc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("create dragonfx-demo window"),
+        );
         let sz = win.inner_size();
         self.window = Some(win.clone());
 
@@ -2296,15 +2698,23 @@ impl ApplicationHandler for DragonFxDemoApp {
             background_fps_cap: 0,
             frames_in_flight: 2,
         };
-        let renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
-            .expect("VulkanRenderer init");
+        let renderer = VulkanRenderer::new_with_pacing(
+            win.as_ref(),
+            sz.width.max(1),
+            sz.height.max(1),
+            pacing,
+        )
+        .expect("VulkanRenderer init");
         self.gpu_name = renderer.gpu_name.clone();
         self.renderer = Some(renderer);
 
         self.build_arena_scene();
 
         // Spawn flagship Hero VFX immediately so the 3D scene is alive on frame 1!
-        if let Some(hero) = self.vault.get("rde.official.hero_vfx.celestial_energy_charge").cloned()
+        if let Some(hero) = self
+            .vault
+            .get("rde.official.hero_vfx.celestial_energy_charge")
+            .cloned()
             .or_else(|| self.vault.all_records().first().cloned())
         {
             self.spawn_vault_asset(&hero, Vec3::ZERO);
@@ -2325,7 +2735,10 @@ impl ApplicationHandler for DragonFxDemoApp {
             let win_h = sz.height.max(1) as f32;
             let dt = 1.0 / 60.0;
             if self.capture_catalog {
-                let mut records: Vec<_> = self.vault.all_records().iter()
+                let mut records: Vec<_> = self
+                    .vault
+                    .all_records()
+                    .iter()
                     .filter(|m| matches!(m.content_type.as_str(), "vfx" | "skill" | "vfx_material"))
                     .cloned()
                     .collect();
@@ -2344,10 +2757,22 @@ impl ApplicationHandler for DragonFxDemoApp {
                         let niagara_mesh = self.build_live_particle_mesh();
                         let (prims, tex_delta) = self.build_ui(win_w, win_h, ppp);
                         let renderer = self.renderer.as_mut().expect("catalog capture renderer");
-                        renderer.request_screenshot_png(&self.ctx, &dir.join(filename))
+                        renderer
+                            .request_screenshot_png(&self.ctx, &dir.join(filename))
                             .expect("request catalog screenshot");
-                        renderer.update_egui_textures(&tex_delta).expect("upload catalog UI textures");
-                        renderer.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt)
+                        renderer
+                            .update_egui_textures(&tex_delta)
+                            .expect("upload catalog UI textures");
+                        renderer
+                            .render_frame(
+                                &self.ctx,
+                                &self.camera,
+                                None,
+                                Some(&niagara_mesh),
+                                &prims,
+                                ppp,
+                                dt,
+                            )
                             .expect("render catalog screenshot");
                         if !self.play_next_skill_phase() {
                             break;
@@ -2367,42 +2792,76 @@ impl ApplicationHandler for DragonFxDemoApp {
                 let (prims, tex_delta) = self.build_ui(win_w, win_h, ppp);
                 if f == 12 {
                     if let Some(r) = self.renderer.as_mut() {
-                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_lab.png"));
+                        let _ =
+                            r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_lab.png"));
                     }
                 } else if f == 16 {
                     self.multi_effect_mode = true;
-                    if let Some(m2) = self.vault.get("rde.official.hero_vfx.phantom_crescent_slash").cloned() {
+                    if let Some(m2) = self
+                        .vault
+                        .get("rde.official.hero_vfx.phantom_crescent_slash")
+                        .cloned()
+                    {
                         self.spawn_vault_asset(&m2, Vec3::new(-2.4, 0.2, -1.2));
                     }
-                    if let Some(m3) = self.vault.get("rde.official.hero_vfx.astral_energy_beam").cloned() {
+                    if let Some(m3) = self
+                        .vault
+                        .get("rde.official.hero_vfx.astral_energy_beam")
+                        .cloned()
+                    {
                         self.spawn_vault_asset(&m3, Vec3::new(2.2, 0.3, -1.0));
                     }
                     self.trigger_target_dummy_impact();
                 } else if f == 24 {
                     if let Some(r) = self.renderer.as_mut() {
-                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_multi_combat.png"));
+                        let _ = r.request_screenshot_png(
+                            &self.ctx,
+                            &dir.join("dragonfx_demo_multi_combat.png"),
+                        );
                     }
                 } else if f == 27 {
                     self.multi_effect_mode = false;
-                    if let Some(vortex) = self.vault.get("rde.official.hero_vfx.water_vortex_hero").cloned() {
+                    if let Some(vortex) = self
+                        .vault
+                        .get("rde.official.hero_vfx.water_vortex_hero")
+                        .cloned()
+                    {
                         self.spawn_vault_asset(&vortex, Vec3::ZERO);
                     }
                 } else if f == 36 {
                     if let Some(r) = self.renderer.as_mut() {
-                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_vortex.png"));
+                        let _ = r.request_screenshot_png(
+                            &self.ctx,
+                            &dir.join("dragonfx_demo_vortex.png"),
+                        );
                     }
                 } else if f == 39 {
-                    if let Some(slash) = self.vault.get("rde.official.hero_vfx.phantom_crescent_slash").cloned() {
+                    if let Some(slash) = self
+                        .vault
+                        .get("rde.official.hero_vfx.phantom_crescent_slash")
+                        .cloned()
+                    {
                         self.spawn_vault_asset(&slash, Vec3::ZERO);
                     }
                 } else if f == 48 {
                     if let Some(r) = self.renderer.as_mut() {
-                        let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_slash.png"));
+                        let _ = r.request_screenshot_png(
+                            &self.ctx,
+                            &dir.join("dragonfx_demo_slash.png"),
+                        );
                     }
                 }
                 if let Some(r) = self.renderer.as_mut() {
                     let _ = r.update_egui_textures(&tex_delta);
-                    let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
+                    let _ = r.render_frame(
+                        &self.ctx,
+                        &self.camera,
+                        None,
+                        Some(&niagara_mesh),
+                        &prims,
+                        ppp,
+                        dt,
+                    );
                 }
             }
             event_loop.exit();
@@ -2420,7 +2879,11 @@ impl ApplicationHandler for DragonFxDemoApp {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                let ppp = self
+                    .window
+                    .as_ref()
+                    .map(|w| w.scale_factor() as f32)
+                    .unwrap_or(1.0);
                 self.egui_events.push(egui::Event::PointerMoved(egui::pos2(
                     position.x as f32 / ppp,
                     position.y as f32 / ppp,
@@ -2447,7 +2910,11 @@ impl ApplicationHandler for DragonFxDemoApp {
                     _ => None,
                 };
                 if let (Some(b), Some((lx, ly))) = (egui_btn, self.last_cursor) {
-                    let ppp = self.window.as_ref().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+                    let ppp = self
+                        .window
+                        .as_ref()
+                        .map(|w| w.scale_factor() as f32)
+                        .unwrap_or(1.0);
                     self.egui_events.push(egui::Event::PointerButton {
                         pos: egui::pos2(lx as f32 / ppp, ly as f32 / ppp),
                         button: b,
@@ -2471,18 +2938,34 @@ impl ApplicationHandler for DragonFxDemoApp {
                     });
                 }
             }
-            WindowEvent::KeyboardInput { event: KeyEvent { physical_key: PhysicalKey::Code(code), state, text, .. }, .. } => {
+            WindowEvent::KeyboardInput {
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state,
+                        text,
+                        ..
+                    },
+                ..
+            } => {
                 let pressed = state == ElementState::Pressed;
                 if pressed {
                     self.keys_held.insert(code);
-                    if code == KeyCode::Escape { event_loop.exit(); }
+                    if code == KeyCode::Escape {
+                        event_loop.exit();
+                    }
                     if code == KeyCode::Space && !self.egui_ctx.wants_keyboard_input() {
                         self.trigger_target_dummy_impact();
                     }
                     if code == KeyCode::F12 {
-                        let p = PathBuf::from(format!("docs/screenshots/dragonfx_demo_capture_{}.png", self.frame_counter));
+                        let p = PathBuf::from(format!(
+                            "docs/screenshots/dragonfx_demo_capture_{}.png",
+                            self.frame_counter
+                        ));
                         if let Some(r) = self.renderer.as_mut() {
-                            if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
+                            if let Some(parent) = p.parent() {
+                                let _ = std::fs::create_dir_all(parent);
+                            }
                             let _ = r.request_screenshot_png(&self.ctx, &p);
                             self.status_toast = format!("Screenshot salvato in {}", p.display());
                         }
@@ -2521,7 +3004,11 @@ impl ApplicationHandler for DragonFxDemoApp {
                     .as_ref()
                     .map(|w| {
                         let s = w.inner_size();
-                        (s.width.max(1) as f32, s.height.max(1) as f32, w.scale_factor() as f32)
+                        (
+                            s.width.max(1) as f32,
+                            s.height.max(1) as f32,
+                            w.scale_factor() as f32,
+                        )
                     })
                     .unwrap_or((1280.0, 720.0, 1.0));
                 let (prims, tex_delta) = self.build_ui(win_w, win_h, ppp);
@@ -2532,20 +3019,34 @@ impl ApplicationHandler for DragonFxDemoApp {
                     let _ = std::fs::create_dir_all(&dir);
                     if self.frame_counter == 12 {
                         if let Some(r) = self.renderer.as_mut() {
-                            let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_lab.png"));
+                            let _ = r.request_screenshot_png(
+                                &self.ctx,
+                                &dir.join("dragonfx_demo_lab.png"),
+                            );
                         }
                     } else if self.frame_counter == 18 {
                         self.multi_effect_mode = true;
-                        if let Some(m2) = self.vault.get("rde.official.hero_vfx.phantom_crescent_slash").cloned() {
+                        if let Some(m2) = self
+                            .vault
+                            .get("rde.official.hero_vfx.phantom_crescent_slash")
+                            .cloned()
+                        {
                             self.spawn_vault_asset(&m2, Vec3::new(-2.4, 0.2, -1.2));
                         }
-                        if let Some(m3) = self.vault.get("rde.official.hero_vfx.astral_energy_beam").cloned() {
+                        if let Some(m3) = self
+                            .vault
+                            .get("rde.official.hero_vfx.astral_energy_beam")
+                            .cloned()
+                        {
                             self.spawn_vault_asset(&m3, Vec3::new(2.2, 0.3, -1.0));
                         }
                         self.trigger_target_dummy_impact();
                     } else if self.frame_counter == 26 {
                         if let Some(r) = self.renderer.as_mut() {
-                            let _ = r.request_screenshot_png(&self.ctx, &dir.join("dragonfx_demo_multi_combat.png"));
+                            let _ = r.request_screenshot_png(
+                                &self.ctx,
+                                &dir.join("dragonfx_demo_multi_combat.png"),
+                            );
                         }
                     } else if self.frame_counter >= 30 {
                         event_loop.exit();
@@ -2555,7 +3056,15 @@ impl ApplicationHandler for DragonFxDemoApp {
 
                 if let Some(r) = self.renderer.as_mut() {
                     let _ = r.update_egui_textures(&tex_delta);
-                    let _ = r.render_frame(&self.ctx, &self.camera, None, Some(&niagara_mesh), &prims, ppp, dt);
+                    let _ = r.render_frame(
+                        &self.ctx,
+                        &self.camera,
+                        None,
+                        Some(&niagara_mesh),
+                        &prims,
+                        ppp,
+                        dt,
+                    );
                 }
                 if let Some(w) = self.window.as_ref() {
                     w.request_redraw();
@@ -2588,26 +3097,47 @@ mod tests {
             app.spawn_visual_asset(&meta, Vec3::ZERO).unwrap();
             app.update_simulation(1.0 / 60.0);
             let mesh = app.build_live_particle_mesh();
-            let modes: std::collections::BTreeSet<_> = mesh.vertices.iter()
+            let modes: std::collections::BTreeSet<_> = mesh
+                .vertices
+                .iter()
                 .map(|vertex| vertex.normal[0] as u8)
                 .collect();
-            assert_eq!(modes.into_iter().collect::<Vec<_>>(), expected_modes, "{id}");
-            assert!(mesh.vertices.iter().all(|vertex| (0.0..1.0).contains(&vertex.normal[2])));
+            assert_eq!(
+                modes.into_iter().collect::<Vec<_>>(),
+                expected_modes,
+                "{id}"
+            );
+            assert!(mesh
+                .vertices
+                .iter()
+                .all(|vertex| (0.0..1.0).contains(&vertex.normal[2])));
         }
     }
 
     #[test]
     fn preview_allocates_all_authored_layers_and_reacts_to_quality() {
         let mut app = DragonFxDemoApp::new(None, false);
-        let meta = app.vault.get("rde.official.hero_vfx.solar_plasma_orb").unwrap().clone();
+        let meta = app
+            .vault
+            .get("rde.official.hero_vfx.solar_plasma_orb")
+            .unwrap()
+            .clone();
         let preview_id = app.spawn_visual_asset(&meta, Vec3::ZERO).unwrap();
-        let populations = |app: &DragonFxDemoApp| app.active_effects.iter()
-            .map(|layer| layer.particles.len()).collect::<Vec<_>>();
+        let populations = |app: &DragonFxDemoApp| {
+            app.active_effects
+                .iter()
+                .map(|layer| layer.particles.len())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(populations(&app), [3000, 600, 1000]);
-        let material = app.vault.get("rde.official.vfx_material.plasma_core").unwrap();
+        let material = app
+            .vault
+            .get("rde.official.vfx_material.plasma_core")
+            .unwrap();
         let payload = DragonFxDemoApp::read_vault_payload(material).unwrap();
         assert!(app.active_effects.iter().all(|layer| {
-            layer.preview_id == preview_id && Some(layer.primary_color) == preview_color(&payload["base_color"])
+            layer.preview_id == preview_id
+                && Some(layer.primary_color) == preview_color(&payload["base_color"])
         }));
         let light = app.active_effects[0].light_entity.unwrap();
         assert!(app.ctx.world.read().get(light).unwrap().active);
@@ -2629,7 +3159,11 @@ mod tests {
     #[test]
     fn preview_removes_dynamic_assets_and_caps_aggregate_particles() {
         let mut app = DragonFxDemoApp::new(None, false);
-        let beam = app.vault.get("rde.official.hero_vfx.astral_energy_beam").unwrap().clone();
+        let beam = app
+            .vault
+            .get("rde.official.hero_vfx.astral_energy_beam")
+            .unwrap()
+            .clone();
         let preview_id = app.spawn_visual_asset(&beam, Vec3::ZERO).unwrap();
         let mesh = app.active_effects[0].mesh_name.clone();
         let material = app.active_effects[0].mat_name.clone();
@@ -2641,7 +3175,13 @@ mod tests {
         for _ in 0..10 {
             app.spawn_visual_asset(&beam, Vec3::ZERO).unwrap();
         }
-        assert_eq!(app.active_effects.iter().map(|layer| layer.particles.len()).sum::<usize>(), MAX_PREVIEW_PARTICLES);
+        assert_eq!(
+            app.active_effects
+                .iter()
+                .map(|layer| layer.particles.len())
+                .sum::<usize>(),
+            MAX_PREVIEW_PARTICLES
+        );
 
         app.remove_effect_preview(preview_id);
         assert!(!app.ctx.contains_mesh(&mesh));
@@ -2652,9 +3192,16 @@ mod tests {
     #[test]
     fn multi_slash_emits_staggered_translucent_ribbons_without_static_mesh() {
         let mut app = DragonFxDemoApp::new(None, false);
-        let effect = app.vault.get("rde.official.vfx.multi_slash").unwrap().clone();
+        let effect = app
+            .vault
+            .get("rde.official.vfx.multi_slash")
+            .unwrap()
+            .clone();
         app.spawn_visual_asset(&effect, Vec3::ZERO).unwrap();
-        assert!(app.active_effects.iter().all(|layer| layer.mesh_entity.is_none()));
+        assert!(app
+            .active_effects
+            .iter()
+            .all(|layer| layer.mesh_entity.is_none()));
         let layer = &mut app.active_effects[0];
         let sample = |layer: &mut ActiveEffectInstance, phase| {
             layer.elapsed_s = phase * layer.duration_s;
@@ -2662,7 +3209,8 @@ mod tests {
             let mut indices = Vec::new();
             append_weapon_ribbons(layer, Vec3::NEG_Z, &mut verts, &mut indices);
             assert!(verts.iter().all(|v| {
-                v.normal[0] == 2.0 && Vec3::from_array(v.position).is_finite()
+                v.normal[0] == 2.0
+                    && Vec3::from_array(v.position).is_finite()
                     && (0.0..1.0).contains(&v.color[3])
             }));
             verts
@@ -2680,7 +3228,10 @@ mod tests {
     #[test]
     fn official_vfx_build_live_preview_geometry_for_every_asset() {
         let mut app = DragonFxDemoApp::new(None, false);
-        let effects: Vec<_> = app.vault.all_records().iter()
+        let effects: Vec<_> = app
+            .vault
+            .all_records()
+            .iter()
             .filter(|meta| meta.content_type == "vfx")
             .cloned()
             .collect();
@@ -2690,12 +3241,18 @@ mod tests {
             let expected_layers = payload["layers"].as_array().unwrap().len();
             let preview = app.spawn_visual_asset(&meta, Vec3::ZERO).unwrap();
             assert_eq!(app.active_effects.len(), expected_layers, "{}", meta.id);
-            assert!(app.active_effects.iter().all(|layer| layer.preview_id == preview));
+            assert!(app
+                .active_effects
+                .iter()
+                .all(|layer| layer.preview_id == preview));
 
             app.update_simulation(1.0 / 60.0);
             let mesh = app.build_live_particle_mesh();
             assert!(!mesh.indices.is_empty(), "{}", meta.id);
-            assert!(mesh.vertices.iter().all(|vertex| Vec3::from_array(vertex.position).is_finite()));
+            assert!(mesh
+                .vertices
+                .iter()
+                .all(|vertex| Vec3::from_array(vertex.position).is_finite()));
         }
     }
 
@@ -2710,8 +3267,16 @@ mod tests {
     fn simultaneous_skills_finish_without_replacing_another_selected_effect() {
         let mut app = DragonFxDemoApp::new(None, false);
         app.multi_effect_mode = true;
-        let charged = app.vault.get("rde.official.skill.charged_energy_attack").unwrap().clone();
-        let burst = app.vault.get("rde.official.skill.arcane_explosion_skill").unwrap().clone();
+        let charged = app
+            .vault
+            .get("rde.official.skill.charged_energy_attack")
+            .unwrap()
+            .clone();
+        let burst = app
+            .vault
+            .get("rde.official.skill.arcane_explosion_skill")
+            .unwrap()
+            .clone();
         let retained = app.vault.get("rde.official.vfx.ice_trail").unwrap().clone();
         app.spawn_vault_asset(&charged, Vec3::X);
         app.spawn_vault_asset(&burst, Vec3::Y);
@@ -2729,7 +3294,10 @@ mod tests {
         app.update_simulation(1.01);
         assert!(app.skill_previews.is_empty());
         assert!(!app.active_effects.is_empty());
-        assert!(app.active_effects.iter().all(|effect| effect.asset_id == retained.id));
+        assert!(app
+            .active_effects
+            .iter()
+            .all(|effect| effect.asset_id == retained.id));
         assert_eq!(app.selected_asset_id.as_deref(), Some(retained.id.as_str()));
     }
 
@@ -2741,8 +3309,12 @@ mod tests {
         for meta in vault.all_records() {
             match meta.content_type.as_str() {
                 "vfx" => {
-                    let payload = DragonFxDemoApp::read_vault_payload(meta)
-                        .unwrap_or_else(|| panic!("missing vfx payload for {} ({:?})", meta.id, meta.payload_path));
+                    let payload = DragonFxDemoApp::read_vault_payload(meta).unwrap_or_else(|| {
+                        panic!(
+                            "missing vfx payload for {} ({:?})",
+                            meta.id, meta.payload_path
+                        )
+                    });
                     counts[0] += 1;
                     let layers = payload["layers"].as_array().unwrap();
                     assert!(!layers.is_empty(), "{}", meta.id);
@@ -2754,14 +3326,24 @@ mod tests {
                         for module in layer["modules"].as_array().unwrap() {
                             let id = module.as_str().unwrap();
                             assert_eq!(vault.get(id).unwrap().content_type, "vfx_module");
-                            assert!(meta.dependencies.iter().any(|dependency| dependency.asset_id == id && !dependency.optional),
-                                "{} omits required module {id}", meta.id);
+                            assert!(
+                                meta.dependencies
+                                    .iter()
+                                    .any(|dependency| dependency.asset_id == id
+                                        && !dependency.optional),
+                                "{} omits required module {id}",
+                                meta.id
+                            );
                         }
                     }
                 }
                 "skill" => {
-                    let payload = DragonFxDemoApp::read_vault_payload(meta)
-                        .unwrap_or_else(|| panic!("missing skill payload for {} ({:?})", meta.id, meta.payload_path));
+                    let payload = DragonFxDemoApp::read_vault_payload(meta).unwrap_or_else(|| {
+                        panic!(
+                            "missing skill payload for {} ({:?})",
+                            meta.id, meta.payload_path
+                        )
+                    });
                     counts[1] += 1;
                     let phases = payload["phases"].as_array().unwrap();
                     assert!(!phases.is_empty(), "{}", meta.id);
@@ -2773,13 +3355,21 @@ mod tests {
                     }
                 }
                 "vfx_material" => {
-                    let _ = DragonFxDemoApp::read_vault_payload(meta)
-                        .unwrap_or_else(|| panic!("missing vfx_material payload for {} ({:?})", meta.id, meta.payload_path));
+                    let _ = DragonFxDemoApp::read_vault_payload(meta).unwrap_or_else(|| {
+                        panic!(
+                            "missing vfx_material payload for {} ({:?})",
+                            meta.id, meta.payload_path
+                        )
+                    });
                     counts[2] += 1;
                 }
                 "vfx_module" => {
-                    let _ = DragonFxDemoApp::read_vault_payload(meta)
-                        .unwrap_or_else(|| panic!("missing vfx_module payload for {} ({:?})", meta.id, meta.payload_path));
+                    let _ = DragonFxDemoApp::read_vault_payload(meta).unwrap_or_else(|| {
+                        panic!(
+                            "missing vfx_module payload for {} ({:?})",
+                            meta.id, meta.payload_path
+                        )
+                    });
                     counts[3] += 1;
                 }
                 _ => {}
@@ -2793,14 +3383,21 @@ mod tests {
     fn teleport_layers_follow_opposite_transition_directions() {
         let entry: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../content/official/vfx/teleport_in.vfx.json"
-        )).unwrap();
+        ))
+        .unwrap();
         let exit: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../content/official/vfx/teleport_out.vfx.json"
-        )).unwrap();
+        ))
+        .unwrap();
         for layer_index in 0..2 {
             let profile = |payload: &serde_json::Value| {
                 let layers = payload["layers"].as_array().unwrap();
-                ParticleProfile::for_asset_layer("Billboard", "Cylinder", layers.get(layer_index), layers.first())
+                ParticleProfile::for_asset_layer(
+                    "Billboard",
+                    "Cylinder",
+                    layers.get(layer_index),
+                    layers.first(),
+                )
             };
             let inward = profile(&entry);
             let outward = profile(&exit);
@@ -2833,8 +3430,10 @@ mod tests {
             let payload: serde_json::Value = serde_json::from_str(input).unwrap();
             let layers = payload["layers"].as_array().unwrap();
             let shape = layers[0]["shape"].as_str().unwrap();
-            let main = ParticleProfile::for_asset_layer("Ribbon", shape, layers.first(), layers.first());
-            let secondary = ParticleProfile::for_asset_layer("Billboard", shape, layers.get(1), layers.first());
+            let main =
+                ParticleProfile::for_asset_layer("Ribbon", shape, layers.first(), layers.first());
+            let secondary =
+                ParticleProfile::for_asset_layer("Billboard", shape, layers.get(1), layers.first());
             assert!(main.uses_particle_silhouette());
             let position = |profile: ParticleProfile| profile.local_position(51, 0.46).unwrap();
             assert_eq!(position(main), position(secondary));
@@ -2842,7 +3441,10 @@ mod tests {
         });
         for (index, position) in positions.iter().enumerate() {
             for other in &positions[..index] {
-                assert!(position.distance(*other) > 0.10, "{index}: {position:?} {other:?}");
+                assert!(
+                    position.distance(*other) > 0.10,
+                    "{index}: {position:?} {other:?}"
+                );
             }
         }
     }
@@ -2857,17 +3459,29 @@ mod tests {
         }
         for seed in 1..=64 {
             let local = ParticleProfile::Crescent.local_position(seed, 0.3).unwrap();
-            let world = particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.3).unwrap();
-            assert!(world.abs_diff_eq(crescent_rotation(std::f32::consts::FRAC_PI_2) * local, 0.0001));
-            let start = particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.02).unwrap();
-            let finish = particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.92).unwrap();
+            let world =
+                particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.3).unwrap();
+            assert!(world.abs_diff_eq(
+                crescent_rotation(std::f32::consts::FRAC_PI_2) * local,
+                0.0001
+            ));
+            let start = particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.02)
+                .unwrap();
+            let finish =
+                particle_in_effect(ParticleProfile::Crescent, "vertical_slash", seed, 0.92)
+                    .unwrap();
             assert!(start.y - finish.y > 0.5);
         }
     }
 
     #[test]
     fn helix_profiles_generate_finite_distinct_ribbon_silhouettes() {
-        let motions = [HelixMotion::Dragon, HelixMotion::Wind, HelixMotion::Tornado, HelixMotion::Water];
+        let motions = [
+            HelixMotion::Dragon,
+            HelixMotion::Wind,
+            HelixMotion::Tornado,
+            HelixMotion::Water,
+        ];
         let specs = motions.map(HelixMotion::spec);
         assert_eq!(specs.map(|spec| spec.strands), [1, 2, 3, 2]);
         assert!(specs[2].radius(0.9) > specs[2].radius(0.1));
@@ -2875,7 +3489,10 @@ mod tests {
         for (motion, spec) in motions.into_iter().zip(specs) {
             let mesh = make_helix_ribbons("helix-test", motion);
             assert_eq!(mesh.vertices.len(), spec.strands as usize * 81 * 2);
-            assert!(mesh.vertices.iter().all(|v| Vec3::from_array(v.position).is_finite()));
+            assert!(mesh
+                .vertices
+                .iter()
+                .all(|v| Vec3::from_array(v.position).is_finite()));
             let first = Vec3::from_array(mesh.vertices[80].position);
             let second = Vec3::from_array(mesh.vertices[81].position);
             assert!((first.y - second.y).abs() > 0.1);
@@ -2887,25 +3504,31 @@ mod tests {
         for seed in 1..=200 {
             for phase in [0.0, 0.3, 0.8] {
                 let slash = ParticleProfile::for_layer("ProceduralSurface", "Arc")
-                    .local_position(seed, phase).unwrap();
+                    .local_position(seed, phase)
+                    .unwrap();
                 let angle = slash.z.atan2(slash.x);
                 let taper = ((angle / CRESCENT_ANGLE + 0.5) * std::f32::consts::PI).sin();
                 let radius = Vec3::new(slash.x, 0.0, slash.z).length();
                 assert!(angle.abs() <= CRESCENT_ANGLE * 0.5 + 0.0001);
                 assert!(radius >= CRESCENT_INNER - 0.0001);
-                assert!(radius <= CRESCENT_INNER + (CRESCENT_OUTER - CRESCENT_INNER) * taper + 0.0001);
+                assert!(
+                    radius <= CRESCENT_INNER + (CRESCENT_OUTER - CRESCENT_INNER) * taper + 0.0001
+                );
 
                 let beam = ParticleProfile::for_layer("Beam", "Cylinder")
-                    .local_position(seed, phase).unwrap();
+                    .local_position(seed, phase)
+                    .unwrap();
                 assert!((-9.0..=0.0).contains(&beam.z));
                 assert!(beam.truncate().length() < 0.52);
 
                 let sphere = ParticleProfile::for_layer("ProceduralSurface", "Sphere")
-                    .local_position(seed, phase).unwrap();
+                    .local_position(seed, phase)
+                    .unwrap();
                 assert!((1.05..1.27).contains(&sphere.length()));
 
                 let vortex = ParticleProfile::for_layer("Ribbon", "Helix")
-                    .local_position(seed, phase).unwrap();
+                    .local_position(seed, phase)
+                    .unwrap();
                 let height = (vortex.y + 0.5) / 3.4;
                 let radius = Vec3::new(vortex.x, 0.0, vortex.z).length();
                 assert!((0.0..=1.0).contains(&height));
@@ -2920,14 +3543,20 @@ fn main() -> anyhow::Result<()> {
     let temporal = args.iter().position(|arg| arg == "--capture-temporal");
     if let Some(index) = temporal {
         anyhow::ensure!(
-            index == 1 && args.get(2).is_some_and(|arg| !arg.starts_with("--"))
+            index == 1
+                && args.get(2).is_some_and(|arg| !arg.starts_with("--"))
                 && args[3..].iter().all(|arg| !arg.starts_with("--")),
             "Usage: dragonfx-demo --capture-temporal <empty-output-dir> [asset-id ...]",
         );
     }
     let capture_dir = args
         .windows(2)
-        .find(|w| matches!(w[0].as_str(), "--capture-demo" | "--capture-catalog" | "--capture-temporal"))
+        .find(|w| {
+            matches!(
+                w[0].as_str(),
+                "--capture-demo" | "--capture-catalog" | "--capture-temporal"
+            )
+        })
         .map(|w| PathBuf::from(&w[1]));
 
     let event_loop = EventLoop::new()?;

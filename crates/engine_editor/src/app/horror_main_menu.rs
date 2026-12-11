@@ -37,7 +37,9 @@ pub enum PendingLoadTarget {
 pub enum HorrorMenuAction {
     None,
     /// Loading screen finished: teleport/open target map for a fresh New Game.
-    ExecuteNewGame { target_map: String },
+    ExecuteNewGame {
+        target_map: String,
+    },
     /// Loading screen finished: load exact map, transform, HP, ammo & inventory from slot.
     ExecuteLoadSlot(HorrorSaveSlot),
     /// User chose a slot in Save Mode (Typewriter / `[F5]`): write current state to `slot_index`.
@@ -129,7 +131,8 @@ impl HorrorMainMenuState {
         } else {
             target_map.replace('_', " ").to_uppercase()
         };
-        self.loading_quote = "«La porta si chiude alle tue spalle. Ogni proiettile conta...»".into();
+        self.loading_quote =
+            "«La porta si chiude alle tue spalle. Ogni proiettile conta...»".into();
         self.loading_progress = 0.0;
         self.pending_target = Some(PendingLoadTarget::NewGame { target_map });
         self.screen = HorrorMenuScreen::Loading;
@@ -163,7 +166,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
     let mut bg = Widget::new(
         "RE0_RootBackdrop",
         WidgetKind::Panel { title: None },
-        UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 },
+        UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 720.0,
+        },
     )
     .with_anchor(Anchor::Center)
     .with_z(70);
@@ -175,7 +183,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
     let mut organic = Widget::new(
         "RE0_OrganicBackdrop",
         WidgetKind::Panel { title: None },
-        UiRect { x: 160.0, y: 12.0, width: 960.0, height: 540.0 },
+        UiRect {
+            x: 160.0,
+            y: 12.0,
+            width: 960.0,
+            height: 540.0,
+        },
     )
     .with_anchor(Anchor::TopLeft)
     .with_z(71);
@@ -190,7 +203,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
             font_size: 56.0,
             color: UiColor::rgba(0.94, 0.93, 0.90, 1.0),
         },
-        UiRect { x: 260.0, y: 278.0, width: 640.0, height: 74.0 },
+        UiRect {
+            x: 260.0,
+            y: 278.0,
+            width: 640.0,
+            height: 74.0,
+        },
     )
     .with_anchor(Anchor::TopLeft)
     .with_z(73);
@@ -199,7 +217,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
     let mut emblem = Widget::new(
         "RE0_SlashedEmblem",
         WidgetKind::Panel { title: None },
-        UiRect { x: 860.0, y: 215.0, width: 135.0, height: 195.0 },
+        UiRect {
+            x: 860.0,
+            y: 215.0,
+            width: 135.0,
+            height: 195.0,
+        },
     )
     .with_anchor(Anchor::TopLeft)
     .with_z(73);
@@ -214,7 +237,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
             font_size: 16.0,
             color: UiColor::rgba(0.84, 0.82, 0.78, 0.92),
         },
-        UiRect { x: 380.0, y: 364.0, width: 520.0, height: 28.0 },
+        UiRect {
+            x: 380.0,
+            y: 364.0,
+            width: 520.0,
+            height: 28.0,
+        },
     )
     .with_anchor(Anchor::TopLeft)
     .with_z(73);
@@ -233,7 +261,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
                 label: label.into(),
                 on_click_hook: hook.into(),
             },
-            UiRect { x: 490.0, y, width: 300.0, height: 36.0 },
+            UiRect {
+                x: 490.0,
+                y,
+                width: 300.0,
+                height: 36.0,
+            },
         )
         .with_anchor(Anchor::TopLeft)
         .with_z(74);
@@ -250,7 +283,12 @@ pub fn build_horror_main_menu_widget_blueprint(project_title: &str) -> UiTree {
             font_size: 11.5,
             color: UiColor::rgba(0.66, 0.65, 0.62, 0.85),
         },
-        UiRect { x: 340.0, y: 668.0, width: 600.0, height: 24.0 },
+        UiRect {
+            x: 340.0,
+            y: 668.0,
+            width: 600.0,
+            height: 24.0,
+        },
     )
     .with_anchor(Anchor::TopLeft)
     .with_z(74);
@@ -281,99 +319,434 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         g.add_variable(v);
     };
     // Main Menu Visuals & State
-    add_var("TitleText", PinType::String, json!("horror game"), "Main Menu", "Titolo centrale in stile Resident Evil Zero");
-    add_var("SubtitleText", PinType::String, json!("s u r v i v a l   h o r r o r"), "Main Menu", "Sottotitolo sotto il logo");
-    add_var("FooterText", PinType::String, json!("© HORROR GAME — ALL RIGHTS RESERVED."), "Main Menu", "Testo copyright in basso");
-    add_var("ActiveScreen", PinType::String, json!("Title"), "Main Menu", "Schermata attiva: Title / LoadGame / SaveGame / Options / Loading");
-    add_var("SelectedMenuIndex", PinType::Int, json!(0), "Main Menu", "Voce selezionata nel menu (0=Nuova, 1=Carica, 2=Opzioni, 3=Esci)");
-    add_var("ShowTitleDrips", PinType::Bool, json!(true), "Visuals", "Mostra colature organiche sotto le lettere del titolo");
-    add_var("BackgroundTexturePath", PinType::String, json!("SurvivalHorror/UI/textures/re0_mainmenu_bg.jpg"), "Visuals", "Sfondo fotorealistico inquietante (NanoBanana)");
+    add_var(
+        "TitleText",
+        PinType::String,
+        json!("horror game"),
+        "Main Menu",
+        "Titolo centrale in stile Resident Evil Zero",
+    );
+    add_var(
+        "SubtitleText",
+        PinType::String,
+        json!("s u r v i v a l   h o r r o r"),
+        "Main Menu",
+        "Sottotitolo sotto il logo",
+    );
+    add_var(
+        "FooterText",
+        PinType::String,
+        json!("© HORROR GAME — ALL RIGHTS RESERVED."),
+        "Main Menu",
+        "Testo copyright in basso",
+    );
+    add_var(
+        "ActiveScreen",
+        PinType::String,
+        json!("Title"),
+        "Main Menu",
+        "Schermata attiva: Title / LoadGame / SaveGame / Options / Loading",
+    );
+    add_var(
+        "SelectedMenuIndex",
+        PinType::Int,
+        json!(0),
+        "Main Menu",
+        "Voce selezionata nel menu (0=Nuova, 1=Carica, 2=Opzioni, 3=Esci)",
+    );
+    add_var(
+        "ShowTitleDrips",
+        PinType::Bool,
+        json!(true),
+        "Visuals",
+        "Mostra colature organiche sotto le lettere del titolo",
+    );
+    add_var(
+        "BackgroundTexturePath",
+        PinType::String,
+        json!("SurvivalHorror/UI/textures/re0_mainmenu_bg.jpg"),
+        "Visuals",
+        "Sfondo fotorealistico inquietante (NanoBanana)",
+    );
     // Navigation, Loading & Intro Cutscene
-    add_var("StartMapName", PinType::String, json!("HotelRoom_204"), "Navigation", "Mappa di destinazione per Nuova Partita");
-    add_var("LoadingProgress", PinType::Float, json!(0.0), "Loading", "Progresso barra caricamento (0.0..1.0)");
-    add_var("LoadingDurationSec", PinType::Float, json!(1.3), "Loading", "Durata schermata caricamento (sec)");
-    add_var("PlayIntroCutscene", PinType::Bool, json!(true), "Cutscene", "Avvia cutscene di risveglio RE_WakeUpFromFloor dopo Nuova Partita");
-    add_var("IntroDialogueText", PinType::String, json!("Dove mi trovo?"), "Cutscene", "Dialogo pronunciato dal protagonista al risveglio");
+    add_var(
+        "StartMapName",
+        PinType::String,
+        json!("HotelRoom_204"),
+        "Navigation",
+        "Mappa di destinazione per Nuova Partita",
+    );
+    add_var(
+        "LoadingProgress",
+        PinType::Float,
+        json!(0.0),
+        "Loading",
+        "Progresso barra caricamento (0.0..1.0)",
+    );
+    add_var(
+        "LoadingDurationSec",
+        PinType::Float,
+        json!(1.3),
+        "Loading",
+        "Durata schermata caricamento (sec)",
+    );
+    add_var(
+        "PlayIntroCutscene",
+        PinType::Bool,
+        json!(true),
+        "Cutscene",
+        "Avvia cutscene di risveglio RE_WakeUpFromFloor dopo Nuova Partita",
+    );
+    add_var(
+        "IntroDialogueText",
+        PinType::String,
+        json!("Dove mi trovo?"),
+        "Cutscene",
+        "Dialogo pronunciato dal protagonista al risveglio",
+    );
     // Typewriter Save System (8 Slots)
-    add_var("MaxSaveSlots", PinType::Int, json!(8), "Save System", "Numero di slot nella Macchina da Scrivere (FILE 01..08)");
-    add_var("ActiveSaveSlot", PinType::Int, json!(0), "Save System", "Indice dello slot selezionato (0..7)");
-    add_var("RequireInkRibbon", PinType::Bool, json!(true), "Save System", "Consuma 1 Ink Ribbon al salvataggio");
-    add_var("TotalSavesCount", PinType::Int, json!(0), "Save System", "Contatore progressivo dei salvataggi");
+    add_var(
+        "MaxSaveSlots",
+        PinType::Int,
+        json!(8),
+        "Save System",
+        "Numero di slot nella Macchina da Scrivere (FILE 01..08)",
+    );
+    add_var(
+        "ActiveSaveSlot",
+        PinType::Int,
+        json!(0),
+        "Save System",
+        "Indice dello slot selezionato (0..7)",
+    );
+    add_var(
+        "RequireInkRibbon",
+        PinType::Bool,
+        json!(true),
+        "Save System",
+        "Consuma 1 Ink Ribbon al salvataggio",
+    );
+    add_var(
+        "TotalSavesCount",
+        PinType::Int,
+        json!(0),
+        "Save System",
+        "Contatore progressivo dei salvataggi",
+    );
     // Game Options (Audio / Video / Controls)
-    add_var("MasterVolume", PinType::Float, json!(0.85), "Options | Audio", "Volume generale (0.0..1.0)");
-    add_var("MusicVolume", PinType::Float, json!(0.75), "Options | Audio", "Volume musica (0.0..1.0)");
-    add_var("SfxVolume", PinType::Float, json!(0.90), "Options | Audio", "Volume effetti sonori (0.0..1.0)");
-    add_var("Resolution", PinType::String, json!("1920x1080"), "Options | Video", "Risoluzione schermo");
-    add_var("QualityPreset", PinType::String, json!("High"), "Options | Video", "Preset qualità: Low / Medium / High / Ultra");
-    add_var("Brightness", PinType::Float, json!(1.0), "Options | Video", "Esposizione / Luminosità (0.5..1.6)");
-    add_var("TankControls", PinType::Bool, json!(true), "Options | Controls", "Tank Controls classici Resident Evil");
-    add_var("FixedCameras", PinType::Bool, json!(true), "Options | Controls", "Telecamere Fisse / Semi-Moventi");
+    add_var(
+        "MasterVolume",
+        PinType::Float,
+        json!(0.85),
+        "Options | Audio",
+        "Volume generale (0.0..1.0)",
+    );
+    add_var(
+        "MusicVolume",
+        PinType::Float,
+        json!(0.75),
+        "Options | Audio",
+        "Volume musica (0.0..1.0)",
+    );
+    add_var(
+        "SfxVolume",
+        PinType::Float,
+        json!(0.90),
+        "Options | Audio",
+        "Volume effetti sonori (0.0..1.0)",
+    );
+    add_var(
+        "Resolution",
+        PinType::String,
+        json!("1920x1080"),
+        "Options | Video",
+        "Risoluzione schermo",
+    );
+    add_var(
+        "QualityPreset",
+        PinType::String,
+        json!("High"),
+        "Options | Video",
+        "Preset qualità: Low / Medium / High / Ultra",
+    );
+    add_var(
+        "Brightness",
+        PinType::Float,
+        json!(1.0),
+        "Options | Video",
+        "Esposizione / Luminosità (0.5..1.6)",
+    );
+    add_var(
+        "TankControls",
+        PinType::Bool,
+        json!(true),
+        "Options | Controls",
+        "Tank Controls classici Resident Evil",
+    );
+    add_var(
+        "FixedCameras",
+        PinType::Bool,
+        json!(true),
+        "Options | Controls",
+        "Telecamere Fisse / Semi-Moventi",
+    );
 
     // 1. Initialization (`Event BeginPlay`)
-    g.add_comment("1. Inizializzazione Menu Principale (Carica Salvataggi e Opzioni)", [20.0, 20.0], [780.0, 155.0], [76, 48, 92]);
-    let n_beg = g.add_node("Event BeginPlay", [45.0, 75.0], BlueprintNodeKind::EventBeginPlay);
-    let n_init_log = g.add_node("Print Log", [275.0, 75.0], BlueprintNodeKind::PrintLog { message: "[WBP_MainMenu] Caricati Saved/horror_saves.json e Saved/game_options.json".into() });
-    let n_init_val = g.add_node("\"Title\"", [272.0, 144.0], BlueprintNodeKind::ConstString("Title".into()));
-    let n_init_scr = g.add_node("Set ActiveScreen", [528.0, 80.0], BlueprintNodeKind::SetVariable { name: "ActiveScreen".into() });
+    g.add_comment(
+        "1. Inizializzazione Menu Principale (Carica Salvataggi e Opzioni)",
+        [20.0, 20.0],
+        [780.0, 155.0],
+        [76, 48, 92],
+    );
+    let n_beg = g.add_node(
+        "Event BeginPlay",
+        [45.0, 75.0],
+        BlueprintNodeKind::EventBeginPlay,
+    );
+    let n_init_log = g.add_node(
+        "Print Log",
+        [275.0, 75.0],
+        BlueprintNodeKind::PrintLog {
+            message: "[WBP_MainMenu] Caricati Saved/horror_saves.json e Saved/game_options.json"
+                .into(),
+        },
+    );
+    let n_init_val = g.add_node(
+        "\"Title\"",
+        [272.0, 144.0],
+        BlueprintNodeKind::ConstString("Title".into()),
+    );
+    let n_init_scr = g.add_node(
+        "Set ActiveScreen",
+        [528.0, 80.0],
+        BlueprintNodeKind::SetVariable {
+            name: "ActiveScreen".into(),
+        },
+    );
     g.connect(n_beg, "exec_out", n_init_log, "exec_in");
     g.connect(n_init_log, "exec_out", n_init_scr, "exec_in");
     g.connect(n_init_val, "out", n_init_scr, "value");
 
     // 2. Title Screen Buttons (`Nuova Partita` | `Carica Partita` | `Opzioni` | `Esci`)
     g.add_comment("2. Azioni Menu Principale (Nuova Partita -> Caricamento -> Cutscene | Carica | Opzioni | Esci)", [20.0, 200.0], [920.0, 345.0], [136, 36, 42]);
-    let n_ng = g.add_node("Event: menu.new_game", [45.0, 250.0], BlueprintNodeKind::EventCustom { event_name: "menu.new_game".into() });
-    let n_ng_load = g.add_node("Call BeginNewGameLoading", [295.0, 250.0], BlueprintNodeKind::CallFunction { function_name: "BeginNewGameLoading".into() });
-    let n_ng_exec = g.add_node("Call ExecuteNewGameAndCutscene", [560.0, 250.0], BlueprintNodeKind::CallFunction { function_name: "ExecuteNewGameAndCutscene".into() });
-    let n_ng_disp = g.add_node("Call OnNewGameStarted", [800.0, 250.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnNewGameStarted".into() });
+    let n_ng = g.add_node(
+        "Event: menu.new_game",
+        [45.0, 250.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.new_game".into(),
+        },
+    );
+    let n_ng_load = g.add_node(
+        "Call BeginNewGameLoading",
+        [295.0, 250.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "BeginNewGameLoading".into(),
+        },
+    );
+    let n_ng_exec = g.add_node(
+        "Call ExecuteNewGameAndCutscene",
+        [560.0, 250.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "ExecuteNewGameAndCutscene".into(),
+        },
+    );
+    let n_ng_disp = g.add_node(
+        "Call OnNewGameStarted",
+        [800.0, 250.0],
+        BlueprintNodeKind::CallDispatcher {
+            dispatcher_name: "OnNewGameStarted".into(),
+        },
+    );
     g.connect(n_ng, "exec_out", n_ng_load, "exec_in");
     g.connect(n_ng_load, "exec_out", n_ng_exec, "exec_in");
     g.connect(n_ng_exec, "exec_out", n_ng_disp, "exec_in");
 
-    let n_lg = g.add_node("Event: menu.load_game", [45.0, 330.0], BlueprintNodeKind::EventCustom { event_name: "menu.load_game".into() });
-    let n_lg_fn = g.add_node("Call OpenTypewriterLoadBank", [295.0, 330.0], BlueprintNodeKind::CallFunction { function_name: "OpenTypewriterLoadBank".into() });
+    let n_lg = g.add_node(
+        "Event: menu.load_game",
+        [45.0, 330.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.load_game".into(),
+        },
+    );
+    let n_lg_fn = g.add_node(
+        "Call OpenTypewriterLoadBank",
+        [295.0, 330.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "OpenTypewriterLoadBank".into(),
+        },
+    );
     g.connect(n_lg, "exec_out", n_lg_fn, "exec_in");
 
-    let n_op = g.add_node("Event: menu.options", [45.0, 405.0], BlueprintNodeKind::EventCustom { event_name: "menu.options".into() });
-    let n_op_fn = g.add_node("Call OpenOptionsPanel", [295.0, 405.0], BlueprintNodeKind::CallFunction { function_name: "OpenOptionsPanel".into() });
+    let n_op = g.add_node(
+        "Event: menu.options",
+        [45.0, 405.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.options".into(),
+        },
+    );
+    let n_op_fn = g.add_node(
+        "Call OpenOptionsPanel",
+        [295.0, 405.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "OpenOptionsPanel".into(),
+        },
+    );
     g.connect(n_op, "exec_out", n_op_fn, "exec_in");
 
-    let n_ex = g.add_node("Event: menu.exit", [45.0, 480.0], BlueprintNodeKind::EventCustom { event_name: "menu.exit".into() });
-    let n_ex_fn = g.add_node("Call ExitToEditor", [295.0, 480.0], BlueprintNodeKind::CallFunction { function_name: "ExitToEditor".into() });
+    let n_ex = g.add_node(
+        "Event: menu.exit",
+        [45.0, 480.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.exit".into(),
+        },
+    );
+    let n_ex_fn = g.add_node(
+        "Call ExitToEditor",
+        [295.0, 480.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "ExitToEditor".into(),
+        },
+    );
     g.connect(n_ex, "exec_out", n_ex_fn, "exec_in");
 
     // 3. Keyboard Navigation (`↑↓ / W-S / Enter`)
-    g.add_comment("3. Navigazione Tastiera (↑ / ↓ / W / S / Invio / Esc)", [20.0, 570.0], [780.0, 175.0], [45, 92, 152]);
-    let n_up = g.add_node("Input: ArrowUp", [45.0, 620.0], BlueprintNodeKind::EventInputKey { key: "ArrowUp".into() });
-    let n_dn = g.add_node("Input: ArrowDown", [45.0, 685.0], BlueprintNodeKind::EventInputKey { key: "ArrowDown".into() });
-    let n_nav = g.add_node("Call NavigateMenuCursor", [295.0, 648.0], BlueprintNodeKind::CallFunction { function_name: "NavigateMenuCursor".into() });
-    let n_tick = g.add_node("Play Menu Tick SFX", [550.0, 648.0], BlueprintNodeKind::PlaySoundSurface { surface: "metal".into() });
+    g.add_comment(
+        "3. Navigazione Tastiera (↑ / ↓ / W / S / Invio / Esc)",
+        [20.0, 570.0],
+        [780.0, 175.0],
+        [45, 92, 152],
+    );
+    let n_up = g.add_node(
+        "Input: ArrowUp",
+        [45.0, 620.0],
+        BlueprintNodeKind::EventInputKey {
+            key: "ArrowUp".into(),
+        },
+    );
+    let n_dn = g.add_node(
+        "Input: ArrowDown",
+        [45.0, 685.0],
+        BlueprintNodeKind::EventInputKey {
+            key: "ArrowDown".into(),
+        },
+    );
+    let n_nav = g.add_node(
+        "Call NavigateMenuCursor",
+        [295.0, 648.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "NavigateMenuCursor".into(),
+        },
+    );
+    let n_tick = g.add_node(
+        "Play Menu Tick SFX",
+        [550.0, 648.0],
+        BlueprintNodeKind::PlaySoundSurface {
+            surface: "metal".into(),
+        },
+    );
     g.connect(n_up, "exec_out", n_nav, "exec_in");
     g.connect(n_dn, "exec_out", n_nav, "exec_in");
     g.connect(n_nav, "exec_out", n_tick, "exec_in");
 
     // 4. Typewriter 8-Slot Save & Load System
-    g.add_comment("4. Sistema Salvataggio & Caricamento Macchina da Scrivere (8 Slot + Ink Ribbon)", [20.0, 770.0], [840.0, 250.0], [146, 108, 42]);
-    let n_sv = g.add_node("Event: menu.save_slot", [45.0, 820.0], BlueprintNodeKind::EventCustom { event_name: "menu.save_slot".into() });
-    let n_sv_fn = g.add_node("Call SaveProgressToSlot", [295.0, 820.0], BlueprintNodeKind::CallFunction { function_name: "SaveProgressToSlot".into() });
-    let n_sv_dp = g.add_node("Call OnGameSaved", [560.0, 820.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnGameSaved".into() });
+    g.add_comment(
+        "4. Sistema Salvataggio & Caricamento Macchina da Scrivere (8 Slot + Ink Ribbon)",
+        [20.0, 770.0],
+        [840.0, 250.0],
+        [146, 108, 42],
+    );
+    let n_sv = g.add_node(
+        "Event: menu.save_slot",
+        [45.0, 820.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.save_slot".into(),
+        },
+    );
+    let n_sv_fn = g.add_node(
+        "Call SaveProgressToSlot",
+        [295.0, 820.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "SaveProgressToSlot".into(),
+        },
+    );
+    let n_sv_dp = g.add_node(
+        "Call OnGameSaved",
+        [560.0, 820.0],
+        BlueprintNodeKind::CallDispatcher {
+            dispatcher_name: "OnGameSaved".into(),
+        },
+    );
     g.connect(n_sv, "exec_out", n_sv_fn, "exec_in");
     g.connect(n_sv_fn, "exec_out", n_sv_dp, "exec_in");
 
-    let n_ld = g.add_node("Event: menu.load_slot", [45.0, 895.0], BlueprintNodeKind::EventCustom { event_name: "menu.load_slot".into() });
-    let n_ld_fn = g.add_node("Call LoadProgressFromSlot", [295.0, 895.0], BlueprintNodeKind::CallFunction { function_name: "LoadProgressFromSlot".into() });
-    let n_ld_dp = g.add_node("Call OnGameLoaded", [560.0, 895.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnGameLoaded".into() });
+    let n_ld = g.add_node(
+        "Event: menu.load_slot",
+        [45.0, 895.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.load_slot".into(),
+        },
+    );
+    let n_ld_fn = g.add_node(
+        "Call LoadProgressFromSlot",
+        [295.0, 895.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "LoadProgressFromSlot".into(),
+        },
+    );
+    let n_ld_dp = g.add_node(
+        "Call OnGameLoaded",
+        [560.0, 895.0],
+        BlueprintNodeKind::CallDispatcher {
+            dispatcher_name: "OnGameLoaded".into(),
+        },
+    );
     g.connect(n_ld, "exec_out", n_ld_fn, "exec_in");
     g.connect(n_ld_fn, "exec_out", n_ld_dp, "exec_in");
 
-    let n_del = g.add_node("Event: menu.delete_slot", [45.0, 965.0], BlueprintNodeKind::EventCustom { event_name: "menu.delete_slot".into() });
-    let n_del_fn = g.add_node("Call DeleteSaveSlot", [295.0, 965.0], BlueprintNodeKind::CallFunction { function_name: "DeleteSaveSlot".into() });
+    let n_del = g.add_node(
+        "Event: menu.delete_slot",
+        [45.0, 965.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.delete_slot".into(),
+        },
+    );
+    let n_del_fn = g.add_node(
+        "Call DeleteSaveSlot",
+        [295.0, 965.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "DeleteSaveSlot".into(),
+        },
+    );
     g.connect(n_del, "exec_out", n_del_fn, "exec_in");
 
     // 5. Options Live Apply (`Audio / Video / Controls`)
-    g.add_comment("5. Applicazione Live & Salvataggio Opzioni (Audio, Risoluzione, Qualità, Controlli)", [20.0, 1045.0], [840.0, 145.0], [44, 122, 82]);
-    let n_ap = g.add_node("Event: menu.apply_options", [45.0, 1095.0], BlueprintNodeKind::EventCustom { event_name: "menu.apply_options".into() });
-    let n_ap_fn = g.add_node("Call ApplyAndPersistOptions", [295.0, 1095.0], BlueprintNodeKind::CallFunction { function_name: "ApplyAndPersistOptions".into() });
-    let n_ap_dp = g.add_node("Call OnOptionsApplied", [560.0, 1095.0], BlueprintNodeKind::CallDispatcher { dispatcher_name: "OnOptionsApplied".into() });
+    g.add_comment(
+        "5. Applicazione Live & Salvataggio Opzioni (Audio, Risoluzione, Qualità, Controlli)",
+        [20.0, 1045.0],
+        [840.0, 145.0],
+        [44, 122, 82],
+    );
+    let n_ap = g.add_node(
+        "Event: menu.apply_options",
+        [45.0, 1095.0],
+        BlueprintNodeKind::EventCustom {
+            event_name: "menu.apply_options".into(),
+        },
+    );
+    let n_ap_fn = g.add_node(
+        "Call ApplyAndPersistOptions",
+        [295.0, 1095.0],
+        BlueprintNodeKind::CallFunction {
+            function_name: "ApplyAndPersistOptions".into(),
+        },
+    );
+    let n_ap_dp = g.add_node(
+        "Call OnOptionsApplied",
+        [560.0, 1095.0],
+        BlueprintNodeKind::CallDispatcher {
+            dispatcher_name: "OnOptionsApplied".into(),
+        },
+    );
     g.connect(n_ap, "exec_out", n_ap_fn, "exec_in");
     g.connect(n_ap_fn, "exec_out", n_ap_dp, "exec_in");
 
@@ -382,22 +755,47 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         bp.add_function(fname);
         if let Some(f) = bp.functions.iter_mut().find(|f| f.name == fname) {
             f.category = cat.into();
-            let entry_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. })).map(|n| n.id);
-            let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
+            let entry_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionEntry { .. }))
+                .map(|n| n.id);
+            let ret_id = f
+                .graph
+                .nodes
+                .values()
+                .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn))
+                .map(|n| n.id);
             if let Some(eid) = entry_id {
-                if let Some(n) = f.graph.nodes.get_mut(&eid) { n.position = [40.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&eid) {
+                    n.position = [40.0, 120.0];
+                }
             }
             if let Some(rid) = ret_id {
-                if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [790.0, 120.0]; }
+                if let Some(n) = f.graph.nodes.get_mut(&rid) {
+                    n.position = [790.0, 120.0];
+                }
             }
             if let (Some(eid), Some(rid)) = (entry_id, ret_id) {
-                f.graph.links.retain(|l| !(l.from_node == eid && l.to_node == rid));
+                f.graph
+                    .links
+                    .retain(|l| !(l.from_node == eid && l.to_node == rid));
             }
-            let log_n = f.graph.add_node("Print Log", [285.0, 120.0], BlueprintNodeKind::PrintLog { message: format!("[WBP_MainMenu::{}] {}", fname, log_msg) });
+            let log_n = f.graph.add_node(
+                "Print Log",
+                [285.0, 120.0],
+                BlueprintNodeKind::PrintLog {
+                    message: format!("[WBP_MainMenu::{}] {}", fname, log_msg),
+                },
+            );
             let hook_n = f.graph.add_node(
                 format!("Fire Hook: {}", hook),
                 [535.0, 120.0],
-                BlueprintNodeKind::FireHook { hook_name: hook.into(), payload: json!({ "widget": "WBP_MainMenu", "fn": fname }) },
+                BlueprintNodeKind::FireHook {
+                    hook_name: hook.into(),
+                    payload: json!({ "widget": "WBP_MainMenu", "fn": fname }),
+                },
             );
             if let Some(eid) = entry_id {
                 f.graph.connect(eid, "exec_out", log_n, "exec_in");
@@ -409,17 +807,47 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
         }
     };
 
-    wire_fn(&mut g, "BeginNewGameLoading", "Navigation", "menu.begin_loading", "Avvio schermata di caricamento atmosferica verso StartMapName");
-    wire_fn(&mut g, "ExecuteNewGameAndCutscene", "Navigation", "menu.execute_new_game", "Apre la mappa di destinazione selezionata nel nodo Open Level qui sotto");
+    wire_fn(
+        &mut g,
+        "BeginNewGameLoading",
+        "Navigation",
+        "menu.begin_loading",
+        "Avvio schermata di caricamento atmosferica verso StartMapName",
+    );
+    wire_fn(
+        &mut g,
+        "ExecuteNewGameAndCutscene",
+        "Navigation",
+        "menu.execute_new_game",
+        "Apre la mappa di destinazione selezionata nel nodo Open Level qui sotto",
+    );
     // Wire a real UE5 `OpenLevelTravel` node inside `ExecuteNewGameAndCutscene` so the user can pick the destination map from a dropdown!
-    if let Some(f) = g.functions.iter_mut().find(|f| f.name == "ExecuteNewGameAndCutscene") {
-        let ret_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn)).map(|n| n.id);
-        let hook_id = f.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::FireHook { .. })).map(|n| n.id);
+    if let Some(f) = g
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "ExecuteNewGameAndCutscene")
+    {
+        let ret_id = f
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::FunctionReturn))
+            .map(|n| n.id);
+        let hook_id = f
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::FireHook { .. }))
+            .map(|n| n.id);
         if let Some(rid) = ret_id {
-            if let Some(n) = f.graph.nodes.get_mut(&rid) { n.position = [1040.0, 120.0]; }
+            if let Some(n) = f.graph.nodes.get_mut(&rid) {
+                n.position = [1040.0, 120.0];
+            }
         }
         if let (Some(hid), Some(rid)) = (hook_id, ret_id) {
-            f.graph.links.retain(|l| !(l.from_node == hid && l.to_node == rid));
+            f.graph
+                .links
+                .retain(|l| !(l.from_node == hid && l.to_node == rid));
             let open_lvl = f.graph.add_node(
                 "Open Level (Mappa Nuova Partita)",
                 [768.0, 120.0],
@@ -433,30 +861,124 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
             f.graph.connect(open_lvl, "exec_out", rid, "exec_in");
         }
     }
-    wire_fn(&mut g, "OpenTypewriterLoadBank", "Save System", "menu.open_load_bank", "Mostra gli 8 slot FILE 01..08 della Macchina da Scrivere");
-    wire_fn(&mut g, "SaveProgressToSlot", "Save System", "menu.write_save_slot", "Consuma 1 Ink Ribbon, salva posizione/mappa/HP/inventario in Saved/horror_saves.json");
-    wire_fn(&mut g, "LoadProgressFromSlot", "Save System", "menu.read_save_slot", "Carica mappa, trasformazione, salute, munizioni e inventario dallo slot scelto");
-    wire_fn(&mut g, "DeleteSaveSlot", "Save System", "menu.delete_save_slot", "Elimina il salvataggio dallo slot selezionato e aggiorna horror_saves.json");
-    wire_fn(&mut g, "OpenOptionsPanel", "Options", "menu.open_options", "Apre pannello Opzioni (Audio, Video/Risoluzione, Controlli/Camera)");
-    wire_fn(&mut g, "ApplyAndPersistOptions", "Options", "menu.apply_options", "Applica volume, risoluzione, qualità, luminosità, Tank Controls e salva game_options.json");
-    wire_fn(&mut g, "NavigateMenuCursor", "Navigation", "menu.navigate_cursor", "Aggiorna SelectedMenuIndex (0..3) con tastiera o mouse");
-    wire_fn(&mut g, "ExitToEditor", "Navigation", "menu.exit_to_editor", "Chiude Play-In-Editor e ripristina la scena Editor");
+    wire_fn(
+        &mut g,
+        "OpenTypewriterLoadBank",
+        "Save System",
+        "menu.open_load_bank",
+        "Mostra gli 8 slot FILE 01..08 della Macchina da Scrivere",
+    );
+    wire_fn(
+        &mut g,
+        "SaveProgressToSlot",
+        "Save System",
+        "menu.write_save_slot",
+        "Consuma 1 Ink Ribbon, salva posizione/mappa/HP/inventario in Saved/horror_saves.json",
+    );
+    wire_fn(
+        &mut g,
+        "LoadProgressFromSlot",
+        "Save System",
+        "menu.read_save_slot",
+        "Carica mappa, trasformazione, salute, munizioni e inventario dallo slot scelto",
+    );
+    wire_fn(
+        &mut g,
+        "DeleteSaveSlot",
+        "Save System",
+        "menu.delete_save_slot",
+        "Elimina il salvataggio dallo slot selezionato e aggiorna horror_saves.json",
+    );
+    wire_fn(
+        &mut g,
+        "OpenOptionsPanel",
+        "Options",
+        "menu.open_options",
+        "Apre pannello Opzioni (Audio, Video/Risoluzione, Controlli/Camera)",
+    );
+    wire_fn(
+        &mut g,
+        "ApplyAndPersistOptions",
+        "Options",
+        "menu.apply_options",
+        "Applica volume, risoluzione, qualità, luminosità, Tank Controls e salva game_options.json",
+    );
+    wire_fn(
+        &mut g,
+        "NavigateMenuCursor",
+        "Navigation",
+        "menu.navigate_cursor",
+        "Aggiorna SelectedMenuIndex (0..3) con tastiera o mouse",
+    );
+    wire_fn(
+        &mut g,
+        "ExitToEditor",
+        "Navigation",
+        "menu.exit_to_editor",
+        "Chiude Play-In-Editor e ripristina la scena Editor",
+    );
 
     // ─── 2 COMPLETE WIRED MACROS ───
     g.add_macro("HasInkRibbon");
     if let Some(m) = g.macros.iter_mut().find(|m| m.name == "HasInkRibbon") {
         m.description = "Controlla se è richiesto l'Ink Ribbon prima di scrivere lo slot alla Macchina da Scrivere.".into();
-        let eid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
-        let xid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
-        if let Some(id) = eid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [40.0, 120.0]; } }
-        if let Some(id) = xid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [820.0, 120.0]; } }
-        if let (Some(e), Some(x)) = (eid, xid) { m.graph.links.retain(|l| !(l.from_node == e && l.to_node == x)); }
-        let get_r = m.graph.add_node("Get RequireInkRibbon", [80.0, 240.0], BlueprintNodeKind::GetVariable { name: "RequireInkRibbon".into() });
-        let br = m.graph.add_node("Branch (Richiede Ink Ribbon?)", [340.0, 120.0], BlueprintNodeKind::Branch);
-        let log_ok = m.graph.add_node("Log Consume Ribbon", [580.0, 80.0], BlueprintNodeKind::PrintLog { message: "Consuma 1 Ink Ribbon per salvare.".into() });
-        let log_free = m.graph.add_node("Log Free Save", [580.0, 200.0], BlueprintNodeKind::PrintLog { message: "Salvataggio libero abilitato.".into() });
+        let eid = m
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. }))
+            .map(|n| n.id);
+        let xid = m
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput))
+            .map(|n| n.id);
+        if let Some(id) = eid {
+            if let Some(n) = m.graph.nodes.get_mut(&id) {
+                n.position = [40.0, 120.0];
+            }
+        }
+        if let Some(id) = xid {
+            if let Some(n) = m.graph.nodes.get_mut(&id) {
+                n.position = [820.0, 120.0];
+            }
+        }
+        if let (Some(e), Some(x)) = (eid, xid) {
+            m.graph
+                .links
+                .retain(|l| !(l.from_node == e && l.to_node == x));
+        }
+        let get_r = m.graph.add_node(
+            "Get RequireInkRibbon",
+            [80.0, 240.0],
+            BlueprintNodeKind::GetVariable {
+                name: "RequireInkRibbon".into(),
+            },
+        );
+        let br = m.graph.add_node(
+            "Branch (Richiede Ink Ribbon?)",
+            [340.0, 120.0],
+            BlueprintNodeKind::Branch,
+        );
+        let log_ok = m.graph.add_node(
+            "Log Consume Ribbon",
+            [580.0, 80.0],
+            BlueprintNodeKind::PrintLog {
+                message: "Consuma 1 Ink Ribbon per salvare.".into(),
+            },
+        );
+        let log_free = m.graph.add_node(
+            "Log Free Save",
+            [580.0, 200.0],
+            BlueprintNodeKind::PrintLog {
+                message: "Salvataggio libero abilitato.".into(),
+            },
+        );
         m.graph.connect(get_r, "out", br, "condition");
-        if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
+        if let Some(e) = eid {
+            m.graph.connect(e, "exec_out", br, "exec_in");
+        }
         m.graph.connect(br, "true", log_ok, "exec_in");
         m.graph.connect(br, "false", log_free, "exec_in");
         if let Some(x) = xid {
@@ -467,20 +989,61 @@ pub fn make_horror_main_menu_widget_graph() -> engine_scripting::BlueprintGraph 
 
     g.add_macro("IsSlotOccupied");
     if let Some(m) = g.macros.iter_mut().find(|m| m.name == "IsSlotOccupied") {
-        m.description = "Verifica se ActiveSaveSlot è valido (0..7) prima del caricamento/salvataggio.".into();
-        let eid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. })).map(|n| n.id);
-        let xid = m.graph.nodes.values().find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput)).map(|n| n.id);
-        if let Some(id) = eid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [40.0, 120.0]; } }
-        if let Some(id) = xid { if let Some(n) = m.graph.nodes.get_mut(&id) { n.position = [820.0, 120.0]; } }
-        if let (Some(e), Some(x)) = (eid, xid) { m.graph.links.retain(|l| !(l.from_node == e && l.to_node == x)); }
-        let get_s = m.graph.add_node("Get ActiveSaveSlot", [70.0, 240.0], BlueprintNodeKind::GetVariable { name: "ActiveSaveSlot".into() });
-        let neg1 = m.graph.add_node("-1.0", [70.0, 330.0], BlueprintNodeKind::ConstFloat(-1.0));
-        let cmp = m.graph.add_node("Slot > -1", [270.0, 260.0], BlueprintNodeKind::CompareGreater);
-        let br = m.graph.add_node("Branch (Slot Valido?)", [380.0, 120.0], BlueprintNodeKind::Branch);
+        m.description =
+            "Verifica se ActiveSaveSlot è valido (0..7) prima del caricamento/salvataggio.".into();
+        let eid = m
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::MacroEntry { .. }))
+            .map(|n| n.id);
+        let xid = m
+            .graph
+            .nodes
+            .values()
+            .find(|n| matches!(n.kind, BlueprintNodeKind::MacroOutput))
+            .map(|n| n.id);
+        if let Some(id) = eid {
+            if let Some(n) = m.graph.nodes.get_mut(&id) {
+                n.position = [40.0, 120.0];
+            }
+        }
+        if let Some(id) = xid {
+            if let Some(n) = m.graph.nodes.get_mut(&id) {
+                n.position = [820.0, 120.0];
+            }
+        }
+        if let (Some(e), Some(x)) = (eid, xid) {
+            m.graph
+                .links
+                .retain(|l| !(l.from_node == e && l.to_node == x));
+        }
+        let get_s = m.graph.add_node(
+            "Get ActiveSaveSlot",
+            [70.0, 240.0],
+            BlueprintNodeKind::GetVariable {
+                name: "ActiveSaveSlot".into(),
+            },
+        );
+        let neg1 = m
+            .graph
+            .add_node("-1.0", [70.0, 330.0], BlueprintNodeKind::ConstFloat(-1.0));
+        let cmp = m.graph.add_node(
+            "Slot > -1",
+            [270.0, 260.0],
+            BlueprintNodeKind::CompareGreater,
+        );
+        let br = m.graph.add_node(
+            "Branch (Slot Valido?)",
+            [380.0, 120.0],
+            BlueprintNodeKind::Branch,
+        );
         m.graph.connect(get_s, "out", cmp, "a");
         m.graph.connect(neg1, "out", cmp, "b");
         m.graph.connect(cmp, "out", br, "condition");
-        if let Some(e) = eid { m.graph.connect(e, "exec_out", br, "exec_in"); }
+        if let Some(e) = eid {
+            m.graph.connect(e, "exec_out", br, "exec_in");
+        }
         if let Some(x) = xid {
             m.graph.connect(br, "true", x, "exec_in");
             m.graph.connect(br, "false", x, "exec_in");
@@ -513,16 +1076,25 @@ pub fn make_bp_main_menu_actor() -> engine_scripting::BlueprintGraph {
         [960.0, 224.0],
         [136, 36, 48],
     );
-    let n_beg = g.add_node("Event BeginPlay", [48.0, 80.0], BlueprintNodeKind::EventBeginPlay);
+    let n_beg = g.add_node(
+        "Event BeginPlay",
+        [48.0, 80.0],
+        BlueprintNodeKind::EventBeginPlay,
+    );
     let n_cw = g.add_node(
         "Create Widget (WBP_MainMenu)",
         [272.0, 80.0],
-        BlueprintNodeKind::CreateWidget { widget_class: "WBP_MainMenu".into() },
+        BlueprintNodeKind::CreateWidget {
+            widget_class: "WBP_MainMenu".into(),
+        },
     );
     let n_add = g.add_node(
         "Add to Viewport",
         [528.0, 80.0],
-        BlueprintNodeKind::AddToViewport { widget_class: "WBP_MainMenu".into(), z_order: 0 },
+        BlueprintNodeKind::AddToViewport {
+            widget_class: "WBP_MainMenu".into(),
+            z_order: 0,
+        },
     );
     let n_cur = g.add_node(
         "Set Show Mouse Cursor (true)",
@@ -582,7 +1154,9 @@ pub fn try_draw_horror_main_menu_designer_widget(
         "RE0_OrganicBackdrop" => {
             let cached_bg = painter
                 .ctx()
-                .data(|d| d.get_temp::<MainMenuBgCache>(egui::Id::new("re0_mainmenu_bg_tex_cache_v1")))
+                .data(|d| {
+                    d.get_temp::<MainMenuBgCache>(egui::Id::new("re0_mainmenu_bg_tex_cache_v1"))
+                })
                 .and_then(|c| c.bg_tex);
             if let Some(tex) = cached_bg {
                 painter.image(
@@ -597,8 +1171,18 @@ pub fn try_draw_horror_main_menu_designer_widget(
             true
         }
         "RE0_TitleText" => {
-            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
-                paint_re0_distressed_title(painter, r.center(), content, (*font_size * scale).clamp(14.0, 72.0), t, true);
+            if let WidgetKind::Text {
+                content, font_size, ..
+            } = &cmd.kind
+            {
+                paint_re0_distressed_title(
+                    painter,
+                    r.center(),
+                    content,
+                    (*font_size * scale).clamp(14.0, 72.0),
+                    t,
+                    true,
+                );
             }
             true
         }
@@ -607,7 +1191,10 @@ pub fn try_draw_horror_main_menu_designer_widget(
             true
         }
         "RE0_SubtitleText" => {
-            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
+            if let WidgetKind::Text {
+                content, font_size, ..
+            } = &cmd.kind
+            {
                 painter.text(
                     r.center(),
                     Align2::CENTER_CENTER,
@@ -633,13 +1220,20 @@ pub fn try_draw_horror_main_menu_designer_widget(
                     Align2::CENTER_CENTER,
                     label,
                     FontId::proportional((20.0 * scale).clamp(9.0, 28.0)),
-                    if is_first { Color32::from_rgb(245, 240, 232) } else { Color32::from_rgb(148, 144, 140) },
+                    if is_first {
+                        Color32::from_rgb(245, 240, 232)
+                    } else {
+                        Color32::from_rgb(148, 144, 140)
+                    },
                 );
             }
             true
         }
         "RE0_FooterText" => {
-            if let WidgetKind::Text { content, font_size, .. } = &cmd.kind {
+            if let WidgetKind::Text {
+                content, font_size, ..
+            } = &cmd.kind
+            {
                 painter.text(
                     r.center(),
                     Align2::CENTER_CENTER,
@@ -667,7 +1261,10 @@ fn load_horror_ui_texture(
     tex_name: &str,
     candidates: &[&str],
 ) -> Option<egui::TextureHandle> {
-    let path = candidates.iter().map(|f| tex_dir.join(f)).find(|p| p.is_file())?;
+    let path = candidates
+        .iter()
+        .map(|f| tex_dir.join(f))
+        .find(|p| p.is_file())?;
     let img = image::open(path).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img.into_raw());
@@ -678,7 +1275,10 @@ fn get_or_load_horror_menu_textures(
     ctx: &egui::Context,
     content_dir: &std::path::Path,
 ) -> (Option<egui::TextureHandle>, Option<egui::TextureHandle>) {
-    let tex_dir = content_dir.join("SurvivalHorror").join("UI").join("textures");
+    let tex_dir = content_dir
+        .join("SurvivalHorror")
+        .join("UI")
+        .join("textures");
     let id = egui::Id::new("re0_mainmenu_bg_tex_cache_v1");
     if let Some(cache) = ctx.data(|d| d.get_temp::<MainMenuBgCache>(id)) {
         if cache.loaded_dir == tex_dir {
@@ -689,13 +1289,22 @@ fn get_or_load_horror_menu_textures(
         ctx,
         &tex_dir,
         "re0_mainmenu_bg_tex",
-        &["re0_mainmenu_bg.png", "re0_mainmenu_bg.jpg", "re0_mainmenu_bg.webp"],
+        &[
+            "re0_mainmenu_bg.png",
+            "re0_mainmenu_bg.jpg",
+            "re0_mainmenu_bg.webp",
+        ],
     );
     let loading_tex = load_horror_ui_texture(
         ctx,
         &tex_dir,
         "re_loading_bg_tex",
-        &["re_loading_bg.png", "re_loading_bg.jpg", "re_loading_bg.jpeg", "re_loading_bg.webp"],
+        &[
+            "re_loading_bg.png",
+            "re_loading_bg.jpg",
+            "re_loading_bg.jpeg",
+            "re_loading_bg.webp",
+        ],
     );
     ctx.data_mut(|d| {
         d.insert_temp(
@@ -755,7 +1364,10 @@ pub fn draw_horror_main_menu(
                 if state.screen != HorrorMenuScreen::Loading {
                     // Slow eerie breathing zoom (1.00 .. 1.035) + slight drift for uncanny alive horror feeling!
                     let zoom = 1.018 + 0.018 * (state.anim_time * 0.45).sin();
-                    let drift = Vec2::new((state.anim_time * 0.25).sin() * 6.0, (state.anim_time * 0.32).cos() * 4.0);
+                    let drift = Vec2::new(
+                        (state.anim_time * 0.25).sin() * 6.0,
+                        (state.anim_time * 0.32).cos() * 4.0,
+                    );
                     let img_r = Rect::from_center_size(rect.center() + drift, rect.size() * zoom);
                     p.image(
                         tex.id(),
@@ -770,21 +1382,37 @@ pub fn draw_horror_main_menu(
                         let h_strip = bot_h * (1.0 - f * 0.72);
                         let alpha = (232.0 * (1.0 - f * 0.65)) as u8;
                         p.rect_filled(
-                            Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - h_strip), rect.max),
+                            Rect::from_min_max(
+                                Pos2::new(rect.left(), rect.bottom() - h_strip),
+                                rect.max,
+                            ),
                             Rounding::ZERO,
                             Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
                         );
                     }
                 }
             } else {
-                paint_re0_organic_horror_backdrop(&p, rect, state.anim_time, state.screen == HorrorMenuScreen::Loading);
+                paint_re0_organic_horror_backdrop(
+                    &p,
+                    rect,
+                    state.anim_time,
+                    state.screen == HorrorMenuScreen::Loading,
+                );
             }
 
             // 2. SCREEN CONTENT
             match state.screen {
                 HorrorMenuScreen::Hidden => {}
                 HorrorMenuScreen::Title => {
-                    action = draw_title_screen(ui, &p, rect, state, wbp_tree, project_name, start_map_name);
+                    action = draw_title_screen(
+                        ui,
+                        &p,
+                        rect,
+                        state,
+                        wbp_tree,
+                        project_name,
+                        start_map_name,
+                    );
                 }
                 HorrorMenuScreen::LoadGame => {
                     action = draw_typewriter_slots_screen(ui, rect, state, false, ink_ribbon_count);
@@ -806,8 +1434,16 @@ pub fn draw_horror_main_menu(
                     Pos2::new(rect.center().x, rect.bottom() - 42.0),
                     Vec2::new((msg.len() as f32 * 7.2 + 36.0).clamp(220.0, 520.0), 30.0),
                 );
-                p.rect_filled(banner_rect, Rounding::same(2.0), Color32::from_rgba_unmultiplied(18, 12, 12, 240));
-                p.rect_stroke(banner_rect, Rounding::same(2.0), Stroke::new(1.1_f32, Color32::from_rgb(154, 128, 92)));
+                p.rect_filled(
+                    banner_rect,
+                    Rounding::same(2.0),
+                    Color32::from_rgba_unmultiplied(18, 12, 12, 240),
+                );
+                p.rect_stroke(
+                    banner_rect,
+                    Rounding::same(2.0),
+                    Stroke::new(1.1_f32, Color32::from_rgb(154, 128, 92)),
+                );
                 p.text(
                     banner_rect.center(),
                     Align2::CENTER_CENTER,
@@ -939,7 +1575,13 @@ fn paint_re0_distressed_title(
 ) {
     let tracked: String = title
         .chars()
-        .map(|c| if c == ' ' { "   ".to_string() } else { format!("{} ", c) })
+        .map(|c| {
+            if c == ' ' {
+                "   ".to_string()
+            } else {
+                format!("{} ", c)
+            }
+        })
         .collect();
 
     // Vertical wet translucent drips hanging beneath the letters (RE0 title screen detail!)
@@ -996,7 +1638,10 @@ fn paint_re0_slashed_emblem(p: &egui::Painter, r: Rect) {
         let a = (i as f32 / segs as f32) * std::f32::consts::TAU;
         let pt = Pos2::new(c.x + a.cos() * rx, c.y + a.sin() * ry);
         if let Some(p0) = prev {
-            p.line_segment([p0 + Vec2::new(2.0, 2.0), pt + Vec2::new(2.0, 2.0)], Stroke::new(5.5_f32, dark));
+            p.line_segment(
+                [p0 + Vec2::new(2.0, 2.0), pt + Vec2::new(2.0, 2.0)],
+                Stroke::new(5.5_f32, dark),
+            );
             p.line_segment([p0, pt], Stroke::new(3.6_f32, bone));
         }
         prev = Some(pt);
@@ -1004,7 +1649,10 @@ fn paint_re0_slashed_emblem(p: &egui::Painter, r: Rect) {
     // Dramatic diagonal distressed slash cutting right through the oval
     let s0 = Pos2::new(r.left() + r.width() * 0.10, r.bottom() - r.height() * 0.06);
     let s1 = Pos2::new(r.right() - r.width() * 0.08, r.top() + r.height() * 0.06);
-    p.line_segment([s0 + Vec2::new(2.5, 2.5), s1 + Vec2::new(2.5, 2.5)], Stroke::new(6.0_f32, dark));
+    p.line_segment(
+        [s0 + Vec2::new(2.5, 2.5), s1 + Vec2::new(2.5, 2.5)],
+        Stroke::new(6.0_f32, dark),
+    );
     p.line_segment([s0, s1], Stroke::new(3.8_f32, bone));
 }
 
@@ -1037,11 +1685,14 @@ fn draw_title_screen(
     // Read live customizable strings directly from `WBP_MainMenu` if present!
     let wbp_text = |widget_name: &str| -> Option<String> {
         let tree = wbp_tree?;
-        tree.widgets.values().find(|w| w.name == widget_name).and_then(|w| match &w.kind {
-            WidgetKind::Text { content, .. } => Some(content.clone()),
-            WidgetKind::Button { label, .. } => Some(label.clone()),
-            _ => None,
-        })
+        tree.widgets
+            .values()
+            .find(|w| w.name == widget_name)
+            .and_then(|w| match &w.kind {
+                WidgetKind::Text { content, .. } => Some(content.clone()),
+                WidgetKind::Button { label, .. } => Some(label.clone()),
+                _ => None,
+            })
     };
 
     let default_title = if project_name.trim().is_empty() {
@@ -1050,16 +1701,28 @@ fn draw_title_screen(
         project_name.replace('_', " ").to_lowercase()
     };
     let title_str = wbp_text("RE0_TitleText").unwrap_or(default_title);
-    let subtitle_str = wbp_text("RE0_SubtitleText").unwrap_or_else(|| "s u r v i v a l   h o r r o r".into());
+    let subtitle_str =
+        wbp_text("RE0_SubtitleText").unwrap_or_else(|| "s u r v i v a l   h o r r o r".into());
     let footer_str = wbp_text("RE0_FooterText")
         .unwrap_or_else(|| format!("© {} — ALL RIGHTS RESERVED.", title_str.to_uppercase()));
 
     // Centered Resident Evil Zero Title + Slashed Emblem + Subtitle
     let title_font = (rect.width() * 0.044).clamp(30.0, 56.0);
-    let title_center = Pos2::new(rect.center().x - title_font * 0.75, rect.top() + rect.height() * 0.44);
-    paint_re0_distressed_title(p, title_center, &title_str, title_font, state.anim_time, true);
+    let title_center = Pos2::new(
+        rect.center().x - title_font * 0.75,
+        rect.top() + rect.height() * 0.44,
+    );
+    paint_re0_distressed_title(
+        p,
+        title_center,
+        &title_str,
+        title_font,
+        state.anim_time,
+        true,
+    );
 
-    let emblem_x = title_center.x + (title_str.len() as f32 * title_font * 0.34).clamp(135.0, 310.0);
+    let emblem_x =
+        title_center.x + (title_str.len() as f32 * title_font * 0.34).clamp(135.0, 310.0);
     let emblem_rect = Rect::from_center_size(
         Pos2::new(emblem_x, title_center.y - 6.0),
         Vec2::new(title_font * 1.9, title_font * 2.7),
@@ -1084,7 +1747,11 @@ fn draw_title_screen(
     let menu_top = rect.top() + rect.height() * 0.65;
     let item_h = 34.0;
     let item_w = 280.0;
-    let mut activated: Option<usize> = if confirm { Some(state.selected_idx) } else { None };
+    let mut activated: Option<usize> = if confirm {
+        Some(state.selected_idx)
+    } else {
+        None
+    };
 
     for (idx, label) in items.iter().enumerate() {
         let r = Rect::from_center_size(
@@ -1106,11 +1773,17 @@ fn draw_title_screen(
                 Color32::from_rgba_unmultiplied(138, 22, 26, (56.0 * pulse) as u8),
             );
             p.line_segment(
-                [Pos2::new(r.left() + 18.0, r.center().y), Pos2::new(r.left() + 50.0, r.center().y)],
+                [
+                    Pos2::new(r.left() + 18.0, r.center().y),
+                    Pos2::new(r.left() + 50.0, r.center().y),
+                ],
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(212, 198, 184, 150)),
             );
             p.line_segment(
-                [Pos2::new(r.right() - 50.0, r.center().y), Pos2::new(r.right() - 18.0, r.center().y)],
+                [
+                    Pos2::new(r.right() - 50.0, r.center().y),
+                    Pos2::new(r.right() - 18.0, r.center().y),
+                ],
                 Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(212, 198, 184, 150)),
             );
         }
@@ -1127,7 +1800,11 @@ fn draw_title_screen(
             Align2::CENTER_CENTER,
             label,
             FontId::proportional(if is_sel { 21.0 } else { 18.5 }),
-            if is_sel { Color32::from_rgb(248, 244, 236) } else { Color32::from_rgb(138, 134, 130) },
+            if is_sel {
+                Color32::from_rgb(248, 244, 236)
+            } else {
+                Color32::from_rgb(138, 134, 130)
+            },
         );
 
         if resp.clicked() {
@@ -1411,10 +2088,18 @@ fn draw_options_screen(
             ui.set_min_size(Vec2::new(panel_w - 36.0, panel_h - 36.0));
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("OPZIONI DI GIOCO").size(18.0).strong().color(Color32::from_rgb(242, 232, 226)));
+                ui.label(
+                    RichText::new("OPZIONI DI GIOCO")
+                        .size(18.0)
+                        .strong()
+                        .color(Color32::from_rgb(242, 232, 226)),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add(egui::Button::new(RichText::new("← Indietro").color(Color32::WHITE)).fill(Color32::from_rgb(56, 32, 36)))
+                        .add(
+                            egui::Button::new(RichText::new("← Indietro").color(Color32::WHITE))
+                                .fill(Color32::from_rgb(56, 32, 36)),
+                        )
                         .clicked()
                     {
                         state.screen = HorrorMenuScreen::Title;
@@ -1433,8 +2118,20 @@ fn draw_options_screen(
                     let active = state.options_tab == tab;
                     if ui
                         .add(
-                            egui::Button::new(RichText::new(lbl).color(if active { Color32::WHITE } else { Color32::from_gray(180) }).strong())
-                                .fill(if active { Color32::from_rgb(154, 36, 42) } else { Color32::from_rgb(32, 28, 34) }),
+                            egui::Button::new(
+                                RichText::new(lbl)
+                                    .color(if active {
+                                        Color32::WHITE
+                                    } else {
+                                        Color32::from_gray(180)
+                                    })
+                                    .strong(),
+                            )
+                            .fill(if active {
+                                Color32::from_rgb(154, 36, 42)
+                            } else {
+                                Color32::from_rgb(32, 28, 34)
+                            }),
                         )
                         .clicked()
                     {
@@ -1452,22 +2149,49 @@ fn draw_options_screen(
                     HorrorOptionsTab::Audio => {
                         let vol_row = |ui: &mut egui::Ui, label: &str, val: &mut f32| {
                             ui.horizontal(|ui| {
-                                ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new(label).color(Color32::from_rgb(222, 216, 214))));
+                                ui.add_sized(
+                                    [210.0, 22.0],
+                                    egui::Label::new(
+                                        RichText::new(label)
+                                            .color(Color32::from_rgb(222, 216, 214)),
+                                    ),
+                                );
                                 let mut pct = (*val * 100.0).round();
-                                if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix("%")).changed() {
+                                if ui
+                                    .add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix("%"))
+                                    .changed()
+                                {
                                     *val = (pct / 100.0).clamp(0.0, 1.0);
                                 }
                             });
                             ui.add_space(6.0);
                         };
-                        vol_row(ui, "Volume Generale (Master)", &mut state.options.master_volume);
+                        vol_row(
+                            ui,
+                            "Volume Generale (Master)",
+                            &mut state.options.master_volume,
+                        );
                         vol_row(ui, "Volume Musica", &mut state.options.music_volume);
-                        vol_row(ui, "Volume Effetti Sonori (SFX)", &mut state.options.sfx_volume);
-                        vol_row(ui, "Volume Atmosfera / Ambiente", &mut state.options.ambient_volume);
+                        vol_row(
+                            ui,
+                            "Volume Effetti Sonori (SFX)",
+                            &mut state.options.sfx_volume,
+                        );
+                        vol_row(
+                            ui,
+                            "Volume Atmosfera / Ambiente",
+                            &mut state.options.ambient_volume,
+                        );
                     }
                     HorrorOptionsTab::Video => {
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Risoluzione Schermo").color(Color32::from_rgb(222, 216, 214))));
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Risoluzione Schermo")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
                             if state.options.window_mode == WindowDisplayMode::Borderless {
                                 ui.label("Risoluzione del monitor");
                             } else {
@@ -1480,13 +2204,31 @@ fn draw_options_screen(
                         ui.add_space(6.0);
 
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Modalità Schermo").color(Color32::from_rgb(222, 216, 214))));
-                            for mode in [WindowDisplayMode::Windowed, WindowDisplayMode::Borderless, WindowDisplayMode::Fullscreen] {
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Modalità Schermo")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
+                            for mode in [
+                                WindowDisplayMode::Windowed,
+                                WindowDisplayMode::Borderless,
+                                WindowDisplayMode::Fullscreen,
+                            ] {
                                 let sel = state.options.window_mode == mode;
                                 if ui
                                     .add(
-                                        egui::Button::new(RichText::new(mode.label_it()).small().color(Color32::WHITE))
-                                            .fill(if sel { Color32::from_rgb(154, 36, 42) } else { Color32::from_rgb(38, 34, 40) }),
+                                        egui::Button::new(
+                                            RichText::new(mode.label_it())
+                                                .small()
+                                                .color(Color32::WHITE),
+                                        )
+                                        .fill(if sel {
+                                            Color32::from_rgb(154, 36, 42)
+                                        } else {
+                                            Color32::from_rgb(38, 34, 40)
+                                        }),
                                     )
                                     .clicked()
                                 {
@@ -1497,7 +2239,13 @@ fn draw_options_screen(
                         ui.add_space(6.0);
 
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Qualità illuminazione globale").color(Color32::from_rgb(222, 216, 214))));
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Qualità illuminazione globale")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
                             egui::ComboBox::from_id_salt("re_opt_quality")
                                 .selected_text(state.options.quality_preset.label_it())
                                 .show_ui(ui, |ui| {
@@ -1507,45 +2255,97 @@ fn draw_options_screen(
                                         HorrorQualityPreset::High,
                                         HorrorQualityPreset::Ultra,
                                     ] {
-                                        ui.selectable_value(&mut state.options.quality_preset, q, q.label_it());
+                                        ui.selectable_value(
+                                            &mut state.options.quality_preset,
+                                            q,
+                                            q.label_it(),
+                                        );
                                     }
                                 });
                         });
                         ui.add_space(8.0);
 
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Luminosità (Esposizione)").color(Color32::from_rgb(222, 216, 214))));
-                            ui.add(egui::DragValue::new(&mut state.options.brightness).speed(0.01).range(0.0..=f32::MAX));
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Luminosità (Esposizione)")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut state.options.brightness)
+                                    .speed(0.01)
+                                    .range(0.0..=f32::MAX),
+                            );
                         });
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Vignetta Cinema Horror").color(Color32::from_rgb(222, 216, 214))));
-                            ui.add(egui::Slider::new(&mut state.options.vignette_intensity, 0.0..=1.0));
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Vignetta Cinema Horror")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
+                            ui.add(egui::Slider::new(
+                                &mut state.options.vignette_intensity,
+                                0.0..=1.0,
+                            ));
                         });
                         ui.add_space(6.0);
-                        ui.checkbox(&mut state.options.vsync, "Sincronizzazione verticale (VSync)")
-                            .on_hover_text("Si applica quando la modalità di presentazione è automatica.");
+                        ui.checkbox(
+                            &mut state.options.vsync,
+                            "Sincronizzazione verticale (VSync)",
+                        )
+                        .on_hover_text(
+                            "Si applica quando la modalità di presentazione è automatica.",
+                        );
                         ui.horizontal(|ui| {
                             ui.label("Limite FPS (0 = illimitato)");
-                            ui.add(egui::DragValue::new(&mut state.options.fps_cap).range(0..=u32::MAX));
+                            ui.add(
+                                egui::DragValue::new(&mut state.options.fps_cap)
+                                    .range(0..=u32::MAX),
+                            );
                         });
                         egui::Grid::new("horror_video_effect_controls").show(ui, |ui| {
-                            super::panels::engine_settings_window::draw_video_effect_controls(ui, &mut state.options.video_effects);
+                            super::panels::engine_settings_window::draw_video_effect_controls(
+                                ui,
+                                &mut state.options.video_effects,
+                            );
                         });
                     }
                     HorrorOptionsTab::Controls => {
-                        ui.checkbox(&mut state.options.tank_controls, "Tank Controls Classici (A/D ruota, W avanza — stile RE1/RE2)");
+                        ui.checkbox(
+                            &mut state.options.tank_controls,
+                            "Tank Controls Classici (A/D ruota, W avanza — stile RE1/RE2)",
+                        );
                         ui.add_space(4.0);
-                        ui.checkbox(&mut state.options.fixed_cameras, "Telecamere Fisse Cinematografiche (Resident Evil)");
+                        ui.checkbox(
+                            &mut state.options.fixed_cameras,
+                            "Telecamere Fisse Cinematografiche (Resident Evil)",
+                        );
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            ui.add_sized([210.0, 22.0], egui::Label::new(RichText::new("Sensibilità Mouse").color(Color32::from_rgb(222, 216, 214))));
-                            ui.add(egui::Slider::new(&mut state.options.mouse_sensitivity, 0.25..=2.5));
+                            ui.add_sized(
+                                [210.0, 22.0],
+                                egui::Label::new(
+                                    RichText::new("Sensibilità Mouse")
+                                        .color(Color32::from_rgb(222, 216, 214)),
+                                ),
+                            );
+                            ui.add(egui::Slider::new(
+                                &mut state.options.mouse_sensitivity,
+                                0.25..=2.5,
+                            ));
                         });
                         ui.add_space(4.0);
                         ui.checkbox(&mut state.options.invert_y, "Inverti Asse Verticale (Y)");
                         ui.add_space(4.0);
-                        ui.checkbox(&mut state.options.subtitles, "Mostra Sottotitoli e Suggerimenti Interazione");
+                        ui.checkbox(
+                            &mut state.options.subtitles,
+                            "Mostra Sottotitoli e Suggerimenti Interazione",
+                        );
                     }
                 });
 
@@ -1555,8 +2355,12 @@ fn draw_options_screen(
             ui.horizontal(|ui| {
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("✓ Applica e Salva").strong().color(Color32::WHITE))
-                            .fill(Color32::from_rgb(156, 38, 44)),
+                        egui::Button::new(
+                            RichText::new("✓ Applica e Salva")
+                                .strong()
+                                .color(Color32::WHITE),
+                        )
+                        .fill(Color32::from_rgb(156, 38, 44)),
                     )
                     .clicked()
                 {
@@ -1591,12 +2395,18 @@ fn draw_loading_screen(
         let zoom = 1.016 + 0.016 * (t * 0.38).sin();
         let drift = Vec2::new((t * 0.18).sin() * 4.0, (t * 0.24).cos() * 3.0);
         let img_r = Rect::from_center_size(rect.center() + drift, rect.size() * zoom);
-        let flicker = (214.0 + 14.0 * (t * 2.7).sin() + 8.0 * (t * 6.3).cos()).clamp(185.0, 238.0) as u8;
+        let flicker =
+            (214.0 + 14.0 * (t * 2.7).sin() + 8.0 * (t * 6.3).cos()).clamp(185.0, 238.0) as u8;
         p.image(
             tex.id(),
             img_r,
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::from_rgba_unmultiplied(flicker, (flicker as f32 * 0.94) as u8, (flicker as f32 * 0.91) as u8, 240),
+            Color32::from_rgba_unmultiplied(
+                flicker,
+                (flicker as f32 * 0.94) as u8,
+                (flicker as f32 * 0.91) as u8,
+                240,
+            ),
         );
     } else {
         // Dark Gothic procedural mist & pointed cathedral arch silhouette fallback
@@ -1614,7 +2424,11 @@ fn draw_loading_screen(
         let arch_w = (rect.width() * 0.26).clamp(180.0, 340.0);
         let arch_h = (rect.height() * 0.62).clamp(260.0, 520.0);
         let arch_r = Rect::from_center_size(c, Vec2::new(arch_w, arch_h));
-        p.rect_stroke(arch_r, Rounding::same(arch_w * 0.45), Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(92, 76, 56, 70)));
+        p.rect_stroke(
+            arch_r,
+            Rounding::same(arch_w * 0.45),
+            Stroke::new(2.0_f32, Color32::from_rgba_unmultiplied(92, 76, 56, 70)),
+        );
     }
 
     // 3. Deep Gothic obsidian vignette around all four borders
@@ -1625,10 +2439,26 @@ fn draw_loading_screen(
         let alpha = (210.0 * (1.0 - f * 0.72)) as u8;
         let ws = side_w * (1.0 - f * 0.74);
         let hs = vert_h * (1.0 - f * 0.74);
-        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.left() + ws, rect.bottom())), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
-        p.rect_filled(Rect::from_min_max(Pos2::new(rect.right() - ws, rect.top()), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
-        p.rect_filled(Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + hs)), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
-        p.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - hs), rect.max), Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, alpha));
+        p.rect_filled(
+            Rect::from_min_max(rect.min, Pos2::new(rect.left() + ws, rect.bottom())),
+            Rounding::ZERO,
+            Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+        );
+        p.rect_filled(
+            Rect::from_min_max(Pos2::new(rect.right() - ws, rect.top()), rect.max),
+            Rounding::ZERO,
+            Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+        );
+        p.rect_filled(
+            Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.top() + hs)),
+            Rounding::ZERO,
+            Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+        );
+        p.rect_filled(
+            Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - hs), rect.max),
+            Rounding::ZERO,
+            Color32::from_rgba_unmultiplied(0, 0, 0, alpha),
+        );
     }
 
     // 4. Tarnished Antique-Bronze Gothic Ornamental Frame & Corner Filigree
@@ -1636,8 +2466,16 @@ fn draw_loading_screen(
     let inner_frame = rect.shrink(20.0);
     let bronze_dim = Color32::from_rgba_unmultiplied(116, 94, 68, 120);
     let bronze_hi = Color32::from_rgba_unmultiplied(168, 138, 96, 175);
-    p.rect_stroke(outer_frame, Rounding::ZERO, Stroke::new(1.0_f32, bronze_dim));
-    p.rect_stroke(inner_frame, Rounding::ZERO, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(72, 24, 28, 115)));
+    p.rect_stroke(
+        outer_frame,
+        Rounding::ZERO,
+        Stroke::new(1.0_f32, bronze_dim),
+    );
+    p.rect_stroke(
+        inner_frame,
+        Rounding::ZERO,
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(72, 24, 28, 115)),
+    );
     let arm = 22.0_f32;
     for (corner, dx, dy) in [
         (outer_frame.left_top(), 1.0_f32, 1.0_f32),
@@ -1645,8 +2483,14 @@ fn draw_loading_screen(
         (outer_frame.left_bottom(), 1.0_f32, -1.0_f32),
         (outer_frame.right_bottom(), -1.0_f32, -1.0_f32),
     ] {
-        p.line_segment([corner, corner + Vec2::new(dx * arm, 0.0)], Stroke::new(2.0_f32, bronze_hi));
-        p.line_segment([corner, corner + Vec2::new(0.0, dy * arm)], Stroke::new(2.0_f32, bronze_hi));
+        p.line_segment(
+            [corner, corner + Vec2::new(dx * arm, 0.0)],
+            Stroke::new(2.0_f32, bronze_hi),
+        );
+        p.line_segment(
+            [corner, corner + Vec2::new(0.0, dy * arm)],
+            Stroke::new(2.0_f32, bronze_hi),
+        );
         let dia = corner + Vec2::new(dx * 8.0, dy * 8.0);
         p.circle_filled(dia, 2.2, Color32::from_rgba_unmultiplied(156, 36, 42, 190));
     }
@@ -1655,7 +2499,11 @@ fn draw_loading_screen(
     let spin_c = Pos2::new(inner_frame.right() - 44.0, inner_frame.bottom() - 44.0);
     let r = 20.0_f32;
     p.circle_stroke(spin_c, r + 4.0, Stroke::new(1.0_f32, bronze_dim));
-    p.circle_stroke(spin_c, r * 0.58, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(142, 34, 38, 150)));
+    p.circle_stroke(
+        spin_c,
+        r * 0.58,
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(142, 34, 38, 150)),
+    );
     for k in 0..8 {
         let a = t * 1.65 + (k as f32 / 8.0) * std::f32::consts::TAU;
         let a2 = a + 0.18;
@@ -1667,7 +2515,11 @@ fn draw_loading_screen(
         let p0 = spin_c + Vec2::new(a.cos() * (r * 0.28), a.sin() * (r * 0.28));
         let p1 = spin_c + Vec2::new(a.cos() * (r * 0.96), a.sin() * (r * 0.96));
         let p2 = spin_c + Vec2::new(a2.cos() * (r * 0.96), a2.sin() * (r * 0.96));
-        p.add(egui::Shape::convex_polygon(vec![p0, p1, p2], col, Stroke::NONE));
+        p.add(egui::Shape::convex_polygon(
+            vec![p0, p1, p2],
+            col,
+            Stroke::NONE,
+        ));
     }
     p.circle_filled(spin_c, 4.5, Color32::from_rgb(10, 8, 10));
     p.circle_stroke(spin_c, 4.5, Stroke::new(1.0_f32, bronze_hi));
@@ -1677,25 +2529,43 @@ fn draw_loading_screen(
         Pos2::new(inner_frame.left() + 18.0, inner_frame.bottom() - 10.0),
         Pos2::new(inner_frame.right() - 86.0, inner_frame.bottom() - 7.0),
     );
-    p.rect_filled(bar_rect, Rounding::same(1.5), Color32::from_rgba_unmultiplied(24, 18, 20, 195));
+    p.rect_filled(
+        bar_rect,
+        Rounding::same(1.5),
+        Color32::from_rgba_unmultiplied(24, 18, 20, 195),
+    );
     let fill_w = bar_rect.width() * state.loading_progress;
     let fill_rect = Rect::from_min_size(bar_rect.min, Vec2::new(fill_w, bar_rect.height()));
-    p.rect_filled(fill_rect, Rounding::same(1.5), Color32::from_rgb(154, 28, 34));
+    p.rect_filled(
+        fill_rect,
+        Rounding::same(1.5),
+        Color32::from_rgb(154, 28, 34),
+    );
     if fill_w > 4.0 {
-        p.circle_filled(Pos2::new(fill_rect.right(), fill_rect.center().y), 2.5, bronze_hi);
+        p.circle_filled(
+            Pos2::new(fill_rect.right(), fill_rect.center().y),
+            2.5,
+            bronze_hi,
+        );
     }
 
     // Smooth fade-to-black in the final 15% of loading so the transition into the cutscene is seamless
     if state.loading_progress > 0.85 {
         let fade = ((state.loading_progress - 0.85) / 0.15).clamp(0.0, 1.0);
-        p.rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(0, 0, 0, (fade * 255.0) as u8));
+        p.rect_filled(
+            rect,
+            Rounding::ZERO,
+            Color32::from_rgba_unmultiplied(0, 0, 0, (fade * 255.0) as u8),
+        );
     }
 
     if state.loading_progress >= 1.0 {
         if let Some(target) = state.pending_target.take() {
             state.screen = HorrorMenuScreen::Hidden;
             return match target {
-                PendingLoadTarget::NewGame { target_map } => HorrorMenuAction::ExecuteNewGame { target_map },
+                PendingLoadTarget::NewGame { target_map } => {
+                    HorrorMenuAction::ExecuteNewGame { target_map }
+                }
                 PendingLoadTarget::LoadSaveSlot(slot) => HorrorMenuAction::ExecuteLoadSlot(slot),
             };
         }
@@ -1718,7 +2588,8 @@ impl crate::EditorApp {
     /// Loads this project's isolated Resident Evil save bank & game options from `Saved/`.
     pub(crate) fn load_horror_saves_and_options(&mut self) {
         self.horror_main_menu.save_bank = HorrorSaveBank::load_from_file(&self.horror_saves_path());
-        self.horror_main_menu.options = HorrorGameOptions::load_from_file(&self.horror_options_path());
+        self.horror_main_menu.options =
+            HorrorGameOptions::load_from_file(&self.horror_options_path());
     }
 
     pub(crate) fn sync_horror_video_options(&mut self) {
@@ -1744,9 +2615,8 @@ impl crate::EditorApp {
     /// 3. Project `Content/Maps/*.scene.json` (preferring `HotelRoom_204`, skipping `MainMenu`)
     /// 4. Fallback to active level name.
     pub(crate) fn resolve_horror_start_map_name(&self) -> String {
-        let is_valid_dest = |s: &str| -> bool {
-            !s.is_empty() && !s.eq_ignore_ascii_case("MainMenu")
-        };
+        let is_valid_dest =
+            |s: &str| -> bool { !s.is_empty() && !s.eq_ignore_ascii_case("MainMenu") };
         let extract_open_level = |g: &engine_scripting::BlueprintGraph| -> Option<String> {
             let find_in_nodes = |bg: &engine_scripting::BlueprintGraph| -> Option<String> {
                 bg.nodes.values().find_map(|n| match &n.kind {
@@ -1821,14 +2691,19 @@ impl crate::EditorApp {
         // Discover real gameplay `.scene.json` maps in `Content/SurvivalHorror/Maps/` and `Content/Maps/` (excluding MainMenu!)
         let mut candidates: Vec<String> = Vec::new();
         for maps_dir in [
-            self.current_project.content_dir().join("SurvivalHorror").join("Maps"),
+            self.current_project
+                .content_dir()
+                .join("SurvivalHorror")
+                .join("Maps"),
             self.current_project.content_dir().join("Maps"),
         ] {
             if let Ok(rd) = std::fs::read_dir(&maps_dir) {
                 for e in rd.flatten() {
                     let fname = e.file_name().to_string_lossy().to_string();
                     if let Some(stem) = fname.strip_suffix(".scene.json") {
-                        if is_valid_dest(stem) && !candidates.iter().any(|c| c.eq_ignore_ascii_case(stem)) {
+                        if is_valid_dest(stem)
+                            && !candidates.iter().any(|c| c.eq_ignore_ascii_case(stem))
+                        {
                             candidates.push(stem.to_string());
                         }
                     }
@@ -1836,7 +2711,10 @@ impl crate::EditorApp {
             }
         }
         candidates.sort();
-        if let Some(hotel) = candidates.iter().find(|c| c.eq_ignore_ascii_case("HotelRoom_204")) {
+        if let Some(hotel) = candidates
+            .iter()
+            .find(|c| c.eq_ignore_ascii_case("HotelRoom_204"))
+        {
             return hotel.clone();
         }
         if let Some(first) = candidates.into_iter().next() {
@@ -1915,21 +2793,28 @@ impl crate::EditorApp {
                 let cur_lvl = self.ctx.world.read().level_name.clone();
                 if !target_map.is_empty() && !target_map.eq_ignore_ascii_case(&cur_lvl) {
                     let content_dir = self.current_project.content_dir();
-                    let resolved = engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
-                        &content_dir,
-                        &target_map,
-                    )
-                    .or_else(|| {
-                        let sh = content_dir.join("SurvivalHorror").join("Maps").join(format!("{}.scene.json", target_map));
-                        if sh.is_file() {
-                            return Some(sh);
-                        }
-                        let direct = content_dir.join("Maps").join(format!("{}.scene.json", target_map));
-                        direct.is_file().then_some(direct)
-                    });
+                    let resolved =
+                        engine_core::level_streaming::LevelStreamingManager::resolve_level_file(
+                            &content_dir,
+                            &target_map,
+                        )
+                        .or_else(|| {
+                            let sh = content_dir
+                                .join("SurvivalHorror")
+                                .join("Maps")
+                                .join(format!("{}.scene.json", target_map));
+                            if sh.is_file() {
+                                return Some(sh);
+                            }
+                            let direct = content_dir
+                                .join("Maps")
+                                .join(format!("{}.scene.json", target_map));
+                            direct.is_file().then_some(direct)
+                        });
                     if let Some(lp) = resolved {
                         self.open_project_level(&lp);
-                        self.player_ctrl.apply_engine_settings(&self.engine_settings);
+                        self.player_ctrl
+                            .apply_engine_settings(&self.engine_settings);
                         self.invalidate_collision_cache();
                     }
                 }
@@ -1944,11 +2829,13 @@ impl crate::EditorApp {
                     // Protagonist starts with NOTHING in inventory except a single Photo of a person!
                     self.horror_ammo = 0;
                     self.horror_pistol_equipped = false;
-                    self.remake_inventory = plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
+                    self.remake_inventory =
+                        plugin_survival_horror::RemakeInventory::hotel_intro_loadout();
                 } else {
                     self.horror_ammo = 12;
                     self.horror_pistol_equipped = true;
-                    self.remake_inventory = plugin_survival_horror::RemakeInventory::default_mansion_loadout();
+                    self.remake_inventory =
+                        plugin_survival_horror::RemakeInventory::default_mansion_loadout();
                     self.remake_inventory.slots[5] = None;
                     self.remake_inventory.slots[7] = None;
                     self.remake_inventory.equipped_weapon_slot = Some(0);
@@ -1987,7 +2874,9 @@ impl crate::EditorApp {
                         .read()
                         .entities
                         .values()
-                        .find(|e| e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false))
+                        .find(|e| {
+                            e.active && e.cutscene.as_ref().map(|c| c.auto_play).unwrap_or(false)
+                        })
                         .and_then(|e| e.cutscene.clone());
 
                     if let Some(cs) = auto_cutscene {
@@ -2039,7 +2928,10 @@ impl crate::EditorApp {
                 self.player_ctrl.yaw = slot.player_yaw;
                 self.player_ctrl.velocity_y = 0.0;
                 self.egui_ctx.data_mut(|d| {
-                    d.insert_temp(egui::Id::new("ue5_horror_flashlight_on"), slot.flashlight_on);
+                    d.insert_temp(
+                        egui::Id::new("ue5_horror_flashlight_on"),
+                        slot.flashlight_on,
+                    );
                 });
                 {
                     let mut w = self.ctx.world.write();
@@ -2077,9 +2969,10 @@ impl crate::EditorApp {
                     .as_ref()
                     .and_then(|p| p.strip_prefix(self.current_project.content_dir()).ok())
                     .map(|p| p.to_string_lossy().replace('\\', "/"));
-                let fl_on = self
-                    .egui_ctx
-                    .data(|d| d.get_temp::<bool>(egui::Id::new("ue5_horror_flashlight_on")).unwrap_or(true));
+                let fl_on = self.egui_ctx.data(|d| {
+                    d.get_temp::<bool>(egui::Id::new("ue5_horror_flashlight_on"))
+                        .unwrap_or(true)
+                });
                 let secs = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs())
@@ -2104,18 +2997,29 @@ impl crate::EditorApp {
                     difficulty: "SURVIVAL".into(),
                 };
                 self.horror_main_menu.save_bank.write_slot(slot_idx, slot);
-                let _ = self.horror_main_menu.save_bank.save_to_file(&self.horror_saves_path());
-                self.audio_mixer.play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
+                let _ = self
+                    .horror_main_menu
+                    .save_bank
+                    .save_to_file(&self.horror_saves_path());
+                self.audio_mixer
+                    .play_surface_impact(engine_core::material::PhysicalSurfaceType::Metal);
                 self.horror_main_menu.set_banner(if used_ribbon {
-                    format!("✓ Salvato su FILE {:02} (Consumato 1 Ink Ribbon)", slot_idx + 1)
+                    format!(
+                        "✓ Salvato su FILE {:02} (Consumato 1 Ink Ribbon)",
+                        slot_idx + 1
+                    )
                 } else {
                     format!("✓ Salvato su FILE {:02} (Salvataggio rapido)", slot_idx + 1)
                 });
             }
             HorrorMenuAction::DeleteSlot(slot_idx) => {
                 if self.horror_main_menu.save_bank.delete_slot(slot_idx) {
-                    let _ = self.horror_main_menu.save_bank.save_to_file(&self.horror_saves_path());
-                    self.horror_main_menu.set_banner(format!("🗑 Eliminato FILE {:02}", slot_idx + 1));
+                    let _ = self
+                        .horror_main_menu
+                        .save_bank
+                        .save_to_file(&self.horror_saves_path());
+                    self.horror_main_menu
+                        .set_banner(format!("🗑 Eliminato FILE {:02}", slot_idx + 1));
                 }
             }
             HorrorMenuAction::OpenOptions => self.sync_horror_video_options(),
@@ -2125,13 +3029,26 @@ impl crate::EditorApp {
                     return;
                 }
                 self.apply_horror_game_options();
-                let settings_path = self.current_project.saved_dir().join("engine_settings.json");
-                let save = self.engine_settings.save_to_file(&settings_path).and_then(|_| {
-                    self.horror_main_menu.options.save_to_file(&self.horror_options_path()).map_err(Into::into)
-                });
+                let settings_path = self
+                    .current_project
+                    .saved_dir()
+                    .join("engine_settings.json");
+                let save = self
+                    .engine_settings
+                    .save_to_file(&settings_path)
+                    .and_then(|_| {
+                        self.horror_main_menu
+                            .options
+                            .save_to_file(&self.horror_options_path())
+                            .map_err(Into::into)
+                    });
                 match save {
-                    Ok(()) => self.horror_main_menu.set_banner("✓ Opzioni applicate e salvate"),
-                    Err(error) => self.horror_main_menu.set_banner(format!("Opzioni applicate. Salvataggio non riuscito: {error}")),
+                    Ok(()) => self
+                        .horror_main_menu
+                        .set_banner("✓ Opzioni applicate e salvate"),
+                    Err(error) => self.horror_main_menu.set_banner(format!(
+                        "Opzioni applicate. Salvataggio non riuscito: {error}"
+                    )),
                 }
             }
             HorrorMenuAction::ResumeGameplay => {

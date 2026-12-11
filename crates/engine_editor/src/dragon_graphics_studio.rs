@@ -32,13 +32,17 @@ use engine_render::color_grading::{
 };
 use engine_render::ddgi::CascadedDdgiHierarchy;
 use engine_render::decals::{DecalSurfacePreset, DragonDecalPool};
-use engine_render::lighting_presets::{CinematicMoodPreset, DynamicWeatherController, WeatherState};
+use engine_render::lighting_presets::{
+    CinematicMoodPreset, DynamicWeatherController, WeatherState,
+};
 use engine_render::material_graph::{MaterialGraph, MaterialGraphNode, MaterialNodeKind};
 use engine_render::meshlets::{evaluate_virtual_geometry_dag_cut, ClusterDagNodePod};
 use engine_render::niagara::dragonfx_ultra::{
     DynamicVfxBudgetController, EffectTypeCategory, MultiEmitterGpuArena,
 };
-use engine_render::path_tracer::{build_cornell_box_scene, PtCameraMediumConfig, PtProgressiveAccumulator};
+use engine_render::path_tracer::{
+    build_cornell_box_scene, PtCameraMediumConfig, PtProgressiveAccumulator,
+};
 use engine_render::post_process::{
     evaluate_post_process_volumes, PostProcessOverrides, PostProcessVolume, PostProcessVolumeShape,
 };
@@ -53,18 +57,20 @@ use engine_render::view_mode::{RenderSettings, ViewportMode};
 use engine_render::virtual_texture::{
     benchmark_massive_2k_4k_8k_virtual_texturing, resolve_udim_tile,
 };
-use engine_render::volumetric::{DynamicWeatherFront, PhysicalAtmosphereSkyLut, VolumetricCloudConfig};
+use engine_render::volumetric::{
+    DynamicWeatherFront, PhysicalAtmosphereSkyLut, VolumetricCloudConfig,
+};
 use engine_render::vulkan_renderer::async_upload::UnifiedMemoryBudgetController;
 use engine_render::vulkan_renderer::rtx_production::{
     RayBudgetPreset, RtxProductionMode, RtxProfilerTelemetry, RT_TEXTURE_DESCRIPTOR_COUNT,
 };
 use engine_render::water::{
-    evaluate_phillips_fft_tile, generate_water_grid_mesh, DragonWaterPreset, MultiCascadeOceanConfig,
-    PhillipsSpectrumConfig,
+    evaluate_phillips_fft_tile, generate_water_grid_mesh, DragonWaterPreset,
+    MultiCascadeOceanConfig, PhillipsSpectrumConfig,
 };
 use engine_world::visual_fidelity_presets::{
     cull_foliage_grid_1m, evaluate_clipmap_morph_weight, evaluate_seasonal_foliage_albedo,
-    FoliageShadingConfig, generate_geometry_clipmap_ring_mesh, WorldOriginRebaser,
+    generate_geometry_clipmap_ring_mesh, FoliageShadingConfig, WorldOriginRebaser,
 };
 use glam::{DVec3, Quat, Vec3};
 use std::collections::{BTreeSet, HashMap};
@@ -110,14 +116,78 @@ impl HdriProfessionalPreset {
     /// Returns `(exposure, hdri_light_int, bg_int, spec_int, diff_int, rotation_deg, keyword_hints)`.
     pub fn config(self) -> (f32, f32, f32, f32, f32, f32, &'static [&'static str]) {
         match self {
-            Self::ArchitecturalDaylight => (1.05, 1.15, 1.0, 1.05, 1.10, 25.0, &["cloister", "courtyard", "villa", "abbey"]),
-            Self::Interior => (1.20, 1.25, 0.85, 1.0, 1.25, 0.0, &["interior", "hall", "room", "hangar"]),
-            Self::StudioPortrait => (1.08, 1.05, 0.55, 1.10, 1.05, 40.0, &["studio", "hall", "hangar"]),
-            Self::AutomotiveStudio => (1.00, 1.20, 0.70, 1.35, 0.90, 90.0, &["hangar", "parking", "docklands", "studio"]),
-            Self::Overcast => (1.15, 1.00, 0.95, 0.90, 1.15, 0.0, &["overcast", "valley", "ruins", "cloudy"]),
-            Self::Sunset => (1.10, 1.15, 1.10, 1.15, 1.00, 145.0, &["sundowner", "sunset", "dawn", "evening"]),
-            Self::Night => (0.85, 0.28, 0.35, 0.85, 0.45, 0.0, &["night", "parking", "dawn"]),
-            Self::ProductPhotography => (1.05, 1.10, 0.40, 1.25, 1.00, 60.0, &["studio", "hangar", "docklands"]),
+            Self::ArchitecturalDaylight => (
+                1.05,
+                1.15,
+                1.0,
+                1.05,
+                1.10,
+                25.0,
+                &["cloister", "courtyard", "villa", "abbey"],
+            ),
+            Self::Interior => (
+                1.20,
+                1.25,
+                0.85,
+                1.0,
+                1.25,
+                0.0,
+                &["interior", "hall", "room", "hangar"],
+            ),
+            Self::StudioPortrait => (
+                1.08,
+                1.05,
+                0.55,
+                1.10,
+                1.05,
+                40.0,
+                &["studio", "hall", "hangar"],
+            ),
+            Self::AutomotiveStudio => (
+                1.00,
+                1.20,
+                0.70,
+                1.35,
+                0.90,
+                90.0,
+                &["hangar", "parking", "docklands", "studio"],
+            ),
+            Self::Overcast => (
+                1.15,
+                1.00,
+                0.95,
+                0.90,
+                1.15,
+                0.0,
+                &["overcast", "valley", "ruins", "cloudy"],
+            ),
+            Self::Sunset => (
+                1.10,
+                1.15,
+                1.10,
+                1.15,
+                1.00,
+                145.0,
+                &["sundowner", "sunset", "dawn", "evening"],
+            ),
+            Self::Night => (
+                0.85,
+                0.28,
+                0.35,
+                0.85,
+                0.45,
+                0.0,
+                &["night", "parking", "dawn"],
+            ),
+            Self::ProductPhotography => (
+                1.05,
+                1.10,
+                0.40,
+                1.25,
+                1.00,
+                60.0,
+                &["studio", "hangar", "docklands"],
+            ),
         }
     }
 }
@@ -193,9 +263,18 @@ pub enum StudioDebugView {
 
 impl StudioDebugView {
     pub const ALL: [Self; 12] = [
-        Self::Lit, Self::Wireframe, Self::Unlit, Self::LightingOnly,
-        Self::Normals, Self::Roughness, Self::Metallic, Self::Depth,
-        Self::MotionVectors, Self::Overdraw, Self::GiDebug, Self::ShadowDebug,
+        Self::Lit,
+        Self::Wireframe,
+        Self::Unlit,
+        Self::LightingOnly,
+        Self::Normals,
+        Self::Roughness,
+        Self::Metallic,
+        Self::Depth,
+        Self::MotionVectors,
+        Self::Overdraw,
+        Self::GiDebug,
+        Self::ShadowDebug,
     ];
 
     pub fn label(self) -> &'static str {
@@ -350,6 +429,10 @@ pub struct DragonGraphicsStudioState {
     pub compare_scientific_mode: bool,
     pub compare_camera_lock: bool,
     pub compare_exposure_lock: bool,
+    pub locked_camera_pose: Option<([f32; 3], [f32; 3], f32)>,
+    pub locked_exposure_tm: Option<(f32, ToneMapperKind)>,
+    pub compare_slot_a_desc: Option<ScientificComparisonDescriptor>,
+    pub compare_slot_b_desc: Option<ScientificComparisonDescriptor>,
     pub last_iq_report: Option<ImageQualityReport20>,
     pub status_banner: String,
 }
@@ -371,9 +454,16 @@ impl Default for DragonGraphicsStudioState {
         let vor = graph.add_node(
             "Voronoi Flakes",
             [20.0, 100.0],
-            MaterialNodeKind::VoronoiNoise { scale: 8.0, jitter: 0.85 },
+            MaterialNodeKind::VoronoiNoise {
+                scale: 8.0,
+                jitter: 0.85,
+            },
         );
-        let fres = graph.add_node("Fresnel Rim", [20.0, 180.0], MaterialNodeKind::Fresnel { power: 4.0 });
+        let fres = graph.add_node(
+            "Fresnel Rim",
+            [20.0, 180.0],
+            MaterialNodeKind::Fresnel { power: 4.0 },
+        );
         let rough = graph.add_node(
             "Roughness Remap",
             [220.0, 100.0],
@@ -385,8 +475,16 @@ impl Default for DragonGraphicsStudioState {
                 out_max: 0.24,
             },
         );
-        let emis = graph.add_node("Rim Glow", [220.0, 180.0], MaterialNodeKind::Multiply { a: tri, b: fres });
-        let met = graph.add_node("Metallic", [20.0, 250.0], MaterialNodeKind::ScalarConstant(0.78));
+        let emis = graph.add_node(
+            "Rim Glow",
+            [220.0, 180.0],
+            MaterialNodeKind::Multiply { a: tri, b: fres },
+        );
+        let met = graph.add_node(
+            "Metallic",
+            [20.0, 250.0],
+            MaterialNodeKind::ScalarConstant(0.78),
+        );
         graph.base_color_input = Some(tri);
         graph.roughness_input = Some(rough);
         graph.metallic_input = Some(met);
@@ -501,8 +599,12 @@ impl Default for DragonGraphicsStudioState {
             compare_img_b_path: String::new(),
             compare_diff_out_path: "Saved/VisualCompare/diff_heatmap_4x.png".into(),
             compare_scientific_mode: true,
-            compare_camera_lock: true,
-            compare_exposure_lock: true,
+            compare_camera_lock: false,
+            compare_exposure_lock: false,
+            locked_camera_pose: None,
+            locked_exposure_tm: None,
+            compare_slot_a_desc: None,
+            compare_slot_b_desc: None,
             last_iq_report: None,
             status_banner: "DragonGraphics Studio 2.0 (Mandato 35 — 13 moduli live: Unified PBR, Shared BLAS RTX Profiler, Material Inspector & IQ Lab 2.0).".into(),
         };
@@ -522,21 +624,23 @@ impl DragonGraphicsStudioState {
 
     pub fn recompile_material_graph(&mut self) {
         match self.graph.generate_wgsl() {
-            Ok(wgsl) => match compile_wgsl_to_spirv(&wgsl, "eval_material_graph", ShaderStage::Compute) {
-                Ok(spv) => {
-                    self.compiled_spirv_words = spv.len();
-                    let key = self.graph.shader_cache_key().unwrap_or(0);
-                    self.last_compile_status = format!(
-                        "✓ WGSL -> SPIR-V OK ({} words, CacheKey 0x{:016X})",
-                        spv.len(),
-                        key
-                    );
+            Ok(wgsl) => {
+                match compile_wgsl_to_spirv(&wgsl, "eval_material_graph", ShaderStage::Compute) {
+                    Ok(spv) => {
+                        self.compiled_spirv_words = spv.len();
+                        let key = self.graph.shader_cache_key().unwrap_or(0);
+                        self.last_compile_status = format!(
+                            "✓ WGSL -> SPIR-V OK ({} words, CacheKey 0x{:016X})",
+                            spv.len(),
+                            key
+                        );
+                    }
+                    Err(e) => {
+                        self.compiled_spirv_words = 0;
+                        self.last_compile_status = format!("✗ SPIR-V Error: {e}");
+                    }
                 }
-                Err(e) => {
-                    self.compiled_spirv_words = 0;
-                    self.last_compile_status = format!("✗ SPIR-V Error: {e}");
-                }
-            },
+            }
             Err(e) => {
                 self.compiled_spirv_words = 0;
                 self.last_compile_status = format!("✗ Graph Validation Error: {e}");
@@ -559,11 +663,18 @@ impl DragonGraphicsStudioState {
         settings.hdri_diffuse_intensity = self.hdri_diffuse_intensity.clamp(0.0, 4.0);
         settings.rtx_half_res_gi = self.rtx_half_res_gi;
         settings.raster_target_fps = self.adaptive_target_fps;
-        settings.exposure = self.live_exposure.clamp(0.1, 8.0);
-        settings.tone_mapper = self.live_tone_mapper;
+        if let (true, Some((locked_exp, locked_tm))) =
+            (self.compare_exposure_lock, self.locked_exposure_tm)
+        {
+            settings.exposure = locked_exp.clamp(0.1, 8.0);
+            settings.tone_mapper = locked_tm;
+        } else {
+            settings.exposure = self.live_exposure.clamp(0.1, 8.0);
+            settings.tone_mapper = self.live_tone_mapper;
+        }
         settings.rtx_production_mode = self.live_rtx_mode;
         settings.rtx_ray_budget = self.live_rtx_budget;
-        settings.show_editor_floor_grid = if self.compare_scientific_mode && self.ab_compare_enabled {
+        settings.show_editor_floor_grid = if self.compare_scientific_mode {
             false
         } else {
             self.show_editor_floor_grid
@@ -573,7 +684,10 @@ impl DragonGraphicsStudioState {
         settings.color_grading.contrast = self.live_contrast.clamp(0.5, 1.8);
     }
 
-    pub fn pull_from_renderer(&mut self, renderer: &engine_render::vulkan_renderer::VulkanRenderer) {
+    pub fn pull_from_renderer(
+        &mut self,
+        renderer: &engine_render::vulkan_renderer::VulkanRenderer,
+    ) {
         let s = &renderer.settings;
         self.live_viewport_mode = s.view_mode;
         self.ab_compare_enabled = s.ab_comparison.enabled;
@@ -607,7 +721,10 @@ impl DragonGraphicsStudioState {
 
     /// Mandato 34 WS21/WS27/WS30: Push any UI-edited settings & pending HDRI commands back into
     /// the live `VulkanRenderer` AFTER `draw_window`.
-    pub fn sync_with_renderer(&mut self, renderer: &mut engine_render::vulkan_renderer::VulkanRenderer) {
+    pub fn sync_with_renderer(
+        &mut self,
+        renderer: &mut engine_render::vulkan_renderer::VulkanRenderer,
+    ) {
         self.sync_to_render_settings(&mut renderer.settings);
         if self.pending_hdri_clear {
             self.pending_hdri_clear = false;
@@ -615,7 +732,12 @@ impl DragonGraphicsStudioState {
             self.status_banner = "✓ HDRI rimosso: ritorno a cielo procedurale.".into();
         }
         if let Some(path) = self.pending_hdri_load.take() {
-            match renderer.load_hdri_environment(&path, self.hdri_rotation_deg, self.hdri_intensity, true) {
+            match renderer.load_hdri_environment(
+                &path,
+                self.hdri_rotation_deg,
+                self.hdri_intensity,
+                true,
+            ) {
                 Ok(rep) => {
                     self.status_banner = format!(
                         "✓ HDRI caricato: {} ({}x{}, {:.1} stops, bake {:.0} ms)",
@@ -646,7 +768,7 @@ impl DragonGraphicsStudioState {
             return;
         }
         let mut open = self.open;
-        egui::Window::new("🐉 DragonGraphics AAA Studio Suite (Mandato 31 — 10 Studios)")
+        egui::Window::new("🐉 DragonGraphics Studio 2.0 (Mandato 35 — 13 Studios)")
             .open(&mut open)
             .default_size([960.0, 650.0])
             .resizable(true)
@@ -828,18 +950,29 @@ impl DragonGraphicsStudioState {
         self.open = open;
     }
 
-    fn draw_material_graph_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext, selected_entity: Option<EntityId>) {
+    fn draw_material_graph_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &EngineContext,
+        selected_entity: Option<EntityId>,
+    ) {
         ui.horizontal(|ui| {
             ui.label("Material Name:");
             ui.text_edit_singleline(&mut self.graph.name);
-            if ui.add_enabled(!self.graph_undo.is_empty(), egui::Button::new("↶ Undo")).clicked() {
+            if ui
+                .add_enabled(!self.graph_undo.is_empty(), egui::Button::new("↶ Undo"))
+                .clicked()
+            {
                 if let Some(prev) = self.graph_undo.pop() {
                     self.graph_redo.push(self.graph.clone());
                     self.graph = prev;
                     self.recompile_material_graph();
                 }
             }
-            if ui.add_enabled(!self.graph_redo.is_empty(), egui::Button::new("↷ Redo")).clicked() {
+            if ui
+                .add_enabled(!self.graph_redo.is_empty(), egui::Button::new("↷ Redo"))
+                .clicked()
+            {
                 if let Some(next) = self.graph_redo.pop() {
                     self.graph_undo.push(self.graph.clone());
                     self.graph = next;
@@ -855,12 +988,26 @@ impl DragonGraphicsStudioState {
             ui.label("Aggiungi Nodo:");
             if ui.button("+ Voronoi Noise").clicked() {
                 self.snapshot_graph();
-                self.graph.add_node("Voronoi", [80.0, 80.0], MaterialNodeKind::VoronoiNoise { scale: 6.0, jitter: 0.8 });
+                self.graph.add_node(
+                    "Voronoi",
+                    [80.0, 80.0],
+                    MaterialNodeKind::VoronoiNoise {
+                        scale: 6.0,
+                        jitter: 0.8,
+                    },
+                );
                 self.recompile_material_graph();
             }
             if ui.button("+ FBM Noise").clicked() {
                 self.snapshot_graph();
-                self.graph.add_node("FBM", [80.0, 120.0], MaterialNodeKind::FbmNoise { scale: 4.0, octaves: 4 });
+                self.graph.add_node(
+                    "FBM",
+                    [80.0, 120.0],
+                    MaterialNodeKind::FbmNoise {
+                        scale: 4.0,
+                        octaves: 4,
+                    },
+                );
                 self.recompile_material_graph();
             }
             if ui.button("+ Triplanar").clicked() {
@@ -879,12 +1026,23 @@ impl DragonGraphicsStudioState {
             }
             if ui.button("+ Fresnel").clicked() {
                 self.snapshot_graph();
-                self.graph.add_node("Fresnel", [80.0, 200.0], MaterialNodeKind::Fresnel { power: 4.0 });
+                self.graph.add_node(
+                    "Fresnel",
+                    [80.0, 200.0],
+                    MaterialNodeKind::Fresnel { power: 4.0 },
+                );
                 self.recompile_material_graph();
             }
             if ui.button("+ Parallax Offset").clicked() {
                 self.snapshot_graph();
-                self.graph.add_node("Parallax", [80.0, 240.0], MaterialNodeKind::ParallaxOffset { height: 0.65, depth_scale: 0.08 });
+                self.graph.add_node(
+                    "Parallax",
+                    [80.0, 240.0],
+                    MaterialNodeKind::ParallaxOffset {
+                        height: 0.65,
+                        depth_scale: 0.08,
+                    },
+                );
                 self.recompile_material_graph();
             }
             if ui.button("+ Custom WGSL").clicked() {
@@ -916,7 +1074,11 @@ impl DragonGraphicsStudioState {
             if let Some(cp) = self.clipboard_node.clone() {
                 if ui.button("📌 Incolla Nodo").clicked() {
                     self.snapshot_graph();
-                    self.graph.add_node(format!("{}_Copy", cp.label), [cp.position[0] + 30.0, cp.position[1] + 30.0], cp.kind);
+                    self.graph.add_node(
+                        format!("{}_Copy", cp.label),
+                        [cp.position[0] + 30.0, cp.position[1] + 30.0],
+                        cp.kind,
+                    );
                     self.recompile_material_graph();
                 }
             }
@@ -932,7 +1094,10 @@ impl DragonGraphicsStudioState {
                         self.snapshot_graph();
                         self.graph = MaterialGraph::from_imported_material(&m);
                         self.recompile_material_graph();
-                        self.status_banner = format!("✓ Convertito materiale '{}' in MaterialGraph editabile!", m.name);
+                        self.status_banner = format!(
+                            "✓ Convertito materiale '{}' in MaterialGraph editabile!",
+                            m.name
+                        );
                     }
                 }
             }
@@ -958,79 +1123,104 @@ impl DragonGraphicsStudioState {
         ));
 
         let mut graph_changed = false;
-        egui::Grid::new("dg_mat_nodes_grid").striped(true).show(ui, |ui| {
-            ui.strong("ID");
-            ui.strong("Nodo");
-            ui.strong("Parametri");
-            ui.strong("Collega Output Root");
-            ui.end_row();
-            for node in &mut self.graph.nodes {
-                ui.label(format!("#{}", node.id));
-                ui.label(&node.label);
-                match &mut node.kind {
-                    MaterialNodeKind::ScalarConstant(v) => {
-                        graph_changed |= ui.add(egui::Slider::new(v, 0.0..=2.0)).changed();
-                    }
-                    MaterialNodeKind::ColorConstant(c) | MaterialNodeKind::ColorParam { default: c, .. } => {
-                        graph_changed |= ui.color_edit_button_rgb(c).changed();
-                    }
-                    MaterialNodeKind::VoronoiNoise { scale, jitter } => {
-                        ui.horizontal(|ui| {
-                            graph_changed |= ui.add(egui::Slider::new(scale, 0.5..=24.0).text("scale")).changed();
-                            graph_changed |= ui.add(egui::Slider::new(jitter, 0.0..=1.0).text("jitter")).changed();
-                        });
-                    }
-                    MaterialNodeKind::FbmNoise { scale, octaves } => {
-                        ui.horizontal(|ui| {
-                            graph_changed |= ui.add(egui::Slider::new(scale, 0.5..=24.0).text("scale")).changed();
-                            let mut oct = *octaves as u32;
-                            if ui.add(egui::Slider::new(&mut oct, 1..=6).text("oct")).changed() {
-                                *octaves = oct as u8;
-                                graph_changed = true;
-                            }
-                        });
-                    }
-                    MaterialNodeKind::Fresnel { power } => {
-                        graph_changed |= ui.add(egui::Slider::new(power, 0.5..=12.0).text("pow")).changed();
-                    }
-                    MaterialNodeKind::Triplanar { sharpness, y_color, .. } => {
-                        ui.horizontal(|ui| {
-                            graph_changed |= ui.add(egui::Slider::new(sharpness, 1.0..=16.0).text("sharp")).changed();
-                            graph_changed |= ui.color_edit_button_rgb(y_color).changed();
-                        });
-                    }
-                    other => {
-                        ui.label(format!("{other:?}"));
-                    }
-                }
-                ui.horizontal(|ui| {
-                    if ui.small_button("BaseColor").clicked() {
-                        self.graph.base_color_input = Some(node.id);
-                        graph_changed = true;
-                    }
-                    if ui.small_button("Rough").clicked() {
-                        self.graph.roughness_input = Some(node.id);
-                        graph_changed = true;
-                    }
-                    if ui.small_button("Metal").clicked() {
-                        self.graph.metallic_input = Some(node.id);
-                        graph_changed = true;
-                    }
-                    if ui.small_button("Emissive").clicked() {
-                        self.graph.emissive_input = Some(node.id);
-                        graph_changed = true;
-                    }
-                });
+        egui::Grid::new("dg_mat_nodes_grid")
+            .striped(true)
+            .show(ui, |ui| {
+                ui.strong("ID");
+                ui.strong("Nodo");
+                ui.strong("Parametri");
+                ui.strong("Collega Output Root");
                 ui.end_row();
-            }
-        });
+                for node in &mut self.graph.nodes {
+                    ui.label(format!("#{}", node.id));
+                    ui.label(&node.label);
+                    match &mut node.kind {
+                        MaterialNodeKind::ScalarConstant(v) => {
+                            graph_changed |= ui.add(egui::Slider::new(v, 0.0..=2.0)).changed();
+                        }
+                        MaterialNodeKind::ColorConstant(c)
+                        | MaterialNodeKind::ColorParam { default: c, .. } => {
+                            graph_changed |= ui.color_edit_button_rgb(c).changed();
+                        }
+                        MaterialNodeKind::VoronoiNoise { scale, jitter } => {
+                            ui.horizontal(|ui| {
+                                graph_changed |= ui
+                                    .add(egui::Slider::new(scale, 0.5..=24.0).text("scale"))
+                                    .changed();
+                                graph_changed |= ui
+                                    .add(egui::Slider::new(jitter, 0.0..=1.0).text("jitter"))
+                                    .changed();
+                            });
+                        }
+                        MaterialNodeKind::FbmNoise { scale, octaves } => {
+                            ui.horizontal(|ui| {
+                                graph_changed |= ui
+                                    .add(egui::Slider::new(scale, 0.5..=24.0).text("scale"))
+                                    .changed();
+                                let mut oct = *octaves as u32;
+                                if ui
+                                    .add(egui::Slider::new(&mut oct, 1..=6).text("oct"))
+                                    .changed()
+                                {
+                                    *octaves = oct as u8;
+                                    graph_changed = true;
+                                }
+                            });
+                        }
+                        MaterialNodeKind::Fresnel { power } => {
+                            graph_changed |= ui
+                                .add(egui::Slider::new(power, 0.5..=12.0).text("pow"))
+                                .changed();
+                        }
+                        MaterialNodeKind::Triplanar {
+                            sharpness, y_color, ..
+                        } => {
+                            ui.horizontal(|ui| {
+                                graph_changed |= ui
+                                    .add(egui::Slider::new(sharpness, 1.0..=16.0).text("sharp"))
+                                    .changed();
+                                graph_changed |= ui.color_edit_button_rgb(y_color).changed();
+                            });
+                        }
+                        other => {
+                            ui.label(format!("{other:?}"));
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.small_button("BaseColor").clicked() {
+                            self.graph.base_color_input = Some(node.id);
+                            graph_changed = true;
+                        }
+                        if ui.small_button("Rough").clicked() {
+                            self.graph.roughness_input = Some(node.id);
+                            graph_changed = true;
+                        }
+                        if ui.small_button("Metal").clicked() {
+                            self.graph.metallic_input = Some(node.id);
+                            graph_changed = true;
+                        }
+                        if ui.small_button("Emissive").clicked() {
+                            self.graph.emissive_input = Some(node.id);
+                            graph_changed = true;
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
         if graph_changed {
             self.recompile_material_graph();
         }
 
         ui.add_space(6.0);
-        if ui.button("▶ Applica Materiale Live alla Libreria & Actor Selezionato").clicked() {
-            if let Ok(mat) = self.graph.evaluate_to_material(self.preview_time_s, &HashMap::new(), &HashMap::new()) {
+        if ui
+            .button("▶ Applica Materiale Live alla Libreria & Actor Selezionato")
+            .clicked()
+        {
+            if let Ok(mat) = self.graph.evaluate_to_material(
+                self.preview_time_s,
+                &HashMap::new(),
+                &HashMap::new(),
+            ) {
                 let mat_name = mat.name.clone();
                 ctx.materials.write().insert(mat);
                 if let Some(eid) = selected_entity {
@@ -1038,7 +1228,10 @@ impl DragonGraphicsStudioState {
                         ent.material = Some(mat_name.clone());
                     }
                 }
-                self.status_banner = format!("✓ MaterialGraph '{}' compilato e applicato live alla scena GPU!", mat_name);
+                self.status_banner = format!(
+                    "✓ MaterialGraph '{}' compilato e applicato live alla scena GPU!",
+                    mat_name
+                );
             }
         }
 
@@ -1052,11 +1245,19 @@ impl DragonGraphicsStudioState {
     fn draw_vfx_studio_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext, camera_pos: Vec3) {
         ui.heading("DragonFX Production VFX Studio & GPU Particle Profiler (WS14)");
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.vfx_sim_gpu_ms, 0.2..=12.0).text("Costo VFX GPU Simulato (ms)"));
-            ui.add(egui::Slider::new(&mut self.vfx_temperature_k, 300.0..=3200.0).text("Temperatura Plume (K)"));
+            ui.add(
+                egui::Slider::new(&mut self.vfx_sim_gpu_ms, 0.2..=12.0)
+                    .text("Costo VFX GPU Simulato (ms)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.vfx_temperature_k, 300.0..=3200.0)
+                    .text("Temperatura Plume (K)"),
+            );
         });
         let tier = self.vfx_budget.update(self.vfx_sim_gpu_ms);
-        let hero_tier = self.vfx_budget.effective_tier_for(EffectTypeCategory::HeroAbility);
+        let hero_tier = self
+            .vfx_budget
+            .effective_tier_for(EffectTypeCategory::HeroAbility);
         let batches = self.vfx_arena.grouped_dispatch_batches();
         ui.monospace(format!(
             "Multi-Emitter GPU Arena: {} particelle attive · {} batch pipeline/materiale\nTier Ambient Dinamico: {:?} · Tier HeroAbility Protetto: {:?} · Bitonic GPU Depth-Sort: ATTIVO",
@@ -1065,21 +1266,34 @@ impl DragonGraphicsStudioState {
             tier,
             hero_tier
         ));
-        if ui.button("🔥 Alloca Nuovo Emitter 32k Particelle nell'Arena & Spawna Actor").clicked() {
+        if ui
+            .button("🔥 Alloca Nuovo Emitter 32k Particelle nell'Arena & Spawna Actor")
+            .clicked()
+        {
             if let Some(slice) = self.vfx_arena.allocate_emitter(32_768, 0x204, 3) {
                 ctx.world.write().spawn(
                     Entity::new(format!("DragonFX_Emitter_{}", slice.emitter_handle))
                         .with_class("NiagaraActor")
-                        .with_transform(Transform::from_xyz(camera_pos.x, camera_pos.y, camera_pos.z - 5.0)),
+                        .with_transform(Transform::from_xyz(
+                            camera_pos.x,
+                            camera_pos.y,
+                            camera_pos.z - 5.0,
+                        )),
                 );
-                self.status_banner = format!("✓ Allocato emitter #{} (32,768 particelle compact 32B)!", slice.emitter_handle);
+                self.status_banner = format!(
+                    "✓ Allocato emitter #{} (32,768 particelle compact 32B)!",
+                    slice.emitter_handle
+                );
             }
         }
     }
 
     fn draw_lighting_ddgi_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("DragonLighting Photorealistic GI — Cascaded DDGI, ReSTIR & VSM (WS03 / WS06)");
-        ui.checkbox(&mut self.restir_enabled, "ReSTIR DI + GI Reservoir Reuse con Visibility Validation (anti-light-leaking)");
+        ui.checkbox(
+            &mut self.restir_enabled,
+            "ReSTIR DI + GI Reservoir Reuse con Visibility Validation (anti-light-leaking)",
+        );
         ui.checkbox(&mut self.vsm_enabled, "Virtual Shadow Maps (VSM Multi-Light Atlas + Foliage/Hair Transmittance + Temporal Filter)");
         ui.monospace(format!(
             "Cascate DDGI Attive:\n  • Near: {:?} probes @ {:.1}m spacing (hysteresis {:.2})\n  • Mid:  {:?} probes @ {:.1}m spacing\n  • Far:  {:?} probes @ {:.1}m spacing",
@@ -1087,15 +1301,23 @@ impl DragonGraphicsStudioState {
             self.cascaded_ddgi.mid.dims, self.cascaded_ddgi.mid.spacing.x,
             self.cascaded_ddgi.far.dims, self.cascaded_ddgi.far.spacing.x,
         ));
-        if ui.button("⚡ Notifica Modifica Scena Dinamica (Invalidazione Reattiva GI)").clicked() {
+        if ui
+            .button("⚡ Notifica Modifica Scena Dinamica (Invalidazione Reattiva GI)")
+            .clicked()
+        {
             self.cascaded_ddgi.notify_dynamic_scene_change();
-            self.status_banner = "✓ Cascaded DDGI impostato in modalità reattiva rapida (4 frame hysteresis=0.25)!".into();
+            self.status_banner =
+                "✓ Cascaded DDGI impostato in modalità reattiva rapida (4 frame hysteresis=0.25)!"
+                    .into();
         }
     }
 
     fn draw_atmosphere_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
         ui.heading("DragonAtmosphere Ultra & Dynamic Global Illumination");
-        ui.add(egui::Slider::new(&mut self.weather.time_of_day_hours, 0.0..=24.0).text("Ora Solare (0..24h)"));
+        ui.add(
+            egui::Slider::new(&mut self.weather.time_of_day_hours, 0.0..=24.0)
+                .text("Ora Solare (0..24h)"),
+        );
         ui.horizontal_wrapped(|ui| {
             ui.label("Condizione Meteo:");
             for cond in [
@@ -1106,7 +1328,10 @@ impl DragonGraphicsStudioState {
                 WeatherState::Fog,
                 WeatherState::Snow,
             ] {
-                if ui.selectable_label(self.weather.weather == cond, format!("{cond:?}")).clicked() {
+                if ui
+                    .selectable_label(self.weather.weather == cond, format!("{cond:?}"))
+                    .clicked()
+                {
                     self.weather.weather = cond;
                 }
             }
@@ -1115,13 +1340,27 @@ impl DragonGraphicsStudioState {
         ui.label(RichText::new("Nuvole Volumetriche 3D (Beer-Powder Raymarching)").strong());
         ui.checkbox(&mut self.clouds.enabled, "Abilita Volumetric Clouds 3D");
         ui.add(egui::Slider::new(&mut self.clouds.coverage, 0.0..=1.0).text("Cloud Coverage"));
-        ui.add(egui::Slider::new(&mut self.clouds.density_extinction, 0.005..=0.12).text("Extinction"));
-        ui.add(egui::Slider::new(&mut self.clouds.silver_lining_g, 0.1..=0.92).text("Silver-Lining HG g"));
+        ui.add(
+            egui::Slider::new(&mut self.clouds.density_extinction, 0.005..=0.12).text("Extinction"),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.clouds.silver_lining_g, 0.1..=0.92)
+                .text("Silver-Lining HG g"),
+        );
         ui.separator();
-        ui.checkbox(&mut self.restir_enabled, "Clustered Forward+ & ReSTIR DI/GI Reservoir Reuse (M <= 20)");
-        ui.checkbox(&mut self.vsm_enabled, "Virtual Shadow Maps (VSM 16k Virtual Clipmap + PCSS)");
+        ui.checkbox(
+            &mut self.restir_enabled,
+            "Clustered Forward+ & ReSTIR DI/GI Reservoir Reuse (M <= 20)",
+        );
+        ui.checkbox(
+            &mut self.vsm_enabled,
+            "Virtual Shadow Maps (VSM 16k Virtual Clipmap + PCSS)",
+        );
 
-        if ui.button("☀ Applica Atmosfera & Luce Solare alla Scena Live").clicked() {
+        if ui
+            .button("☀ Applica Atmosfera & Luce Solare alla Scena Live")
+            .clicked()
+        {
             let mut preview_rs = RenderSettings::default();
             self.weather.tick(1.0, &mut preview_rs);
             let mut world = ctx.world.write();
@@ -1149,22 +1388,38 @@ impl DragonGraphicsStudioState {
             }
             self.status_banner = format!(
                 "✓ Atmosfera applicata: h={:.1}h, Meteo={:?}, Wetness={:.2}, CloudCov={:.2}",
-                self.weather.time_of_day_hours, self.weather.weather, self.weather.global_wetness, self.clouds.coverage
+                self.weather.time_of_day_hours,
+                self.weather.weather,
+                self.weather.global_wetness,
+                self.clouds.coverage
             );
         }
 
         ui.add_space(6.0);
         ui.separator();
-        ui.label(RichText::new("Fronti Meteorologici Sinottici in Movimento & Sky-View LUT (WS10)").strong());
+        ui.label(
+            RichText::new("Fronti Meteorologici Sinottici in Movimento & Sky-View LUT (WS10)")
+                .strong(),
+        );
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.weather_front.storm_severity_01, 0.0..=1.0).text("Severità Fronte"));
-            ui.add(egui::Slider::new(&mut self.weather_front.temperature_c, -15.0..=38.0).text("Temp (°C)"));
+            ui.add(
+                egui::Slider::new(&mut self.weather_front.storm_severity_01, 0.0..=1.0)
+                    .text("Severità Fronte"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.weather_front.temperature_c, -15.0..=38.0)
+                    .text("Temp (°C)"),
+            );
             if ui.button("⏩ Avanza Fronte +5s").clicked() {
                 self.weather_front.tick(5.0);
             }
         });
         let (fcov, frain, fsnow, flight) = self.weather_front.evaluate_local_conditions([0.0, 0.0]);
-        let sky_lut = PhysicalAtmosphereSkyLut::bake(Vec3::new(0.2, 0.85, 0.3).normalize(), 2.4, Vec3::splat(0.22));
+        let sky_lut = PhysicalAtmosphereSkyLut::bake(
+            Vec3::new(0.2, 0.85, 0.3).normalize(),
+            2.4,
+            Vec3::splat(0.22),
+        );
         let zenith = sky_lut.sample_direction(Vec3::Y);
         ui.monospace(format!(
             "Condizioni Fronte @ Origine: Cloud={fcov:.2} · Rain={frain:.2} · Snow={fsnow:.2} · LightningHDR={flight:.2}\nHillaire Sky-View LUT Zenith RGB: ({:.3}, {:.3}, {:.3})",
@@ -1174,9 +1429,13 @@ impl DragonGraphicsStudioState {
         ui.label("Preset Cinematografici Rapidi:");
         ui.horizontal_wrapped(|ui| {
             for (idx, preset) in CinematicMoodPreset::ALL.iter().enumerate() {
-                if ui.selectable_label(self.mood_idx == idx, format!("{preset:?}")).clicked() {
+                if ui
+                    .selectable_label(self.mood_idx == idx, format!("{preset:?}"))
+                    .clicked()
+                {
                     self.mood_idx = idx;
-                    self.status_banner = format!("✓ Selezionato preset cinematografico {:?}", preset);
+                    self.status_banner =
+                        format!("✓ Selezionato preset cinematografico {:?}", preset);
                 }
             }
         });
@@ -1186,30 +1445,55 @@ impl DragonGraphicsStudioState {
         ui.heading("DragonWater Ultra (Phillips FFT + 9 Preset) & Large-World Clipmaps");
         ui.horizontal_wrapped(|ui| {
             for (i, p) in DragonWaterPreset::ALL.iter().enumerate() {
-                if ui.selectable_label(self.water_preset_idx == i, format!("{p:?}")).clicked() {
+                if ui
+                    .selectable_label(self.water_preset_idx == i, format!("{p:?}"))
+                    .clicked()
+                {
                     self.water_preset_idx = i;
                 }
             }
         });
-        ui.add(egui::Slider::new(&mut self.phillips.wind_speed_mps, 2.0..=32.0).text("FFT Wind Speed (m/s)"));
-        ui.add(egui::Slider::new(&mut self.phillips.choppiness_lambda, 0.0..=1.5).text("FFT Choppiness λ"));
+        ui.add(
+            egui::Slider::new(&mut self.phillips.wind_speed_mps, 2.0..=32.0)
+                .text("FFT Wind Speed (m/s)"),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.phillips.choppiness_lambda, 0.0..=1.5)
+                .text("FFT Choppiness λ"),
+        );
         let sample_tile = evaluate_phillips_fft_tile(&self.phillips, 8, 1.0);
-        let max_wave_y = sample_tile.iter().map(|v| v[1].abs()).fold(0.0f32, f32::max);
-        let (_, crest_foam) = self.multi_ocean.evaluate_multicascade_tile_with_foam(8, 1.5, None, 0.016);
+        let max_wave_y = sample_tile
+            .iter()
+            .map(|v| v[1].abs())
+            .fold(0.0f32, f32::max);
+        let (_, crest_foam) = self
+            .multi_ocean
+            .evaluate_multicascade_tile_with_foam(8, 1.5, None, 0.016);
         let max_foam = crest_foam.iter().copied().fold(0.0f32, f32::max);
         ui.label(format!(
             "Ampiezza 3-Cascade FFT (Swell 256m + Chop 32m + Capillary 4m): ±{max_wave_y:.3} m · Picco Schiuma Jacobiana = {max_foam:.2}"
         ));
 
-        if ui.button("🌊 Spawna Superficie Acqua LOD0 nella Scena").clicked() {
+        if ui
+            .button("🌊 Spawna Superficie Acqua LOD0 nella Scena")
+            .clicked()
+        {
             let preset = DragonWaterPreset::ALL[self.water_preset_idx];
             let cfg = preset.to_config();
             let mesh_name = format!("SM_DragonWater_{preset:?}");
             let mat_name = format!("MI_DragonWater_{preset:?}");
             let mesh = generate_water_grid_mesh(&mesh_name, 120.0, 120.0, 0);
             ctx.insert_mesh(mesh_name.clone(), mesh);
-            let mut mat = engine_core::material::Material::preset(&mat_name, engine_core::material::PhysicalSurfaceType::Water);
-            mat.base_color = [cfg.shallow_color[0], cfg.shallow_color[1], cfg.shallow_color[2], 0.88];
+            let mut mat = engine_core::material::Material::preset(
+                &mat_name,
+                engine_core::material::PhysicalSurfaceType::Water,
+            );
+            mat.base_color = [
+                cfg.shallow_color[0],
+                cfg.shallow_color[1],
+                cfg.shallow_color[2],
+                0.88,
+            ];
             mat.roughness = 0.04;
             mat.metallic = 0.05;
             ctx.materials.write().insert(mat);
@@ -1221,24 +1505,37 @@ impl DragonGraphicsStudioState {
                     .with_mesh(&mesh_name, &mat_name)
                     .with_tag("Water"),
             );
-            self.status_banner = format!("✓ Superficie DragonWater '{preset:?}' (LOD0 64×64) aggiunta alla scena!");
+            self.status_banner =
+                format!("✓ Superficie DragonWater '{preset:?}' (LOD0 64×64) aggiunta alla scena!");
         }
     }
 
     fn draw_terrain_biomes_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
         ui.heading("DragonWorld — Clipmap Morphing, 2M Procedural Biomes & Origin Rebasing (WS15)");
-        ui.add(egui::Slider::new(&mut self.season_01, 0.0..=0.99).text("Stagione (0=Primavera, 0.25=Estate, 0.55=Autunno, 0.85=Inverno)"));
+        ui.add(
+            egui::Slider::new(&mut self.season_01, 0.0..=0.99)
+                .text("Stagione (0=Primavera, 0.25=Estate, 0.55=Autunno, 0.85=Inverno)"),
+        );
         let (foliage_col, snow_cover) = evaluate_seasonal_foliage_albedo(self.season_01);
         let morph = evaluate_clipmap_morph_weight([88.0, 12.0], 100.0);
-        let (lod0, lod_mid, culled) = cull_foliage_grid_1m(&FoliageShadingConfig::default(), 200, 100, 3.0, Vec3::ZERO);
+        let (lod0, lod_mid, culled) =
+            cull_foliage_grid_1m(&FoliageShadingConfig::default(), 200, 100, 3.0, Vec3::ZERO);
         ui.monospace(format!(
             "Albedo Stagionale Foglie: ({:.2}, {:.2}, {:.2}) · Copertura Neve: {:.0}% · Clipmap Morph @ 88m: {:.2}\nBioma Campione (20k istanze live): LOD0={lod0} · LOD1..3={lod_mid} · Frustum/Dist Culled={culled}",
             foliage_col.x, foliage_col.y, foliage_col.z, snow_cover * 100.0, morph
         ));
-        ui.label(RichText::new("Large-World Coordinates (`DVec3`) & Geometry Clipmap Terrain").strong());
+        ui.label(
+            RichText::new("Large-World Coordinates (`DVec3`) & Geometry Clipmap Terrain").strong(),
+        );
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.simulated_global_km[0], -500.0..=500.0).text("Global X (km)"));
-            ui.add(egui::Slider::new(&mut self.simulated_global_km[1], -500.0..=500.0).text("Global Z (km)"));
+            ui.add(
+                egui::Slider::new(&mut self.simulated_global_km[0], -500.0..=500.0)
+                    .text("Global X (km)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.simulated_global_km[1], -500.0..=500.0)
+                    .text("Global Z (km)"),
+            );
         });
         let local_cam = self.rebaser.update_camera(DVec3::new(
             self.simulated_global_km[0] * 1000.0,
@@ -1249,7 +1546,10 @@ impl DragonGraphicsStudioState {
             "Origin Rebaser: Rebase eseguiti = {} · Offset camera locale f32 = ({:.3}, {:.3}, {:.3}) m (zero jitter!)",
             self.rebaser.rebase_count, local_cam.x, local_cam.y, local_cam.z
         ));
-        if ui.button("⛰ Spawna Anelli Terreno Geometry Clipmap (L0..L2)").clicked() {
+        if ui
+            .button("⛰ Spawna Anelli Terreno Geometry Clipmap (L0..L2)")
+            .clicked()
+        {
             for lvl in 0..=2u8 {
                 let m = generate_geometry_clipmap_ring_mesh(lvl, 2.0, 32);
                 let mname = format!("SM_Clipmap_L{lvl}");
@@ -1261,7 +1561,8 @@ impl DragonGraphicsStudioState {
                         .with_mesh(&mname, "default"),
                 );
             }
-            self.status_banner = "✓ Generati 3 anelli concentrici Geometry Clipmap (L0, L1, L2) nella scena!".into();
+            self.status_banner =
+                "✓ Generati 3 anelli concentrici Geometry Clipmap (L0, L1, L2) nella scena!".into();
         }
     }
 
@@ -1276,26 +1577,57 @@ impl DragonGraphicsStudioState {
         let models = CharacterShadingModel::ALL;
         ui.horizontal_wrapped(|ui| {
             for (i, m) in models.iter().enumerate() {
-                if ui.selectable_label(self.char_model_idx == i, format!("{m:?}")).clicked() {
+                if ui
+                    .selectable_label(self.char_model_idx == i, format!("{m:?}"))
+                    .clicked()
+                {
                     self.char_model_idx = i;
                 }
             }
         });
-        ui.add(egui::Slider::new(&mut self.sdf_light_dot, -1.0..=1.0).text("Anime SDF Face Light Azimuth (dot)"));
-        ui.add(egui::Slider::new(&mut self.sdf_softness, 0.01..=0.30).text("Anime SDF Face Softness"));
-        ui.add(egui::Slider::new(&mut self.manga_hatching, 0.0..=1.0).text("Manga Cross-Hatching Density"));
+        ui.add(
+            egui::Slider::new(&mut self.sdf_light_dot, -1.0..=1.0)
+                .text("Anime SDF Face Light Azimuth (dot)"),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.sdf_softness, 0.01..=0.30).text("Anime SDF Face Softness"),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.manga_hatching, 0.0..=1.0)
+                .text("Manga Cross-Hatching Density"),
+        );
         let sdf_lit = evaluate_sdf_face_shadow(0.55, self.sdf_light_dot, self.sdf_softness);
         let (art_rgb, crease) = evaluate_anime_artistic_surface(
             (self.sdf_light_dot * 0.5 + 0.5).clamp(0.0, 1.0),
             0.34,
             [0.35, 0.42],
-            [[0.18, 0.12, 0.28], [0.48, 0.36, 0.54], [0.85, 0.70, 0.68], [1.0, 0.94, 0.90]],
+            [
+                [0.18, 0.12, 0.28],
+                [0.48, 0.36, 0.54],
+                [0.85, 0.70, 0.68],
+                [1.0, 0.94, 0.90],
+            ],
             self.manga_hatching,
             0.5,
         );
-        let eye_sample = evaluate_eye_cornea_iris_parallax([0.1, 0.08], Vec3::Z, Vec3::Z, Vec3::new(0.2, 0.4, 0.89).normalize(), Vec3::new(0.2, 0.55, 0.82), 0.14);
-        let skin_sss = evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.6, Vec3::new(0.86, 0.68, 0.58));
-        let hair_trt = evaluate_hair_scattering(Vec3::Y, Vec3::Z, Vec3::Z, Vec3::new(0.0, 0.4, 0.91).normalize(), Vec3::new(0.36, 0.18, 0.08), 0.35);
+        let eye_sample = evaluate_eye_cornea_iris_parallax(
+            [0.1, 0.08],
+            Vec3::Z,
+            Vec3::Z,
+            Vec3::new(0.2, 0.4, 0.89).normalize(),
+            Vec3::new(0.2, 0.55, 0.82),
+            0.14,
+        );
+        let skin_sss =
+            evaluate_preintegrated_skin_sss(Vec3::Z, Vec3::X, 0.6, Vec3::new(0.86, 0.68, 0.58));
+        let hair_trt = evaluate_hair_scattering(
+            Vec3::Y,
+            Vec3::Z,
+            Vec3::Z,
+            Vec3::new(0.0, 0.4, 0.91).normalize(),
+            Vec3::new(0.36, 0.18, 0.08),
+            0.35,
+        );
         ui.monospace(format!(
             "SDF Face={sdf_lit:.2} · Anime Ramp=({:.2},{:.2},{:.2}) Crease={crease:.2}\nEye Cornea/Iris=({:.2},{:.2},{:.2}) · Skin SSS Terminator=({:.2},{:.2},{:.2}) · Hair R+TRT=({:.2},{:.2},{:.2})",
             art_rgb[0], art_rgb[1], art_rgb[2],
@@ -1305,22 +1637,37 @@ impl DragonGraphicsStudioState {
         ));
 
         ui.separator();
-        ui.label(RichText::new("DragonSurface Dynamics — Wetness, Snow, Burn, Mud & Drying (WS16)").strong());
+        ui.label(
+            RichText::new("DragonSurface Dynamics — Wetness, Snow, Burn, Mud & Drying (WS16)")
+                .strong(),
+        );
         ui.horizontal_wrapped(|ui| {
             if ui.button("🌧 Pioggia +2s").clicked() {
-                self.surface_dynamics.apply_event(GameplaySurfaceEvent::RainExposure { intensity: 0.9, dt_s: 2.0 });
+                self.surface_dynamics
+                    .apply_event(GameplaySurfaceEvent::RainExposure {
+                        intensity: 0.9,
+                        dt_s: 2.0,
+                    });
             }
             if ui.button("❄ Neve +2s").clicked() {
-                self.surface_dynamics.apply_event(GameplaySurfaceEvent::Snowfall { rate: 0.85, normal_up_dot: 1.0, dt_s: 2.0 });
+                self.surface_dynamics
+                    .apply_event(GameplaySurfaceEvent::Snowfall {
+                        rate: 0.85,
+                        normal_up_dot: 1.0,
+                        dt_s: 2.0,
+                    });
             }
             if ui.button("🔥 Bruciatura").clicked() {
-                self.surface_dynamics.apply_event(GameplaySurfaceEvent::ThermalBurn { heat_01: 0.65 });
+                self.surface_dynamics
+                    .apply_event(GameplaySurfaceEvent::ThermalBurn { heat_01: 0.65 });
             }
             if ui.button("☀ Asciuga +10s (26°C)").clicked() {
                 self.surface_dynamics.tick_drying_and_aging(10.0, 26.0, 0.9);
             }
         });
-        let resolved_surf = self.surface_dynamics.resolve_material(Vec3::splat(0.55), 0.72, 0.15);
+        let resolved_surf = self
+            .surface_dynamics
+            .resolve_material(Vec3::splat(0.55), 0.72, 0.15);
         ui.monospace(format!(
             "Wet={:.2} Puddle={:.2} Snow={:.2} Burn={:.2} -> Resolved Rough={:.3}, ClearCoat={:.2}",
             self.surface_dynamics.wetness,
@@ -1332,10 +1679,16 @@ impl DragonGraphicsStudioState {
         ));
 
         if let Some(eid) = selected_entity {
-            if ui.button("👤 Applica Modello Character Shading all'Actor Selezionato").clicked() {
+            if ui
+                .button("👤 Applica Modello Character Shading all'Actor Selezionato")
+                .clicked()
+            {
                 let chosen = models[self.char_model_idx];
                 let mat_name = format!("MI_Char_{chosen:?}");
-                let mut mat = engine_core::material::Material::preset(&mat_name, engine_core::material::PhysicalSurfaceType::Flesh);
+                let mut mat = engine_core::material::Material::preset(
+                    &mat_name,
+                    engine_core::material::PhysicalSurfaceType::Flesh,
+                );
                 mat.shading_model = match chosen {
                     CharacterShadingModel::Skin => MaterialShadingModel::Subsurface,
                     CharacterShadingModel::Anime
@@ -1348,24 +1701,45 @@ impl DragonGraphicsStudioState {
                 if let Some(ent) = ctx.world.write().get_mut(eid) {
                     ent.material = Some(mat_name.clone());
                 }
-                self.status_banner = format!("✓ Applicato modello Character Shading {:?} all'actor selezionato!", chosen);
+                self.status_banner = format!(
+                    "✓ Applicato modello Character Shading {:?} all'actor selezionato!",
+                    chosen
+                );
             }
         }
 
         ui.separator();
-        ui.label(RichText::new(format!("DragonDecalPool Attivo ({} decals / max {})", self.decal_pool.decals.len(), self.decal_pool.max_active_decals)).strong());
+        ui.label(
+            RichText::new(format!(
+                "DragonDecalPool Attivo ({} decals / max {})",
+                self.decal_pool.decals.len(),
+                self.decal_pool.max_active_decals
+            ))
+            .strong(),
+        );
         ui.horizontal_wrapped(|ui| {
             for (i, p) in DecalSurfacePreset::ALL.iter().enumerate() {
-                if ui.selectable_label(self.selected_decal_idx == i, format!("{p:?}")).clicked() {
+                if ui
+                    .selectable_label(self.selected_decal_idx == i, format!("{p:?}"))
+                    .clicked()
+                {
                     self.selected_decal_idx = i;
                 }
             }
         });
-        if ui.button("🎯 Proietta Decal OBB davanti alla Camera").clicked() {
+        if ui
+            .button("🎯 Proietta Decal OBB davanti alla Camera")
+            .clicked()
+        {
             let preset = DecalSurfacePreset::ALL[self.selected_decal_idx];
             let pos = Vec3::new(camera_pos.x, 0.02, camera_pos.z - 4.0);
-            let id = self.decal_pool.spawn(preset.instantiate(pos, Quat::IDENTITY));
-            self.status_banner = format!("✓ Spawna Decal #{id} ({preset:?}) in ({:.1}, {:.1}, {:.1})", pos.x, pos.y, pos.z);
+            let id = self
+                .decal_pool
+                .spawn(preset.instantiate(pos, Quat::IDENTITY));
+            self.status_banner = format!(
+                "✓ Spawna Decal #{id} ({preset:?}) in ({:.1}, {:.1}, {:.1})",
+                pos.x, pos.y, pos.z
+            );
         }
     }
 
@@ -1374,7 +1748,10 @@ impl DragonGraphicsStudioState {
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.udim_uv[0], 0.0..=9.99).text("UDIM U"));
             ui.add(egui::Slider::new(&mut self.udim_uv[1], 0.0..=4.99).text("UDIM V"));
-            ui.add(egui::Slider::new(&mut self.vt_cache_budget_mb, 32..=512).text("Physical VT Cache (MB)"));
+            ui.add(
+                egui::Slider::new(&mut self.vt_cache_budget_mb, 32..=512)
+                    .text("Physical VT Cache (MB)"),
+            );
         });
         let (udim_tile, local_uv) = resolve_udim_tile(self.udim_uv[0], self.udim_uv[1]);
         let vt_bench = benchmark_massive_2k_4k_8k_virtual_texturing(self.vt_cache_budget_mb);
@@ -1390,12 +1767,19 @@ impl DragonGraphicsStudioState {
         ui.label(RichText::new("Guided Asset Import & Cooking Pipeline (WS22)").strong());
         ui.horizontal_wrapped(|ui| {
             for (i, p) in GuidedImportPreset::ALL.iter().enumerate() {
-                if ui.selectable_label(self.import_preset_idx == i, format!("{p:?}")).clicked() {
+                if ui
+                    .selectable_label(self.import_preset_idx == i, format!("{p:?}"))
+                    .clicked()
+                {
                     self.import_preset_idx = i;
                 }
             }
         });
-        let plan = GuidedImportPreset::ALL[self.import_preset_idx].build_plan("SM_HeroAsset", 64_000, 4096);
+        let plan = GuidedImportPreset::ALL[self.import_preset_idx].build_plan(
+            "SM_HeroAsset",
+            64_000,
+            4096,
+        );
         ui.monospace(format!(
             "Import Plan {:?}: Meshlets={} · QEM LODs={} · Impostor={} · VT={} · Format={} · DDC={}",
             plan.preset, plan.generate_meshlets, plan.qem_lod_levels, plan.bake_octahedral_impostor,
@@ -1407,14 +1791,20 @@ impl DragonGraphicsStudioState {
         ui.heading("PostProcessVolume (Box / Sphere) & Physical Camera (Bokeh DoF / AgX)");
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.new_vol_sphere, "Sphere Volume (altrimenti Box)");
-            ui.add(egui::Slider::new(&mut self.new_vol_radius, 2.0..=100.0).text("Raggio / Half-Extent (m)"));
+            ui.add(
+                egui::Slider::new(&mut self.new_vol_radius, 2.0..=100.0)
+                    .text("Raggio / Half-Extent (m)"),
+            );
         });
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.new_vol_priority, -10..=50).text("Priorità"));
             ui.add(egui::Slider::new(&mut self.new_vol_exposure, 0.25..=3.0).text("Exposure"));
             ui.add(egui::Slider::new(&mut self.new_vol_bloom, 0.0..=1.0).text("Bloom"));
         });
-        if ui.button("➕ Aggiungi PostProcessVolume alla Posizione Camera").clicked() {
+        if ui
+            .button("➕ Aggiungi PostProcessVolume alla Posizione Camera")
+            .clicked()
+        {
             let mut v = PostProcessVolume::local_box(
                 format!("PPV_Local_{}", self.pp_volumes.len() + 1),
                 camera_pos,
@@ -1434,7 +1824,10 @@ impl DragonGraphicsStudioState {
                 PostProcessVolumeShape::Box
             };
             self.pp_volumes.push(v);
-            self.status_banner = format!("✓ PostProcessVolume aggiunto ({} volumi attivi nello stack)", self.pp_volumes.len());
+            self.status_banner = format!(
+                "✓ PostProcessVolume aggiunto ({} volumi attivi nello stack)",
+                self.pp_volumes.len()
+            );
         }
         let mut eval_rs = RenderSettings::default();
         evaluate_post_process_volumes(&self.pp_volumes, camera_pos, &mut eval_rs);
@@ -1446,7 +1839,10 @@ impl DragonGraphicsStudioState {
         ));
 
         ui.separator();
-        ui.label(RichText::new("Camera Fisica Cinematografica (Thin-Lens Bokeh CoC & Shutter Blur)").strong());
+        ui.label(
+            RichText::new("Camera Fisica Cinematografica (Thin-Lens Bokeh CoC & Shutter Blur)")
+                .strong(),
+        );
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.phys_cam.iso, 50.0..=3200.0).text("ISO"));
             ui.add(egui::Slider::new(&mut self.phys_cam.aperture_fstop, 1.2..=22.0).text("f-stop"));
@@ -1454,9 +1850,17 @@ impl DragonGraphicsStudioState {
         });
         ui.horizontal(|ui| {
             ui.add(egui::Slider::new(&mut self.focus_dist_m, 0.5..=50.0).text("Messa a fuoco (m)"));
-            ui.add(egui::Slider::new(&mut self.subject_dist_m, 0.5..=100.0).text("Profondità sfondo (m)"));
+            ui.add(
+                egui::Slider::new(&mut self.subject_dist_m, 0.5..=100.0)
+                    .text("Profondità sfondo (m)"),
+            );
         });
-        let coc = self.phys_cam.circle_of_confusion_px(self.focal_mm, self.focus_dist_m, self.subject_dist_m, 1080.0);
+        let coc = self.phys_cam.circle_of_confusion_px(
+            self.focal_mm,
+            self.focus_dist_m,
+            self.subject_dist_m,
+            1080.0,
+        );
         let mb = self.phys_cam.shutter_motion_blur_scale(60.0);
         ui.label(format!(
             "EV100 = {:.2} · Exposure Mult = {:.3} · Bokeh CoC @ 1080p = {:.2} px · Motion-Blur Scale @ 60Hz = {:.2}",
@@ -1467,10 +1871,18 @@ impl DragonGraphicsStudioState {
         ));
 
         ui.separator();
-        ui.label(RichText::new("3D Color Grading LUT (16³ Trilinear) & Progressive MIS PathTracer (WS05 / WS19)").strong());
+        ui.label(
+            RichText::new(
+                "3D Color Grading LUT (16³ Trilinear) & Progressive MIS PathTracer (WS05 / WS19)",
+            )
+            .strong(),
+        );
         ui.horizontal_wrapped(|ui| {
             for (i, p) in ColorGradingPreset::ALL.iter().enumerate() {
-                if ui.selectable_label(self.lut_preset_idx == i, p.label()).clicked() {
+                if ui
+                    .selectable_label(self.lut_preset_idx == i, p.label())
+                    .clicked()
+                {
                     self.lut_preset_idx = i;
                 }
             }
@@ -1482,8 +1894,14 @@ impl DragonGraphicsStudioState {
         );
         let graded_mid = lut.sample_trilinear([0.5, 0.45, 0.4]);
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.pt_aperture, 0.0..=0.12).text("PathTracer DoF Aperture"));
-            if ui.button("🔬 Accumula +4 SPP MIS PathTracer (Cornell Box)").clicked() {
+            ui.add(
+                egui::Slider::new(&mut self.pt_aperture, 0.0..=0.12)
+                    .text("PathTracer DoF Aperture"),
+            );
+            if ui
+                .button("🔬 Accumula +4 SPP MIS PathTracer (Cornell Box)")
+                .clicked()
+            {
                 let scene = build_cornell_box_scene();
                 let spp = self.pt_accum.accumulate_step(
                     &scene,
@@ -1495,7 +1913,9 @@ impl DragonGraphicsStudioState {
                     4,
                     4,
                 );
-                self.status_banner = format!("✓ PathTracer progressivo aggiornato: {spp} SPP accumulati (MIS + NEE + DoF)!");
+                self.status_banner = format!(
+                    "✓ PathTracer progressivo aggiornato: {spp} SPP accumulati (MIS + NEE + DoF)!"
+                );
             }
         });
         ui.monospace(format!(
@@ -1517,7 +1937,10 @@ impl DragonGraphicsStudioState {
         ];
         ui.horizontal_wrapped(|ui| {
             for (i, tc) in targets.iter().enumerate() {
-                if ui.selectable_label(self.budget_target_idx == i, format!("{tc:?}")).clicked() {
+                if ui
+                    .selectable_label(self.budget_target_idx == i, format!("{tc:?}"))
+                    .clicked()
+                {
                     self.budget_target_idx = i;
                 }
             }
@@ -1529,10 +1952,21 @@ impl DragonGraphicsStudioState {
             b.main_shading_or_rtx_ms, b.temporal_denoise_tsr_ms, b.vfx_particles_ms, b.post_tonemap_ms
         ));
         ui.separator();
-        ui.label(RichText::new("DragonGeometry Production — Simulatore Taglio DAG 250M+ Triangoli & VisBuffer").strong());
+        ui.label(
+            RichText::new(
+                "DragonGeometry Production — Simulatore Taglio DAG 250M+ Triangoli & VisBuffer",
+            )
+            .strong(),
+        );
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.dag_max_error_px, 0.5..=6.0).text("Max Screen-Space Error (px)"));
-            ui.add(egui::Slider::new(&mut self.dag_instance_count, 100..=6000).text("Istanze (×50k source tris)"));
+            ui.add(
+                egui::Slider::new(&mut self.dag_max_error_px, 0.5..=6.0)
+                    .text("Max Screen-Space Error (px)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.dag_instance_count, 100..=6000)
+                    .text("Istanze (×50k source tris)"),
+            );
         });
         let dag = [
             ClusterDagNodePod {
@@ -1579,18 +2013,31 @@ impl DragonGraphicsStudioState {
         } else {
             format!("{} ({})", self.live_gpu_name, self.live_vram_tier)
         };
-        ui.label(RichText::new(format!("Unified VRAM & RAM Budget Controller — {gpu_label}")).strong());
+        ui.label(
+            RichText::new(format!(
+                "Unified VRAM & RAM Budget Controller — {gpu_label}"
+            ))
+            .strong(),
+        );
         if let (Some(used), true) = (self.live_vram_usage_mib, self.live_vram_ceiling_mib > 0) {
             let live_ratio = (used / self.live_vram_ceiling_mib as f64) as f32;
-            ui.add(egui::ProgressBar::new(live_ratio.clamp(0.0, 1.0)).text(format!(
-                "LIVE VK_EXT_memory_budget: {:.0} / {} MiB ({:.1}%)",
-                used,
-                self.live_vram_ceiling_mib,
-                live_ratio * 100.0
-            )));
+            ui.add(
+                egui::ProgressBar::new(live_ratio.clamp(0.0, 1.0)).text(format!(
+                    "LIVE VK_EXT_memory_budget: {:.0} / {} MiB ({:.1}%)",
+                    used,
+                    self.live_vram_ceiling_mib,
+                    live_ratio * 100.0
+                )),
+            );
         }
-        ui.add(egui::Slider::new(&mut self.mem_budget.vram_used_mb, 256.0..=15_800.0).text("Sim VRAM Usata (MiB)"));
-        ui.add(egui::Slider::new(&mut self.mem_budget.vram_budget_mb, 2048.0..=15_360.0).text("Sim Budget VRAM (MiB)"));
+        ui.add(
+            egui::Slider::new(&mut self.mem_budget.vram_used_mb, 256.0..=15_800.0)
+                .text("Sim VRAM Usata (MiB)"),
+        );
+        ui.add(
+            egui::Slider::new(&mut self.mem_budget.vram_budget_mb, 2048.0..=15_360.0)
+                .text("Sim Budget VRAM (MiB)"),
+        );
         let pressure = self.mem_budget.vram_pressure_ratio();
         ui.add(egui::ProgressBar::new(pressure.min(1.0)).text(format!(
             "Sim VRAM {:.0} / {:.0} MiB ({:.1}%) · Frag {:.1}%",
@@ -1617,10 +2064,15 @@ impl DragonGraphicsStudioState {
         if root.is_dir() && self.discovered_hdris.is_empty() {
             self.discovered_hdris = find_verified_hdri_files(root);
         }
-        let matched = self.discovered_hdris.iter().find(|p| {
-            let low = p.to_string_lossy().to_ascii_lowercase();
-            keywords.iter().any(|kw| low.contains(kw))
-        }).or_else(|| self.discovered_hdris.first()).cloned();
+        let matched = self
+            .discovered_hdris
+            .iter()
+            .find(|p| {
+                let low = p.to_string_lossy().to_ascii_lowercase();
+                keywords.iter().any(|kw| low.contains(kw))
+            })
+            .or_else(|| self.discovered_hdris.first())
+            .cloned();
 
         if let Some(p) = matched {
             self.hdri_path_input = p.display().to_string();
@@ -1658,7 +2110,13 @@ impl DragonGraphicsStudioState {
             }
         }
 
-        let mat_names: Vec<String> = ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
+        let mat_names: Vec<String> = ctx
+            .materials
+            .read()
+            .list()
+            .into_iter()
+            .map(|m| m.name.clone())
+            .collect();
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Materiale Ispezionato:").strong());
             egui::ComboBox::from_id_salt("ws38_mat_inspector_combo")
@@ -1681,19 +2139,32 @@ impl DragonGraphicsStudioState {
                 ("HDR Lum", ViewportMode::HdrLuminance),
                 ("FalseColor EV", ViewportMode::FalseColor),
             ] {
-                if ui.selectable_label(self.live_viewport_mode == vm, lbl).clicked() {
+                if ui
+                    .selectable_label(self.live_viewport_mode == vm, lbl)
+                    .clicked()
+                {
                     self.live_viewport_mode = vm;
                 }
             }
         });
 
-        let mat_opt = ctx.materials.read().get(&self.inspected_material_name).cloned();
+        let mat_opt = ctx
+            .materials
+            .read()
+            .get(&self.inspected_material_name)
+            .cloned();
         if let Some(mut mat) = mat_opt {
             let sem = CanonicalMaterialSemantic::from_material(&mat);
             let provenance = if mat.pbr_ext.is_user_local_asset {
-                ("USER_LOCAL / LICENSE_UNKNOWN (Non-Distributable)", Color32::from_rgb(255, 198, 92))
+                (
+                    "USER_LOCAL / LICENSE_UNKNOWN (Non-Distributable)",
+                    Color32::from_rgb(255, 198, 92),
+                )
             } else {
-                ("ENGINE_DISTRIBUTABLE / VERIFIED", Color32::from_rgb(120, 232, 156))
+                (
+                    "ENGINE_DISTRIBUTABLE / VERIFIED",
+                    Color32::from_rgb(120, 232, 156),
+                )
             };
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(provenance.0).color(provenance.1).strong());
@@ -1710,51 +2181,82 @@ impl DragonGraphicsStudioState {
             // Bound textures + GPU color space + missing file check + estimated VRAM
             let mut est_vram_bytes = 0u64;
             let slots = [
-                ("Albedo / BaseColor", mat.albedo_texture.as_deref(), mat.linear_color_factors),
+                (
+                    "Albedo / BaseColor",
+                    mat.albedo_texture.as_deref(),
+                    mat.linear_color_factors,
+                ),
                 ("Normal Map (Tangent)", mat.normal_texture.as_deref(), false),
-                ("MetallicRoughness / ORM", mat.metallic_roughness_texture.as_deref(), false),
-                ("Emissive", mat.emissive_texture.as_deref(), mat.linear_color_factors),
-                ("Occlusion (glTF)", mat.pbr_ext.occlusion_texture.as_deref(), false),
-                ("Detail Normal", mat.pbr_ext.detail_normal_texture.as_deref(), false),
+                (
+                    "MetallicRoughness / ORM",
+                    mat.metallic_roughness_texture.as_deref(),
+                    false,
+                ),
+                (
+                    "Emissive",
+                    mat.emissive_texture.as_deref(),
+                    mat.linear_color_factors,
+                ),
+                (
+                    "Occlusion (glTF)",
+                    mat.pbr_ext.occlusion_texture.as_deref(),
+                    false,
+                ),
+                (
+                    "Detail Normal",
+                    mat.pbr_ext.detail_normal_texture.as_deref(),
+                    false,
+                ),
             ];
-            egui::Grid::new("ws38_tex_grid").striped(true).show(ui, |ui| {
-                ui.strong("Canale Texture");
-                ui.strong("Color Space GPU");
-                ui.strong("Stato / Risoluzione");
-                ui.strong("Percorso");
-                ui.end_row();
-                for (slot_lbl, raw_opt, is_srgb) in slots {
-                    ui.label(slot_lbl);
-                    ui.monospace(if raw_opt.is_none() {
-                        "— (Skipped Fetch)"
-                    } else if is_srgb {
-                        "R8G8B8A8_SRGB"
-                    } else {
-                        "R8G8B8A8_UNORM (Linear Data)"
-                    });
-                    if let Some(raw) = raw_opt {
-                        match resolve_material_texture_path(raw, None) {
-                            Ok(resolved) => {
-                                let dims = image::image_dimensions(&resolved).unwrap_or((1024, 1024));
-                                let mip_bytes = ((dims.0 as u64) * (dims.1 as u64) * 4 * 4) / 3;
-                                est_vram_bytes += mip_bytes;
-                                ui.colored_label(
-                                    Color32::from_rgb(120, 232, 156),
-                                    format!("✓ {}×{} ({:.2} MiB)", dims.0, dims.1, mip_bytes as f64 / 1_048_576.0),
-                                );
-                            }
-                            Err(e) => {
-                                ui.colored_label(Color32::from_rgb(250, 105, 105), format!("✗ MISSING -> Fallback ({e})"));
-                            }
-                        }
-                        ui.monospace(raw);
-                    } else {
-                        ui.label("Constant Factor");
-                        ui.label("—");
-                    }
+            egui::Grid::new("ws38_tex_grid")
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong("Canale Texture");
+                    ui.strong("Color Space GPU");
+                    ui.strong("Stato / Risoluzione");
+                    ui.strong("Percorso");
                     ui.end_row();
-                }
-            });
+                    for (slot_lbl, raw_opt, is_srgb) in slots {
+                        ui.label(slot_lbl);
+                        ui.monospace(if raw_opt.is_none() {
+                            "— (Skipped Fetch)"
+                        } else if is_srgb {
+                            "R8G8B8A8_SRGB"
+                        } else {
+                            "R8G8B8A8_UNORM (Linear Data)"
+                        });
+                        if let Some(raw) = raw_opt {
+                            match resolve_material_texture_path(raw, None) {
+                                Ok(resolved) => {
+                                    let dims =
+                                        image::image_dimensions(&resolved).unwrap_or((1024, 1024));
+                                    let mip_bytes = ((dims.0 as u64) * (dims.1 as u64) * 4 * 4) / 3;
+                                    est_vram_bytes += mip_bytes;
+                                    ui.colored_label(
+                                        Color32::from_rgb(120, 232, 156),
+                                        format!(
+                                            "✓ {}×{} ({:.2} MiB)",
+                                            dims.0,
+                                            dims.1,
+                                            mip_bytes as f64 / 1_048_576.0
+                                        ),
+                                    );
+                                }
+                                Err(e) => {
+                                    ui.colored_label(
+                                        Color32::from_rgb(250, 105, 105),
+                                        format!("✗ MISSING -> Fallback ({e})"),
+                                    );
+                                }
+                            }
+                            ui.monospace(raw);
+                        } else {
+                            ui.label("Constant Factor");
+                            ui.label("—");
+                        }
+                        ui.end_row();
+                    }
+                });
 
             ui.monospace(format!(
                 "Canonical Linear Base=({:.3},{:.3},{:.3}) · Dielectric F0=({:.3},{:.3},{:.3}) · Beer-Lambert σ_a=({:.3},{:.3},{:.3}) m⁻¹ · Est. VRAM={:.2} MiB\nUV Offset=({:.2},{:.2}) · UV Scale=({:.2},{:.2}) · UV Rot={:.2} rad",
@@ -1778,21 +2280,41 @@ impl DragonGraphicsStudioState {
                     mat.base_color[2] = rgb[2];
                     edited = true;
                 }
-                edited |= ui.add(egui::Slider::new(&mut mat.roughness, 0.03..=1.0).text("Roughness")).changed();
-                edited |= ui.add(egui::Slider::new(&mut mat.metallic, 0.0..=1.0).text("Metallic")).changed();
-                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.transmission, 0.0..=1.0).text("Transmission")).changed();
-                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.ior, 1.0..=2.5).text("IOR")).changed();
-                edited |= ui.add(egui::Slider::new(&mut mat.pbr_ext.clearcoat, 0.0..=1.0).text("Clearcoat")).changed();
+                edited |= ui
+                    .add(egui::Slider::new(&mut mat.roughness, 0.03..=1.0).text("Roughness"))
+                    .changed();
+                edited |= ui
+                    .add(egui::Slider::new(&mut mat.metallic, 0.0..=1.0).text("Metallic"))
+                    .changed();
+                edited |= ui
+                    .add(
+                        egui::Slider::new(&mut mat.pbr_ext.transmission, 0.0..=1.0)
+                            .text("Transmission"),
+                    )
+                    .changed();
+                edited |= ui
+                    .add(egui::Slider::new(&mut mat.pbr_ext.ior, 1.0..=2.5).text("IOR"))
+                    .changed();
+                edited |= ui
+                    .add(egui::Slider::new(&mut mat.pbr_ext.clearcoat, 0.0..=1.0).text("Clearcoat"))
+                    .changed();
             });
             if edited {
                 let original = ctx.materials.read().get(&mat.name).cloned();
                 if let Some(orig) = original {
-                    self.material_backups.entry(mat.name.clone()).or_insert(orig);
+                    self.material_backups
+                        .entry(mat.name.clone())
+                        .or_insert(orig);
                 }
                 ctx.materials.write().insert(mat.clone());
-                self.status_banner = format!("✓ Override non-distruttivo applicato live a '{}' (Tier 2 RTX sync).", mat.name);
+                self.status_banner = format!(
+                    "✓ Override non-distruttivo applicato live a '{}' (Tier 2 RTX sync).",
+                    mat.name
+                );
             }
-            if self.material_backups.contains_key(&mat.name) && ui.button("↺ Ripristina Materiale Originale").clicked() {
+            if self.material_backups.contains_key(&mat.name)
+                && ui.button("↺ Ripristina Materiale Originale").clicked()
+            {
                 if let Some(orig) = self.material_backups.remove(&mat.name) {
                     let n = orig.name.clone();
                     ctx.materials.write().insert(orig);
@@ -1802,7 +2324,12 @@ impl DragonGraphicsStudioState {
         }
 
         ui.separator();
-        ui.label(RichText::new("Libreria 27 Preset Materiali Professionali (WS18 — Engine Distributable)").strong());
+        ui.label(
+            RichText::new(
+                "Libreria 27 Preset Materiali Professionali (WS18 — Engine Distributable)",
+            )
+            .strong(),
+        );
         ui.horizontal_wrapped(|ui| {
             let cur_p = ProfessionalMaterialPreset::ALL[self.pro_preset_idx];
             egui::ComboBox::from_id_salt("ws18_pro_preset_combo")
@@ -1812,7 +2339,10 @@ impl DragonGraphicsStudioState {
                         ui.selectable_value(&mut self.pro_preset_idx, i, format!("{p:?}"));
                     }
                 });
-            if ui.button("➕ Crea Istanza Preset & Applica ad Actor").clicked() {
+            if ui
+                .button("➕ Crea Istanza Preset & Applica ad Actor")
+                .clicked()
+            {
                 let preset = ProfessionalMaterialPreset::ALL[self.pro_preset_idx];
                 let mut m = preset.build();
                 let mat_name = format!("MI_Pro_{preset:?}");
@@ -1824,12 +2354,16 @@ impl DragonGraphicsStudioState {
                     }
                 }
                 self.inspected_material_name = mat_name.clone();
-                self.status_banner = format!("✓ Creato preset professionale '{mat_name}' (distribuibile)!");
+                self.status_banner =
+                    format!("✓ Creato preset professionale '{mat_name}' (distribuibile)!");
             }
         });
 
         ui.separator();
-        ui.label(RichText::new("Auto-Import Set Materiali PBR da Cartella (WS32 — Sola Lettura)").strong());
+        ui.label(
+            RichText::new("Auto-Import Set Materiali PBR da Cartella (WS32 — Sola Lettura)")
+                .strong(),
+        );
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.pbr_auto_import_dir).desired_width(340.0));
             if ui.button("📂 Scansiona & Auto-Importa Set PBR").clicked() {
@@ -1859,7 +2393,12 @@ impl DragonGraphicsStudioState {
             ui.monospace(format!(
                 "Ultimi set PBR auto-importati ({}): {}",
                 self.last_auto_imported_materials.len(),
-                self.last_auto_imported_materials.iter().take(8).cloned().collect::<Vec<_>>().join(", ")
+                self.last_auto_imported_materials
+                    .iter()
+                    .take(8)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
     }
@@ -1870,81 +2409,101 @@ impl DragonGraphicsStudioState {
         ui.monospace(format!(
             "GPU: {} · Hardware RayQuery: {} · Texture Pool Capacity: {} slots (HDRI Slot {})",
             self.live_gpu_name,
-            if self.live_rt_hw_enabled { "ACTIVE (VK_KHR_ray_query)" } else { "UNAVAILABLE (Raster Fallback)" },
+            if self.live_rt_hw_enabled {
+                "ACTIVE (VK_KHR_ray_query)"
+            } else {
+                "UNAVAILABLE (Raster Fallback)"
+            },
             RT_TEXTURE_DESCRIPTOR_COUNT,
             RT_TEXTURE_DESCRIPTOR_COUNT - 1,
         ));
         ui.separator();
 
         if let Some(ref p) = self.live_rtx_profiler {
-            egui::Grid::new("ws39_rtx_profiler_grid").striped(true).show(ui, |ui| {
-                ui.strong("Metrica Hardware Vulkan RTX");
-                ui.strong("Valore Live");
-                ui.end_row();
+            egui::Grid::new("ws39_rtx_profiler_grid")
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong("Metrica Hardware Vulkan RTX");
+                    ui.strong("Valore Live");
+                    ui.end_row();
 
-                ui.label("Unique Compacted BLASes");
-                ui.monospace(format!("{}", p.blas_unique_count));
-                ui.end_row();
+                    ui.label("Unique Compacted BLASes");
+                    ui.monospace(format!("{}", p.blas_unique_count));
+                    ui.end_row();
 
-                ui.label("TLAS Count / Active Instances");
-                ui.monospace(format!("{} TLAS / {} instances ({} shared meshes)", p.tlas_count, p.tlas_instance_count, p.shared_mesh_count));
-                ui.end_row();
+                    ui.label("TLAS Count / Active Instances");
+                    ui.monospace(format!(
+                        "{} TLAS / {} instances ({} shared meshes)",
+                        p.tlas_count, p.tlas_instance_count, p.shared_mesh_count
+                    ));
+                    ui.end_row();
 
-                ui.label("Unique vs Instanced Triangles");
-                ui.monospace(format!("{} unique -> {} instanced ({:.2}× duplication ratio)", p.unique_mesh_triangles, p.instanced_scene_triangles, p.geometry_duplication_ratio));
-                ui.end_row();
+                    ui.label("Unique vs Instanced Triangles");
+                    ui.monospace(format!(
+                        "{} unique -> {} instanced ({:.2}× duplication ratio)",
+                        p.unique_mesh_triangles,
+                        p.instanced_scene_triangles,
+                        p.geometry_duplication_ratio
+                    ));
+                    ui.end_row();
 
-                ui.label("BLAS Memory (Uncompacted -> Compacted)");
-                ui.monospace(format!(
-                    "{:.2} MiB -> {:.2} MiB (Compaction Ratio {:.1}%)",
-                    p.blas_uncompacted_bytes as f64 / 1_048_576.0,
-                    p.blas_compacted_bytes as f64 / 1_048_576.0,
-                    p.blas_compaction_ratio * 100.0
-                ));
-                ui.end_row();
+                    ui.label("BLAS Memory (Uncompacted -> Compacted)");
+                    ui.monospace(format!(
+                        "{:.2} MiB -> {:.2} MiB (Compaction Ratio {:.1}%)",
+                        p.blas_uncompacted_bytes as f64 / 1_048_576.0,
+                        p.blas_compacted_bytes as f64 / 1_048_576.0,
+                        p.blas_compaction_ratio * 100.0
+                    ));
+                    ui.end_row();
 
-                ui.label("TLAS / MeshTri Arena / Inst+Mat+Light SSBO");
-                ui.monospace(format!(
-                    "{:.2} MiB / {:.2} MiB / {:.2} MiB",
-                    p.tlas_bytes as f64 / 1_048_576.0,
-                    p.mesh_tri_arena_bytes as f64 / 1_048_576.0,
-                    p.instance_material_light_bytes as f64 / 1_048_576.0,
-                ));
-                ui.end_row();
+                    ui.label("TLAS / MeshTri Arena / Inst+Mat+Light SSBO");
+                    ui.monospace(format!(
+                        "{:.2} MiB / {:.2} MiB / {:.2} MiB",
+                        p.tlas_bytes as f64 / 1_048_576.0,
+                        p.mesh_tri_arena_bytes as f64 / 1_048_576.0,
+                        p.instance_material_light_bytes as f64 / 1_048_576.0,
+                    ));
+                    ui.end_row();
 
-                ui.label("Pooled Scratch / Texture / FP16 RenderTargets");
-                ui.monospace(format!(
-                    "{:.2} MiB / {:.2} MiB / {:.2} MiB",
-                    p.scratch_pool_bytes as f64 / 1_048_576.0,
-                    p.texture_vram_bytes as f64 / 1_048_576.0,
-                    p.render_target_vram_bytes as f64 / 1_048_576.0,
-                ));
-                ui.end_row();
+                    ui.label("Pooled Scratch / Texture / FP16 RenderTargets");
+                    ui.monospace(format!(
+                        "{:.2} MiB / {:.2} MiB / {:.2} MiB",
+                        p.scratch_pool_bytes as f64 / 1_048_576.0,
+                        p.texture_vram_bytes as f64 / 1_048_576.0,
+                        p.render_target_vram_bytes as f64 / 1_048_576.0,
+                    ));
+                    ui.end_row();
 
-                ui.label("BLAS Cache Hits / Misses / Local Lights");
-                ui.monospace(format!("{} hits / {} misses · {} punctual/area lights", p.blas_cache_hits, p.blas_cache_misses, p.active_local_lights));
-                ui.end_row();
+                    ui.label("BLAS Cache Hits / Misses / Local Lights");
+                    ui.monospace(format!(
+                        "{} hits / {} misses · {} punctual/area lights",
+                        p.blas_cache_hits, p.blas_cache_misses, p.active_local_lights
+                    ));
+                    ui.end_row();
 
-                ui.label("Active Incremental Update Tier");
-                ui.monospace(&p.update_tier);
-                ui.end_row();
+                    ui.label("Active Incremental Update Tier");
+                    ui.monospace(&p.update_tier);
+                    ui.end_row();
 
-                ui.label("CPU Prepare / Last BLAS Build (CPU)");
-                ui.monospace(format!("{:.3} ms / {:.2} ms", p.cpu_prepare_ms, p.last_blas_build_cpu_ms));
-                ui.end_row();
+                    ui.label("CPU Prepare / Last BLAS Build (CPU)");
+                    ui.monospace(format!(
+                        "{:.3} ms / {:.2} ms",
+                        p.cpu_prepare_ms, p.last_blas_build_cpu_ms
+                    ));
+                    ui.end_row();
 
-                ui.label("GPU Timestamps (TLAS / RayQuery / SVGF / Resolve / Total)");
-                ui.monospace(format!(
-                    "{:.3} / {:.3} / {:.3} / {:.3} / {:.3} ms ({:.1} FPS)",
-                    p.gpu_tlas_build_ms,
-                    p.gpu_rayquery_ms,
-                    p.gpu_temporal_denoise_ms,
-                    p.gpu_hdr_resolve_ms,
-                    p.gpu_total_ms,
-                    1000.0 / p.gpu_total_ms.max(0.001)
-                ));
-                ui.end_row();
-            });
+                    ui.label("GPU Timestamps (TLAS / RayQuery / SVGF / Resolve / Total)");
+                    ui.monospace(format!(
+                        "{:.3} / {:.3} / {:.3} / {:.3} / {:.3} ms ({:.1} FPS)",
+                        p.gpu_tlas_build_ms,
+                        p.gpu_rayquery_ms,
+                        p.gpu_temporal_denoise_ms,
+                        p.gpu_hdr_resolve_ms,
+                        p.gpu_total_ms,
+                        1000.0 / p.gpu_total_ms.max(0.001)
+                    ));
+                    ui.end_row();
+                });
         } else {
             ui.label("Nessun frame Hardware RTX ancora eseguito in questa sessione. Seleziona 'Hybrid RTX' o 'Full RT Reference' nella barra Renderer in alto per attivare i contatori Vulkan live.");
         }
@@ -1956,9 +2515,74 @@ impl DragonGraphicsStudioState {
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.ab_compare_enabled, "Live Viewport Split / Wipe");
             ui.add(egui::Slider::new(&mut self.ab_split_x, 0.05..=0.95).text("Wipe Divider"));
-            ui.checkbox(&mut self.compare_scientific_mode, "Scientific Validation Mode (No Grid/Overlays)");
-            ui.checkbox(&mut self.compare_camera_lock, "Camera Lock");
-            ui.checkbox(&mut self.compare_exposure_lock, "Exposure & Tonemapper Lock");
+            ui.checkbox(
+                &mut self.compare_scientific_mode,
+                "Scientific Validation Mode (No Grid/Overlays)",
+            );
+            if ui
+                .checkbox(&mut self.compare_camera_lock, "Camera Lock")
+                .changed()
+            {
+                if !self.compare_camera_lock {
+                    self.locked_camera_pose = None;
+                }
+            }
+            if ui
+                .checkbox(
+                    &mut self.compare_exposure_lock,
+                    "Exposure & Tonemapper Lock",
+                )
+                .changed()
+            {
+                self.locked_exposure_tm = if self.compare_exposure_lock {
+                    Some((self.live_exposure, self.live_tone_mapper))
+                } else {
+                    None
+                };
+            }
+        });
+
+        let active_pose =
+            self.locked_camera_pose
+                .unwrap_or(([0.0, 1.5, 4.0], [0.0, 0.8, 0.0], 60.0));
+        let (eff_exp, eff_tm) = self
+            .locked_exposure_tm
+            .unwrap_or((self.live_exposure, self.live_tone_mapper));
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("📌 Registra Pose/Exposure -> Slot A")
+                .clicked()
+            {
+                self.compare_slot_a_desc = Some(ScientificComparisonDescriptor {
+                    width: 0,
+                    height: 0,
+                    cam_pos: active_pose.0,
+                    cam_target: active_pose.1,
+                    vertical_fov_deg: active_pose.2,
+                    exposure: eff_exp,
+                    tone_mapper: eff_tm,
+                    overlays_disabled: self.compare_scientific_mode || !self.show_editor_floor_grid,
+                    is_scene_linear_hdr: false,
+                });
+                self.status_banner = "✓ Registrato stato camera/esposizione per Immagine A.".into();
+            }
+            if ui
+                .small_button("📌 Registra Pose/Exposure -> Slot B")
+                .clicked()
+            {
+                self.compare_slot_b_desc = Some(ScientificComparisonDescriptor {
+                    width: 0,
+                    height: 0,
+                    cam_pos: active_pose.0,
+                    cam_target: active_pose.1,
+                    vertical_fov_deg: active_pose.2,
+                    exposure: eff_exp,
+                    tone_mapper: eff_tm,
+                    overlays_disabled: self.compare_scientific_mode || !self.show_editor_floor_grid,
+                    is_scene_linear_hdr: false,
+                });
+                self.status_banner = "✓ Registrato stato camera/esposizione per Immagine B.".into();
+            }
         });
 
         ui.separator();
@@ -1973,10 +2597,15 @@ impl DragonGraphicsStudioState {
         });
         ui.horizontal(|ui| {
             ui.label("Output Heatmap 4×:");
-            ui.add(egui::TextEdit::singleline(&mut self.compare_diff_out_path).desired_width(340.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.compare_diff_out_path).desired_width(340.0),
+            );
         });
 
-        if ui.button("🔬 Esegui Pre-Flight Alignment Guard & Calcola Metriche IQ 2.0").clicked() {
+        if ui
+            .button("🔬 Esegui Pre-Flight Alignment Guard & Calcola Metriche IQ 2.0")
+            .clicked()
+        {
             match (
                 image::open(self.compare_img_a_path.trim()),
                 image::open(self.compare_img_b_path.trim()),
@@ -1984,18 +2613,25 @@ impl DragonGraphicsStudioState {
                 (Ok(ia), Ok(ib)) => {
                     let ra = ia.into_rgba8();
                     let rb = ib.into_rgba8();
-                    let desc_a = ScientificComparisonDescriptor {
+                    let fallback_desc = ScientificComparisonDescriptor {
                         width: ra.width(),
                         height: ra.height(),
-                        cam_pos: [0.0; 3],
-                        cam_target: [0.0, 0.0, -1.0],
-                        vertical_fov_deg: 60.0,
-                        exposure: self.live_exposure,
-                        tone_mapper: self.live_tone_mapper,
-                        overlays_disabled: self.compare_scientific_mode || !self.show_editor_floor_grid,
+                        cam_pos: active_pose.0,
+                        cam_target: active_pose.1,
+                        vertical_fov_deg: active_pose.2,
+                        exposure: eff_exp,
+                        tone_mapper: eff_tm,
+                        overlays_disabled: self.compare_scientific_mode
+                            || !self.show_editor_floor_grid,
                         is_scene_linear_hdr: false,
                     };
-                    let mut desc_b = desc_a.clone();
+                    let mut desc_a = self
+                        .compare_slot_a_desc
+                        .clone()
+                        .unwrap_or_else(|| fallback_desc.clone());
+                    desc_a.width = ra.width();
+                    desc_a.height = ra.height();
+                    let mut desc_b = self.compare_slot_b_desc.clone().unwrap_or(fallback_desc);
                     desc_b.width = rb.width();
                     desc_b.height = rb.height();
                     match evaluate_rgba8_quality_20(&desc_a, ra.as_raw(), &desc_b, rb.as_raw()) {
@@ -2019,7 +2655,9 @@ impl DragonGraphicsStudioState {
                             self.last_iq_report = Some(rep);
                         }
                         Err(reason) => {
-                            self.status_banner = format!("✗ Confronto scientifico rifiutato (Pre-Flight Guard): {reason}");
+                            self.status_banner = format!(
+                                "✗ Confronto scientifico rifiutato (Pre-Flight Guard): {reason}"
+                            );
                         }
                     }
                 }
@@ -2046,7 +2684,11 @@ mod tests {
     fn dragon_graphics_studio_default_graph_and_m35_presets_validate() {
         let mut st = DragonGraphicsStudioState::default();
         assert_eq!(StudioTab::ALL.len(), 13);
-        assert!(st.compiled_spirv_words > 0, "Studio MaterialGraph failed SPIR-V compile: {}", st.last_compile_status);
+        assert!(
+            st.compiled_spirv_words > 0,
+            "Studio MaterialGraph failed SPIR-V compile: {}",
+            st.last_compile_status
+        );
 
         // Verify all 8 WS14 HDRI Professional Presets produce valid positive photometric ranges
         for hp in HdriProfessionalPreset::ALL {

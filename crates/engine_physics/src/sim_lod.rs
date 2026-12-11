@@ -43,7 +43,8 @@ pub struct NavObstacleDirtyTracker {
 
 impl NavObstacleDirtyTracker {
     pub fn mark_fracture_bounds(&mut self, center: Vec3, half_extents: Vec3) {
-        self.dirty_aabbs.push([center - half_extents, center + half_extents]);
+        self.dirty_aabbs
+            .push([center - half_extents, center + half_extents]);
     }
 
     pub fn drain(&mut self) -> Vec<[Vec3; 2]> {

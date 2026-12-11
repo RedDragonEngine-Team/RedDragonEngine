@@ -18,8 +18,8 @@ pub mod input;
 pub mod level_streaming;
 pub mod logging;
 pub mod material;
-pub mod material_packs;
 pub mod material_library;
+pub mod material_packs;
 pub mod mesh;
 pub mod perf_budget;
 pub mod persistence;
@@ -95,7 +95,10 @@ impl EngineContext {
         for (prim_name, prim_mesh) in [("cube", &cube), ("plane", &plane), ("sphere", &sphere)] {
             let hash = asset_registry::ContentHash::for_mesh(prim_mesh);
             asset_catalog.register(AssetRecord {
-                guid: AssetGuid::deterministic("engine", &format!("/Engine/Primitives/{}", prim_name)),
+                guid: AssetGuid::deterministic(
+                    "engine",
+                    &format!("/Engine/Primitives/{}", prim_name),
+                ),
                 logical_path: format!("/Engine/Primitives/{}", prim_name),
                 source_path: None,
                 asset_type: AssetTypeId::StaticMesh,
@@ -125,15 +128,21 @@ impl EngineContext {
             asset_registry: Arc::new(RwLock::new(asset_registry)),
             asset_catalog: Arc::new(RwLock::new(asset_catalog)),
             input_router: Arc::new(RwLock::new(input::InputRouter::new())),
-            enhanced_input: Arc::new(RwLock::new(enhanced_input::EnhancedInputSubsystem::with_ue5_defaults())),
+            enhanced_input: Arc::new(RwLock::new(
+                enhanced_input::EnhancedInputSubsystem::with_ue5_defaults(),
+            )),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
             changes: Arc::new(RwLock::new(command::SceneChangeTracker::default())),
             command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),
             game_instance: Arc::new(RwLock::new(game_instance::GlobalGameInstance::default())),
-            level_streaming: Arc::new(RwLock::new(level_streaming::LevelStreamingManager::default())),
+            level_streaming: Arc::new(RwLock::new(
+                level_streaming::LevelStreamingManager::default(),
+            )),
             memory_budget: Arc::new(RwLock::new(perf_budget::MemoryBudgetTracker::default())),
             reflection: Arc::new(RwLock::new(reflection::ReflectionRegistry::default())),
-            editor_extensions: Arc::new(RwLock::new(plugin_sdk::EditorExtensionRegistry::default())),
+            editor_extensions: Arc::new(
+                RwLock::new(plugin_sdk::EditorExtensionRegistry::default()),
+            ),
             audio_commands: Arc::new(audio_types::AudioCommandQueue::default()),
             world_time: Arc::new(RwLock::new(world_time::WorldTimeState::default())),
             world_scheduler: Arc::new(RwLock::new(world_time::WorldSimulationScheduler::default())),
@@ -153,10 +162,12 @@ impl EngineContext {
         let name_str = name.into();
         let hash = asset_registry::ContentHash::for_mesh(&mesh);
         let mem = AssetRegistry::estimate_mesh_bytes(&mesh) as u64;
-        let handle = self
-            .asset_registry
-            .write()
-            .register_mesh_with_hash(name_str.clone(), mesh, pinned, hash);
+        let handle = self.asset_registry.write().register_mesh_with_hash(
+            name_str.clone(),
+            mesh,
+            pinned,
+            hash,
+        );
         self.asset_catalog.write().register(AssetRecord {
             guid: AssetGuid::deterministic("game", &format!("/Game/Meshes/{}", name_str)),
             logical_path: format!("/Game/Meshes/{}", name_str),
@@ -174,13 +185,23 @@ impl EngineContext {
     }
 
     /// Inserts a shared, content-deduplicated mesh into the single authoritative `AssetRegistry`.
-    pub fn insert_mesh(&self, name: impl Into<String>, mesh: MeshData) -> asset_registry::MeshHandle {
+    pub fn insert_mesh(
+        &self,
+        name: impl Into<String>,
+        mesh: MeshData,
+    ) -> asset_registry::MeshHandle {
         self.asset_registry.write().register_mesh(name, mesh, false)
     }
 
     /// Inserts a dedicated mutable/dynamic mesh (e.g. skinned character, sculpted terrain) into `AssetRegistry`.
-    pub fn insert_mutable_mesh(&self, name: impl Into<String>, mesh: MeshData) -> asset_registry::MeshHandle {
-        self.asset_registry.write().register_mutable_mesh(name, mesh)
+    pub fn insert_mutable_mesh(
+        &self,
+        name: impl Into<String>,
+        mesh: MeshData,
+    ) -> asset_registry::MeshHandle {
+        self.asset_registry
+            .write()
+            .register_mutable_mesh(name, mesh)
     }
 
     /// Resolves a mesh by name from the single authoritative `AssetRegistry` (zero-copy `Arc`).
@@ -224,7 +245,9 @@ impl EngineContext {
         if !meshes.contains_mesh(&name) {
             meshes.insert_mesh_entry(name.clone(), mesh, hash, false);
         }
-        let entity = world.get_mut(id).expect("entity kept under the world write lock");
+        let entity = world
+            .get_mut(id)
+            .expect("entity kept under the world write lock");
         entity.mesh = Some(name.clone());
         prefab::Prefab::mark_instance_override(entity, "mesh");
         Some(name)
@@ -252,16 +275,18 @@ impl EngineContext {
     pub fn reclaim_unreferenced_scene_assets(&self) -> (usize, usize) {
         let active: std::collections::HashSet<String> = {
             let w = self.world.read();
-            w.entities
-                .values()
-                .filter_map(|e| e.mesh.clone())
-                .collect()
+            w.entities.values().filter_map(|e| e.mesh.clone()).collect()
         };
-        self.asset_registry.write().release_unreferenced_scene_assets(&active)
+        self.asset_registry
+            .write()
+            .release_unreferenced_scene_assets(&active)
     }
 
     /// Captures a live `MemoryInspectorSnapshot` from the authoritative `AssetRegistry`.
-    pub fn memory_inspector_snapshot(&self, top_n: usize) -> asset_registry::MemoryInspectorSnapshot {
+    pub fn memory_inspector_snapshot(
+        &self,
+        top_n: usize,
+    ) -> asset_registry::MemoryInspectorSnapshot {
         self.asset_registry.read().memory_inspector_snapshot(top_n)
     }
 
@@ -292,8 +317,14 @@ mod tests {
         let initial_unique = ctx.asset_registry.read().stats().mesh_count;
         let h1 = ctx.register_mesh_shared("gate_cube_a", MeshData::cube(2.0), false);
         let h2 = ctx.register_mesh_shared("gate_cube_b", MeshData::cube(2.0), false);
-        assert_eq!(h1, h2, "Identical geometry must deduplicate to the same MeshHandle");
-        assert_eq!(ctx.asset_registry.read().stats().mesh_count, initial_unique + 1);
+        assert_eq!(
+            h1, h2,
+            "Identical geometry must deduplicate to the same MeshHandle"
+        );
+        assert_eq!(
+            ctx.asset_registry.read().stats().mesh_count,
+            initial_unique + 1
+        );
         assert!(ctx.contains_mesh("gate_cube_a"));
         assert!(ctx.contains_mesh("gate_cube_b"));
     }
@@ -309,8 +340,14 @@ mod tests {
 
         // Copy-on-write mutation on alias A must NOT mutate alias B
         assert!(ctx.with_mesh_mut("auth_cube_a", |m| m.material_name = "mutated".into()));
-        assert_eq!(ctx.get_mesh_shared("auth_cube_a").unwrap().material_name, "mutated");
-        assert_ne!(ctx.get_mesh_shared("auth_cube_b").unwrap().material_name, "mutated");
+        assert_eq!(
+            ctx.get_mesh_shared("auth_cube_a").unwrap().material_name,
+            "mutated"
+        );
+        assert_ne!(
+            ctx.get_mesh_shared("auth_cube_b").unwrap().material_name,
+            "mutated"
+        );
 
         // Re-registering alias A with new geometry must NOT break alias B
         let h3 = ctx.register_mesh_authoritative("auth_cube_a", MeshData::cube(5.0), false);
@@ -325,12 +362,16 @@ mod tests {
         let original = ctx.get_mesh_shared("cube").unwrap();
         let ids: Vec<_> = (0..100)
             .map(|index| {
-                ctx.world.write().spawn(world::Entity::new(format!("actor_{index}")).with_mesh("cube", "default"))
+                ctx.world.write().spawn(
+                    world::Entity::new(format!("actor_{index}")).with_mesh("cube", "default"),
+                )
             })
             .collect();
-        let variant = ctx.with_entity_mesh_mut(ids[50], |mesh| {
-            mesh.vertices[0].position[0] = 100.0;
-        }).unwrap();
+        let variant = ctx
+            .with_entity_mesh_mut(ids[50], |mesh| {
+                mesh.vertices[0].position[0] = 100.0;
+            })
+            .unwrap();
         for (index, id) in ids.into_iter().enumerate() {
             let entity_mesh = ctx.world.read().get(id).unwrap().mesh.clone().unwrap();
             let data = ctx.get_mesh_shared(&entity_mesh).unwrap();
@@ -345,23 +386,43 @@ mod tests {
         let world_json = serde_json::to_string(&*ctx.world.read()).unwrap();
         let variants_json = {
             let registry = ctx.asset_registry.read();
-            let variants: std::collections::BTreeMap<_, _> = registry.entity_mesh_variants().collect();
+            let variants: std::collections::BTreeMap<_, _> =
+                registry.entity_mesh_variants().collect();
             serde_json::to_string(&variants).unwrap()
         };
         let restored = EngineContext::new();
         *restored.world.write() = serde_json::from_str(&world_json).unwrap();
-        let variants: std::collections::BTreeMap<String, MeshData> = serde_json::from_str(&variants_json).unwrap();
+        let variants: std::collections::BTreeMap<String, MeshData> =
+            serde_json::from_str(&variants_json).unwrap();
         for (name, mesh) in variants {
-            restored.asset_registry.write().restore_entity_mesh_variant(name, mesh);
+            restored
+                .asset_registry
+                .write()
+                .restore_entity_mesh_variant(name, mesh);
         }
-        assert_eq!(restored.get_mesh_shared(&variant).unwrap().aabb().max.x, 100.0);
-        assert_eq!(restored.world.read().entities.values().filter(|entity| entity.mesh.as_deref() == Some(&variant)).count(), 1);
+        assert_eq!(
+            restored.get_mesh_shared(&variant).unwrap().aabb().max.x,
+            100.0
+        );
+        assert_eq!(
+            restored
+                .world
+                .read()
+                .entities
+                .values()
+                .filter(|entity| entity.mesh.as_deref() == Some(&variant))
+                .count(),
+            1
+        );
     }
 
     #[test]
     fn clearing_scene_invalidates_old_entity_handles_and_typed_rows() {
         let ctx = EngineContext::new();
-        let (old_id, old_handle) = ctx.world.write().spawn_with_handle(world::Entity::new("old"));
+        let (old_id, old_handle) = ctx
+            .world
+            .write()
+            .spawn_with_handle(world::Entity::new("old"));
         ctx.world.write().typed_components.insert(old_id, 7_u32);
         ctx.clear_scene_and_release_assets();
         let mut world = ctx.world.write();

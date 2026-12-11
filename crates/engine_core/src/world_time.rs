@@ -1,8 +1,8 @@
 //! Universal World Time Domains, Calendar & Simulation Scheduler (`engine_core::world_time`) — §18, §19, §36.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BinaryHeap;
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct WorldCalendar {
@@ -122,7 +122,13 @@ pub struct WorldSimulationScheduler {
 }
 
 impl WorldSimulationScheduler {
-    pub fn schedule_at(&mut self, trigger_at_s: f64, event_name: impl Into<String>, priority: u8, repeat_interval_s: Option<f64>) {
+    pub fn schedule_at(
+        &mut self,
+        trigger_at_s: f64,
+        event_name: impl Into<String>,
+        priority: u8,
+        repeat_interval_s: Option<f64>,
+    ) {
         self.heap.push(ScheduledTimer {
             trigger_at_s,
             interval_s: repeat_interval_s,

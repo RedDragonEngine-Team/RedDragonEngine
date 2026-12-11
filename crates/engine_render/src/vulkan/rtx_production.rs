@@ -230,7 +230,7 @@ struct RtxInstanceGpu {
     normal_col0: [f32; 4], // col 0 of M^{-T}
     normal_col1: [f32; 4], // col 1 of M^{-T}
     normal_col2: [f32; 4], // col 2 of M^{-T}
-    meta: [u32; 4],        // x = tri_offset, y = mat_index, z = stable_svgf_entity_id, w = pattern_id
+    meta: [u32; 4], // x = tri_offset, y = mat_index, z = stable_svgf_entity_id, w = pattern_id
 }
 const _: () = assert!(std::mem::size_of::<RtxInstanceGpu>() == 64);
 
@@ -241,10 +241,10 @@ struct ProdMatGpu {
     raw_base_met: [f32; 4],      // rgb = raw base_color factor, w = metallic
     raw_emiss_rough: [f32; 4],   // rgb = raw emissive factor, w = effective_roughness
     f0_opacity: [f32; 4],        // rgb = canonical dielectric_f0, w = opacity
-    trans_ior_cut_ao: [f32; 4],  // x = transmission, y = ior, z = alpha_cutoff, w = ambient_occlusion
+    trans_ior_cut_ao: [f32; 4], // x = transmission, y = ior, z = alpha_cutoff, w = ambient_occlusion
     atten_sigma_thick: [f32; 4], // rgb = Beer-Lambert sigma_a (m^-1), w = thickness
-    cc_emstr_aniso: [f32; 4],    // x = clearcoat, y = clearcoat_roughness, z = emissive_strength, w = anisotropy
-    tex_and_flags: [u32; 4],     // x = alb | (norm << 16), y = mr | (em << 16), z = sampler_bits, w = flags
+    cc_emstr_aniso: [f32; 4], // x = clearcoat, y = clearcoat_roughness, z = emissive_strength, w = anisotropy
+    tex_and_flags: [u32; 4], // x = alb | (norm << 16), y = mr | (em << 16), z = sampler_bits, w = flags
 }
 const _: () = assert!(std::mem::size_of::<ProdMatGpu>() == 112);
 
@@ -254,7 +254,7 @@ const _: () = assert!(std::mem::size_of::<ProdMatGpu>() == 112);
 struct RtxLightGpu {
     pos_range: [f32; 4], // xyz = world pos, w = range
     col_int: [f32; 4],   // rgb = linear color, w = calibrated intensity
-    dir_kind: [f32; 4],  // xyz = emission dir, w = kind (1=Point, 2=Spot, 3=Rect, 4=Disk, 5=Sphere, 6=Tube)
+    dir_kind: [f32; 4], // xyz = emission dir, w = kind (1=Point, 2=Spot, 3=Rect, 4=Disk, 5=Sphere, 6=Tube)
     cone_phys: [f32; 4], // x = cos_inner/hw, y = cos_outer/hh, z = source_radius, w = flags_bits_as_f32
 }
 const _: () = assert!(std::mem::size_of::<RtxLightGpu>() == 64);
@@ -318,12 +318,13 @@ struct ProdParamsGpu {
     dims_flags: [u32; 4],
     geometry_bases: [u32; 4], // x=light_count, y=instance_count, z=material_count, w=tone_mapper_id
     budget_cfg: [u32; 4],
-    prev_cam_pos: [f32; 4],   // xyz=prev_eye, w=saturation
+    prev_cam_pos: [f32; 4], // xyz=prev_eye, w=saturation
     hdri_cfg: [f32; 4],
 }
 const _: () = assert!(std::mem::size_of::<ProdParamsGpu>() == 496);
 
-const PROD_RT_WGSL: &str = concat!(r#"
+const PROD_RT_WGSL: &str = concat!(
+    r#"
 enable wgpu_ray_query;
 
 struct MeshTri {
@@ -810,6 +811,7 @@ fn eval_direct(
     f0: vec3<f32>,
     metallic: f32,
     roughness: f32,
+    transmission: f32,
     clearcoat: f32,
     clearcoat_roughness: f32,
     sh_spp: u32,
@@ -844,17 +846,17 @@ fn eval_direct(
         let hdv = max(dot(h, v), 0.0);
         let f = f_schlick(hdv, f0);
         let spec = (d_ggx(ndh, roughness) * g_smith(ndv, ndl, roughness) * f * ms_comp) / max(4.0 * ndv * ndl, 0.001);
-        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
+        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
         let diff_burley = burley_diffuse_factor(ndv, ndl, hdv, roughness);
-        var shaded_spec = spec;
+        var cc_spec = vec3<f32>(0.0);
         var coat_atten = 1.0;
         if (clearcoat > 0.02) {
             let cc_r = clamp(clearcoat_roughness, 0.045, 0.6);
             let f_cc = (0.04 + 0.96 * pow(1.0 - hdv, 5.0)) * clearcoat;
-            shaded_spec = shaded_spec + vec3<f32>((d_ggx(ndh, cc_r) * g_smith(ndv, ndl, cc_r) * f_cc) / max(4.0 * ndv * ndl, 0.001));
+            cc_spec = vec3<f32>((d_ggx(ndh, cc_r) * g_smith(ndv, ndl, cc_r) * f_cc) / max(4.0 * ndv * ndl, 0.001));
             coat_atten = 1.0 - f_cc;
         }
-        total_lit = total_lit + ((kd * albedo * (diff_burley / PI)) * coat_atten + shaded_spec) * params.sun_col_rad.xyz * sun_int * PI * sun_vis * ndl;
+        total_lit = total_lit + ((kd * albedo * (diff_burley / PI) + spec) * coat_atten + cc_spec) * params.sun_col_rad.xyz * (sun_int * PI * 1.15) * sun_vis * ndl;
     }
 
     // 2. Multi-Light Canonical Punctual & Area Lights (`@binding(12)`, up to 64 lights including all KHR_lights_punctual!)
@@ -879,12 +881,14 @@ fn eval_direct(
             let hh = max(lg.cone_phys.y, 0.05);
             let u1 = rand01(seed);
             let u2 = rand01(seed);
+            let area_axis = normalize(lg.dir_kind.xyz + vec3<f32>(0.0, -1e-6, 0.0));
+            let area_onb = build_onb(area_axis);
             if (kind == 3u) {
-                sample_p = lpos + vec3<f32>((u1 * 2.0 - 1.0) * hw, 0.0, (u2 * 2.0 - 1.0) * hh);
+                sample_p = lpos + area_onb * vec3<f32>((u1 * 2.0 - 1.0) * hw, (u2 * 2.0 - 1.0) * hh, 0.0);
             } else if (kind == 4u) {
                 let r_d = sqrt(u1) * hw;
                 let phi_d = 2.0 * PI * u2;
-                sample_p = lpos + vec3<f32>(r_d * cos(phi_d), 0.0, r_d * sin(phi_d));
+                sample_p = lpos + area_onb * vec3<f32>(r_d * cos(phi_d), r_d * sin(phi_d), 0.0);
             } else if (kind == 5u) {
                 let z_s = 1.0 - 2.0 * u1;
                 let r_s = sqrt(max(1.0 - z_s * z_s, 0.0));
@@ -892,7 +896,7 @@ fn eval_direct(
                 sample_p = lpos + vec3<f32>(r_s * cos(phi_s), z_s, r_s * sin(phi_s)) * hw;
             } else {
                 let phi_t = 2.0 * PI * u2;
-                sample_p = lpos + vec3<f32>((u1 * 2.0 - 1.0) * hw, hh * cos(phi_t), hh * sin(phi_t));
+                sample_p = lpos + area_onb * vec3<f32>((u1 * 2.0 - 1.0) * hw, hh * cos(phi_t), hh * sin(phi_t));
             }
         }
 
@@ -933,7 +937,7 @@ fn eval_direct(
         let f = f_schlick(hdv, f0);
         let eff_r = select(roughness, max(roughness, 0.06), kind >= 3u);
         let spec = (d_ggx(ndh, eff_r) * g_smith(ndv, l_ndl, eff_r) * f * ms_comp) / max(4.0 * ndv * l_ndl, 0.001);
-        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic);
+        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
         let diff_b = burley_diffuse_factor(ndv, l_ndl, hdv, eff_r);
         let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
         let unshadowed = (kd * albedo * (diff_b / PI) + spec) * lg.col_int.xyz * (lint * att * l_ndl * scale);
@@ -977,7 +981,7 @@ fn trace_secondary(
         return clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0);
     }
     let hn = mat_s.normal;
-    let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, true, seed, local_rays);
+    let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, true, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), mat_s.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.12 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
 
     var second_bounce = vec3<f32>(0.0);
@@ -987,13 +991,14 @@ fn trace_secondary(
         let hit2 = query_intersection(hpos + hn * 0.005, b2_dir, 0.004, 18.0, RAY_FLAG_NONE, cone_width + hit.t * cone_spread, cone_spread * 1.5);
         if (hit2.kind == 0u) {
             if (enable_ibl) {
-                second_bounce = eval_physical_sky(b2_dir) * mat_s.albedo * (1.0 / PI) * 0.65;
+                // Cosine hemisphere PDF = cos(theta)/PI cancels Lambertian 1/PI
+                second_bounce = eval_physical_sky(b2_dir) * mat_s.albedo * 0.65;
             }
         } else {
             let hpos2 = hpos + b2_dir * hit2.t;
             let mat2 = sample_hit_material(hit2, b2_dir, cone_width + (hit.t + hit2.t) * cone_spread);
-            let d2 = eval_direct(hpos2, mat2.normal, -b2_dir, mat2.albedo, mat2.f0, mat2.metallic, max(mat2.roughness, 0.35), 0.0, 0.2, 1u, false, seed, local_rays);
-            second_bounce = (d2 + mat2.emissive) * mat_s.albedo * (1.0 / PI);
+            let d2 = eval_direct(hpos2, mat2.normal, -b2_dir, mat2.albedo, mat2.f0, mat2.metallic, max(mat2.roughness, 0.35), mat2.transmission, 0.0, 0.2, 1u, false, seed, local_rays);
+            second_bounce = (d2 + mat2.emissive) * mat_s.albedo;
         }
     }
     return clamp_secondary_firefly(d_res + mat_s.emissive + second_bounce + sky_fill * mat_s.occlusion, 4.8);
@@ -1042,7 +1047,7 @@ fn trace_glass_transmission(
         // Single-sided glass pane: internal ray directly hit the opaque room/object behind the glass!
         let beer_pane = exp(-mat_s.sigma_a * max(mat_s.thickness, 0.01)) * base_tint;
         let hn = mat_exit.normal;
-        let d_res = eval_direct(int_pos, hn, -tdir_in, mat_exit.albedo, mat_exit.f0, mat_exit.metallic, max(mat_exit.roughness, 0.2), mat_exit.clearcoat, mat_exit.clearcoat_roughness, 1u, true, seed, local_rays);
+        let d_res = eval_direct(int_pos, hn, -tdir_in, mat_exit.albedo, mat_exit.f0, mat_exit.metallic, max(mat_exit.roughness, 0.2), mat_exit.transmission, mat_exit.clearcoat, mat_exit.clearcoat_roughness, 1u, true, seed, local_rays);
         let sky_fill = select(vec3<f32>(0.0), mat_exit.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
         return clamp_secondary_firefly((d_res + mat_exit.emissive + sky_fill * mat_exit.occlusion) * beer_pane, 8.0);
     }
@@ -1139,8 +1144,8 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ao_spp = max(params.budget_cfg.z, 1u);
     let refl_rough_max = f32(params.budget_cfg.w) * 0.001;
 
-    // 1. Direct + RT Soft Shadows
-    let direct = eval_direct(hit_pos, n, v, albedo, f0, metallic, roughness, material.clearcoat, material.clearcoat_roughness, sh_spp, enable_shadows, &seed, &local_rays);
+    // 1. Direct + RT Soft Shadows (diffuse weighted by `(1 - metallic) * (1 - transmission)`, full specular preserved)
+    let direct = eval_direct(hit_pos, n, v, albedo, f0, metallic, roughness, material.transmission, material.clearcoat, material.clearcoat_roughness, sh_spp, enable_shadows, &seed, &local_rays);
 
     // 2. Short-range RT Contact AO (transparent-glass aware!)
     var contact_ao = 1.0;
@@ -1185,7 +1190,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ior = clamp(material.ior, 1.02, 2.5);
     let ms_comp = turquin_multiscatter_comp(ndv, roughness, f0);
     if (enable_refl) {
-        let f_spec = f_schlick(ndv, f0) * ms_comp;
+        let f_spec = min(f_schlick(ndv, f0) * ms_comp, vec3<f32>(1.0));
         if (transmission > 0.05) {
             let f_glass = f_dielectric_exact(ndv, 1.0 / ior);
             let rdir = reflect(ray_dir, n);
@@ -1214,11 +1219,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    var total_rad = select(
-        direct + indirect_diff + indirect_spec + emissive,
-        indirect_spec + direct * 0.18 + emissive,
-        transmission > 0.05
-    );
+    var total_rad = direct + indirect_diff + indirect_spec + emissive;
 
     // WS16 Non-refractive `Translucent` alpha blending (`opacity < 0.99`, `transmission <= 0.05`)
     let is_alpha_translucent = material.blend_mode == 2u && transmission <= 0.05 && material.alpha < 0.99;
@@ -1238,9 +1239,16 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&ray_counter[0], local_rays);
 }
-"#, include_str!("../material_brdf.wgsl"), include_str!("../material_alpha.wgsl"), include_str!("../material_normal.wgsl"), include_str!("svgf_reprojection.wgsl"));
+"#,
+    include_str!("../material_brdf.wgsl"),
+    include_str!("../material_alpha.wgsl"),
+    include_str!("../material_normal.wgsl"),
+    include_str!("svgf_reprojection.wgsl")
+);
 
-const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(
+    include_str!("svgf_reprojection.wgsl"),
+    r#"
 struct ProdParams {
     cam_pos: vec4<f32>,
     cam_right: vec4<f32>,
@@ -1421,9 +1429,11 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     history_out[idx] = pk;
     denoised_out[idx] = pk;
 }
-"#);
+"#
+);
 
-const PROD_HDR_RESOLVE_WGSL: &str = concat!(r#"
+const PROD_HDR_RESOLVE_WGSL: &str = concat!(
+    r#"
 struct ProdParams {
     cam_pos: vec4<f32>,
     cam_right: vec4<f32>,
@@ -1556,7 +1566,11 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let b8 = u32(clamp(col.b * 255.0 + 0.5, 0.0, 255.0));
     rgba_out[idx] = b8 | (g8 << 8u) | (r8 << 16u) | (255u << 24u);
 }
-"#, include_str!("../atmosphere_fog.wgsl"), include_str!("../tonemap.wgsl"), include_str!("svgf_reprojection.wgsl"));
+"#,
+    include_str!("../atmosphere_fog.wgsl"),
+    include_str!("../tonemap.wgsl"),
+    include_str!("svgf_reprojection.wgsl")
+);
 
 const PROD_TSR_RECONSTRUCT_WGSL: &str = r#"
 struct TsrParams {
@@ -1647,7 +1661,7 @@ fn cs_prod_tsr_reconstruct(@builtin(global_invocation_id) gid: vec3<u32>) {
             let prev_clip = cfg.prev_view_proj * vec4<f32>(hp.xyz, 1.0);
             if (prev_clip.w > 0.001) {
                 let prev_ndc = prev_clip.xy / prev_clip.w;
-                let prev_uv = vec2<f32>(prev_ndc.x * 0.5 + 0.5, 0.5 - prev_ndc.y * 0.5);
+                let prev_uv = vec2<f32>(prev_ndc.x * 0.5 + 0.5, prev_ndc.y * 0.5 + 0.5);
                 if (prev_uv.x >= 0.0 && prev_uv.x < 1.0 && prev_uv.y >= 0.0 && prev_uv.y < 1.0) {
                     let px = u32(clamp(floor(prev_uv.x * f32(ow)), 0.0, f32(ow - 1u)));
                     let py = u32(clamp(floor(prev_uv.y * f32(oh)), 0.0, f32(oh - 1u)));
@@ -1849,6 +1863,34 @@ pub struct PersistentRtxEngine {
     pub last_profiler: RtxProfilerTelemetry,
 }
 
+/// Evaluates the live hierarchical world matrix directly from `w.entities` (`e.transform` + `e.parent` chain)
+/// without relying on `World`'s cached matrix table, so direct `world.entities.get_mut(&id)` mutations on
+/// either leaf entities OR meshless ancestor/group nodes are always reflected immediately without stale cache.
+fn live_hierarchical_world_matrix(w: &engine_core::world::World, eid: EntityId) -> (Mat4, bool) {
+    let mut chain = [Mat4::IDENTITY; 16];
+    let mut len = 0usize;
+    let mut cur = Some(eid);
+    while let Some(cid) = cur {
+        if len >= chain.len() {
+            break;
+        }
+        let Some(ce) = w.entities.get(&cid) else {
+            break;
+        };
+        if !ce.active {
+            return (Mat4::IDENTITY, false);
+        }
+        chain[len] = ce.transform.matrix();
+        len += 1;
+        cur = ce.parent;
+    }
+    let mut acc = Mat4::IDENTITY;
+    for i in (0..len).rev() {
+        acc *= chain[i];
+    }
+    (acc, len > 0)
+}
+
 impl PersistentRtxEngine {
     pub(crate) fn new(
         device: &ash::Device,
@@ -1856,19 +1898,44 @@ impl PersistentRtxEngine {
         mem: &mut VulkanMemoryManager,
         fallback_texture_view: vk::ImageView,
     ) -> Result<Self> {
-        let rt_spv = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)?;
-        let temp_spv = compile_wgsl_to_spirv(PROD_TEMPORAL_SVGF_WGSL, "cs_temporal_svgf", naga::ShaderStage::Compute)?;
-        let res_spv = compile_wgsl_to_spirv(PROD_HDR_RESOLVE_WGSL, "cs_prod_resolve", naga::ShaderStage::Compute)?;
-        let tsr_spv = compile_wgsl_to_spirv(PROD_TSR_RECONSTRUCT_WGSL, "cs_prod_tsr_reconstruct", naga::ShaderStage::Compute)?;
+        let rt_spv =
+            compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)?;
+        let temp_spv = compile_wgsl_to_spirv(
+            PROD_TEMPORAL_SVGF_WGSL,
+            "cs_temporal_svgf",
+            naga::ShaderStage::Compute,
+        )?;
+        let res_spv = compile_wgsl_to_spirv(
+            PROD_HDR_RESOLVE_WGSL,
+            "cs_prod_resolve",
+            naga::ShaderStage::Compute,
+        )?;
+        let tsr_spv = compile_wgsl_to_spirv(
+            PROD_TSR_RECONSTRUCT_WGSL,
+            "cs_prod_tsr_reconstruct",
+            naga::ShaderStage::Compute,
+        )?;
 
         let mk_cs = |spv: &[u32],
                      entry: &std::ffi::CStr,
                      b: &[vk::DescriptorSetLayoutBinding]|
-         -> Result<(vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule)> {
+         -> Result<(
+            vk::DescriptorSetLayout,
+            vk::PipelineLayout,
+            vk::Pipeline,
+            vk::ShaderModule,
+        )> {
             unsafe {
-                let dsl = device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(b), None)?;
-                let pl = device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[dsl]), None)?;
-                let sm = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)?;
+                let dsl = device.create_descriptor_set_layout(
+                    &vk::DescriptorSetLayoutCreateInfo::default().bindings(b),
+                    None,
+                )?;
+                let pl = device.create_pipeline_layout(
+                    &vk::PipelineLayoutCreateInfo::default().set_layouts(&[dsl]),
+                    None,
+                )?;
+                let sm = device
+                    .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)?;
                 let st = vk::PipelineShaderStageCreateInfo::default()
                     .stage(vk::ShaderStageFlags::COMPUTE)
                     .module(sm)
@@ -1876,7 +1943,9 @@ impl PersistentRtxEngine {
                 let pipe = device
                     .create_compute_pipelines(
                         vk::PipelineCache::null(),
-                        &[vk::ComputePipelineCreateInfo::default().stage(st).layout(pl)],
+                        &[vk::ComputePipelineCreateInfo::default()
+                            .stage(st)
+                            .layout(pl)],
                         None,
                     )
                     .map_err(|(_, e)| anyhow::anyhow!("prod rtx compute pipe error: {e:?}"))?[0];
@@ -1923,9 +1992,11 @@ impl PersistentRtxEngine {
         let tsr_b = [sb(0), sb(1), sb(2), sb(3), sb(4)];
 
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
-        let (temp_dsl, temp_pl, temp_pipe, temp_sm) = mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
+        let (temp_dsl, temp_pl, temp_pipe, temp_sm) =
+            mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
         let (res_dsl, res_pl, res_pipe, res_sm) = mk_cs(&res_spv, c"cs_prod_resolve", &res_b)?;
-        let (tsr_dsl, tsr_pl, tsr_pipe, tsr_sm) = mk_cs(&tsr_spv, c"cs_prod_tsr_reconstruct", &tsr_b)?;
+        let (tsr_dsl, tsr_pl, tsr_pipe, tsr_sm) =
+            mk_cs(&tsr_spv, c"cs_prod_tsr_reconstruct", &tsr_b)?;
 
         let pool_sizes = [
             vk::DescriptorPoolSize {
@@ -1980,11 +2051,21 @@ impl PersistentRtxEngine {
 
         let zero_params = vec![0u8; std::mem::size_of::<ProdParamsGpu>()];
         let params_buf = unsafe {
-            mem.create_host_buffer(device, "prod_rtx_params", &zero_params, vk::BufferUsageFlags::STORAGE_BUFFER)?
+            mem.create_host_buffer(
+                device,
+                "prod_rtx_params",
+                &zero_params,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
         };
         let zero_lights = vec![0u8; std::mem::size_of::<RtxLightGpu>() * MAX_RTX_LIGHTS];
         let lights_buf = unsafe {
-            mem.create_host_buffer(device, "prod_rtx_lights", &zero_lights, vk::BufferUsageFlags::STORAGE_BUFFER)?
+            mem.create_host_buffer(
+                device,
+                "prod_rtx_lights",
+                &zero_lights,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
         };
         let tsr_params_buf = unsafe {
             mem.create_host_buffer(
@@ -1995,7 +2076,12 @@ impl PersistentRtxEngine {
             )?
         };
         let ray_counter_buf = unsafe {
-            mem.create_host_buffer(device, "prod_rtx_ray_counter", &[0u8; 16], vk::BufferUsageFlags::STORAGE_BUFFER)?
+            mem.create_host_buffer(
+                device,
+                "prod_rtx_ray_counter",
+                &[0u8; 16],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
         };
         let texture_sampler = unsafe {
             device.create_sampler(
@@ -2084,7 +2170,15 @@ impl PersistentRtxEngine {
         let ddc = crate::hdri_studio::default_ddc_dir();
         let (img, _report) = crate::hdri_studio::load_hdri_cached(path, 1024, Some(&ddc))
             .with_context(|| format!("failed to decode HDRI environment '{}'", path.display()))?;
-        self.load_hdri_environment_image(instance, physical_device, device, command_pool, graphics_queue, mem, &img)
+        self.load_hdri_environment_image(
+            instance,
+            physical_device,
+            device,
+            command_pool,
+            graphics_queue,
+            mem,
+            &img,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2127,7 +2221,11 @@ impl PersistentRtxEngine {
         Ok((dst_w, dst_h))
     }
 
-    pub(crate) fn clear_hdri_environment(&mut self, device: &ash::Device, mem: &mut VulkanMemoryManager) {
+    pub(crate) fn clear_hdri_environment(
+        &mut self,
+        device: &ash::Device,
+        mem: &mut VulkanMemoryManager,
+    ) {
         if let Some(old) = self.hdri_image.take() {
             unsafe { old.free(device, mem) };
         }
@@ -2150,7 +2248,9 @@ impl PersistentRtxEngine {
             if !e.active || e.mesh.is_none() {
                 continue;
             }
-            let Some(name) = e.material.as_deref() else { continue };
+            let Some(name) = e.material.as_deref() else {
+                continue;
+            };
             if !seen_mats.insert(name) {
                 continue;
             }
@@ -2229,7 +2329,9 @@ impl PersistentRtxEngine {
             if !e.active {
                 continue;
             }
-            let Some(ref mesh_name) = e.mesh else { continue };
+            let Some(ref mesh_name) = e.mesh else {
+                continue;
+            };
             if mesh_name == "sky_dome" {
                 continue;
             }
@@ -2237,24 +2339,17 @@ impl PersistentRtxEngine {
             if let Some(pid) = e.parent {
                 h = (h ^ (pid.as_u128() as u64)).wrapping_mul(0x0100_0000_01b3);
             }
-            for f in [
-                e.transform.position.x,
-                e.transform.position.y,
-                e.transform.position.z,
-                e.transform.rotation.x,
-                e.transform.rotation.y,
-                e.transform.rotation.z,
-                e.transform.rotation.w,
-                e.transform.scale.x,
-                e.transform.scale.y,
-                e.transform.scale.z,
-            ] {
+            let (live_world, hier_active) = live_hierarchical_world_matrix(&w, eid);
+            if !hier_active {
+                continue;
+            }
+            for f in live_world.to_cols_array() {
                 h = (h ^ u64::from(f.to_bits())).wrapping_mul(0x0100_0000_01b3);
             }
             for b in mesh_name.bytes() {
                 h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
             }
-            if let Some( arc_m ) = reg.peek_mesh_by_name(mesh_name) {
+            if let Some(arc_m) = reg.peek_mesh_by_name(mesh_name) {
                 h = (h ^ (Arc::as_ptr(&arc_m) as u64)).wrapping_mul(0x0100_0000_01b3);
             }
             let mut non_opaque = false;
@@ -2263,6 +2358,9 @@ impl PersistentRtxEngine {
                 for b in mid.bytes() {
                     h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
                 }
+                let exists = materials.get(mid).is_some();
+                h = (h ^ (0xA5A5_5A5Au64.wrapping_mul(u64::from(exists) + 1)))
+                    .wrapping_mul(0x0100_0000_01b3);
                 if let Some(mat) = materials.get(mid) {
                     let sem = CanonicalMaterialSemantic::from_material(mat);
                     non_opaque = mat.blend_mode != MaterialBlendMode::Opaque
@@ -2299,7 +2397,8 @@ impl PersistentRtxEngine {
                     device,
                     "prod_rtx_scratch_pool",
                     needed,
-                    vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+                    vk::BufferUsageFlags::STORAGE_BUFFER
+                        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
                 )?
             };
             self.scratch_pool = Some(buf);
@@ -2347,14 +2446,54 @@ impl PersistentRtxEngine {
             PersistentFrameTargets {
                 width,
                 height,
-                hdr_fp16: mem.create_device_local_empty_buffer(device, "prod_hdr_fp16", fp16_bytes, su)?,
-                albedo_fp16: mem.create_device_local_empty_buffer(device, "prod_albedo_fp16", fp16_bytes, su)?,
-                history_a: mem.create_device_local_empty_buffer(device, "prod_hist_a", fp16_bytes, su)?,
-                history_b: mem.create_device_local_empty_buffer(device, "prod_hist_b", fp16_bytes, su)?,
-                gbuf_a: mem.create_device_local_empty_buffer(device, "prod_gbuf_a", vec4_bytes, su)?,
-                gbuf_b: mem.create_device_local_empty_buffer(device, "prod_gbuf_b", vec4_bytes, su)?,
-                hit_positions: mem.create_device_local_empty_buffer(device, "prod_hit_positions", vec4_bytes, su)?,
-                denoised_fp16: mem.create_device_local_empty_buffer(device, "prod_den_fp16", fp16_bytes, su)?,
+                hdr_fp16: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_hdr_fp16",
+                    fp16_bytes,
+                    su,
+                )?,
+                albedo_fp16: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_albedo_fp16",
+                    fp16_bytes,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
+                )?,
+                history_a: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_hist_a",
+                    fp16_bytes,
+                    su,
+                )?,
+                history_b: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_hist_b",
+                    fp16_bytes,
+                    su,
+                )?,
+                gbuf_a: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_gbuf_a",
+                    vec4_bytes,
+                    su,
+                )?,
+                gbuf_b: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_gbuf_b",
+                    vec4_bytes,
+                    su,
+                )?,
+                hit_positions: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_hit_positions",
+                    vec4_bytes,
+                    su,
+                )?,
+                denoised_fp16: mem.create_device_local_empty_buffer(
+                    device,
+                    "prod_den_fp16",
+                    fp16_bytes,
+                    su | vk::BufferUsageFlags::TRANSFER_SRC,
+                )?,
                 bgra_out: mem.create_device_local_empty_buffer(
                     device,
                     "prod_bgra_out",
@@ -2366,6 +2505,25 @@ impl PersistentRtxEngine {
         };
         self.targets = Some(targets);
         self.frame_index = 0;
+        self.descriptors_dirty = true;
+        Ok(())
+    }
+
+    pub(crate) fn update_fallback_texture_view(
+        &mut self,
+        device: &ash::Device,
+        new_view: vk::ImageView,
+    ) -> Result<()> {
+        unsafe {
+            let _ = device.wait_for_fences(&[self.fence], true, 15_000_000_000);
+        }
+        let old = self.fallback_texture_view;
+        self.fallback_texture_view = new_view;
+        for slot in &mut self.texture_views {
+            if *slot == old {
+                *slot = new_view;
+            }
+        }
         self.descriptors_dirty = true;
         Ok(())
     }
@@ -2390,7 +2548,13 @@ impl PersistentRtxEngine {
         if let Some(old) = self.tlas_state.take() {
             unsafe {
                 as_loader.destroy_acceleration_structure(old.tlas, None);
-                for b in [old.tlas_buf, old.vk_inst_buf, old.rtx_inst_buf, old.materials_buf, old.mesh_tris_buf] {
+                for b in [
+                    old.tlas_buf,
+                    old.vk_inst_buf,
+                    old.rtx_inst_buf,
+                    old.materials_buf,
+                    old.mesh_tris_buf,
+                ] {
                     bytes += b.size;
                     mem.free_buffer_immediate(device, b);
                 }
@@ -2431,7 +2595,11 @@ impl PersistentRtxEngine {
         graphics_queue: vk::Queue,
         mem: &mut VulkanMemoryManager,
         ctx: &EngineContext,
-    ) -> Result<(Vec<ProdMatGpu>, HashMap<String, (u32, bool)>, SceneParityDiagnostics)> {
+    ) -> Result<(
+        Vec<ProdMatGpu>,
+        HashMap<String, (u32, bool)>,
+        SceneParityDiagnostics,
+    )> {
         let w = ctx.world.read();
         let mats = ctx.materials.read();
 
@@ -2461,7 +2629,9 @@ impl PersistentRtxEngine {
             if !ent.active {
                 continue;
             }
-            let Some(ref mesh_id) = ent.mesh else { continue };
+            let Some(ref mesh_id) = ent.mesh else {
+                continue;
+            };
             if mesh_id == "sky_dome" {
                 continue;
             }
@@ -2503,7 +2673,11 @@ impl PersistentRtxEngine {
                         continue;
                     }
                 };
-                let cutoff = if map_slot == 0 { alpha_coverage_cutoff(material) } else { 0 };
+                let cutoff = if map_slot == 0 {
+                    alpha_coverage_cutoff(material)
+                } else {
+                    0
+                };
                 // WS09: Only color/emissive maps (`0 | 3`) may use hardware sRGB decode; normal & MR/ORM (`1 | 2`) are strictly UNORM linear data!
                 let srgb = material.linear_color_factors && matches!(map_slot, 0 | 3);
                 let key = (path.clone(), cutoff, srgb);
@@ -2539,7 +2713,11 @@ impl PersistentRtxEngine {
                                             rgba.as_raw(),
                                             format,
                                         )
-                                        .map(|(im, dm, vw)| RtTextureAllocation::Dedicated(im, dm, vw))
+                                        .map(
+                                            |(im, dm, vw)| {
+                                                RtTextureAllocation::Dedicated(im, dm, vw)
+                                            },
+                                        )
                                     } else {
                                         let mips = coverage_mips(rgba, cutoff, srgb);
                                         mem.create_sampled_mip_image(
@@ -2560,14 +2738,22 @@ impl PersistentRtxEngine {
                                             RtTextureAllocation::Dedicated(im, _, _) => *im,
                                             RtTextureAllocation::Managed(im) => im.image,
                                         };
-                                        let size_bytes = unsafe { device.get_image_memory_requirements(vk_im).size };
-                                        let tex = RtTextureImage { allocation, size_bytes };
+                                        let size_bytes = unsafe {
+                                            device.get_image_memory_requirements(vk_im).size
+                                        };
+                                        let tex = RtTextureImage {
+                                            allocation,
+                                            size_bytes,
+                                        };
                                         let vw = tex.view();
                                         self.texture_images.insert(key.clone(), tex);
                                         Some(vw)
                                     }
                                     Err(err) => {
-                                        let item = format!("{} (GPU upload failed: {err})", path.display());
+                                        let item = format!(
+                                            "{} (GPU upload failed: {err})",
+                                            path.display()
+                                        );
                                         if !parity.missing_texture_paths.contains(&item) {
                                             parity.missing_texture_paths.push(item);
                                         }
@@ -2598,7 +2784,8 @@ impl PersistentRtxEngine {
                     if let Some(state) = material.texture_samplers[map_slot] {
                         let s_idx = if let Some(&slot) = sampler_indices.get(&state) {
                             slot
-                        } else if sampler_indices.len() + 1 >= RT_SAMPLER_DESCRIPTOR_COUNT as usize {
+                        } else if sampler_indices.len() + 1 >= RT_SAMPLER_DESCRIPTOR_COUNT as usize
+                        {
                             parity.sampler_descriptor_overflow += 1;
                             0
                         } else {
@@ -2625,10 +2812,14 @@ impl PersistentRtxEngine {
                 MaterialBlendMode::Masked => 1,
                 MaterialBlendMode::Translucent | MaterialBlendMode::Additive => 2,
             };
-            let unlit = material.shading_model == engine_core::material::MaterialShadingModel::Unlit;
+            let unlit =
+                material.shading_model == engine_core::material::MaterialShadingModel::Unlit;
             let has_packed_orm = (sem.raster_tex_skip_flags & (1 << 4)) != 0;
-            let thin_walled = material.pbr_ext.thickness <= 0.002 && material.pbr_ext.attenuation_distance >= 999_999.0;
-            let clearcoat = if material.shading_model == engine_core::material::MaterialShadingModel::ClearCoat {
+            let thin_walled = material.pbr_ext.thickness <= 0.002
+                && material.pbr_ext.attenuation_distance >= 999_999.0;
+            let clearcoat = if material.shading_model
+                == engine_core::material::MaterialShadingModel::ClearCoat
+            {
                 material.pbr_ext.clearcoat.max(0.85)
             } else {
                 material.pbr_ext.clearcoat.clamp(0.0, 1.0)
@@ -2661,7 +2852,12 @@ impl PersistentRtxEngine {
                     sem.dielectric_f0[2],
                     sem.opacity,
                 ],
-                trans_ior_cut_ao: [sem.transmission, sem.ior, sem.alpha_cutoff, sem.ambient_occlusion],
+                trans_ior_cut_ao: [
+                    sem.transmission,
+                    sem.ior,
+                    sem.alpha_cutoff,
+                    sem.ambient_occlusion,
+                ],
                 atten_sigma_thick: [
                     sem.attenuation_sigma[0],
                     sem.attenuation_sigma[1],
@@ -2807,11 +3003,15 @@ impl PersistentRtxEngine {
 
             let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
                 .vertex_format(vk::Format::R32G32B32_SFLOAT)
-                .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vaddr })
+                .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: vaddr,
+                })
                 .vertex_stride(12)
                 .max_vertex(max_vertex)
                 .index_type(vk::IndexType::UINT32)
-                .index_data(vk::DeviceOrHostAddressConstKHR { device_address: iaddr });
+                .index_data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: iaddr,
+                });
             let geom = [vk::AccelerationStructureGeometryKHR::default()
                 .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
                 .flags(vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION)
@@ -2889,7 +3089,8 @@ impl PersistentRtxEngine {
             device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
                 self.cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             device.cmd_reset_query_pool(self.cmd, compact_qp, 0, count_u32);
 
@@ -2905,11 +3106,15 @@ impl PersistentRtxEngine {
                 let iaddr = bda(device, e.ibuf.buffer);
                 let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
                     .vertex_format(vk::Format::R32G32B32_SFLOAT)
-                    .vertex_data(vk::DeviceOrHostAddressConstKHR { device_address: vaddr })
+                    .vertex_data(vk::DeviceOrHostAddressConstKHR {
+                        device_address: vaddr,
+                    })
                     .vertex_stride(12)
                     .max_vertex(e.max_vertex)
                     .index_type(vk::IndexType::UINT32)
-                    .index_data(vk::DeviceOrHostAddressConstKHR { device_address: iaddr });
+                    .index_data(vk::DeviceOrHostAddressConstKHR {
+                        device_address: iaddr,
+                    });
                 let geom = [vk::AccelerationStructureGeometryKHR::default()
                     .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
                     .flags(vk::GeometryFlagsKHR::NO_DUPLICATE_ANY_HIT_INVOCATION)
@@ -2926,7 +3131,8 @@ impl PersistentRtxEngine {
                     .scratch_data(vk::DeviceOrHostAddressKHR {
                         device_address: scratch_addr,
                     })];
-                let br = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(e.tri_count)];
+                let br = [vk::AccelerationStructureBuildRangeInfoKHR::default()
+                    .primitive_count(e.tri_count)];
                 as_loader.cmd_build_acceleration_structures(self.cmd, &bi, &[&br]);
                 device.cmd_pipeline_barrier(
                     self.cmd,
@@ -2970,7 +3176,11 @@ impl PersistentRtxEngine {
         // temporary build VB/IB AND uncompacted BLAS allocations!
         let mut compacted_targets = Vec::with_capacity(entries.len());
         for (e, &csz) in entries.iter().zip(&compacted_sizes) {
-            let final_sz = if csz > 0 { csz.max(256) } else { e.uncompacted_bytes };
+            let final_sz = if csz > 0 {
+                csz.max(256)
+            } else {
+                e.uncompacted_bytes
+            };
             let cbuf = unsafe {
                 mem.create_device_local_empty_buffer(
                     device,
@@ -2997,7 +3207,8 @@ impl PersistentRtxEngine {
             device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
                 self.cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             for (e, (cblas, _, _)) in entries.iter().zip(&compacted_targets) {
                 as_loader.cmd_copy_acceleration_structure(
@@ -3032,7 +3243,8 @@ impl PersistentRtxEngine {
         for (e, (cblas, cbuf, final_sz)) in entries.into_iter().zip(compacted_targets) {
             let blas_addr = unsafe {
                 as_loader.get_acceleration_structure_device_address(
-                    &vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(cblas),
+                    &vk::AccelerationStructureDeviceAddressInfoKHR::default()
+                        .acceleration_structure(cblas),
                 )
             };
             unsafe {
@@ -3181,7 +3393,9 @@ impl PersistentRtxEngine {
                 if !ent.active {
                     continue;
                 }
-                let Some(ref mesh_id) = ent.mesh else { continue };
+                let Some(ref mesh_id) = ent.mesh else {
+                    continue;
+                };
                 if mesh_id == "sky_dome" {
                     continue;
                 }
@@ -3192,7 +3406,11 @@ impl PersistentRtxEngine {
                     (arc_m, true)
                 } else if mesh_id == "cube" {
                     (
-                        Arc::clone(fallback_cache.entry("cube").or_insert_with(|| Arc::new(MeshData::cube(1.0)))),
+                        Arc::clone(
+                            fallback_cache
+                                .entry("cube")
+                                .or_insert_with(|| Arc::new(MeshData::cube(1.0))),
+                        ),
                         false,
                     )
                 } else if mesh_id == "sphere" {
@@ -3220,9 +3438,24 @@ impl PersistentRtxEngine {
                     continue;
                 };
 
+                if mesh_arc.vertices.is_empty() || mesh_arc.indices.len() < 3 {
+                    continue;
+                }
+                let has_any_valid_tri = mesh_arc.indices.chunks_exact(3).any(|tri| {
+                    tri.iter()
+                        .all(|&ix| (ix as usize) < mesh_arc.vertices.len())
+                });
+                if !has_any_valid_tri {
+                    continue;
+                }
+
                 let key = MeshBlasKey {
                     mesh_name: mesh_id.clone(),
-                    data_ptr: if is_registry { Arc::as_ptr(&mesh_arc) as usize } else { 0 },
+                    data_ptr: if is_registry {
+                        Arc::as_ptr(&mesh_arc) as usize
+                    } else {
+                        0
+                    },
                     vertex_len: mesh_arc.vertices.len(),
                     index_len: mesh_arc.indices.len(),
                 };
@@ -3241,10 +3474,14 @@ impl PersistentRtxEngine {
                     .as_deref()
                     .and_then(|mid| mat_lookup.get(mid).copied())
                     .unwrap_or((0, false));
+                let (live_world, hier_active) = live_hierarchical_world_matrix(&w, eid);
+                if !hier_active {
+                    continue;
+                }
                 pending_entities.push(PendingEntity {
                     eid,
                     mesh_key: key,
-                    model: w.world_matrix(eid),
+                    model: live_world,
                     mat_idx,
                     is_non_opaque,
                     pat: material_pattern_id(ent.material.as_deref()),
@@ -3302,7 +3539,12 @@ impl PersistentRtxEngine {
             unsafe {
                 device.device_wait_idle()?;
                 as_loader.destroy_acceleration_structure(prev.tlas, None);
-                for b in [prev.tlas_buf, prev.vk_inst_buf, prev.rtx_inst_buf, prev.materials_buf] {
+                for b in [
+                    prev.tlas_buf,
+                    prev.vk_inst_buf,
+                    prev.rtx_inst_buf,
+                    prev.materials_buf,
+                ] {
                     mem.free_buffer_immediate(device, b);
                 }
             }
@@ -3329,7 +3571,11 @@ impl PersistentRtxEngine {
             if ordered_keys.is_empty() {
                 ordered_keys.extend(self.mesh_blas_cache.keys().take(1).cloned());
             }
-            ordered_keys.sort_by(|a, b| a.mesh_name.cmp(&b.mesh_name).then(a.data_ptr.cmp(&b.data_ptr)));
+            ordered_keys.sort_by(|a, b| {
+                a.mesh_name
+                    .cmp(&b.mesh_name)
+                    .then(a.data_ptr.cmp(&b.data_ptr))
+            });
             for k in ordered_keys {
                 if let Some(cb) = self.mesh_blas_cache.get(&k) {
                     let off = packed_tris.len() as u32;
@@ -3375,8 +3621,7 @@ impl PersistentRtxEngine {
             let c = pe.model.to_cols_array_2d();
             let transform = vk::TransformMatrixKHR {
                 matrix: [
-                    c[0][0], c[1][0], c[2][0], c[3][0],
-                    c[0][1], c[1][1], c[2][1], c[3][1],
+                    c[0][0], c[1][0], c[2][0], c[3][0], c[0][1], c[1][1], c[2][1], c[3][1],
                     c[0][2], c[1][2], c[2][2], c[3][2],
                 ],
             };
@@ -3412,7 +3657,12 @@ impl PersistentRtxEngine {
                 normal_col0: [nc[0][0], nc[0][1], nc[0][2], 0.0],
                 normal_col1: [nc[1][0], nc[1][1], nc[1][2], 0.0],
                 normal_col2: [nc[2][0], nc[2][1], nc[2][2], 0.0],
-                meta: [tri_offset, pe.mat_idx, stable_svgf_entity_id(pe.eid), pe.pat],
+                meta: [
+                    tri_offset,
+                    pe.mat_idx,
+                    stable_svgf_entity_id(pe.eid),
+                    pe.pat,
+                ],
             });
         }
 
@@ -3462,7 +3712,9 @@ impl PersistentRtxEngine {
             .geometry(vk::AccelerationStructureGeometryDataKHR {
                 instances: vk::AccelerationStructureGeometryInstancesDataKHR::default()
                     .array_of_pointers(false)
-                    .data(vk::DeviceOrHostAddressConstKHR { device_address: iaddr }),
+                    .data(vk::DeviceOrHostAddressConstKHR {
+                        device_address: iaddr,
+                    }),
             })];
         let tlas_q = vk::AccelerationStructureBuildGeometryInfoKHR::default()
             .ty(vk::AccelerationStructureTypeKHR::TOP_LEVEL)
@@ -3615,18 +3867,32 @@ impl PersistentRtxEngine {
                     | LightKind::Disk
                     | LightKind::Sphere
                     | LightKind::Tube => {
-                        if light_count < MAX_RTX_LIGHTS && eff_int > 0.0005 && !ent.name.contains("SkyFill") {
+                        if light_count < MAX_RTX_LIGHTS
+                            && eff_int > 0.0005
+                            && !ent.name.contains("SkyFill")
+                        {
                             let (kind_code, p_x, p_y) = match l.kind {
                                 LightKind::Point => (1.0f32, 0.0, 0.0),
                                 LightKind::Spot => {
                                     let ci = l.inner_cone_deg.clamp(0.5, 88.0).to_radians().cos();
-                                    let co = l.outer_cone_deg.max(l.inner_cone_deg + 0.5).clamp(1.0, 89.5).to_radians().cos();
+                                    let co = l
+                                        .outer_cone_deg
+                                        .max(l.inner_cone_deg + 0.5)
+                                        .clamp(1.0, 89.5)
+                                        .to_radians()
+                                        .cos();
                                     (2.0f32, ci, co)
                                 }
-                                LightKind::Rect => (3.0f32, l.rect_width.max(0.1) * 0.5, l.rect_height.max(0.1) * 0.5),
+                                LightKind::Rect => (
+                                    3.0f32,
+                                    l.rect_width.max(0.1) * 0.5,
+                                    l.rect_height.max(0.1) * 0.5,
+                                ),
                                 LightKind::Disk => (4.0f32, ev.source_radius, ev.source_radius),
                                 LightKind::Sphere => (5.0f32, ev.source_radius, ev.source_radius),
-                                LightKind::Tube => (6.0f32, l.tube_length.max(0.1) * 0.5, ev.source_radius),
+                                LightKind::Tube => {
+                                    (6.0f32, l.tube_length.max(0.1) * 0.5, ev.source_radius)
+                                }
                                 _ => (1.0f32, 0.0, 0.0),
                             };
                             let lflags = u32::from(ev.physical_mode)
@@ -3644,11 +3910,12 @@ impl PersistentRtxEngine {
                 }
             }
         }
-        self.lights_buf.write_mapped(bytemuck::cast_slice(&gpu_lights));
+        self.lights_buf
+            .write_mapped(bytemuck::cast_slice(&gpu_lights));
 
-        let aspect = width as f32 / height.max(1) as f32;
+        let _aspect = width as f32 / height.max(1) as f32;
         let rig = crate::unified_scene::CanonicalCameraRig::from_camera(camera, width, height);
-        let curr_vp = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
+        let curr_vp = rig.projection_matrix_vulkan() * rig.view_matrix();
         let (prev_vp, prev_eye) = if self.frame_index == 0 {
             (curr_vp, camera.position)
         } else {
@@ -3663,10 +3930,18 @@ impl PersistentRtxEngine {
             srgb_to_lin(settings.sun_color[1]),
             srgb_to_lin(settings.sun_color[2]),
         ]);
-        let sun_int = sun_int_world.unwrap_or(if has_directional { 0.0 } else { settings.sun_intensity });
+        let sun_int = sun_int_world.unwrap_or(if has_directional {
+            0.0
+        } else {
+            settings.sun_intensity
+        });
         let (sky_color, gi_intensity) = sky_world.unwrap_or((
             settings.sky_color,
-            if has_skylight { 0.0 } else { settings.gi_intensity },
+            if has_skylight {
+                0.0
+            } else {
+                settings.gi_intensity
+            },
         ));
         let mut flags = 4u32;
         if gi_intensity > 0.001 || self.hdri_image.is_some() {
@@ -3685,24 +3960,43 @@ impl PersistentRtxEngine {
             flags |= 16;
         }
 
-        let fog_density = if settings.rtx_height_fog_enabled && settings.view_mode == ViewportMode::Lit {
-            settings.fog_density.max(0.0)
-        } else {
-            0.0
-        };
+        let fog_density =
+            if settings.rtx_height_fog_enabled && settings.view_mode == ViewportMode::Lit {
+                settings.fog_density.max(0.0)
+            } else {
+                0.0
+            };
 
         let st = self.tlas_state.as_mut().context("tlas_state missing")?;
         let targets = self.targets.as_ref().context("targets missing")?;
         let need_tlas_cmd = st.need_gpu_tlas_build;
         st.need_gpu_tlas_build = false;
-        let inst_count_gpu = (st.vk_inst_buf.size / std::mem::size_of::<vk::AccelerationStructureInstanceKHR>() as u64) as u32;
-        let mat_count_gpu = (st.materials_buf.size / std::mem::size_of::<ProdMatGpu>() as u64) as u32;
+        let inst_count_gpu = (st.vk_inst_buf.size
+            / std::mem::size_of::<vk::AccelerationStructureInstanceKHR>() as u64)
+            as u32;
+        let mat_count_gpu =
+            (st.materials_buf.size / std::mem::size_of::<ProdMatGpu>() as u64) as u32;
 
         let params = ProdParamsGpu {
-            cam_pos: [rig.position.x, rig.position.y, rig.position.z, rig.tan_half_vfov],
+            cam_pos: [
+                rig.position.x,
+                rig.position.y,
+                rig.position.z,
+                rig.tan_half_vfov,
+            ],
             cam_right: [rig.right.x, rig.right.y, rig.right.z, rig.aspect],
-            cam_up: [rig.ortho_up.x, rig.ortho_up.y, rig.ortho_up.z, settings.effective_exposure()],
-            cam_fwd: [rig.forward.x, rig.forward.y, rig.forward.z, settings.bloom_intensity],
+            cam_up: [
+                rig.ortho_up.x,
+                rig.ortho_up.y,
+                rig.ortho_up.z,
+                settings.effective_exposure(),
+            ],
+            cam_fwd: [
+                rig.forward.x,
+                rig.forward.y,
+                rig.forward.z,
+                settings.bloom_intensity,
+            ],
             prev_view_proj: prev_vp.to_cols_array_2d(),
             sun_dir_int: [sun_dir.x, sun_dir.y, sun_dir.z, sun_int],
             sun_col_rad: [sun_lin[0], sun_lin[1], sun_lin[2], 0.026],
@@ -3748,7 +4042,12 @@ impl PersistentRtxEngine {
                 settings.tone_mapper as u32 as f32,
             ],
             dims_flags: [width, height, self.frame_index, flags],
-            geometry_bases: [light_count as u32, inst_count_gpu, mat_count_gpu, settings.tone_mapper as u32],
+            geometry_bases: [
+                light_count as u32,
+                inst_count_gpu,
+                mat_count_gpu,
+                settings.tone_mapper as u32,
+            ],
             budget_cfg: [gi_spp, sh_spp, ao_spp, (refl_rough_max * 1000.0) as u32],
             prev_cam_pos: [prev_eye.x, prev_eye.y, prev_eye.z, settings.saturation],
             hdri_cfg: [
@@ -3773,15 +4072,23 @@ impl PersistentRtxEngine {
             (targets.gbuf_b.buffer, targets.gbuf_a.buffer)
         };
 
-        let bi_gc = [vk::DescriptorBufferInfo::default().buffer(gb_curr).range(vk::WHOLE_SIZE)];
-        let bi_gp = [vk::DescriptorBufferInfo::default().buffer(gb_prev).range(vk::WHOLE_SIZE)];
-        let bi_hi = [vk::DescriptorBufferInfo::default().buffer(hist_in).range(vk::WHOLE_SIZE)];
-        let bi_ho = [vk::DescriptorBufferInfo::default().buffer(hist_out).range(vk::WHOLE_SIZE)];
+        let bi_gc = [vk::DescriptorBufferInfo::default()
+            .buffer(gb_curr)
+            .range(vk::WHOLE_SIZE)];
+        let bi_gp = [vk::DescriptorBufferInfo::default()
+            .buffer(gb_prev)
+            .range(vk::WHOLE_SIZE)];
+        let bi_hi = [vk::DescriptorBufferInfo::default()
+            .buffer(hist_in)
+            .range(vk::WHOLE_SIZE)];
+        let bi_ho = [vk::DescriptorBufferInfo::default()
+            .buffer(hist_out)
+            .range(vk::WHOLE_SIZE)];
 
         if self.descriptors_dirty {
             let tlas_arr = [st.tlas];
-            let mut as_write =
-                vk::WriteDescriptorSetAccelerationStructureKHR::default().acceleration_structures(&tlas_arr);
+            let mut as_write = vk::WriteDescriptorSetAccelerationStructureKHR::default()
+                .acceleration_structures(&tlas_arr);
             let bi_p = [vk::DescriptorBufferInfo::default()
                 .buffer(self.params_buf.buffer)
                 .range(vk::WHOLE_SIZE)];
@@ -3836,43 +4143,172 @@ impl PersistentRtxEngine {
             w0.p_next = &mut as_write as *mut _ as *const std::ffi::c_void;
             let writes = [
                 w0,
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_mt),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_rc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(8).descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT).image_info(&rt_texture_infos),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(9).descriptor_type(vk::DescriptorType::SAMPLER).image_info(&rt_sampler_info),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(10).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_inst),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(11).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_mat),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(12).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_lg),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hdr),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hi),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gp),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_ho),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(7).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_p),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_den),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_out),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_alb),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_mt),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(5)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(6)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_rc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(7)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_alb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(8)
+                    .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                    .descriptor_count(RT_TEXTURE_DESCRIPTOR_COUNT)
+                    .image_info(&rt_texture_infos),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(9)
+                    .descriptor_type(vk::DescriptorType::SAMPLER)
+                    .image_info(&rt_sampler_info),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(10)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_inst),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(11)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_mat),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(12)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_lg),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_hi),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(5)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gp),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(6)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_ho),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(7)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_den),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_den),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_out),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_alb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(5)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_pos),
             ];
             unsafe { device.update_descriptor_sets(&writes, &[]) };
             self.descriptors_dirty = false;
         } else {
             let ping_writes = [
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[0]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hi),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(5).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gp),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[1]).dst_binding(6).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_ho),
-                vk::WriteDescriptorSet::default().dst_set(self.dsets[2]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_hi),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(5)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gp),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[1])
+                    .dst_binding(6)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_ho),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[2])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
             ];
             unsafe { device.update_descriptor_sets(&ping_writes, &[]) };
         }
@@ -3888,10 +4324,16 @@ impl PersistentRtxEngine {
             device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
                 self.cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 5);
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::TOP_OF_PIPE, self.qpool, 0);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                self.qpool,
+                0,
+            );
 
             if need_tlas_cmd {
                 let tg = [vk::AccelerationStructureGeometryKHR::default()
@@ -3913,12 +4355,14 @@ impl PersistentRtxEngine {
                     .scratch_data(vk::DeviceOrHostAddressKHR {
                         device_address: scratch_addr,
                     });
-                let tr = [vk::AccelerationStructureBuildRangeInfoKHR::default().primitive_count(inst_count_gpu)];
+                let tr = [vk::AccelerationStructureBuildRangeInfoKHR::default()
+                    .primitive_count(inst_count_gpu)];
                 as_loader.cmd_build_acceleration_structures(self.cmd, &[ti], &[&tr]);
                 let to_cs = [vk::MemoryBarrier::default()
                     .src_access_mask(vk::AccessFlags::ACCELERATION_STRUCTURE_WRITE_KHR)
                     .dst_access_mask(
-                        vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR | vk::AccessFlags::SHADER_READ,
+                        vk::AccessFlags::ACCELERATION_STRUCTURE_READ_KHR
+                            | vk::AccessFlags::SHADER_READ,
                     )];
                 device.cmd_pipeline_barrier(
                     self.cmd,
@@ -3930,10 +4374,22 @@ impl PersistentRtxEngine {
                     &[],
                 );
             }
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER, self.qpool, 1);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                1,
+            );
 
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.rt_pipe);
-            device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, self.rt_pl, 0, &[self.dsets[0]], &[]);
+            device.cmd_bind_descriptor_sets(
+                self.cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.rt_pl,
+                0,
+                &[self.dsets[0]],
+                &[],
+            );
             device.cmd_dispatch(self.cmd, gx, gy, 1);
             let cs_b = [vk::MemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
@@ -3947,10 +4403,22 @@ impl PersistentRtxEngine {
                 &[],
                 &[],
             );
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER, self.qpool, 2);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                2,
+            );
 
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.temp_pipe);
-            device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, self.temp_pl, 0, &[self.dsets[1]], &[]);
+            device.cmd_bind_descriptor_sets(
+                self.cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.temp_pl,
+                0,
+                &[self.dsets[1]],
+                &[],
+            );
             device.cmd_dispatch(self.cmd, gx, gy, 1);
             device.cmd_pipeline_barrier(
                 self.cmd,
@@ -3961,27 +4429,76 @@ impl PersistentRtxEngine {
                 &[],
                 &[],
             );
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER, self.qpool, 3);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                3,
+            );
 
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.res_pipe);
-            device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, self.res_pl, 0, &[self.dsets[2]], &[]);
+            device.cmd_bind_descriptor_sets(
+                self.cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.res_pl,
+                0,
+                &[self.dsets[2]],
+                &[],
+            );
             device.cmd_dispatch(self.cmd, gx, gy, 1);
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, 4);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.qpool,
+                4,
+            );
 
-            let bgra_to_transfer = [vk::BufferMemoryBarrier::default()
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .buffer(targets.bgra_out.buffer)
-                .size(targets.bgra_out.size)];
+            let post_resolve_barriers = [
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::TRANSFER_READ | vk::AccessFlags::SHADER_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(targets.bgra_out.buffer)
+                    .size(targets.bgra_out.size),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(targets.denoised_fp16.buffer)
+                    .size(targets.denoised_fp16.size),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(targets.albedo_fp16.buffer)
+                    .size(targets.albedo_fp16.size),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(targets.hit_positions.buffer)
+                    .size(targets.hit_positions.size),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(self.ray_counter_buf.buffer)
+                    .size(self.ray_counter_buf.size),
+            ];
             device.cmd_pipeline_barrier(
                 self.cmd,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
-                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::TRANSFER
+                    | vk::PipelineStageFlags::COMPUTE_SHADER
+                    | vk::PipelineStageFlags::HOST,
                 vk::DependencyFlags::empty(),
                 &[],
-                &bgra_to_transfer,
+                &post_resolve_barriers,
                 &[],
             );
 
@@ -3996,9 +4513,16 @@ impl PersistentRtxEngine {
 
         let mut ts = [0u64; 5];
         unsafe {
-            device.get_query_pool_results(self.qpool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+            device.get_query_pool_results(
+                self.qpool,
+                0,
+                &mut ts,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+            )?;
         }
-        let to_ms = |a: u64, b: u64| b.saturating_sub(a) as f64 * (timestamp_period_ns as f64) / 1_000_000.0;
+        let to_ms = |a: u64, b: u64| {
+            b.saturating_sub(a) as f64 * (timestamp_period_ns as f64) / 1_000_000.0
+        };
         let build_ms = to_ms(ts[0], ts[1]);
         let rt_ms = to_ms(ts[1], ts[2]);
         let temp_ms = to_ms(ts[2], ts[3]);
@@ -4031,17 +4555,28 @@ impl PersistentRtxEngine {
             let byte_len = (width as usize) * (height as usize) * 4;
             let zero = vec![0u8; byte_len];
             let staging = unsafe {
-                mem.create_host_buffer(device, "prod_png_readback", &zero, vk::BufferUsageFlags::TRANSFER_DST)?
+                mem.create_host_buffer(
+                    device,
+                    "prod_png_readback",
+                    &zero,
+                    vk::BufferUsageFlags::TRANSFER_DST,
+                )?
             };
             unsafe {
                 device.reset_fences(&[self.fence])?;
                 device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
                 device.begin_command_buffer(
                     self.cmd,
-                    &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )?;
                 let copy_reg = [vk::BufferCopy::default().size(byte_len as u64)];
-                device.cmd_copy_buffer(self.cmd, targets.bgra_out.buffer, staging.buffer, &copy_reg);
+                device.cmd_copy_buffer(
+                    self.cmd,
+                    targets.bgra_out.buffer,
+                    staging.buffer,
+                    &copy_reg,
+                );
                 let staging_to_host = [vk::BufferMemoryBarrier::default()
                     .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
                     .dst_access_mask(vk::AccessFlags::HOST_READ)
@@ -4068,7 +4603,10 @@ impl PersistentRtxEngine {
             }
             if let Some(bgra) = staging.allocation.as_ref().and_then(|a| a.mapped_slice()) {
                 let mut rgba = vec![0u8; byte_len];
-                for (dst, src) in rgba.chunks_exact_mut(4).zip(bgra[..byte_len].chunks_exact(4)) {
+                for (dst, src) in rgba
+                    .chunks_exact_mut(4)
+                    .zip(bgra[..byte_len].chunks_exact(4))
+                {
                     dst[0] = src[2];
                     dst[1] = src[1];
                     dst[2] = src[0];
@@ -4085,13 +4623,27 @@ impl PersistentRtxEngine {
         }
 
         let st_ref = self.tlas_state.as_ref().unwrap();
-        let blas_uncompacted_bytes: u64 = self.mesh_blas_cache.values().map(|c| c.uncompacted_bytes).sum();
-        let blas_compacted_bytes: u64 = self.mesh_blas_cache.values().map(|c| c.compacted_bytes).sum();
+        let blas_uncompacted_bytes: u64 = self
+            .mesh_blas_cache
+            .values()
+            .map(|c| c.uncompacted_bytes)
+            .sum();
+        let blas_compacted_bytes: u64 = self
+            .mesh_blas_cache
+            .values()
+            .map(|c| c.compacted_bytes)
+            .sum();
         let scratch_pool_bytes = self.scratch_pool.as_ref().map_or(0, |b| b.size);
-        let tex_vram: u64 = self.texture_images.values().map(|t| t.size_bytes).sum::<u64>()
+        let tex_vram: u64 = self
+            .texture_images
+            .values()
+            .map(|t| t.size_bytes)
+            .sum::<u64>()
             + self.hdri_image.as_ref().map_or(0, |h| h.size_bytes);
-        let inst_mat_light_bytes =
-            st_ref.vk_inst_buf.size + st_ref.rtx_inst_buf.size + st_ref.materials_buf.size + self.lights_buf.size;
+        let inst_mat_light_bytes = st_ref.vk_inst_buf.size
+            + st_ref.rtx_inst_buf.size
+            + st_ref.materials_buf.size
+            + self.lights_buf.size;
 
         let profiler = RtxProfilerTelemetry {
             blas_unique_count: self.mesh_blas_cache.len() as u32,
@@ -4100,7 +4652,8 @@ impl PersistentRtxEngine {
             shared_mesh_count: st_ref.shared_mesh_count,
             unique_mesh_triangles: st_ref.unique_tri_count,
             instanced_scene_triangles: st_ref.instanced_tri_count,
-            geometry_duplication_ratio: st_ref.instanced_tri_count as f32 / st_ref.unique_tri_count.max(1) as f32,
+            geometry_duplication_ratio: st_ref.instanced_tri_count as f32
+                / st_ref.unique_tri_count.max(1) as f32,
             blas_uncompacted_bytes,
             blas_compacted_bytes,
             blas_compaction_ratio: if blas_uncompacted_bytes > 0 {
@@ -4199,27 +4752,76 @@ impl PersistentRtxEngine {
         graphics_queue: vk::Queue,
         mem: &mut VulkanMemoryManager,
     ) -> Result<(u32, u32, Vec<[f32; 3]>, usize)> {
-        let targets = self.targets.as_ref().context("RTX targets not initialized")?;
+        let targets = self
+            .targets
+            .as_ref()
+            .context("RTX targets not initialized")?;
         let (width, height) = (targets.width, targets.height);
         let px_count = (width as usize) * (height as usize);
         let byte_len = px_count * 8;
         let zero = vec![0u8; byte_len];
         let st_hdr = unsafe {
-            mem.create_host_buffer(device, "hdr_full_linear_rb", &zero, vk::BufferUsageFlags::TRANSFER_DST)?
+            mem.create_host_buffer(
+                device,
+                "hdr_full_linear_rb",
+                &zero,
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )?
         };
         let st_alb = unsafe {
-            mem.create_host_buffer(device, "alb_full_linear_rb", &zero, vk::BufferUsageFlags::TRANSFER_DST)?
+            mem.create_host_buffer(
+                device,
+                "alb_full_linear_rb",
+                &zero,
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )?
         };
         unsafe {
             device.reset_fences(&[self.fence])?;
             device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
                 self.cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             let copy_reg = [vk::BufferCopy::default().size(byte_len as u64)];
-            device.cmd_copy_buffer(self.cmd, targets.denoised_fp16.buffer, st_hdr.buffer, &copy_reg);
-            device.cmd_copy_buffer(self.cmd, targets.albedo_fp16.buffer, st_alb.buffer, &copy_reg);
+            device.cmd_copy_buffer(
+                self.cmd,
+                targets.denoised_fp16.buffer,
+                st_hdr.buffer,
+                &copy_reg,
+            );
+            device.cmd_copy_buffer(
+                self.cmd,
+                targets.albedo_fp16.buffer,
+                st_alb.buffer,
+                &copy_reg,
+            );
+            let hdr_to_host = [
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(st_hdr.buffer)
+                    .size(byte_len as u64),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(st_alb.buffer)
+                    .size(byte_len as u64),
+            ];
+            device.cmd_pipeline_barrier(
+                self.cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[],
+                &hdr_to_host,
+                &[],
+            );
             device.end_command_buffer(self.cmd)?;
             device.queue_submit(
                 graphics_queue,
@@ -4273,7 +4875,8 @@ impl PersistentRtxEngine {
         cy_frac: f32,
         half_radius_px: i32,
     ) -> Result<([f32; 3], f32, usize)> {
-        let (width, height, pixels, nan_inf) = self.readback_hdr_full_linear(device, graphics_queue, mem)?;
+        let (width, height, pixels, nan_inf) =
+            self.readback_hdr_full_linear(device, graphics_queue, mem)?;
         let cx = ((width as f32) * cx_frac) as i32;
         let cy = ((height as f32) * cy_frac) as i32;
         let mut sum = [0.0f64; 3];
@@ -4290,13 +4893,19 @@ impl PersistentRtxEngine {
             }
         }
         let n = count.max(1) as f64;
-        let rgb = [(sum[0] / n) as f32, (sum[1] / n) as f32, (sum[2] / n) as f32];
+        let rgb = [
+            (sum[0] / n) as f32,
+            (sum[1] / n) as f32,
+            (sum[2] / n) as f32,
+        ];
         let lum = crate::physical_lighting::linear_luminance(rgb);
         Ok((rgb, lum, nan_inf))
     }
 
     pub(crate) fn bgra_output_buffer(&self) -> Option<(vk::Buffer, u32, u32)> {
-        self.targets.as_ref().map(|t| (t.bgra_out.buffer, t.width, t.height))
+        self.targets
+            .as_ref()
+            .map(|t| (t.bgra_out.buffer, t.width, t.height))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4389,8 +4998,12 @@ impl PersistentRtxEngine {
             self.tsr_history_valid = false;
         }
 
-        let out_aspect = (output_width as f32 / output_height.max(1) as f32).max(0.1);
-        let curr_unjittered_vp = camera.projection_matrix_vulkan(out_aspect) * camera.view_matrix();
+        let out_rig = crate::unified_scene::CanonicalCameraRig::from_camera(
+            camera,
+            output_width,
+            output_height,
+        );
+        let curr_unjittered_vp = out_rig.projection_matrix_vulkan() * out_rig.view_matrix();
         let tsr_p = TsrParamsGpu {
             dims: [int_w, int_h, output_width, output_height],
             sharp_flags: [
@@ -4413,16 +5026,44 @@ impl PersistentRtxEngine {
         let bi_cfg = [vk::DescriptorBufferInfo::default()
             .buffer(self.tsr_params_buf.buffer)
             .range(vk::WHOLE_SIZE)];
-        let bi_low = [vk::DescriptorBufferInfo::default().buffer(low_buf).range(vk::WHOLE_SIZE)];
-        let bi_high = [vk::DescriptorBufferInfo::default().buffer(high_buf).range(vk::WHOLE_SIZE)];
-        let bi_hist = [vk::DescriptorBufferInfo::default().buffer(hist_buf).range(vk::WHOLE_SIZE)];
-        let bi_hit = [vk::DescriptorBufferInfo::default().buffer(low_hit_buf).range(vk::WHOLE_SIZE)];
+        let bi_low = [vk::DescriptorBufferInfo::default()
+            .buffer(low_buf)
+            .range(vk::WHOLE_SIZE)];
+        let bi_high = [vk::DescriptorBufferInfo::default()
+            .buffer(high_buf)
+            .range(vk::WHOLE_SIZE)];
+        let bi_hist = [vk::DescriptorBufferInfo::default()
+            .buffer(hist_buf)
+            .range(vk::WHOLE_SIZE)];
+        let bi_hit = [vk::DescriptorBufferInfo::default()
+            .buffer(low_hit_buf)
+            .range(vk::WHOLE_SIZE)];
         let writes = [
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_cfg),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_low),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_high),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hist),
-            vk::WriteDescriptorSet::default().dst_set(self.dsets[3]).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&bi_hit),
+            vk::WriteDescriptorSet::default()
+                .dst_set(self.dsets[3])
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&bi_cfg),
+            vk::WriteDescriptorSet::default()
+                .dst_set(self.dsets[3])
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&bi_low),
+            vk::WriteDescriptorSet::default()
+                .dst_set(self.dsets[3])
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&bi_high),
+            vk::WriteDescriptorSet::default()
+                .dst_set(self.dsets[3])
+                .dst_binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&bi_hist),
+            vk::WriteDescriptorSet::default()
+                .dst_set(self.dsets[3])
+                .dst_binding(4)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&bi_hit),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
@@ -4433,12 +5074,25 @@ impl PersistentRtxEngine {
             device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
             device.begin_command_buffer(
                 self.cmd,
-                &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
             device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 2);
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::TOP_OF_PIPE, self.qpool, 0);
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                self.qpool,
+                0,
+            );
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.tsr_pipe);
-            device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, self.tsr_pl, 0, &[self.dsets[3]], &[]);
+            device.cmd_bind_descriptor_sets(
+                self.cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.tsr_pl,
+                0,
+                &[self.dsets[3]],
+                &[],
+            );
             device.cmd_dispatch(self.cmd, gx, gy, 1);
             let to_transfer = [vk::BufferMemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
@@ -4458,7 +5112,28 @@ impl PersistentRtxEngine {
             );
             let hist_copy = [vk::BufferCopy::default().size(out_bytes)];
             device.cmd_copy_buffer(self.cmd, high_buf, hist_buf, &hist_copy);
-            device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qpool, 1);
+            let hist_to_shader = [vk::BufferMemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                .dst_access_mask(vk::AccessFlags::SHADER_READ)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(hist_buf)
+                .size(out_bytes)];
+            device.cmd_pipeline_barrier(
+                self.cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &hist_to_shader,
+                &[],
+            );
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.qpool,
+                1,
+            );
             device.end_command_buffer(self.cmd)?;
             device.queue_submit(
                 graphics_queue,
@@ -4472,25 +5147,53 @@ impl PersistentRtxEngine {
 
         let mut ts = [0u64; 2];
         unsafe {
-            device.get_query_pool_results(self.qpool, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+            device.get_query_pool_results(
+                self.qpool,
+                0,
+                &mut ts,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+            )?;
         }
-        let tsr_ms = ts[1].saturating_sub(ts[0]) as f64 * (timestamp_period_ns as f64) / 1_000_000.0;
+        let tsr_ms =
+            ts[1].saturating_sub(ts[0]) as f64 * (timestamp_period_ns as f64) / 1_000_000.0;
 
         if let Some(out_path) = save_png_path {
             let byte_len = out_bytes as usize;
             let zero = vec![0u8; byte_len];
             let staging = unsafe {
-                mem.create_host_buffer(device, "prod_tsr_png_readback", &zero, vk::BufferUsageFlags::TRANSFER_DST)?
+                mem.create_host_buffer(
+                    device,
+                    "prod_tsr_png_readback",
+                    &zero,
+                    vk::BufferUsageFlags::TRANSFER_DST,
+                )?
             };
             unsafe {
                 device.reset_fences(&[self.fence])?;
                 device.reset_command_buffer(self.cmd, vk::CommandBufferResetFlags::empty())?;
                 device.begin_command_buffer(
                     self.cmd,
-                    &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+                    &vk::CommandBufferBeginInfo::default()
+                        .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
                 )?;
                 let copy_reg = [vk::BufferCopy::default().size(out_bytes)];
                 device.cmd_copy_buffer(self.cmd, high_buf, staging.buffer, &copy_reg);
+                let tsr_to_host = [vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(staging.buffer)
+                    .size(out_bytes)];
+                device.cmd_pipeline_barrier(
+                    self.cmd,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::HOST,
+                    vk::DependencyFlags::empty(),
+                    &[],
+                    &tsr_to_host,
+                    &[],
+                );
                 device.end_command_buffer(self.cmd)?;
                 device.queue_submit(
                     graphics_queue,
@@ -4501,7 +5204,10 @@ impl PersistentRtxEngine {
             }
             if let Some(bgra) = staging.allocation.as_ref().and_then(|a| a.mapped_slice()) {
                 let mut rgba = vec![0u8; byte_len];
-                for (dst, src) in rgba.chunks_exact_mut(4).zip(bgra[..byte_len].chunks_exact(4)) {
+                for (dst, src) in rgba
+                    .chunks_exact_mut(4)
+                    .zip(bgra[..byte_len].chunks_exact(4))
+                {
                     dst[0] = src[2];
                     dst[1] = src[1];
                     dst[2] = src[0];
@@ -4542,7 +5248,13 @@ impl PersistentRtxEngine {
         let as_loader = ash::khr::acceleration_structure::Device::new(instance, device);
         if let Some(old) = self.tlas_state.take() {
             as_loader.destroy_acceleration_structure(old.tlas, None);
-            for b in [old.tlas_buf, old.vk_inst_buf, old.rtx_inst_buf, old.materials_buf, old.mesh_tris_buf] {
+            for b in [
+                old.tlas_buf,
+                old.vk_inst_buf,
+                old.rtx_inst_buf,
+                old.materials_buf,
+                old.mesh_tris_buf,
+            ] {
                 mem.free_buffer_immediate(device, b);
             }
         }
@@ -4634,8 +5346,14 @@ mod tests {
             material.roughness = 0.77;
         }
         let s1 = PersistentRtxEngine::compute_decoupled_signatures(&ctx);
-        assert_eq!(s0.instances_sig, s1.instances_sig, "Material edit must NOT invalidate TLAS instance sig");
-        assert_ne!(s0.materials_sig, s1.materials_sig, "Material edit MUST invalidate material sig");
+        assert_eq!(
+            s0.instances_sig, s1.instances_sig,
+            "Material edit must NOT invalidate TLAS instance sig"
+        );
+        assert_ne!(
+            s0.materials_sig, s1.materials_sig,
+            "Material edit MUST invalidate material sig"
+        );
 
         // 2. Texture slot move must invalidate `materials_sig`
         let tex_sig = |albedo: Option<&str>, normal: Option<&str>| {
@@ -4647,9 +5365,15 @@ mod tests {
             }
             PersistentRtxEngine::compute_decoupled_signatures(&ctx).materials_sig
         };
-        assert_ne!(tex_sig(Some("texture.png"), None), tex_sig(None, Some("texture.png")));
+        assert_ne!(
+            tex_sig(Some("texture.png"), None),
+            tex_sig(None, Some("texture.png"))
+        );
         assert_ne!(tex_sig(None, None), tex_sig(Some(""), None));
-        assert_ne!(tex_sig(Some("a"), Some("bc")), tex_sig(Some("ab"), Some("c")));
+        assert_ne!(
+            tex_sig(Some("a"), Some("bc")),
+            tex_sig(Some("ab"), Some("c"))
+        );
 
         // 3. Direct ECS `world.entities.get_mut(&eid)` transform edit WITHOUT `mark_dirty()` MUST invalidate `instances_sig` (`WS24`)!
         let s2 = PersistentRtxEngine::compute_decoupled_signatures(&ctx);
@@ -4668,19 +5392,33 @@ mod tests {
     fn test_production_rtx_device_local_shaders_compile_spirv() {
         let rt = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)
             .expect("PROD_RT_WGSL must compile to SPIR-V 1.4");
-        let temp = compile_wgsl_to_spirv(PROD_TEMPORAL_SVGF_WGSL, "cs_temporal_svgf", naga::ShaderStage::Compute)
-            .expect("PROD_TEMPORAL_SVGF_WGSL must compile to SPIR-V");
-        let res = compile_wgsl_to_spirv(PROD_HDR_RESOLVE_WGSL, "cs_prod_resolve", naga::ShaderStage::Compute)
-            .expect("PROD_HDR_RESOLVE_WGSL must compile to SPIR-V");
-        let tsr = compile_wgsl_to_spirv(PROD_TSR_RECONSTRUCT_WGSL, "cs_prod_tsr_reconstruct", naga::ShaderStage::Compute)
-            .expect("PROD_TSR_RECONSTRUCT_WGSL must compile to SPIR-V");
+        let temp = compile_wgsl_to_spirv(
+            PROD_TEMPORAL_SVGF_WGSL,
+            "cs_temporal_svgf",
+            naga::ShaderStage::Compute,
+        )
+        .expect("PROD_TEMPORAL_SVGF_WGSL must compile to SPIR-V");
+        let res = compile_wgsl_to_spirv(
+            PROD_HDR_RESOLVE_WGSL,
+            "cs_prod_resolve",
+            naga::ShaderStage::Compute,
+        )
+        .expect("PROD_HDR_RESOLVE_WGSL must compile to SPIR-V");
+        let tsr = compile_wgsl_to_spirv(
+            PROD_TSR_RECONSTRUCT_WGSL,
+            "cs_prod_tsr_reconstruct",
+            naga::ShaderStage::Compute,
+        )
+        .expect("PROD_TSR_RECONSTRUCT_WGSL must compile to SPIR-V");
         assert!(rt.len() > 200 && temp.len() > 80 && res.len() > 80 && tsr.len() > 60);
     }
 
     #[test]
     #[ignore = "requires a Vulkan 1.1+ compute device"]
     fn svgf_reprojection_motion_on_vulkan() -> anyhow::Result<()> {
-        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+        let source = concat!(
+            include_str!("svgf_reprojection.wgsl"),
+            r#"
 struct Sample {
     prev_ndc: vec2<f32>,
     distance_px: f32,
@@ -4696,22 +5434,34 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         samples[id.x].moving = select(0.0, 1.0, svgf_is_moving(motion_px));
     }
 }
-"#);
+"#
+        );
+        // Vulkan clip-space Y-down NDC: pixel (0, 2) center (0.5, 2.5) in (2, 8) -> ndc = (-0.5, -0.375)
         let cases = [
-            ("static center", [-0.5, 0.375], 0.0, 0.0),
-            ("half pixel", [0.0, 0.375], 0.5, 0.0),
-            ("half pixel on both axes", [0.0, 0.25], std::f32::consts::FRAC_1_SQRT_2, 1.0),
-            ("one pixel right", [0.5, 0.375], 1.0, 1.0),
-            ("one pixel up", [-0.5, 0.625], 1.0, 1.0),
-            ("one pixel down", [-0.5, 0.125], 1.0, 1.0),
-            ("below cutoff", [0.14, 0.375], 0.64, 0.0),
-            ("at cutoff", [0.15, 0.375], 0.65, 0.0),
-            ("above cutoff", [0.16, 0.375], 0.66, 1.0),
+            ("static center", [-0.5, -0.375], 0.0, 0.0),
+            ("half pixel", [0.0, -0.375], 0.5, 0.0),
+            (
+                "half pixel on both axes",
+                [0.0, -0.25],
+                std::f32::consts::FRAC_1_SQRT_2,
+                1.0,
+            ),
+            ("one pixel right", [0.5, -0.375], 1.0, 1.0),
+            ("one pixel up", [-0.5, -0.625], 1.0, 1.0),
+            ("one pixel down", [-0.5, -0.125], 1.0, 1.0),
+            ("below cutoff", [0.14, -0.375], 0.64, 0.0),
+            ("at cutoff", [0.15, -0.375], 0.65, 0.0),
+            ("above cutoff", [0.16, -0.375], 0.66, 1.0),
         ];
         let mut samples = cases.map(|(_, [x, y], _, _)| [x, y, f32::NAN, f32::NAN]);
         crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
-        for ((name, _, expected_px, expected_moving), [_, _, px, moving]) in cases.into_iter().zip(samples) {
-            assert!((px - expected_px).abs() < 1e-5, "{name}: {px} px, expected {expected_px} px");
+        for ((name, _, expected_px, expected_moving), [_, _, px, moving]) in
+            cases.into_iter().zip(samples)
+        {
+            assert!(
+                (px - expected_px).abs() < 1e-5,
+                "{name}: {px} px, expected {expected_px} px"
+            );
             assert_eq!(moving, expected_moving, "{name}: classification at {px} px");
         }
         Ok(())
@@ -4720,7 +5470,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     #[test]
     #[ignore = "requires a Vulkan 1.1+ compute device"]
     fn svgf_reprojection_depth_on_vulkan() -> anyhow::Result<()> {
-        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+        let source = concat!(
+            include_str!("svgf_reprojection.wgsl"),
+            r#"
 struct Sample {
     hit_and_history_range: vec4<f32>,
     prev_eye_and_result: vec4<f32>,
@@ -4735,7 +5487,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         samples[id.x].prev_eye_and_result.w = select(0.0, 1.0, accepted);
     }
 }
-"#);
+"#
+        );
         let prev_eye = Vec3::ZERO;
         let curr_eye = Vec3::new(3.0, 0.0, 0.0);
         let hit = Vec3::new(3.0, 0.0, -4.0);
@@ -4749,18 +5502,33 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 
         let cases = [
             ("translated eye, same hit", hit, prev_eye, prev_range, 1.0),
-            ("translated eye, unrelated hit", hit, prev_eye, unrelated_range, 0.0),
+            (
+                "translated eye, unrelated hit",
+                hit,
+                prev_eye,
+                unrelated_range,
+                0.0,
+            ),
             ("static eye, same hit", hit, curr_eye, curr_range, 1.0),
             ("history miss", hit, prev_eye, -1.0, 0.0),
             ("zero history range", hit, prev_eye, 0.0, 0.0),
             ("NaN history range", hit, prev_eye, f32::NAN, 0.0),
             ("infinite history range", hit, prev_eye, f32::INFINITY, 0.0),
-            ("non-finite previous eye", hit, Vec3::splat(f32::INFINITY), prev_range, 0.0),
+            (
+                "non-finite previous eye",
+                hit,
+                Vec3::splat(f32::INFINITY),
+                prev_range,
+                0.0,
+            ),
             ("hit at previous eye", prev_eye, prev_eye, 0.01, 0.0),
         ];
-        let mut samples = cases.map(|(_, hit, eye, range, _)| [hit.extend(range).to_array(), eye.extend(-1.0).to_array()]);
+        let mut samples = cases.map(|(_, hit, eye, range, _)| {
+            [hit.extend(range).to_array(), eye.extend(-1.0).to_array()]
+        });
         crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
-        for ((name, _, _, _, expected), [_, [_, _, _, accepted]]) in cases.into_iter().zip(samples) {
+        for ((name, _, _, _, expected), [_, [_, _, _, accepted]]) in cases.into_iter().zip(samples)
+        {
             assert_eq!(accepted, expected, "{name}");
         }
         Ok(())
@@ -4769,7 +5537,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     #[test]
     #[ignore = "requires a Vulkan 1.1+ compute device"]
     fn svgf_reprojection_surface_on_vulkan() -> anyhow::Result<()> {
-        let source = concat!(include_str!("svgf_reprojection.wgsl"), r#"
+        let source = concat!(
+            include_str!("svgf_reprojection.wgsl"),
+            r#"
 struct Sample {
     current: vec4<u32>,
     previous: vec4<u32>,
@@ -4796,12 +5566,27 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         bitcast<u32>(svgf_surface_range(packed)),
     );
 }
-"#);
+"#
+        );
         let range = 5.123456f32;
         let cases = [
             ("same entity", 65_537, 65_537, range, 0, [1, 1]),
-            ("distinct entities with matching low bits", 65_537, 1, range, 0, [0, 0]),
-            ("full width of entity index", u32::MAX, u32::MAX, range, 0, [1, 1]),
+            (
+                "distinct entities with matching low bits",
+                65_537,
+                1,
+                range,
+                0,
+                [0, 0],
+            ),
+            (
+                "full width of entity index",
+                u32::MAX,
+                u32::MAX,
+                range,
+                0,
+                [1, 1],
+            ),
             ("miss", 0, 0, -1.0, 0, [0, 0]),
             ("same entity, different depth", 1, 1, range + 1.0, 0, [1, 0]),
             ("same entity, opposing surface", 1, 1, range, 1, [1, 0]),
@@ -4814,8 +5599,14 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             ]
         });
         crate::shader_vulkan_tests::run_storage_compute(source, &mut samples)?;
-        for ((name, _, _, _, _, [same_entity, accepts_history]), [_, _, result]) in cases.into_iter().zip(samples) {
-            assert_eq!(result, [same_entity, accepts_history, 1, range.to_bits()], "{name}");
+        for ((name, _, _, _, _, [same_entity, accepts_history]), [_, _, result]) in
+            cases.into_iter().zip(samples)
+        {
+            assert_eq!(
+                result,
+                [same_entity, accepts_history, 1, range.to_bits()],
+                "{name}"
+            );
         }
         Ok(())
     }
@@ -4839,7 +5630,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     #[test]
     #[ignore = "requires a Vulkan RTX device with VK_KHR_ray_query"]
-    fn shared_blas_multi_instance_compaction_and_incremental_tiers_on_vulkan() -> anyhow::Result<()> {
+    fn shared_blas_multi_instance_compaction_and_incremental_tiers_on_vulkan() -> anyhow::Result<()>
+    {
         use engine_core::material::{Material, PhysicalSurfaceType};
         use engine_core::world::Entity;
         use std::ffi::CStr;
@@ -4847,12 +5639,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         unsafe {
             let entry = ash::Entry::load()?;
             let app_info = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_2);
-            let instance = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app_info), None)?;
+            let instance = entry.create_instance(
+                &vk::InstanceCreateInfo::default().application_info(&app_info),
+                None,
+            )?;
             let pdevs = instance.enumerate_physical_devices()?;
             let mut chosen = None;
             for pd in pdevs {
                 let exts = instance.enumerate_device_extension_properties(pd)?;
-                let has_ext = |name: &CStr| exts.iter().any(|e| CStr::from_ptr(e.extension_name.as_ptr()) == name);
+                let has_ext = |name: &CStr| {
+                    exts.iter()
+                        .any(|e| CStr::from_ptr(e.extension_name.as_ptr()) == name)
+                };
                 if !has_ext(ash::khr::acceleration_structure::NAME)
                     || !has_ext(ash::khr::ray_query::NAME)
                     || !has_ext(ash::khr::deferred_host_operations::NAME)
@@ -4862,7 +5660,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let qf = instance
                     .get_physical_device_queue_family_properties(pd)
                     .iter()
-                    .position(|q| q.queue_flags.contains(vk::QueueFlags::COMPUTE | vk::QueueFlags::GRAPHICS));
+                    .position(|q| {
+                        q.queue_flags
+                            .contains(vk::QueueFlags::COMPUTE | vk::QueueFlags::GRAPHICS)
+                    });
                 if let Some(qfi) = qf {
                     chosen = Some((pd, qfi as u32));
                     break;
@@ -4872,9 +5673,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 instance.destroy_instance(None);
                 return Ok(());
             };
-            let ts_period = instance.get_physical_device_properties(pdev).limits.timestamp_period;
+            let ts_period = instance
+                .get_physical_device_properties(pdev)
+                .limits
+                .timestamp_period;
             let prio = [1.0f32];
-            let qinfo = [vk::DeviceQueueCreateInfo::default().queue_family_index(qfi).queue_priorities(&prio)];
+            let qinfo = [vk::DeviceQueueCreateInfo::default()
+                .queue_family_index(qfi)
+                .queue_priorities(&prio)];
             let exts = [
                 ash::khr::acceleration_structure::NAME.as_ptr(),
                 ash::khr::deferred_host_operations::NAME.as_ptr(),
@@ -4884,7 +5690,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 .buffer_device_address(true)
                 .descriptor_indexing(true)
                 .shader_sampled_image_array_non_uniform_indexing(true);
-            let mut as_f = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
+            let mut as_f = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default()
+                .acceleration_structure(true);
             let mut rq_f = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
             let dinfo = vk::DeviceCreateInfo::default()
                 .queue_create_infos(&qinfo)
@@ -4945,7 +5752,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     while w.entities.len() < target_instances {
                         let idx = w.entities.len();
                         let mat_name = if idx % 2 == 0 { "mat_red" } else { "mat_glass" };
-                        let mut e = Entity::new(&format!("inst_{idx}")).with_mesh("shared_sphere", mat_name);
+                        let mut e = Entity::new(&format!("inst_{idx}"))
+                            .with_mesh("shared_sphere", mat_name);
                         let gx = (idx % 100) as f32 - 50.0;
                         let gz = (idx / 100) as f32;
                         e.transform.position = Vec3::new(gx * 1.1, 0.5, -gz * 1.1);
@@ -4960,12 +5768,32 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     }
                 }
                 let m = eng.render_frame_device_local(
-                    &instance, pdev, &device, queue, cpool, &mut mem, ts_period,
-                    &ctx, &cam, &settings, 128, 128, RayBudgetPreset::Performance1Spp, true, false, None,
+                    &instance,
+                    pdev,
+                    &device,
+                    queue,
+                    cpool,
+                    &mut mem,
+                    ts_period,
+                    &ctx,
+                    &cam,
+                    &settings,
+                    128,
+                    128,
+                    RayBudgetPreset::Performance1Spp,
+                    true,
+                    false,
+                    None,
                 )?;
-                assert_eq!(m.profiler.blas_unique_count, 1, "10k instances of 1 mesh must share 1 unique BLAS!");
+                assert_eq!(
+                    m.profiler.blas_unique_count, 1,
+                    "10k instances of 1 mesh must share 1 unique BLAS!"
+                );
                 assert_eq!(m.profiler.tlas_instance_count, target_instances as u32);
-                assert!(m.scene_parity.parity_100_percent, "Geometry parity must be 100% at N={target_instances}");
+                assert!(
+                    m.scene_parity.parity_100_percent,
+                    "Geometry parity must be 100% at N={target_instances}"
+                );
                 assert!(
                     m.profiler.blas_compacted_bytes <= m.profiler.blas_uncompacted_bytes,
                     "Hardware BLAS compaction must never exceed uncompacted size ({} vs {})",
@@ -4973,7 +5801,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     m.profiler.blas_uncompacted_bytes
                 );
                 if target_instances > 1 {
-                    assert!(!m.blas_rebuilt_this_frame, "Adding instances of cached mesh must be Tier3 TLAS-only (0 BLAS builds)!");
+                    assert!(
+                        !m.blas_rebuilt_this_frame,
+                        "Adding instances of cached mesh must be Tier3 TLAS-only (0 BLAS builds)!"
+                    );
                     assert_eq!(m.profiler.update_tier, "Tier3_TlasOnlyUpdate");
                 } else {
                     assert_eq!(m.profiler.update_tier, "Tier4_SharedBlasBuild");
@@ -4983,8 +5814,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             // Tier 0 Steady-State test (camera movement only)
             cam.position.x += 0.25;
             let m_t0 = eng.render_frame_device_local(
-                &instance, pdev, &device, queue, cpool, &mut mem, ts_period,
-                &ctx, &cam, &settings, 128, 128, RayBudgetPreset::Performance1Spp, true, false, None,
+                &instance,
+                pdev,
+                &device,
+                queue,
+                cpool,
+                &mut mem,
+                ts_period,
+                &ctx,
+                &cam,
+                &settings,
+                128,
+                128,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
             )?;
             assert_eq!(m_t0.profiler.update_tier, "Tier0_SteadyState");
             assert!(!m_t0.blas_rebuilt_this_frame && !m_t0.tlas_updated_this_frame);
@@ -4992,18 +5837,53 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
             // Tier 2 Material-Only test (direct material color edit -> 0 BLAS, 0 TLAS!)
             ctx.materials.write().get_mut("mat_red").unwrap().base_color = [0.1, 0.9, 0.2, 1.0];
             let m_t2 = eng.render_frame_device_local(
-                &instance, pdev, &device, queue, cpool, &mut mem, ts_period,
-                &ctx, &cam, &settings, 128, 128, RayBudgetPreset::Performance1Spp, true, false, None,
+                &instance,
+                pdev,
+                &device,
+                queue,
+                cpool,
+                &mut mem,
+                ts_period,
+                &ctx,
+                &cam,
+                &settings,
+                128,
+                128,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
             )?;
             assert_eq!(m_t2.profiler.update_tier, "Tier2_MaterialOnly");
             assert!(!m_t2.blas_rebuilt_this_frame && !m_t2.tlas_updated_this_frame);
 
             // Tier 3 Direct ECS mutation without `mark_dirty()` (`WS24`) -> must detect & rebuild TLAS only!
             let eid0 = first_eid.unwrap();
-            ctx.world.write().entities.get_mut(&eid0).unwrap().transform.position.y += 2.0;
+            ctx.world
+                .write()
+                .entities
+                .get_mut(&eid0)
+                .unwrap()
+                .transform
+                .position
+                .y += 2.0;
             let m_t3 = eng.render_frame_device_local(
-                &instance, pdev, &device, queue, cpool, &mut mem, ts_period,
-                &ctx, &cam, &settings, 128, 128, RayBudgetPreset::Performance1Spp, true, false, None,
+                &instance,
+                pdev,
+                &device,
+                queue,
+                cpool,
+                &mut mem,
+                ts_period,
+                &ctx,
+                &cam,
+                &settings,
+                128,
+                128,
+                RayBudgetPreset::Performance1Spp,
+                true,
+                false,
+                None,
             )?;
             assert_eq!(m_t3.profiler.update_tier, "Tier3_TlasOnlyUpdate");
             assert!(!m_t3.blas_rebuilt_this_frame && m_t3.tlas_updated_this_frame);

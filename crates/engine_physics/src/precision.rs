@@ -10,11 +10,17 @@ use glam::{DVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[inline]
-pub const fn mm_to_m(mm: f32) -> f32 { mm * 0.001 }
+pub const fn mm_to_m(mm: f32) -> f32 {
+    mm * 0.001
+}
 #[inline]
-pub const fn cm_to_m(cm: f32) -> f32 { cm * 0.01 }
+pub const fn cm_to_m(cm: f32) -> f32 {
+    cm * 0.01
+}
 #[inline]
-pub const fn m_to_mm(m: f32) -> f32 { m * 1000.0 }
+pub const fn m_to_mm(m: f32) -> f32 {
+    m * 1000.0
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PrecisionTier {
@@ -46,11 +52,11 @@ impl PrecisionProfile {
     pub const fn standard() -> Self {
         Self {
             tier: PrecisionTier::Standard,
-            geometry_epsilon_m: 1e-3,   // 1.0 mm
-            contact_skin_m: 5e-3,       // 5.0 mm
-            query_epsilon_m: 1e-4,      // 0.1 mm
-            assembly_tolerance_m: 1e-2, // 10.0 mm
-            allowed_penetration_m: 5e-3,// 5.0 mm
+            geometry_epsilon_m: 1e-3,    // 1.0 mm
+            contact_skin_m: 5e-3,        // 5.0 mm
+            query_epsilon_m: 1e-4,       // 0.1 mm
+            assembly_tolerance_m: 1e-2,  // 10.0 mm
+            allowed_penetration_m: 5e-3, // 5.0 mm
             ccd_threshold_fraction: 0.5,
         }
     }
@@ -58,11 +64,11 @@ impl PrecisionProfile {
     pub const fn high_precision() -> Self {
         Self {
             tier: PrecisionTier::HighPrecision,
-            geometry_epsilon_m: 5e-4,   // 0.5 mm
-            contact_skin_m: 2e-3,       // 2.0 mm
-            query_epsilon_m: 5e-5,      // 0.05 mm
-            assembly_tolerance_m: 2e-3, // 2.0 mm
-            allowed_penetration_m: 2e-3,// 2.0 mm
+            geometry_epsilon_m: 5e-4,    // 0.5 mm
+            contact_skin_m: 2e-3,        // 2.0 mm
+            query_epsilon_m: 5e-5,       // 0.05 mm
+            assembly_tolerance_m: 2e-3,  // 2.0 mm
+            allowed_penetration_m: 2e-3, // 2.0 mm
             ccd_threshold_fraction: 0.35,
         }
     }
@@ -70,11 +76,11 @@ impl PrecisionProfile {
     pub const fn engineering() -> Self {
         Self {
             tier: PrecisionTier::Engineering,
-            geometry_epsilon_m: 1e-4,   // 0.1 mm
-            contact_skin_m: 2e-4,       // 0.2 mm
-            query_epsilon_m: 1e-5,      // 0.01 mm
-            assembly_tolerance_m: 5e-4, // 0.5 mm
-            allowed_penetration_m: 5e-4,// 0.5 mm
+            geometry_epsilon_m: 1e-4,    // 0.1 mm
+            contact_skin_m: 2e-4,        // 0.2 mm
+            query_epsilon_m: 1e-5,       // 0.01 mm
+            assembly_tolerance_m: 5e-4,  // 0.5 mm
+            allowed_penetration_m: 5e-4, // 0.5 mm
             ccd_threshold_fraction: 0.2,
         }
     }
@@ -88,7 +94,9 @@ impl PrecisionProfile {
 }
 
 impl Default for PrecisionProfile {
-    fn default() -> Self { Self::standard() }
+    fn default() -> Self {
+        Self::standard()
+    }
 }
 
 /// Large World Coordinate (`f64`) local rebase frame: keeps Rapier3D `f32` physics coordinates
@@ -101,13 +109,19 @@ pub struct LocalCoordinateFrame {
 
 impl Default for LocalCoordinateFrame {
     fn default() -> Self {
-        Self { origin_world: DVec3::ZERO, rebase_threshold_m: 512.0 }
+        Self {
+            origin_world: DVec3::ZERO,
+            rebase_threshold_m: 512.0,
+        }
     }
 }
 
 impl LocalCoordinateFrame {
     pub fn new(origin_world: DVec3) -> Self {
-        Self { origin_world, rebase_threshold_m: 512.0 }
+        Self {
+            origin_world,
+            rebase_threshold_m: 512.0,
+        }
     }
 
     #[inline]
@@ -139,33 +153,57 @@ pub fn scale_collider_shape(shape: &ColliderShapeDesc, scale: Vec3) -> ColliderS
     let sy = scale.y.abs().max(1e-4);
     let sz = scale.z.abs().max(1e-4);
     match *shape {
-        ColliderShapeDesc::Box { half_extents: [hx, hy, hz] } => {
-            ColliderShapeDesc::Box { half_extents: [hx * sx, hy * sy, hz * sz] }
-        }
+        ColliderShapeDesc::Box {
+            half_extents: [hx, hy, hz],
+        } => ColliderShapeDesc::Box {
+            half_extents: [hx * sx, hy * sy, hz * sz],
+        },
         ColliderShapeDesc::Sphere { radius } => {
             // Non-uniform sphere safely projects to bounding radius or box if strongly anisotropic
             let max_s = sx.max(sy).max(sz);
             let min_s = sx.min(sy).min(sz);
             if max_s / min_s > 1.25 {
-                ColliderShapeDesc::Box { half_extents: [radius * sx, radius * sy, radius * sz] }
+                ColliderShapeDesc::Box {
+                    half_extents: [radius * sx, radius * sy, radius * sz],
+                }
             } else {
-                ColliderShapeDesc::Sphere { radius: radius * max_s }
+                ColliderShapeDesc::Sphere {
+                    radius: radius * max_s,
+                }
             }
         }
-        ColliderShapeDesc::CapsuleY { half_height, radius } => {
-            ColliderShapeDesc::CapsuleY { half_height: half_height * sy, radius: radius * sx.max(sz) }
-        }
-        ColliderShapeDesc::CylinderY { half_height, radius } => {
-            ColliderShapeDesc::CylinderY { half_height: half_height * sy, radius: radius * sx.max(sz) }
-        }
-        ColliderShapeDesc::ConeY { half_height, radius } => {
-            ColliderShapeDesc::ConeY { half_height: half_height * sy, radius: radius * sx.max(sz) }
-        }
+        ColliderShapeDesc::CapsuleY {
+            half_height,
+            radius,
+        } => ColliderShapeDesc::CapsuleY {
+            half_height: half_height * sy,
+            radius: radius * sx.max(sz),
+        },
+        ColliderShapeDesc::CylinderY {
+            half_height,
+            radius,
+        } => ColliderShapeDesc::CylinderY {
+            half_height: half_height * sy,
+            radius: radius * sx.max(sz),
+        },
+        ColliderShapeDesc::ConeY {
+            half_height,
+            radius,
+        } => ColliderShapeDesc::ConeY {
+            half_height: half_height * sy,
+            radius: radius * sx.max(sz),
+        },
     }
 }
 
 /// Evaluates whether a contact on a one-way platform (normal `platform_up`) should block a body moving at `body_vel`.
-pub fn evaluate_one_way_contact(platform_up: Vec3, body_vel: Vec3, body_bottom_y: f32, platform_top_y: f32, tol_m: f32) -> bool {
+pub fn evaluate_one_way_contact(
+    platform_up: Vec3,
+    body_vel: Vec3,
+    body_bottom_y: f32,
+    platform_top_y: f32,
+    tol_m: f32,
+) -> bool {
     let up = platform_up.normalize_or_zero();
     let descending = body_vel.dot(up) <= 0.01;
     let above_surface = body_bottom_y >= platform_top_y - tol_m.max(1e-4);

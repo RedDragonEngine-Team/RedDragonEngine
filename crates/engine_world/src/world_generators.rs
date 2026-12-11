@@ -54,7 +54,10 @@ pub struct GeneratedBuilding {
 
 pub fn generate_building(spec: &ProceduralBuildingSpec) -> Result<GeneratedBuilding> {
     if spec.footprint.len() < 3 {
-        bail!("Building '{}' footprint requires at least 3 vertices", spec.name);
+        bail!(
+            "Building '{}' footprint requires at least 3 vertices",
+            spec.name
+        );
     }
     let floors = spec.floors.clamp(1, 120);
     let fh = spec.floor_height.clamp(2.2, 8.0);
@@ -71,7 +74,11 @@ pub fn generate_building(spec: &ProceduralBuildingSpec) -> Result<GeneratedBuild
     // 2. Optional balconies per upper floor
     if spec.balconies_enabled && floors > 1 {
         let b_depth = spec.balcony_depth.clamp(0.4, 3.0);
-        let slab = primitive_box("balcony_slab", [ext.x * 0.45, 0.18, b_depth], &spec.wall_material);
+        let slab = primitive_box(
+            "balcony_slab",
+            [ext.x * 0.45, 0.18, b_depth],
+            &spec.wall_material,
+        );
         for fl in 1..floors {
             let y = fl as f32 * fh;
             let pos = Vec3::new(center.x, y, aabb.max.z + b_depth * 0.5);
@@ -82,13 +89,23 @@ pub fn generate_building(spec: &ProceduralBuildingSpec) -> Result<GeneratedBuild
     // 3. Roof geometry
     match spec.roof_type {
         RoofType::Flat => {
-            let parapet = primitive_box("parapet", [ext.x + 0.2, 0.45, ext.z + 0.2], &spec.wall_material);
-            owned_parts.push((parapet, Mat4::from_translation(Vec3::new(center.x, total_h + 0.22, center.z))));
+            let parapet = primitive_box(
+                "parapet",
+                [ext.x + 0.2, 0.45, ext.z + 0.2],
+                &spec.wall_material,
+            );
+            owned_parts.push((
+                parapet,
+                Mat4::from_translation(Vec3::new(center.x, total_h + 0.22, center.z)),
+            ));
         }
         RoofType::Pyramid | RoofType::Hip | RoofType::Gable => {
             let rh = spec.roof_height.clamp(0.5, 12.0);
             let roof = primitive_pyramid("roof", ext.x + 0.3, ext.z + 0.3, rh, "roof_tiles");
-            owned_parts.push((roof, Mat4::from_translation(Vec3::new(center.x, total_h, center.z))));
+            owned_parts.push((
+                roof,
+                Mat4::from_translation(Vec3::new(center.x, total_h, center.z)),
+            ));
         }
     }
 
@@ -105,8 +122,15 @@ pub fn generate_building(spec: &ProceduralBuildingSpec) -> Result<GeneratedBuild
                 is_estimated_procedural: true,
             });
             // Interior floor slab
-            let floor_slab = primitive_box("interior_floor", [(ext.x - 0.5).max(1.0), 0.15, (ext.z - 0.5).max(1.0)], "wood");
-            owned_parts.push((floor_slab, Mat4::from_translation(Vec3::new(center.x, fl as f32 * fh + 0.08, center.z))));
+            let floor_slab = primitive_box(
+                "interior_floor",
+                [(ext.x - 0.5).max(1.0), 0.15, (ext.z - 0.5).max(1.0)],
+                "wood",
+            );
+            owned_parts.push((
+                floor_slab,
+                Mat4::from_translation(Vec3::new(center.x, fl as f32 * fh + 0.08, center.z)),
+            ));
         }
     }
 
@@ -159,10 +183,20 @@ pub fn generate_parametric_object(spec: &ProceduralObjectSpec) -> MeshData {
             let back = primitive_box("backrest", [w, h - seat_y, 0.05], mat);
             let leg = primitive_cylinder("leg", leg_r, seat_y, 10, mat);
             parts.push((seat, Mat4::from_translation(Vec3::new(0.0, seat_y, 0.0))));
-            parts.push((back, Mat4::from_translation(Vec3::new(0.0, seat_y + (h - seat_y) * 0.5, -d * 0.45))));
+            parts.push((
+                back,
+                Mat4::from_translation(Vec3::new(0.0, seat_y + (h - seat_y) * 0.5, -d * 0.45)),
+            ));
             for sx in [-1.0f32, 1.0] {
                 for sz in [-1.0f32, 1.0] {
-                    parts.push((leg.clone(), Mat4::from_translation(Vec3::new(sx * w * 0.42, seat_y * 0.5, sz * d * 0.42))));
+                    parts.push((
+                        leg.clone(),
+                        Mat4::from_translation(Vec3::new(
+                            sx * w * 0.42,
+                            seat_y * 0.5,
+                            sz * d * 0.42,
+                        )),
+                    ));
                 }
             }
         }
@@ -172,7 +206,14 @@ pub fn generate_parametric_object(spec: &ProceduralObjectSpec) -> MeshData {
             parts.push((top, Mat4::from_translation(Vec3::new(0.0, h - 0.03, 0.0))));
             for sx in [-1.0f32, 1.0] {
                 for sz in [-1.0f32, 1.0] {
-                    parts.push((leg.clone(), Mat4::from_translation(Vec3::new(sx * w * 0.44, (h - 0.06) * 0.5, sz * d * 0.44))));
+                    parts.push((
+                        leg.clone(),
+                        Mat4::from_translation(Vec3::new(
+                            sx * w * 0.44,
+                            (h - 0.06) * 0.5,
+                            sz * d * 0.44,
+                        )),
+                    ));
                 }
             }
         }
@@ -181,17 +222,32 @@ pub fn generate_parametric_object(spec: &ProceduralObjectSpec) -> MeshData {
             let arm = primitive_box("arm", [0.08, 0.08, d.max(0.8)], mat);
             let head = primitive_box("lamp_head", [0.28, 0.14, 0.42], "emissive_lamp");
             parts.push((pole, Mat4::from_translation(Vec3::new(0.0, h * 0.5, 0.0))));
-            parts.push((arm, Mat4::from_translation(Vec3::new(0.0, h - 0.1, d.max(0.8) * 0.5))));
-            parts.push((head, Mat4::from_translation(Vec3::new(0.0, h - 0.2, d.max(0.8)))));
+            parts.push((
+                arm,
+                Mat4::from_translation(Vec3::new(0.0, h - 0.1, d.max(0.8) * 0.5)),
+            ));
+            parts.push((
+                head,
+                Mat4::from_translation(Vec3::new(0.0, h - 0.2, d.max(0.8))),
+            ));
         }
         ParametricObjectKind::Bench => {
             let seat = primitive_box("bench_seat", [w, 0.06, d], mat);
             let back = primitive_box("bench_back", [w, h * 0.45, 0.05], mat);
             let leg = primitive_box("bench_leg", [0.08, h * 0.48, d * 0.85], "iron");
             parts.push((seat, Mat4::from_translation(Vec3::new(0.0, h * 0.48, 0.0))));
-            parts.push((back, Mat4::from_translation(Vec3::new(0.0, h * 0.72, -d * 0.45))));
-            parts.push((leg.clone(), Mat4::from_translation(Vec3::new(-w * 0.42, h * 0.24, 0.0))));
-            parts.push((leg, Mat4::from_translation(Vec3::new(w * 0.42, h * 0.24, 0.0))));
+            parts.push((
+                back,
+                Mat4::from_translation(Vec3::new(0.0, h * 0.72, -d * 0.45)),
+            ));
+            parts.push((
+                leg.clone(),
+                Mat4::from_translation(Vec3::new(-w * 0.42, h * 0.24, 0.0)),
+            ));
+            parts.push((
+                leg,
+                Mat4::from_translation(Vec3::new(w * 0.42, h * 0.24, 0.0)),
+            ));
         }
     }
 
@@ -233,8 +289,14 @@ pub fn generate_vehicle(spec: &ProceduralVehicleSpec) -> GeneratedVehicle {
     let lower_body = primitive_box("chassis", [w, h * 0.42, l], &spec.body_material);
     let cabin = primitive_box("cabin", [w * 0.88, h * 0.36, l * 0.52], "glass");
     let parts = vec![
-        (&lower_body, Mat4::from_translation(Vec3::new(0.0, wr + h * 0.21, 0.0))),
-        (&cabin, Mat4::from_translation(Vec3::new(0.0, wr + h * 0.58, -l * 0.04))),
+        (
+            &lower_body,
+            Mat4::from_translation(Vec3::new(0.0, wr + h * 0.21, 0.0)),
+        ),
+        (
+            &cabin,
+            Mat4::from_translation(Vec3::new(0.0, wr + h * 0.58, -l * 0.04)),
+        ),
     ];
     let mut body_mesh = merge_transformed_meshes(&format!("{}_Body", spec.name), &parts);
     body_mesh.material_name = spec.body_material.clone();
@@ -270,9 +332,18 @@ pub fn generate_vehicle(spec: &ProceduralVehicleSpec) -> GeneratedVehicle {
     }
 
     let sockets = vec![
-        VehicleSocket { name: "Headlight_L".into(), local_pos: [-w * 0.36, wr + h * 0.25, l * 0.5] },
-        VehicleSocket { name: "Headlight_R".into(), local_pos: [w * 0.36, wr + h * 0.25, l * 0.5] },
-        VehicleSocket { name: "DriverSeat".into(), local_pos: [-w * 0.22, wr + h * 0.38, 0.0] },
+        VehicleSocket {
+            name: "Headlight_L".into(),
+            local_pos: [-w * 0.36, wr + h * 0.25, l * 0.5],
+        },
+        VehicleSocket {
+            name: "Headlight_R".into(),
+            local_pos: [w * 0.36, wr + h * 0.25, l * 0.5],
+        },
+        VehicleSocket {
+            name: "DriverSeat".into(),
+            local_pos: [-w * 0.22, wr + h * 0.38, 0.0],
+        },
     ];
 
     GeneratedVehicle {
@@ -404,21 +475,29 @@ impl WorldBuilderProject {
     }
 
     /// Records a manual artist/editor edit on a feature (e.g. `Teatro Massimo`), protecting it from future dataset refreshes.
-    pub fn apply_manual_override(&mut self, stable_id: &str, new_material: &str, new_floors: u32) -> Result<()> {
-        let feat = self
-            .features
-            .get_mut(stable_id)
-            .ok_or_else(|| anyhow::anyhow!("Feature '{}' not found in WorldBuilderProject", stable_id))?;
+    pub fn apply_manual_override(
+        &mut self,
+        stable_id: &str,
+        new_material: &str,
+        new_floors: u32,
+    ) -> Result<()> {
+        let feat = self.features.get_mut(stable_id).ok_or_else(|| {
+            anyhow::anyhow!("Feature '{}' not found in WorldBuilderProject", stable_id)
+        })?;
         feat.material = new_material.to_string();
         feat.floors = new_floors;
         feat.manually_edited = true;
-        self.manual_overrides.insert(stable_id.to_string(), feat.clone());
+        self.manual_overrides
+            .insert(stable_id.to_string(), feat.clone());
         Ok(())
     }
 
     /// Incrementally applies an updated geographic dataset: updates unchanged features while
     /// strictly preserving all `manual_overrides` and reporting `(updated, preserved_overrides)` (§29, Test I)!
-    pub fn apply_incremental_dataset_update(&mut self, incoming: Vec<WorldFeatureRecord>) -> (usize, usize) {
+    pub fn apply_incremental_dataset_update(
+        &mut self,
+        incoming: Vec<WorldFeatureRecord>,
+    ) -> (usize, usize) {
         let mut updated = 0usize;
         let mut preserved = 0usize;
         for rec in incoming {

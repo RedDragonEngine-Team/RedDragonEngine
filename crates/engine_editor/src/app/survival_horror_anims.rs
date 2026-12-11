@@ -12,9 +12,7 @@ use glam::Quat;
 use std::collections::HashMap;
 
 fn bone_is_arm_or_hand(name_lower: &str) -> bool {
-    name_lower.contains("shoulder")
-        || name_lower.contains("arm")
-        || name_lower.contains("hand")
+    name_lower.contains("shoulder") || name_lower.contains("arm") || name_lower.contains("hand")
 }
 
 fn bone_is_leg_or_foot(name_lower: &str) -> bool {
@@ -54,11 +52,22 @@ pub fn install_locomotion_jump_and_fall_clips(
 ) {
     let idle_clip = clips
         .get("Idle")
-        .or_else(|| clips.iter().find(|(k, _)| k.to_lowercase().contains("idle")).map(|(_, v)| v))
+        .or_else(|| {
+            clips
+                .iter()
+                .find(|(k, _)| k.to_lowercase().contains("idle"))
+                .map(|(_, v)| v)
+        })
         .cloned();
     let Some(idle) = idle_clip else { return };
-    let run_clip = clips.get("FastRun").cloned().unwrap_or_else(|| idle.clone());
-    let aim_clip = clips.get("PistolIdle").cloned().unwrap_or_else(|| idle.clone());
+    let run_clip = clips
+        .get("FastRun")
+        .cloned()
+        .unwrap_or_else(|| idle.clone());
+    let aim_clip = clips
+        .get("PistolIdle")
+        .cloned()
+        .unwrap_or_else(|| idle.clone());
     let bone_lowers: Vec<String> = skel.bones.iter().map(|b| b.name.to_lowercase()).collect();
 
     // 0. `JumpStart` (0.14s, non-looping): Coiled athletic anticipation crouch + arm backswing
@@ -75,15 +84,22 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let crouch = (u * std::f32::consts::PI).sin();
                 let mut pose = base_p;
                 if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.22)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(crouch * 0.22)).normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-crouch * 0.48)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(-crouch * 0.48)).normalize();
                 } else if nl.contains("leftleg") || nl.contains("rightleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.78)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(crouch * 0.78)).normalize();
                 } else if nl.contains("leftarm") || nl.contains("rightarm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(crouch * 0.40)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(crouch * 0.40)).normalize();
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -112,7 +128,12 @@ pub fn install_locomotion_jump_and_fall_clips(
         let nl = &bone_lowers[bi];
         let mut keys = Vec::with_capacity(steps + 1);
         let base_p = sample_or_bind(Some(&idle), bi, 0.0, b.local_bind_pose);
-        let run_p = sample_or_bind(Some(&run_clip), bi, run_clip.duration * 0.22, b.local_bind_pose);
+        let run_p = sample_or_bind(
+            Some(&run_clip),
+            bi,
+            run_clip.duration * 0.22,
+            b.local_bind_pose,
+        );
         for s in 0..=steps {
             let u = s as f32 / steps as f32;
             let t = u * dur;
@@ -133,11 +154,20 @@ pub fn install_locomotion_jump_and_fall_clips(
             } else if nl.contains("rightleg") {
                 pose.rotation = (pose.rotation * Quat::from_rotation_x(drive * 0.45)).normalize();
             } else if nl.contains("leftarm") {
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.55) * Quat::from_rotation_z(-drive * 0.24)).normalize();
+                pose.rotation = (pose.rotation
+                    * Quat::from_rotation_x(-drive * 0.55)
+                    * Quat::from_rotation_z(-drive * 0.24))
+                .normalize();
             } else if nl.contains("rightarm") {
-                pose.rotation = (pose.rotation * Quat::from_rotation_x(-drive * 0.45) * Quat::from_rotation_z(drive * 0.24)).normalize();
+                pose.rotation = (pose.rotation
+                    * Quat::from_rotation_x(-drive * 0.45)
+                    * Quat::from_rotation_z(drive * 0.24))
+                .normalize();
             }
-            keys.push(Keyframe { time: t, transform: pose });
+            keys.push(Keyframe {
+                time: t,
+                transform: pose,
+            });
         }
         jump_tracks.insert(bi, keys);
     }
@@ -172,9 +202,11 @@ pub fn install_locomotion_jump_and_fall_clips(
                 if nl.contains("hips") || nl.contains("pelvis") {
                     pose.translation = base_p.translation;
                 } else if nl.contains("leftupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.62 * relax)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(-0.62 * relax)).normalize();
                 } else if nl.contains("leftleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.85 * relax)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(0.85 * relax)).normalize();
                 } else if nl.contains("rightupleg") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.26)).normalize();
                 } else if nl.contains("rightleg") {
@@ -184,7 +216,10 @@ pub fn install_locomotion_jump_and_fall_clips(
                 } else if nl.contains("rightarm") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_z(0.38)).normalize();
                 }
-                keys.push(Keyframe { time: u * apex_dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * apex_dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -225,7 +260,10 @@ pub fn install_locomotion_jump_and_fall_clips(
             } else if nl.contains("rightarm") {
                 pose.rotation = (pose.rotation * Quat::from_rotation_z(0.42 - sway)).normalize();
             }
-            keys.push(Keyframe { time: t, transform: pose });
+            keys.push(Keyframe {
+                time: t,
+                transform: pose,
+            });
         }
         fall_tracks.insert(bi, keys);
     }
@@ -256,21 +294,36 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let impact = if u <= 0.28 {
                     (u / 0.28 * std::f32::consts::FRAC_PI_2).sin()
                 } else {
-                    ((1.0 - u) / 0.72 * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+                    ((1.0 - u) / 0.72 * std::f32::consts::FRAC_PI_2)
+                        .sin()
+                        .max(0.0)
                 };
                 let mut pose = base_p;
                 if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.24 * flex_scale * impact)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(0.24 * flex_scale * impact))
+                    .normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.62 * flex_scale * impact)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.62 * flex_scale * impact))
+                    .normalize();
                 } else if nl.contains("leftleg") || nl.contains("rightleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.02 * flex_scale * impact)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(1.02 * flex_scale * impact))
+                    .normalize();
                 } else if nl.contains("leftarm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_z(-0.26 * flex_scale * impact)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_z(-0.26 * flex_scale * impact))
+                    .normalize();
                 } else if nl.contains("rightarm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_z(0.26 * flex_scale * impact)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_z(0.26 * flex_scale * impact))
+                    .normalize();
                 }
-                keys.push(Keyframe { time: u * land_dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * land_dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -312,17 +365,28 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let pitch_sign = if is_prone { 1.0f32 } else { -1.0f32 };
                 let mut pose = base_p;
                 if nl.contains("hips") || nl.contains("pelvis") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch_sign * 1.38 * down_w)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(pitch_sign * 1.38 * down_w))
+                    .normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-pitch_sign * 0.25 * (down_w * std::f32::consts::PI).sin())).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(
+                            -pitch_sign * 0.25 * (down_w * std::f32::consts::PI).sin(),
+                        ))
+                    .normalize();
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
                     let tuck = (down_w * std::f32::consts::PI).sin();
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.65 * tuck)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(-0.65 * tuck)).normalize();
                 } else if nl.contains("leftleg") || nl.contains("rightleg") {
                     let tuck = (down_w * std::f32::consts::PI).sin();
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.05 * tuck)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(1.05 * tuck)).normalize();
                 }
-                keys.push(Keyframe { time: u * rec_dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * rec_dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -353,7 +417,8 @@ pub fn install_locomotion_jump_and_fall_clips(
                 let aim_p = sample_or_bind(Some(&aim_clip), bi, t, b.local_bind_pose);
                 let groove = (u * std::f32::consts::TAU).sin() * 0.03;
                 if nl.contains("spine1") || nl.contains("spine2") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.04 + groove)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(0.04 + groove)).normalize();
                 } else if nl.contains("rightarm") || nl.contains("rightforearm") {
                     pose = pose.lerp(aim_p, 0.34);
                     if nl.contains("rightarm") {
@@ -362,10 +427,16 @@ pub fn install_locomotion_jump_and_fall_clips(
                 } else if nl.contains("leftarm") || nl.contains("leftforearm") {
                     pose = pose.lerp(aim_p, 0.42);
                     if nl.contains("leftarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(0.18) * Quat::from_rotation_z(-0.14)).normalize();
+                        pose.rotation = (pose.rotation
+                            * Quat::from_rotation_x(0.18)
+                            * Quat::from_rotation_z(-0.14))
+                        .normalize();
                     }
                 }
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -388,17 +459,27 @@ pub fn install_locomotion_jump_and_fall_clips(
 /// (`PunchLeft`, `PunchRight`, `KickRight`, `UppercutRight`, `GuitarSlashRight`, `MeleeHorizontal`,
 /// `GuitarBackhand`, `GuitarOverheadSlam`, `GuitarPlaying`, `DeathBackward`) so combat NEVER relies
 /// on unaligned raw FBX Hips tracks that tip the character onto the ground!
-pub fn install_combat_melee_clips(
-    skel: &Skeleton,
-    clips: &mut HashMap<String, AnimationClip>,
-) {
+pub fn install_combat_melee_clips(skel: &Skeleton, clips: &mut HashMap<String, AnimationClip>) {
     let idle_clip = clips
         .get("Idle")
-        .or_else(|| clips.iter().find(|(k, _)| k.to_lowercase().contains("idle") && !k.to_lowercase().contains("pistol")).map(|(_, v)| v))
+        .or_else(|| {
+            clips
+                .iter()
+                .find(|(k, _)| {
+                    k.to_lowercase().contains("idle") && !k.to_lowercase().contains("pistol")
+                })
+                .map(|(_, v)| v)
+        })
         .cloned();
     let Some(idle) = idle_clip else { return };
-    let aim_clip = clips.get("PistolIdle").cloned().unwrap_or_else(|| idle.clone());
-    let shoot_clip = clips.get("Shooting").cloned().unwrap_or_else(|| aim_clip.clone());
+    let aim_clip = clips
+        .get("PistolIdle")
+        .cloned()
+        .unwrap_or_else(|| idle.clone());
+    let shoot_clip = clips
+        .get("Shooting")
+        .cloned()
+        .unwrap_or_else(|| aim_clip.clone());
     let bone_lowers: Vec<String> = skel.bones.iter().map(|b| b.name.to_lowercase()).collect();
 
     // Smooth strike envelope: quick explosive windup -> peak extension at `peak_u` -> clean recovery
@@ -406,7 +487,9 @@ pub fn install_combat_melee_clips(
         if u <= peak_u {
             (u / peak_u.max(0.05) * std::f32::consts::FRAC_PI_2).sin()
         } else {
-            ((1.0 - u) / (1.0 - peak_u).max(0.05) * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+            ((1.0 - u) / (1.0 - peak_u).max(0.05) * std::f32::consts::FRAC_PI_2)
+                .sin()
+                .max(0.0)
         }
     };
 
@@ -426,20 +509,40 @@ pub fn install_combat_melee_clips(
                 let w = strike_env(u, 0.35);
                 let mut pose = base_p;
                 if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_y(-0.28 * w) * Quat::from_rotation_x(0.08 * w)).normalize();
-                } else if nl.contains("leftshoulder") || nl.contains("leftarm") || nl.contains("leftforearm") || nl.contains("lefthand") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_y(-0.28 * w)
+                        * Quat::from_rotation_x(0.08 * w))
+                    .normalize();
+                } else if nl.contains("leftshoulder")
+                    || nl.contains("leftarm")
+                    || nl.contains("leftforearm")
+                    || nl.contains("lefthand")
+                {
                     pose = base_p.lerp(shoot_p, (0.20 + 0.80 * w).clamp(0.0, 1.0));
                     if nl.contains("leftarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.22 * w)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(-0.22 * w)).normalize();
                     }
                 } else if nl.contains("rightarm") || nl.contains("rightforearm") {
                     pose = base_p.lerp(guard_p, 0.55 * w);
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("PunchLeft".into(), AnimationClip { name: "PunchLeft".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "PunchLeft".into(),
+            AnimationClip {
+                name: "PunchLeft".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // 2. `PunchRight` (0.40s): Power Right Cross with Hip & Torso Twist
@@ -460,20 +563,40 @@ pub fn install_combat_melee_clips(
                 if nl.contains("hips") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.18 * w)).normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.34 * w) * Quat::from_rotation_x(0.12 * w)).normalize();
-                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_y(0.34 * w)
+                        * Quat::from_rotation_x(0.12 * w))
+                    .normalize();
+                } else if nl.contains("rightshoulder")
+                    || nl.contains("rightarm")
+                    || nl.contains("rightforearm")
+                    || nl.contains("righthand")
+                {
                     pose = base_p.lerp(shoot_p, (0.18 + 0.82 * w).clamp(0.0, 1.0));
                     if nl.contains("rightarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.26 * w)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(-0.26 * w)).normalize();
                     }
                 } else if nl.contains("leftarm") || nl.contains("leftforearm") {
                     pose = base_p.lerp(guard_p, 0.55 * w);
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("PunchRight".into(), AnimationClip { name: "PunchRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "PunchRight".into(),
+            AnimationClip {
+                name: "PunchRight".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // 3. `KickRight` (0.48s): Athletic Roundhouse Kick (Planted Left Leg, High Whipping Right Kick)
@@ -489,25 +612,52 @@ pub fn install_combat_melee_clips(
             for s in 0..=steps {
                 let u = s as f32 / steps as f32;
                 let w = strike_env(u, 0.42);
-                let chamber = if u < 0.28 { (u / 0.28 * std::f32::consts::PI).sin() } else { 0.0 };
+                let chamber = if u < 0.28 {
+                    (u / 0.28 * std::f32::consts::PI).sin()
+                } else {
+                    0.0
+                };
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.rotation = (pose.rotation * Quat::from_rotation_y(0.46 * w)).normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.18 * w) * Quat::from_rotation_y(0.22 * w)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.18 * w)
+                        * Quat::from_rotation_y(0.22 * w))
+                    .normalize();
                 } else if nl.contains("rightupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-1.32 * w) * Quat::from_rotation_z(-0.36 * w)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-1.32 * w)
+                        * Quat::from_rotation_z(-0.36 * w))
+                    .normalize();
                 } else if nl.contains("rightleg") {
                     let knee = chamber * 1.10 + (1.0 - w) * 0.12;
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(knee * w.max(chamber))).normalize();
-                } else if nl.contains("leftarm") || nl.contains("rightarm") || nl.contains("leftforearm") || nl.contains("rightforearm") {
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(knee * w.max(chamber))).normalize();
+                } else if nl.contains("leftarm")
+                    || nl.contains("rightarm")
+                    || nl.contains("leftforearm")
+                    || nl.contains("rightforearm")
+                {
                     pose = base_p.lerp(guard_p, 0.65 * w);
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("KickRight".into(), AnimationClip { name: "KickRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "KickRight".into(),
+            AnimationClip {
+                name: "KickRight".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // 4. `UppercutRight` (0.56s): Crouch Dip -> Explosive Rising Metal Uppercut
@@ -522,27 +672,52 @@ pub fn install_combat_melee_clips(
             let shoot_p = sample_or_bind(Some(&shoot_clip), bi, 0.08, b.local_bind_pose);
             for s in 0..=steps {
                 let u = s as f32 / steps as f32;
-                let dip = if u < 0.25 { (u / 0.25 * std::f32::consts::PI).sin() } else { 0.0 };
+                let dip = if u < 0.25 {
+                    (u / 0.25 * std::f32::consts::PI).sin()
+                } else {
+                    0.0
+                };
                 let rise = strike_env((u - 0.14).max(0.0) / 0.86, 0.36);
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.translation.y += rise * 0.08 - dip * 0.09;
-                    pose.rotation = (pose.rotation * Quat::from_rotation_y(0.28 * rise)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_y(0.28 * rise)).normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(dip * 0.18 - rise * 0.14) * Quat::from_rotation_y(0.36 * rise)).normalize();
-                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(dip * 0.18 - rise * 0.14)
+                        * Quat::from_rotation_y(0.36 * rise))
+                    .normalize();
+                } else if nl.contains("rightshoulder")
+                    || nl.contains("rightarm")
+                    || nl.contains("rightforearm")
+                {
                     pose = base_p.lerp(shoot_p, rise.clamp(0.0, 1.0));
                     if nl.contains("rightarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.55 * rise)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(-0.55 * rise)).normalize();
                     } else if nl.contains("rightforearm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.45 * rise)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(-0.45 * rise)).normalize();
                     }
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("UppercutRight".into(), AnimationClip { name: "UppercutRight".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "UppercutRight".into(),
+            AnimationClip {
+                name: "UppercutRight".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // Helper for sweeping weapon attacks (`dir = +1.0` Forehand Right-to-Left, `dir = -1.0` Backhand Left-to-Right)
@@ -569,22 +744,42 @@ pub fn install_combat_melee_clips(
                 let arm_up = strike_env(u, 0.42);
                 let mut pose = base_p;
                 if nl.contains("hips") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.30)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_y(sweep * 0.30)).normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.48) * Quat::from_rotation_x(0.10 * arm_up)).normalize();
-                } else if nl.contains("rightshoulder") || nl.contains("rightarm") || nl.contains("rightforearm") || nl.contains("righthand") {
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_y(sweep * 0.48)
+                        * Quat::from_rotation_x(0.10 * arm_up))
+                    .normalize();
+                } else if nl.contains("rightshoulder")
+                    || nl.contains("rightarm")
+                    || nl.contains("rightforearm")
+                    || nl.contains("righthand")
+                {
                     pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_up).clamp(0.0, 1.0));
                     if nl.contains("rightarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_y(sweep * 0.45) * Quat::from_rotation_x(-0.18 * arm_up)).normalize();
+                        pose.rotation = (pose.rotation
+                            * Quat::from_rotation_y(sweep * 0.45)
+                            * Quat::from_rotation_x(-0.18 * arm_up))
+                        .normalize();
                     }
                 } else if nl.contains("leftarm") || nl.contains("leftforearm") {
                     pose = base_p.lerp(shoot_p, 0.45 * arm_up);
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        AnimationClip { name: name.into(), duration: dur, looping: false, tracks, notifies: Vec::new() }
+        AnimationClip {
+            name: name.into(),
+            duration: dur,
+            looping: false,
+            tracks,
+            notifies: Vec::new(),
+        }
     };
 
     let slash_r = build_weapon_sweep("GuitarSlashRight", 0.44, 1.0);
@@ -592,7 +787,10 @@ pub fn install_combat_melee_clips(
     melee_horiz.name = "MeleeHorizontal".into();
     clips.insert("GuitarSlashRight".into(), slash_r);
     clips.insert("MeleeHorizontal".into(), melee_horiz);
-    clips.insert("GuitarBackhand".into(), build_weapon_sweep("GuitarBackhand", 0.48, -1.0));
+    clips.insert(
+        "GuitarBackhand".into(),
+        build_weapon_sweep("GuitarBackhand", 0.48, -1.0),
+    );
 
     // 5. `GuitarOverheadSlam` (0.62s): High Two-Handed Overhead Raise -> Crushing Downward Power-Chord Smash!
     {
@@ -620,22 +818,42 @@ pub fn install_combat_melee_clips(
                 if nl.contains("hips") {
                     pose.translation.y -= pitch.max(0.0) * 0.10;
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch * 0.34)).normalize();
-                } else if nl.contains("rightarm") || nl.contains("leftarm") || nl.contains("rightforearm") || nl.contains("leftforearm") {
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(pitch * 0.34)).normalize();
+                } else if nl.contains("rightarm")
+                    || nl.contains("leftarm")
+                    || nl.contains("rightforearm")
+                    || nl.contains("leftforearm")
+                {
                     pose = base_p.lerp(shoot_p, (0.25 + 0.75 * arm_w).clamp(0.0, 1.0));
                     if nl.contains("rightarm") || nl.contains("leftarm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch * 0.75)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(pitch * 0.75)).normalize();
                     }
                 } else if nl.contains("leftupleg") || nl.contains("rightupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-pitch.max(0.0) * 0.40)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(-pitch.max(0.0) * 0.40)).normalize();
                 } else if nl.contains("leftleg") || nl.contains("rightleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(pitch.max(0.0) * 0.65)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(pitch.max(0.0) * 0.65)).normalize();
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("GuitarOverheadSlam".into(), AnimationClip { name: "GuitarOverheadSlam".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "GuitarOverheadSlam".into(),
+            AnimationClip {
+                name: "GuitarOverheadSlam".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // 6. `GuitarPlaying` (1.0s looping): Upright Metal Riff Strumming + Headbanging for Skill Cinematics
@@ -654,22 +872,37 @@ pub fn install_combat_melee_clips(
                 let headbang = (u * std::f32::consts::TAU * 2.0).sin();
                 let mut pose = base_p;
                 if nl.contains("head") || nl.contains("neck") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(headbang * 0.24)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(headbang * 0.24)).normalize();
                 } else if nl.ends_with("spine1") || nl == "spine" {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(0.08 + headbang * 0.06)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(0.08 + headbang * 0.06)).normalize();
                 } else if nl.contains("leftarm") || nl.contains("leftforearm") {
                     pose = base_p.lerp(guard_p, 0.72);
                 } else if nl.contains("rightarm") || nl.contains("rightforearm") {
                     pose = base_p.lerp(guard_p, 0.58);
                     if nl.contains("rightforearm") {
-                        pose.rotation = (pose.rotation * Quat::from_rotation_x(strum * 0.28)).normalize();
+                        pose.rotation =
+                            (pose.rotation * Quat::from_rotation_x(strum * 0.28)).normalize();
                     }
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("GuitarPlaying".into(), AnimationClip { name: "GuitarPlaying".into(), duration: dur, looping: true, tracks, notifies: Vec::new() });
+        clips.insert(
+            "GuitarPlaying".into(),
+            AnimationClip {
+                name: "GuitarPlaying".into(),
+                duration: dur,
+                looping: true,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 
     // 7. `DeathBackward` (1.05s): Clean glTF-aligned knockdown onto the ground
@@ -687,17 +920,32 @@ pub fn install_combat_melee_clips(
                 let mut pose = base_p;
                 if nl.contains("hips") {
                     pose.translation.y -= fall * 0.82;
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-fall * 1.42)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(-fall * 1.42)).normalize();
                 } else if nl.contains("leftarm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_z(-fall * 0.55)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_z(-fall * 0.55)).normalize();
                 } else if nl.contains("rightarm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_z(fall * 0.55)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_z(fall * 0.55)).normalize();
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
-        clips.insert("DeathBackward".into(), AnimationClip { name: "DeathBackward".into(), duration: dur, looping: false, tracks, notifies: Vec::new() });
+        clips.insert(
+            "DeathBackward".into(),
+            AnimationClip {
+                name: "DeathBackward".into(),
+                duration: dur,
+                looping: false,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
     }
 }
 
@@ -712,7 +960,9 @@ pub fn install_survival_horror_remake_clips(
         .or_else(|| {
             clips
                 .iter()
-                .find(|(k, _)| k.to_lowercase().contains("idle") && !k.to_lowercase().contains("pistol"))
+                .find(|(k, _)| {
+                    k.to_lowercase().contains("idle") && !k.to_lowercase().contains("pistol")
+                })
                 .map(|(_, v)| v)
         })
         .cloned();
@@ -751,7 +1001,10 @@ pub fn install_survival_horror_remake_clips(
                     let breath = (u * std::f32::consts::TAU).sin() * 0.022;
                     pose.rotation = (pose.rotation * Quat::from_rotation_x(breath)).normalize();
                 }
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -785,7 +1038,10 @@ pub fn install_survival_horror_remake_clips(
                 } else {
                     walk_p
                 };
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -831,7 +1087,10 @@ pub fn install_survival_horror_remake_clips(
                     p
                 };
                 pose.rotation = pose.rotation.normalize();
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -871,12 +1130,16 @@ pub fn install_survival_horror_remake_clips(
                 } else {
                     let mut p = idle_p.lerp(walk_p, 0.18);
                     if nl.contains("head") {
-                        p.rotation = (p.rotation * Quat::from_rotation_y(dir_sign * 0.08)).normalize();
+                        p.rotation =
+                            (p.rotation * Quat::from_rotation_y(dir_sign * 0.08)).normalize();
                     }
                     p
                 };
                 pose.rotation = pose.rotation.normalize();
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -923,7 +1186,9 @@ pub fn install_survival_horror_remake_clips(
                 } else if u < 0.74 {
                     1.0
                 } else {
-                    ((1.0 - u) / 0.26 * std::f32::consts::FRAC_PI_2).sin().max(0.0)
+                    ((1.0 - u) / 0.26 * std::f32::consts::FRAC_PI_2)
+                        .sin()
+                        .max(0.0)
                 };
 
                 // Envelope 2: Right-arm high dagger chamber windup (peaks at u=0.20)
@@ -971,7 +1236,8 @@ pub fn install_survival_horror_remake_clips(
                 } else if nl.contains("neck") || nl.contains("head") {
                     // Keep eyes locked fiercely onto the zombie's head during stab
                     let focus_pitch = 0.12 * plunge_w - 0.06 * chamber_w;
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(focus_pitch)).normalize();
+                    pose.rotation =
+                        (pose.rotation * Quat::from_rotation_x(focus_pitch)).normalize();
                 } else if nl.contains("leftshoulder")
                     || nl.contains("leftarm")
                     || nl.contains("leftforearm")
@@ -994,7 +1260,8 @@ pub fn install_survival_horror_remake_clips(
                 {
                     // Right arm chambers dagger high & back, then drives a brutal downward-forward stab into the zombie!
                     let raise = (chamber_w * 0.85 + plunge_w + shove_w * 0.70).clamp(0.0, 1.0);
-                    let target_arm = aim_p.lerp(shoot_p, (plunge_w + shove_w * 0.6).clamp(0.0, 1.0));
+                    let target_arm =
+                        aim_p.lerp(shoot_p, (plunge_w + shove_w * 0.6).clamp(0.0, 1.0));
                     pose = base_p.lerp(target_arm, raise);
                     if nl.contains("rightarm") {
                         // Negative X raises high during chamber; positive X plunges downward into zombie collar/skull!
@@ -1030,7 +1297,10 @@ pub fn install_survival_horror_remake_clips(
                 }
 
                 pose.rotation = pose.rotation.normalize();
-                keys.push(Keyframe { time: t, transform: pose });
+                keys.push(Keyframe {
+                    time: t,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -1083,7 +1353,8 @@ pub fn install_survival_horror_remake_clips(
                 let brace = smoothstep(0.16, 0.36, u) * (1.0 - smoothstep(0.48, 0.68, u));
                 // groggy head look left -> right after standing (u=0.78..1.0)
                 let look_phase = smoothstep(0.76, 0.98, u);
-                let look_yaw = (look_phase * std::f32::consts::TAU * 0.85).sin() * 0.42 * look_phase;
+                let look_yaw =
+                    (look_phase * std::f32::consts::TAU * 0.85).sin() * 0.42 * look_phase;
 
                 let mut pose = base_p;
                 if nl.contains("hips") {
@@ -1113,24 +1384,39 @@ pub fn install_survival_horror_remake_clips(
                         * Quat::from_rotation_z(-0.45 * lying - 0.25 * brace))
                     .normalize();
                 } else if nl.contains("rightforearm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.55 * brace - 0.25 * kneel)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.55 * brace - 0.25 * kneel))
+                    .normalize();
                 } else if nl.contains("leftarm") && !nl.contains("forearm") {
                     pose.rotation = (pose.rotation
                         * Quat::from_rotation_x(-0.45 * brace - 0.30 * lying)
                         * Quat::from_rotation_z(0.42 * lying + 0.18 * brace))
                     .normalize();
                 } else if nl.contains("leftforearm") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.40 * kneel - 0.30 * lying)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.40 * kneel - 0.30 * lying))
+                    .normalize();
                 } else if nl.contains("rightupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-1.15 * kneel - 0.22 * lying)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-1.15 * kneel - 0.22 * lying))
+                    .normalize();
                 } else if nl.contains("rightleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.35 * kneel + 0.35 * lying)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(1.35 * kneel + 0.35 * lying))
+                    .normalize();
                 } else if nl.contains("leftupleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(-0.78 * kneel - 0.15 * lying)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(-0.78 * kneel - 0.15 * lying))
+                    .normalize();
                 } else if nl.contains("leftleg") {
-                    pose.rotation = (pose.rotation * Quat::from_rotation_x(1.10 * kneel + 0.25 * lying)).normalize();
+                    pose.rotation = (pose.rotation
+                        * Quat::from_rotation_x(1.10 * kneel + 0.25 * lying))
+                    .normalize();
                 }
-                keys.push(Keyframe { time: u * dur, transform: pose });
+                keys.push(Keyframe {
+                    time: u * dur,
+                    transform: pose,
+                });
             }
             tracks.insert(bi, keys);
         }
@@ -1149,11 +1435,7 @@ pub fn install_survival_horror_remake_clips(
 
 /// Applies smooth Resident Evil Remake 3-level Aim Pitch (`aim_pitch_rad` in `-0.45..+0.45`:
 /// positive = Aim Up, negative = Aim Down) across Remy's upper spine and neck while aiming/shooting.
-pub fn apply_aim_pitch_to_poses(
-    skel: &Skeleton,
-    poses: &mut [BoneTransform],
-    aim_pitch_rad: f32,
-) {
+pub fn apply_aim_pitch_to_poses(skel: &Skeleton, poses: &mut [BoneTransform], aim_pitch_rad: f32) {
     if aim_pitch_rad.abs() < 1e-4 {
         return;
     }

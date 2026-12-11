@@ -10,7 +10,7 @@ use engine_core::material::MaterialShadingModel;
 use engine_core::EngineContext;
 use engine_gameplay::action_combat::HitReaction;
 use engine_gameplay::advanced_combat::{
-    ComboGraphAsset, ComboInputKind, CombatAttackNode, HurtboxZone, MeleeWeaponAsset,
+    CombatAttackNode, ComboGraphAsset, ComboInputKind, HurtboxZone, MeleeWeaponAsset,
 };
 use engine_gameplay::gas::{AbilityCost, AttributeDef, AttributeSchemaAsset};
 use engine_gameplay::items_inventory::{
@@ -315,8 +315,14 @@ impl CombatEditorState {
                         self.redo(action_rpg);
                     }
                     ui.separator();
-                    ui.checkbox(&mut action_rpg.debug_draw_hitboxes, "3D Hitboxes & Hurtboxes");
-                    ui.checkbox(&mut action_rpg.debug_draw_actor_states, "3D Actor States & Tags");
+                    ui.checkbox(
+                        &mut action_rpg.debug_draw_hitboxes,
+                        "3D Hitboxes & Hurtboxes",
+                    );
+                    ui.checkbox(
+                        &mut action_rpg.debug_draw_actor_states,
+                        "3D Actor States & Tags",
+                    );
                 });
                 ui.separator();
 
@@ -420,7 +426,10 @@ impl CombatEditorState {
                     max_value: 1000.0,
                     regen_per_sec: 0.0,
                 };
-                action_rpg.attribute_schema.attributes.retain(|a| a.id != id);
+                action_rpg
+                    .attribute_schema
+                    .attributes
+                    .retain(|a| a.id != id);
                 action_rpg.attribute_schema.attributes.push(def.clone());
                 action_rpg.player_combatant.attributes.define(def);
                 self.status_msg = format!("Added custom attribute '{id}'.");
@@ -437,48 +446,50 @@ impl CombatEditorState {
         });
         ui.separator();
 
-        egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-            for attr in &mut action_rpg.attribute_schema.attributes {
-                let live_val = action_rpg
-                    .player_combatant
-                    .attributes
-                    .get(&attr.id)
-                    .unwrap_or(attr.base_value);
-                ui.horizontal(|ui| {
-                    ui.strong(format!("{:<20}", attr.id));
-                    ui.label(format!("Live: {:.1}", live_val));
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut attr.base_value)
-                                .speed(1.0)
-                                .prefix("Base: "),
-                        )
-                        .changed()
-                    {
-                        action_rpg
-                            .player_combatant
-                            .attributes
-                            .set_base(&attr.id, attr.base_value);
-                    }
-                    ui.add(
-                        egui::DragValue::new(&mut attr.max_value)
-                            .speed(5.0)
-                            .prefix("Max: "),
-                    );
-                    ui.add(
-                        egui::DragValue::new(&mut attr.regen_per_sec)
-                            .speed(0.25)
-                            .prefix("Regen/s: "),
-                    );
-                });
-            }
-            ui.separator();
-            ui.strong(format!(
-                "Registered Hierarchical Gameplay Tags ({} total):",
-                action_rpg.tag_registry.len()
-            ));
-            ui.small(action_rpg.tag_registry.all_tag_names().join(" • "));
-        });
+        egui::ScrollArea::vertical()
+            .max_height(380.0)
+            .show(ui, |ui| {
+                for attr in &mut action_rpg.attribute_schema.attributes {
+                    let live_val = action_rpg
+                        .player_combatant
+                        .attributes
+                        .get(&attr.id)
+                        .unwrap_or(attr.base_value);
+                    ui.horizontal(|ui| {
+                        ui.strong(format!("{:<20}", attr.id));
+                        ui.label(format!("Live: {:.1}", live_val));
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut attr.base_value)
+                                    .speed(1.0)
+                                    .prefix("Base: "),
+                            )
+                            .changed()
+                        {
+                            action_rpg
+                                .player_combatant
+                                .attributes
+                                .set_base(&attr.id, attr.base_value);
+                        }
+                        ui.add(
+                            egui::DragValue::new(&mut attr.max_value)
+                                .speed(5.0)
+                                .prefix("Max: "),
+                        );
+                        ui.add(
+                            egui::DragValue::new(&mut attr.regen_per_sec)
+                                .speed(0.25)
+                                .prefix("Regen/s: "),
+                        );
+                    });
+                }
+                ui.separator();
+                ui.strong(format!(
+                    "Registered Hierarchical Gameplay Tags ({} total):",
+                    action_rpg.tag_registry.len()
+                ));
+                ui.small(action_rpg.tag_registry.all_tag_names().join(" • "));
+            });
     }
 
     fn draw_abilities_timeline_tab(
@@ -494,7 +505,10 @@ impl CombatEditorState {
             ui.text_edit_singleline(&mut self.new_name_buf);
             if ui.button("+ Create New Ability (JSON)").clicked() {
                 let id = if self.new_id_buf.trim().is_empty() {
-                    format!("ability.custom_{}", action_rpg.universal_abilities.len() + 1)
+                    format!(
+                        "ability.custom_{}",
+                        action_rpg.universal_abilities.len() + 1
+                    )
                 } else {
                     self.new_id_buf.trim().to_string()
                 };
@@ -512,7 +526,9 @@ impl CombatEditorState {
         ui.separator();
 
         if action_rpg.universal_abilities.is_empty() {
-            ui.label("No Universal Abilities loaded yet. Click '+ Create New Ability (JSON)' above!");
+            ui.label(
+                "No Universal Abilities loaded yet. Click '+ Create New Ability (JSON)' above!",
+            );
             return;
         }
         self.selected_ability_idx = self
@@ -552,7 +568,10 @@ impl CombatEditorState {
                 .text("Timeline Preview Scrubber (s)"),
         );
 
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(320.0), 74.0), egui::Sense::click_and_drag());
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width().max(320.0), 74.0),
+            egui::Sense::click_and_drag(),
+        );
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(20, 22, 30));
 
@@ -600,9 +619,7 @@ impl CombatEditorState {
         for phase in &mut ab.phases {
             ui.horizontal(|ui| {
                 ui.strong(format!("{:<12}", phase.phase_name));
-                ui.add(
-                    egui::Slider::new(&mut phase.duration_s, 0.02..=2.0).text("Duration (s)"),
-                );
+                ui.add(egui::Slider::new(&mut phase.duration_s, 0.02..=2.0).text("Duration (s)"));
                 ui.checkbox(&mut phase.payload_active, "Hitbox/Payload");
                 ui.checkbox(&mut phase.can_chain_combo, "Combo Window");
                 ui.checkbox(&mut phase.super_armor, "Super Armor");
@@ -769,11 +786,32 @@ impl CombatEditorState {
                     "Note: Animation clip name not currently in loaded character clip set.",
                 );
             }
-            ui.add(egui::Slider::new(&mut node.total_duration_s, 0.20..=1.60).text("Total Duration (s)"));
-            ui.add(egui::Slider::new(&mut node.hitbox_start_s, 0.02..=node.total_duration_s).text("Hitbox Start (s)"));
-            ui.add(egui::Slider::new(&mut node.hitbox_end_s, node.hitbox_start_s..=node.total_duration_s).text("Hitbox End (s)"));
-            ui.add(egui::Slider::new(&mut node.combo_window_start_s, 0.05..=node.total_duration_s).text("Combo Window Start (s)"));
-            ui.add(egui::Slider::new(&mut node.combo_window_end_s, node.combo_window_start_s..=node.total_duration_s).text("Combo Window End (s)"));
+            ui.add(
+                egui::Slider::new(&mut node.total_duration_s, 0.20..=1.60)
+                    .text("Total Duration (s)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut node.hitbox_start_s, 0.02..=node.total_duration_s)
+                    .text("Hitbox Start (s)"),
+            );
+            ui.add(
+                egui::Slider::new(
+                    &mut node.hitbox_end_s,
+                    node.hitbox_start_s..=node.total_duration_s,
+                )
+                .text("Hitbox End (s)"),
+            );
+            ui.add(
+                egui::Slider::new(&mut node.combo_window_start_s, 0.05..=node.total_duration_s)
+                    .text("Combo Window Start (s)"),
+            );
+            ui.add(
+                egui::Slider::new(
+                    &mut node.combo_window_end_s,
+                    node.combo_window_start_s..=node.total_duration_s,
+                )
+                .text("Combo Window End (s)"),
+            );
             ui.add(egui::Slider::new(&mut node.base_damage, 4.0..=150.0).text("Base Damage"));
             ui.add(egui::Slider::new(&mut node.hitstop_s, 0.0..=0.18).text("Hitstop (s)"));
             ui.checkbox(&mut node.super_armor, "Super Armor");
@@ -826,7 +864,9 @@ impl CombatEditorState {
                     self.new_name_buf.trim().to_string()
                 };
                 match self.author_new_weapon_asset(action_rpg, &id, &name, 36.0) {
-                    Ok(()) => self.status_msg = format!("Created & saved weapon '{id}' in items.json!"),
+                    Ok(()) => {
+                        self.status_msg = format!("Created & saved weapon '{id}' in items.json!")
+                    }
                     Err(e) => self.status_msg = format!("Failed saving items.json: {e}"),
                 }
             }
@@ -850,7 +890,12 @@ impl CombatEditorState {
             ui.horizontal(|ui| {
                 ui.label(format!("ID: {}", item.id));
                 ui.text_edit_singleline(&mut item.name);
-                ui.add(egui::DragValue::new(&mut item.weight_kg).speed(0.1).prefix("Weight: ").suffix(" kg"));
+                ui.add(
+                    egui::DragValue::new(&mut item.weight_kg)
+                        .speed(0.1)
+                        .prefix("Weight: ")
+                        .suffix(" kg"),
+                );
                 ui.add(egui::DragValue::new(&mut item.max_stack).prefix("Max Stack: "));
             });
             ui.horizontal(|ui| {
@@ -861,19 +906,43 @@ impl CombatEditorState {
                 ui.checkbox(&mut item.capabilities.destructible, "Destructible");
             });
             if let Some(ref mut sock) = item.socket_attachment {
-                ui.strong(format!("Skeletal Socket Preview — Drawn: '{}' / Holstered: '{:?}'", sock.drawn_socket_bone, sock.holstered_socket_bone));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_offset[0], -0.5..=0.5).text("Drawn Offset X"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_offset[1], -0.5..=0.5).text("Drawn Offset Y"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_offset[2], -0.5..=0.5).text("Drawn Offset Z"));
+                ui.strong(format!(
+                    "Skeletal Socket Preview — Drawn: '{}' / Holstered: '{:?}'",
+                    sock.drawn_socket_bone, sock.holstered_socket_bone
+                ));
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_offset[0], -0.5..=0.5)
+                        .text("Drawn Offset X"),
+                );
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_offset[1], -0.5..=0.5)
+                        .text("Drawn Offset Y"),
+                );
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_offset[2], -0.5..=0.5)
+                        .text("Drawn Offset Z"),
+                );
                 let angle_range = -std::f32::consts::PI..=std::f32::consts::PI;
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[0], angle_range.clone()).text("Drawn Pitch (rad)"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[1], angle_range.clone()).text("Drawn Yaw (rad)"));
-                ui.add(egui::Slider::new(&mut sock.drawn_local_euler_rad[2], angle_range).text("Drawn Roll (rad)"));
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_euler_rad[0], angle_range.clone())
+                        .text("Drawn Pitch (rad)"),
+                );
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_euler_rad[1], angle_range.clone())
+                        .text("Drawn Yaw (rad)"),
+                );
+                ui.add(
+                    egui::Slider::new(&mut sock.drawn_local_euler_rad[2], angle_range)
+                        .text("Drawn Roll (rad)"),
+                );
             }
             if let Some(ref dir) = action_rpg.combo_asset_dir {
                 if ui.button("💾 Save items.json").clicked() {
                     action_rpg.item_defs = action_rpg.item_catalog.into_definition_map();
-                    self.status_msg = match action_rpg.item_catalog.save_to_file(&dir.join("items.json")) {
+                    self.status_msg = match action_rpg
+                        .item_catalog
+                        .save_to_file(&dir.join("items.json"))
+                    {
                         Ok(()) => "Saved Content/Data/items.json!".into(),
                         Err(e) => format!("Save error: {e}"),
                     };
@@ -884,7 +953,10 @@ impl CombatEditorState {
         ui.separator();
         ui.strong("Live Equipped Weapon Alignment Override:");
         if let Some(ref mut wpn) = action_rpg.combat_ctrl.weapon_in_inventory {
-            ui.label(format!("Equipped in Hand: '{}' ({:?})", wpn.display_name, wpn.material));
+            ui.label(format!(
+                "Equipped in Hand: '{}' ({:?})",
+                wpn.display_name, wpn.material
+            ));
             ui.add(egui::Slider::new(&mut wpn.length_m, 0.3..=2.2).text("Weapon Reach Length (m)"));
             ui.add(egui::Slider::new(&mut wpn.base_damage, 5.0..=140.0).text("Base Damage"));
         } else {
@@ -901,15 +973,24 @@ impl CombatEditorState {
         ui.strong("Interaction Accessibility & Prompt Options:");
         ui.horizontal(|ui| {
             ui.checkbox(
-                &mut action_rpg.interaction_system.accessibility.auto_complete_holds,
+                &mut action_rpg
+                    .interaction_system
+                    .accessibility
+                    .auto_complete_holds,
                 "Auto-Complete Timed Holds",
             );
             ui.checkbox(
-                &mut action_rpg.interaction_system.accessibility.single_press_replaces_mash,
+                &mut action_rpg
+                    .interaction_system
+                    .accessibility
+                    .single_press_replaces_mash,
                 "Single-Press Repeated Actions",
             );
             ui.checkbox(
-                &mut action_rpg.interaction_system.accessibility.high_contrast_prompts,
+                &mut action_rpg
+                    .interaction_system
+                    .accessibility
+                    .high_contrast_prompts,
                 "High-Contrast Prompts",
             );
         });
@@ -926,7 +1007,10 @@ impl CombatEditorState {
             ));
         }
         for r in &action_rpg.factions.relations {
-            ui.small(format!("  {} <-> {} : {:?}", r.faction_a, r.faction_b, r.attitude));
+            ui.small(format!(
+                "  {} <-> {} : {:?}",
+                r.faction_a, r.faction_b, r.attitude
+            ));
         }
         ui.separator();
         ui.strong(format!(
@@ -977,7 +1061,10 @@ impl CombatEditorState {
                 };
                 ui.colored_label(
                     col,
-                    format!("[{:?}] {} ({}) — {}", iss.severity, iss.domain, iss.asset_id, iss.message),
+                    format!(
+                        "[{:?}] {} ({}) — {}",
+                        iss.severity, iss.domain, iss.asset_id, iss.message
+                    ),
                 );
             }
         }
@@ -989,14 +1076,16 @@ impl CombatEditorState {
         });
         let matches = find_gameplay_references(&self.reference_search_query, &bundle);
         ui.label(format!("Found {} references:", matches.len()));
-        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-            for m in matches {
-                ui.label(format!(
-                    "• [{}] {} -> {} = '{}'",
-                    m.asset_domain, m.asset_id, m.field_path, m.matched_symbol
-                ));
-            }
-        });
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .show(ui, |ui| {
+                for m in matches {
+                    ui.label(format!(
+                        "• [{}] {} -> {} = '{}'",
+                        m.asset_domain, m.asset_id, m.field_path, m.matched_symbol
+                    ));
+                }
+            });
     }
 
     fn draw_live_debugger_and_tracer(
@@ -1049,20 +1138,22 @@ impl CombatEditorState {
             ui.text_edit_singleline(&mut self.tracer_category_filter);
         });
         let filt = self.tracer_category_filter.trim().to_lowercase();
-        egui::ScrollArea::vertical().max_height(250.0).show(ui, |ui| {
-            for ev in action_rpg.event_tracer.entries.iter().rev() {
-                if !filt.is_empty()
-                    && !ev.category.to_lowercase().contains(&filt)
-                    && !ev.actor_label.to_lowercase().contains(&filt)
-                {
-                    continue;
+        egui::ScrollArea::vertical()
+            .max_height(250.0)
+            .show(ui, |ui| {
+                for ev in action_rpg.event_tracer.entries.iter().rev() {
+                    if !filt.is_empty()
+                        && !ev.category.to_lowercase().contains(&filt)
+                        && !ev.actor_label.to_lowercase().contains(&filt)
+                    {
+                        continue;
+                    }
+                    ui.monospace(format!(
+                        "#{:04} [{:6.2}s] [{:<10}] {:<18} | {}",
+                        ev.seq, ev.timestamp_s, ev.category, ev.actor_label, ev.detail
+                    ));
                 }
-                ui.monospace(format!(
-                    "#{:04} [{:6.2}s] [{:<10}] {:<18} | {}",
-                    ev.seq, ev.timestamp_s, ev.category, ev.actor_label, ev.detail
-                ));
-            }
-        });
+            });
     }
 
     fn draw_character_materials(ui: &mut egui::Ui, engine_ctx: &EngineContext) {
@@ -1070,84 +1161,99 @@ impl CombatEditorState {
         let mut mats = engine_ctx.materials.write();
         let mut names: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
         names.sort();
-        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
-            for name in names {
-                let Some(m) = mats.get_mut(&name) else {
-                    continue;
-                };
-                ui.collapsing(format!("{} ({:?})", m.name, m.shading_model), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Base Color:");
-                        ui.color_edit_button_rgba_unmultiplied(&mut m.base_color);
-                        egui::ComboBox::from_id_salt(format!("sm_{}", m.name))
-                            .selected_text(format!("{:?}", m.shading_model))
-                            .show_ui(ui, |ui| {
-                                for sm in [
-                                    MaterialShadingModel::DefaultLit,
-                                    MaterialShadingModel::Subsurface,
-                                    MaterialShadingModel::ClearCoat,
-                                    MaterialShadingModel::StylizedAnime,
-                                ] {
-                                    ui.selectable_value(
-                                        &mut m.shading_model,
-                                        sm,
-                                        format!("{sm:?}"),
-                                    );
-                                }
-                            });
-                        egui::ComboBox::from_id_salt(format!("bm_{}", m.name))
-                            .selected_text(format!("{:?}", m.blend_mode))
-                            .show_ui(ui, |ui| {
-                                for bm in [
-                                    engine_core::material::MaterialBlendMode::Opaque,
-                                    engine_core::material::MaterialBlendMode::Masked,
-                                    engine_core::material::MaterialBlendMode::Translucent,
-                                    engine_core::material::MaterialBlendMode::Additive,
-                                ] {
-                                    ui.selectable_value(&mut m.blend_mode, bm, format!("{bm:?}"));
-                                }
-                            });
+        egui::ScrollArea::vertical()
+            .max_height(430.0)
+            .show(ui, |ui| {
+                for name in names {
+                    let Some(m) = mats.get_mut(&name) else {
+                        continue;
+                    };
+                    ui.collapsing(format!("{} ({:?})", m.name, m.shading_model), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Base Color:");
+                            ui.color_edit_button_rgba_unmultiplied(&mut m.base_color);
+                            egui::ComboBox::from_id_salt(format!("sm_{}", m.name))
+                                .selected_text(format!("{:?}", m.shading_model))
+                                .show_ui(ui, |ui| {
+                                    for sm in [
+                                        MaterialShadingModel::DefaultLit,
+                                        MaterialShadingModel::Subsurface,
+                                        MaterialShadingModel::ClearCoat,
+                                        MaterialShadingModel::StylizedAnime,
+                                    ] {
+                                        ui.selectable_value(
+                                            &mut m.shading_model,
+                                            sm,
+                                            format!("{sm:?}"),
+                                        );
+                                    }
+                                });
+                            egui::ComboBox::from_id_salt(format!("bm_{}", m.name))
+                                .selected_text(format!("{:?}", m.blend_mode))
+                                .show_ui(ui, |ui| {
+                                    for bm in [
+                                        engine_core::material::MaterialBlendMode::Opaque,
+                                        engine_core::material::MaterialBlendMode::Masked,
+                                        engine_core::material::MaterialBlendMode::Translucent,
+                                        engine_core::material::MaterialBlendMode::Additive,
+                                    ] {
+                                        ui.selectable_value(
+                                            &mut m.blend_mode,
+                                            bm,
+                                            format!("{bm:?}"),
+                                        );
+                                    }
+                                });
+                        });
+                        // Mandato 26-B §10-§11: One-click generic Character / Surface presets
+                        ui.horizontal_wrapped(|ui| {
+                            ui.small("Preset:");
+                            if ui.small_button("Skin").clicked() {
+                                m.shading_model = MaterialShadingModel::Subsurface;
+                                m.roughness = 0.72;
+                                m.metallic = 0.0;
+                            }
+                            if ui.small_button("Anime").clicked() {
+                                m.shading_model = MaterialShadingModel::StylizedAnime;
+                                m.roughness = 0.65;
+                                m.metallic = 0.0;
+                            }
+                            if ui.small_button("ClearCoat").clicked() {
+                                m.shading_model = MaterialShadingModel::ClearCoat;
+                                m.roughness = 0.14;
+                                m.metallic = 0.65;
+                            }
+                            if ui.small_button("Cloth").clicked() {
+                                m.shading_model = MaterialShadingModel::DefaultLit;
+                                m.roughness = 0.88;
+                                m.metallic = 0.0;
+                            }
+                        });
+                        ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
+                        ui.add(egui::Slider::new(&mut m.metallic, 0.0..=1.0).text("Metallic"));
+                        ui.add(
+                            egui::Slider::new(&mut m.ambient_occlusion, 0.1..=1.0)
+                                .text("Ambient Occlusion"),
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label("Emissive:");
+                            ui.color_edit_button_rgb(&mut m.emissive);
+                            ui.add(
+                                egui::Slider::new(&mut m.emissive_strength, 0.0..=12.0)
+                                    .text("HDR Strength"),
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Slider::new(&mut m.opacity, 0.0..=1.0).text("Opacity"));
+                            ui.add(
+                                egui::Slider::new(&mut m.alpha_cutoff, 0.0..=1.0)
+                                    .text("Alpha Cutoff"),
+                            );
+                            ui.checkbox(&mut m.double_sided, "Double-Sided");
+                        });
                     });
-                    // Mandato 26-B §10-§11: One-click generic Character / Surface presets
-                    ui.horizontal_wrapped(|ui| {
-                        ui.small("Preset:");
-                        if ui.small_button("Skin").clicked() {
-                            m.shading_model = MaterialShadingModel::Subsurface;
-                            m.roughness = 0.72;
-                            m.metallic = 0.0;
-                        }
-                        if ui.small_button("Anime").clicked() {
-                            m.shading_model = MaterialShadingModel::StylizedAnime;
-                            m.roughness = 0.65;
-                            m.metallic = 0.0;
-                        }
-                        if ui.small_button("ClearCoat").clicked() {
-                            m.shading_model = MaterialShadingModel::ClearCoat;
-                            m.roughness = 0.14;
-                            m.metallic = 0.65;
-                        }
-                        if ui.small_button("Cloth").clicked() {
-                            m.shading_model = MaterialShadingModel::DefaultLit;
-                            m.roughness = 0.88;
-                            m.metallic = 0.0;
-                        }
-                    });
-                    ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
-                    ui.add(egui::Slider::new(&mut m.metallic, 0.0..=1.0).text("Metallic"));
-                    ui.add(egui::Slider::new(&mut m.ambient_occlusion, 0.1..=1.0).text("Ambient Occlusion"));
-                    ui.horizontal(|ui| {
-                        ui.label("Emissive:");
-                        ui.color_edit_button_rgb(&mut m.emissive);
-                        ui.add(egui::Slider::new(&mut m.emissive_strength, 0.0..=12.0).text("HDR Strength"));
-                    });
-                    ui.horizontal(|ui| {
-                        ui.add(egui::Slider::new(&mut m.opacity, 0.0..=1.0).text("Opacity"));
-                        ui.add(egui::Slider::new(&mut m.alpha_cutoff, 0.0..=1.0).text("Alpha Cutoff"));
-                        ui.checkbox(&mut m.double_sided, "Double-Sided");
-                    });
-                });
-            }
-        });
+                }
+            });
     }
 }
 
@@ -1170,7 +1276,12 @@ mod tests {
 
         // Author a brand-new weapon & ability without touching engine code!
         editor
-            .author_new_weapon_asset(&mut action_rpg, "wpn.plasma_halberd", "Plasma Halberd", 62.0)
+            .author_new_weapon_asset(
+                &mut action_rpg,
+                "wpn.plasma_halberd",
+                "Plasma Halberd",
+                62.0,
+            )
             .unwrap();
         editor
             .author_new_ability_asset(&mut action_rpg, "ab.nova_strike", "Nova Strike", 85.0, 6.0)

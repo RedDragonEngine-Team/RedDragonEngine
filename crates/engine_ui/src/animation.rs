@@ -24,7 +24,11 @@ impl Easing {
             Self::EaseInQuad => t * t,
             Self::EaseOutQuad => 1.0 - (1.0 - t) * (1.0 - t),
             Self::EaseInOutQuad => {
-                if t < 0.5 { 2.0 * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(2) * 0.5 }
+                if t < 0.5 {
+                    2.0 * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(2) * 0.5
+                }
             }
             Self::EaseOutCubic => 1.0 - (1.0 - t).powi(3),
             Self::EaseOutBack => {
@@ -62,7 +66,15 @@ impl AnimProperty {
     /// Returns true when animating this property does NOT alter widget layout geometry,
     /// allowing the retained UI cache to patch in O(1) without triggering a layout pass!
     pub const fn is_compositing_only(self) -> bool {
-        matches!(self, Self::Opacity | Self::OffsetX | Self::OffsetY | Self::Scale | Self::RotationDeg | Self::Progress)
+        matches!(
+            self,
+            Self::Opacity
+                | Self::OffsetX
+                | Self::OffsetY
+                | Self::Scale
+                | Self::RotationDeg
+                | Self::Progress
+        )
     }
 }
 
@@ -78,7 +90,13 @@ pub struct SpringState {
 
 impl SpringState {
     pub fn new(initial: f32, stiffness: f32, damping: f32) -> Self {
-        Self { value: initial, target: initial, velocity: 0.0, stiffness: stiffness.max(1.0), damping: damping.max(0.1) }
+        Self {
+            value: initial,
+            target: initial,
+            velocity: 0.0,
+            stiffness: stiffness.max(1.0),
+            damping: damping.max(0.1),
+        }
     }
 
     pub fn step(&mut self, dt_s: f32) -> f32 {
@@ -111,7 +129,14 @@ pub struct UiTween {
 }
 
 impl UiTween {
-    pub fn new(widget_id: WidgetId, property: AnimProperty, from: f32, to: f32, duration_s: f32, easing: Easing) -> Self {
+    pub fn new(
+        widget_id: WidgetId,
+        property: AnimProperty,
+        from: f32,
+        to: f32,
+        duration_s: f32,
+        easing: Easing,
+    ) -> Self {
         Self {
             widget_id,
             property,
@@ -144,20 +169,25 @@ pub struct UiAnimator {
 }
 
 /// Result of stepping `UiAnimator`: `(property_updates, completed_events)`.
-pub type AnimStepResult = (Vec<(WidgetId, AnimProperty, f32)>, Vec<(WidgetId, AnimProperty)>);
+pub type AnimStepResult = (
+    Vec<(WidgetId, AnimProperty, f32)>,
+    Vec<(WidgetId, AnimProperty)>,
+);
 
 impl UiAnimator {
     pub fn new() -> Self {
-        Self { tweens: Vec::new(), time_scale: 1.0, reduced_motion: false }
+        Self {
+            tweens: Vec::new(),
+            time_scale: 1.0,
+            reduced_motion: false,
+        }
     }
 
     /// Starts or smoothly interrupts/replaces an existing tween on the same `(widget_id, property)`.
     pub fn play(&mut self, mut tween: UiTween) {
-        if let Some(existing) = self
-            .tweens
-            .iter_mut()
-            .find(|t| t.widget_id == tween.widget_id && t.property == tween.property && !t.completed)
-        {
+        if let Some(existing) = self.tweens.iter_mut().find(|t| {
+            t.widget_id == tween.widget_id && t.property == tween.property && !t.completed
+        }) {
             tween.from = existing.current_value();
             *existing = tween;
         } else {

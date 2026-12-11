@@ -205,14 +205,29 @@ pub fn evaluate_and_skin_crowd_parallel(
         .zip(inputs.par_iter())
         .zip(out_vertices.par_iter_mut())
         .for_each(|((cache, inp), verts_out)| {
-            if let Some(_eff_dt) = cache.begin_frame(lod_cfg, inp.distance_m, inp.in_frustum, inp.is_hero, dt) {
+            if let Some(_eff_dt) =
+                cache.begin_frame(lod_cfg, inp.distance_m, inp.in_frustum, inp.is_hero, dt)
+            {
                 std::mem::swap(&mut cache.prev_pose, &mut cache.curr_pose);
                 let full_bones = cache.tier != AnimLodTier::Lod2Reduced15Hz;
-                sample_compressed_lod_pose(clip, inp.anim_time_s, skeleton, core_mask, full_bones, &mut cache.curr_pose);
+                sample_compressed_lod_pose(
+                    clip,
+                    inp.anim_time_s,
+                    skeleton,
+                    core_mask,
+                    full_bones,
+                    &mut cache.curr_pose,
+                );
                 cache.cached_skin_matrices = skeleton.compute_skin_matrices(&cache.curr_pose);
                 let mesh_idx = (cache.tier as usize).min(2);
-                apply_cpu_skinning_sequential(lod_meshes[mesh_idx], &cache.cached_skin_matrices, verts_out);
-            } else if cache.tier == AnimLodTier::Lod1Medium30Hz && !cache.cached_skin_matrices.is_empty() {
+                apply_cpu_skinning_sequential(
+                    lod_meshes[mesh_idx],
+                    &cache.cached_skin_matrices,
+                    verts_out,
+                );
+            } else if cache.tier == AnimLodTier::Lod1Medium30Hz
+                && !cache.cached_skin_matrices.is_empty()
+            {
                 // Mid-stride URO frame: reuse cached skin matrices (zero pose/matrix recomputation!)
             }
         });
@@ -247,11 +262,30 @@ mod tests {
     #[test]
     fn four_tier_lod_scheduler_culls_offscreen_and_skips_finger_bones_on_distant_crowds() {
         let bones = vec![
-            Bone { name: "mixamorig:Hips".into(), parent: None, local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
-            Bone { name: "mixamorig:Spine".into(), parent: Some(0), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
-            Bone { name: "mixamorig:RightHandThumb1".into(), parent: Some(1), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+            Bone {
+                name: "mixamorig:Hips".into(),
+                parent: None,
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "mixamorig:Spine".into(),
+                parent: Some(0),
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "mixamorig:RightHandThumb1".into(),
+                parent: Some(1),
+                local_bind_pose: BoneTransform::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
         ];
-        let skel = Skeleton { name: "LodSkel".into(), root_transform: Mat4::IDENTITY, bones };
+        let skel = Skeleton {
+            name: "LodSkel".into(),
+            root_transform: Mat4::IDENTITY,
+            bones,
+        };
         let core_mask = build_core_bone_lod_mask(&skel);
         assert_eq!(core_mask, vec![true, true, false]);
 
@@ -260,7 +294,10 @@ mod tests {
             tracks.insert(
                 bi,
                 vec![
-                    Keyframe { time: 0.0, transform: BoneTransform::default() },
+                    Keyframe {
+                        time: 0.0,
+                        transform: BoneTransform::default(),
+                    },
                     Keyframe {
                         time: 1.0,
                         transform: BoneTransform {
@@ -272,19 +309,53 @@ mod tests {
                 ],
             );
         }
-        let raw = AnimationClip { name: "Run".into(), duration: 1.0, looping: true, tracks, notifies: Vec::new() };
+        let raw = AnimationClip {
+            name: "Run".into(),
+            duration: 1.0,
+            looping: true,
+            tracks,
+            notifies: Vec::new(),
+        };
         let comp = CompressedAnimationClip::from_clip(&raw, 0.0005, 0.05);
         let mut mesh = MeshData::cube(1.0);
-        mesh.skin_weights = vec![SkinWeight { joints: [0, 1, 0, 0], weights: [0.5, 0.5, 0.0, 0.0] }; mesh.vertices.len()];
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [0, 1, 0, 0],
+                weights: [0.5, 0.5, 0.0, 0.0]
+            };
+            mesh.vertices.len()
+        ];
 
         let cfg = AnimLodConfig::default();
         let inputs = vec![
-            CrowdAnimTaskInput { distance_m: 4.0, in_frustum: true, is_hero: true, anim_time_s: 0.5 },
-            CrowdAnimTaskInput { distance_m: 20.0, in_frustum: true, is_hero: false, anim_time_s: 0.5 },
-            CrowdAnimTaskInput { distance_m: 45.0, in_frustum: true, is_hero: false, anim_time_s: 0.5 },
-            CrowdAnimTaskInput { distance_m: 15.0, in_frustum: false, is_hero: false, anim_time_s: 0.5 },
+            CrowdAnimTaskInput {
+                distance_m: 4.0,
+                in_frustum: true,
+                is_hero: true,
+                anim_time_s: 0.5,
+            },
+            CrowdAnimTaskInput {
+                distance_m: 20.0,
+                in_frustum: true,
+                is_hero: false,
+                anim_time_s: 0.5,
+            },
+            CrowdAnimTaskInput {
+                distance_m: 45.0,
+                in_frustum: true,
+                is_hero: false,
+                anim_time_s: 0.5,
+            },
+            CrowdAnimTaskInput {
+                distance_m: 15.0,
+                in_frustum: false,
+                is_hero: false,
+                anim_time_s: 0.5,
+            },
         ];
-        let mut caches: Vec<_> = (0..4).map(|i| CharacterAnimLodCache::new(&skel, i)).collect();
+        let mut caches: Vec<_> = (0..4)
+            .map(|i| CharacterAnimLodCache::new(&skel, i))
+            .collect();
         let mut outs = vec![Vec::new(); 4];
         let stats = evaluate_and_skin_crowd_parallel(
             &skel,
@@ -301,6 +372,9 @@ mod tests {
         assert_eq!(stats.lod1_medium, 1);
         assert_eq!(stats.lod2_reduced, 1);
         assert_eq!(stats.lod3_culled, 1);
-        assert!(outs[3].is_empty(), "Frustum-culled LOD3 character must skip vertex skinning!");
+        assert!(
+            outs[3].is_empty(),
+            "Frustum-culled LOD3 character must skip vertex skinning!"
+        );
     }
 }

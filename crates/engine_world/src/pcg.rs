@@ -87,15 +87,35 @@ pub fn execute_pcg_scatter(
         .collect();
 
     let mut rng = rand::rngs::StdRng::seed_from_u64(rule.seed);
-    let raw_min_x = if rule.bounds_min_xz[0].is_finite() { rule.bounds_min_xz[0] } else { -20.0 };
-    let raw_max_x = if rule.bounds_max_xz[0].is_finite() { rule.bounds_max_xz[0] } else { 20.0 };
-    let raw_min_z = if rule.bounds_min_xz[1].is_finite() { rule.bounds_min_xz[1] } else { -20.0 };
-    let raw_max_z = if rule.bounds_max_xz[1].is_finite() { rule.bounds_max_xz[1] } else { 20.0 };
+    let raw_min_x = if rule.bounds_min_xz[0].is_finite() {
+        rule.bounds_min_xz[0]
+    } else {
+        -20.0
+    };
+    let raw_max_x = if rule.bounds_max_xz[0].is_finite() {
+        rule.bounds_max_xz[0]
+    } else {
+        20.0
+    };
+    let raw_min_z = if rule.bounds_min_xz[1].is_finite() {
+        rule.bounds_min_xz[1]
+    } else {
+        -20.0
+    };
+    let raw_max_z = if rule.bounds_max_xz[1].is_finite() {
+        rule.bounds_max_xz[1]
+    } else {
+        20.0
+    };
     let min_x = raw_min_x.min(raw_max_x);
     let max_x = raw_min_x.max(raw_max_x);
     let min_z = raw_min_z.min(raw_max_z);
     let max_z = raw_min_z.max(raw_max_z);
-    let safe_spacing = if rule.min_spacing_m.is_finite() { rule.min_spacing_m.max(0.0) } else { 0.0 };
+    let safe_spacing = if rule.min_spacing_m.is_finite() {
+        rule.min_spacing_m.max(0.0)
+    } else {
+        0.0
+    };
     let spacing2 = safe_spacing * safe_spacing;
     let max_attempts = rule.target_count.saturating_mul(12).clamp(64, 200_000);
     let mut generated = 0usize;
@@ -110,19 +130,37 @@ pub fn execute_pcg_scatter(
         if wy < rule.min_altitude_m || wy > rule.max_altitude_m {
             continue;
         }
-        let slope = terrain.map(|t| sample_terrain_slope_deg(t, wx, wz)).unwrap_or(0.0);
+        let slope = terrain
+            .map(|t| sample_terrain_slope_deg(t, wx, wz))
+            .unwrap_or(0.0);
         if !slope.is_finite() || slope < rule.min_slope_deg || slope > rule.max_slope_deg {
             continue;
         }
         let pos = Vec3::new(wx, wy, wz);
-        if rule.exclusion_zones.iter().any(|z| pos.distance(z.center) <= z.radius_m) {
+        if rule
+            .exclusion_zones
+            .iter()
+            .any(|z| pos.distance(z.center) <= z.radius_m)
+        {
             continue;
         }
-        if spacing2 > 0.0 && out.iter().any(|p| p.position.distance_squared(pos) < spacing2) {
+        if spacing2 > 0.0
+            && out
+                .iter()
+                .any(|p| p.position.distance_squared(pos) < spacing2)
+        {
             continue;
         }
-        let sr0 = if rule.scale_range[0].is_finite() { rule.scale_range[0] } else { 1.0 };
-        let sr1 = if rule.scale_range[1].is_finite() { rule.scale_range[1] } else { 1.0 };
+        let sr0 = if rule.scale_range[0].is_finite() {
+            rule.scale_range[0]
+        } else {
+            1.0
+        };
+        let sr1 = if rule.scale_range[1].is_finite() {
+            rule.scale_range[1]
+        } else {
+            1.0
+        };
         let smin = sr0.min(sr1).max(0.05);
         let smax = sr0.max(sr1).max(smin);
         out.push(PcgPoint {
@@ -154,11 +192,16 @@ mod tests {
         let rule = PcgScatterRule {
             target_count: 25,
             min_spacing_m: 3.0,
-            exclusion_zones: vec![PcgExclusionZone { center: Vec3::new(10.0, 0.0, 10.0), radius_m: 5.0 }],
+            exclusion_zones: vec![PcgExclusionZone {
+                center: Vec3::new(10.0, 0.0, 10.0),
+                radius_m: 5.0,
+            }],
             ..Default::default()
         };
         let pts = execute_pcg_scatter(&rule, Some(&terrain), &[manual]);
-        assert!(pts.iter().any(|p| p.manual_override && p.asset_tag == "hero_tree"));
+        assert!(pts
+            .iter()
+            .any(|p| p.manual_override && p.asset_tag == "hero_tree"));
         for p in &pts {
             if !p.manual_override {
                 assert!(p.position.distance(Vec3::new(10.0, 0.0, 10.0)) > 5.0);

@@ -20,19 +20,19 @@ pub struct DrawIndexedIndirectCmd {
 #[derive(Debug, Clone, Copy, Default, Pod, Zeroable)]
 pub struct GpuInstanceRecord {
     pub model_cols: [[f32; 4]; 4],
-    pub bound_sphere: [f32; 4],   // xyz = world center, w = radius
-    pub lod_distances: [f32; 4],  // LOD0..3 max distance thresholds
+    pub bound_sphere: [f32; 4],  // xyz = world center, w = radius
+    pub lod_distances: [f32; 4], // LOD0..3 max distance thresholds
     pub mesh_id: u32,
     pub material_id: u32,
     pub object_id: u32,
-    pub flags: u32,               // bit0 = visible, bit1 = casts_shadow, bit2 = npr_anime
+    pub flags: u32, // bit0 = visible, bit1 = casts_shadow, bit2 = npr_anime
 }
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, Pod, Zeroable)]
 pub struct GpuCullUniforms {
     pub frustum_planes: [[f32; 4]; 6],
-    pub cam_pos_hiz: [f32; 4],    // xyz = camera_pos, w = hiz_enabled (0/1)
+    pub cam_pos_hiz: [f32; 4], // xyz = camera_pos, w = hiz_enabled (0/1)
     pub instance_count: u32,
     pub hiz_width: u32,
     pub hiz_height: u32,
@@ -135,11 +135,21 @@ impl HiZDepthPyramid {
             w = nw;
             h = nh;
         }
-        Self { width, height, mips }
+        Self {
+            width,
+            height,
+            mips,
+        }
     }
 
     /// Conservative occlusion test: returns `true` if `sphere_min_ndc_z` is strictly behind the mip's max depth.
-    pub fn is_occluded_ndc(&self, ndc_x: f32, ndc_y: f32, sphere_min_ndc_z: f32, screen_radius_px: f32) -> bool {
+    pub fn is_occluded_ndc(
+        &self,
+        ndc_x: f32,
+        ndc_y: f32,
+        sphere_min_ndc_z: f32,
+        screen_radius_px: f32,
+    ) -> bool {
         if self.mips.is_empty() || ndc_x.abs() > 1.1 || ndc_y.abs() > 1.1 {
             return false;
         }
@@ -162,7 +172,16 @@ pub struct GpuDrivenSceneManager {
 }
 
 impl GpuDrivenSceneManager {
-    pub fn upsert_instance(&mut self, entity_key: u64, model: Mat4, center: Vec3, radius: f32, mesh_id: u32, material_id: u32, flags: u32) -> usize {
+    pub fn upsert_instance(
+        &mut self,
+        entity_key: u64,
+        model: Mat4,
+        center: Vec3,
+        radius: f32,
+        mesh_id: u32,
+        material_id: u32,
+        flags: u32,
+    ) -> usize {
         let rec = GpuInstanceRecord {
             model_cols: model.to_cols_array_2d(),
             bound_sphere: [center.x, center.y, center.z, radius],
@@ -210,7 +229,11 @@ impl GpuDrivenSceneManager {
             if (inst.flags & 1) == 0 {
                 continue;
             }
-            let c = Vec3::new(inst.bound_sphere[0], inst.bound_sphere[1], inst.bound_sphere[2]);
+            let c = Vec3::new(
+                inst.bound_sphere[0],
+                inst.bound_sphere[1],
+                inst.bound_sphere[2],
+            );
             let r = inst.bound_sphere[3];
             let mut inside = true;
             for pl in planes {

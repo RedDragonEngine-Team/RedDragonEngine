@@ -292,7 +292,13 @@ impl LightComponent {
         }
     }
 
-    pub fn spot(color: [f32; 3], intensity: f32, radius: f32, inner_deg: f32, outer_deg: f32) -> Self {
+    pub fn spot(
+        color: [f32; 3],
+        intensity: f32,
+        radius: f32,
+        inner_deg: f32,
+        outer_deg: f32,
+    ) -> Self {
         Self {
             color,
             intensity,
@@ -334,7 +340,13 @@ impl LightComponent {
         }
     }
 
-    pub fn tube(color: [f32; 3], intensity: f32, radius: f32, length: f32, tube_radius: f32) -> Self {
+    pub fn tube(
+        color: [f32; 3],
+        intensity: f32,
+        radius: f32,
+        length: f32,
+        tube_radius: f32,
+    ) -> Self {
         Self {
             color,
             intensity,
@@ -425,11 +437,21 @@ pub struct CameraComponent {
     pub depth_map_path: String,
 }
 
-fn default_cam_fov() -> f32 { 48.0 }
-fn default_cam_track_speed() -> f32 { 4.5 }
-fn default_cam_target_y() -> f32 { 1.25 }
-fn default_cam_max_yaw() -> f32 { 65.0 }
-fn default_cam_max_pitch() -> f32 { 35.0 }
+fn default_cam_fov() -> f32 {
+    48.0
+}
+fn default_cam_track_speed() -> f32 {
+    4.5
+}
+fn default_cam_target_y() -> f32 {
+    1.25
+}
+fn default_cam_max_yaw() -> f32 {
+    65.0
+}
+fn default_cam_max_pitch() -> f32 {
+    35.0
+}
 
 impl Default for CameraComponent {
     fn default() -> Self {
@@ -471,7 +493,9 @@ pub struct TriggerComponent {
     pub one_shot: bool,
 }
 
-fn default_trigger_hyst() -> f32 { 0.18 }
+fn default_trigger_hyst() -> f32 {
+    0.18
+}
 
 impl Default for TriggerComponent {
     fn default() -> Self {
@@ -508,13 +532,27 @@ pub struct CutsceneComponent {
     pub dialogue_end: f32,
 }
 
-fn default_cutscene_id() -> String { "HotelRoom_WakeUp".into() }
-fn default_true_flag() -> bool { true }
-fn default_cutscene_dur() -> f32 { 8.2 }
-fn default_cutscene_speaker() -> String { "PROTAGONISTA".into() }
-fn default_cutscene_line() -> String { "Dove mi trovo?".into() }
-fn default_cutscene_dstart() -> f32 { 4.1 }
-fn default_cutscene_dend() -> f32 { 6.5 }
+fn default_cutscene_id() -> String {
+    "HotelRoom_WakeUp".into()
+}
+fn default_true_flag() -> bool {
+    true
+}
+fn default_cutscene_dur() -> f32 {
+    8.2
+}
+fn default_cutscene_speaker() -> String {
+    "PROTAGONISTA".into()
+}
+fn default_cutscene_line() -> String {
+    "Dove mi trovo?".into()
+}
+fn default_cutscene_dstart() -> f32 {
+    4.1
+}
+fn default_cutscene_dend() -> f32 {
+    6.5
+}
 
 impl Default for CutsceneComponent {
     fn default() -> Self {
@@ -705,7 +743,11 @@ impl IdBucket {
     }
 
     #[inline]
-    fn find_matching<'a>(&self, entities: &'a BTreeMap<EntityId, Entity>, name: &str) -> Option<EntityId> {
+    fn find_matching<'a>(
+        &self,
+        entities: &'a BTreeMap<EntityId, Entity>,
+        name: &str,
+    ) -> Option<EntityId> {
         match self {
             Self::Single(id) => entities.get(id).filter(|e| e.name == name).map(|_| *id),
             Self::Multi(v) => v
@@ -871,7 +913,9 @@ impl WorldAccel {
         if invalidate_matrices {
             self.world_matrices.remove(&root);
         }
-        let Some(children) = self.children_of.get(&root) else { return; };
+        let Some(children) = self.children_of.get(&root) else {
+            return;
+        };
         let stack = &mut self.subtree_stack;
         stack.extend(children.iter().copied());
         while let Some(child) = stack.pop() {
@@ -918,7 +962,9 @@ impl WorldAccel {
 
             // 2. Check if tags changed
             let tags_changed = match self.indexed_tags_of.get(&id) {
-                Some(old_t) => old_t.len() != ent.tags.len() || old_t.iter().any(|t| !ent.tags.contains(t)),
+                Some(old_t) => {
+                    old_t.len() != ent.tags.len() || old_t.iter().any(|t| !ent.tags.contains(t))
+                }
                 None => !ent.tags.is_empty(),
             };
             if tags_changed {
@@ -1139,8 +1185,13 @@ impl World {
     }
 
     /// Looks up a live entity by its stable `PersistentId`.
-    pub fn find_by_persistent_id(&self, pid: crate::persistence_id::PersistentId) -> Option<&Entity> {
-        self.entities.values().find(|e| e.persistent_id == Some(pid))
+    pub fn find_by_persistent_id(
+        &self,
+        pid: crate::persistence_id::PersistentId,
+    ) -> Option<&Entity> {
+        self.entities
+            .values()
+            .find(|e| e.persistent_id == Some(pid))
     }
 
     /// Explicitly marks acceleration indexes and render caches stale after direct `world.entities` map manipulation.
@@ -1151,7 +1202,8 @@ impl World {
 
     /// Flushes any registered serializable typed ECS columns back into `Entity.components` JSON bags.
     pub fn sync_typed_components_to_json(&mut self) {
-        self.typed_components.sync_all_to_json_bags(&mut self.entities);
+        self.typed_components
+            .sync_all_to_json_bags(&mut self.entities);
     }
 
     pub fn spawn(&mut self, entity: Entity) -> EntityId {
@@ -1224,7 +1276,9 @@ impl World {
     /// Splits borrow between `entities` and `typed_components` so native dense ECS components
     /// can be hydrated/mutated alongside entity transforms in a single pass with zero serde copies!
     #[inline]
-    pub fn split_entities_and_typed(&mut self) -> (&mut BTreeMap<EntityId, Entity>, &mut TypedComponentRegistry) {
+    pub fn split_entities_and_typed(
+        &mut self,
+    ) -> (&mut BTreeMap<EntityId, Entity>, &mut TypedComponentRegistry) {
         // Any entity transform might be updated by caller; mark matrix cache & render journal dirty while preserving typed columns
         self.accel.get_mut().world_matrices.clear();
         self.render_journal.get_mut().mark_full_rebuild();
@@ -1302,7 +1356,10 @@ impl World {
     fn ensure_accel_synced(&self) {
         {
             let accel = self.accel.read();
-            if accel.built && accel.indexed_len == self.entities.len() && accel.dirty_entities.is_empty() {
+            if accel.built
+                && accel.indexed_len == self.entities.len()
+                && accel.dirty_entities.is_empty()
+            {
                 return;
             }
         }
@@ -1355,7 +1412,12 @@ impl World {
     /// Direct children in the hierarchy, including inactive entities.
     pub fn child_ids(&self, parent: EntityId) -> Vec<EntityId> {
         self.ensure_accel_synced();
-        self.accel.read().children_of.get(&parent).cloned().unwrap_or_default()
+        self.accel
+            .read()
+            .children_of
+            .get(&parent)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Evaluates hierarchical world matrix with subtree-dirty memoization:
@@ -1417,7 +1479,11 @@ impl World {
 
         let mut accel = self.accel.write();
         let mut mat = base_mat;
-        for &cid in deep_chain.iter().rev().chain(chain[..chain_len].iter().rev()) {
+        for &cid in deep_chain
+            .iter()
+            .rev()
+            .chain(chain[..chain_len].iter().rev())
+        {
             if let Some(e) = self.entities.get(&cid) {
                 mat = mat * e.transform.matrix();
                 if accel.built {
@@ -1467,7 +1533,10 @@ mod serialization_tests {
         assert!(json.get("instance_id").is_none());
         let first: World = serde_json::from_value(json.clone()).unwrap();
         let second: World = serde_json::from_value(json).unwrap();
-        assert_eq!(first.effective_scene_revision(), second.effective_scene_revision());
+        assert_eq!(
+            first.effective_scene_revision(),
+            second.effective_scene_revision()
+        );
         assert_ne!(first.instance_id(), second.instance_id());
         assert_ne!(first.instance_id(), first.clone().instance_id());
     }
@@ -1553,7 +1622,8 @@ mod serialization_tests {
     #[test]
     fn missing_parent_can_be_restored_and_deep_hierarchies_are_not_truncated() {
         let mut world = World::new("DeepHierarchy");
-        let root = world.spawn(Entity::new("Root").with_transform(Transform::from_xyz(1.0, 0.0, 0.0)));
+        let root =
+            world.spawn(Entity::new("Root").with_transform(Transform::from_xyz(1.0, 0.0, 0.0)));
         let mut tail = root;
         for _ in 0..48 {
             let mut entry = Entity::new("Link").with_transform(Transform::from_xyz(1.0, 0.0, 0.0));
@@ -1659,7 +1729,8 @@ impl UndoHistory {
     /// its own revision so redo can distinguish it from the edited entity.
     pub fn push_entity_edit(&mut self, world: &World, before: Entity, before_revision: u64) {
         let mut snap = CowWorldSnapshot::capture(world, self.undo_stack.last());
-        snap.entities.insert(before.id, (before_revision, Arc::new(before)));
+        snap.entities
+            .insert(before.id, (before_revision, Arc::new(before)));
         self.push(snap);
     }
 
@@ -1753,9 +1824,13 @@ mod world_accel_tests {
         let h_alpha = fnv1a_hash_str("AlphaEntity");
         {
             let mut accel = w.accel.write();
-            accel.by_name_hash.insert(h_alpha, IdBucket::Multi(vec![b, a]));
+            accel
+                .by_name_hash
+                .insert(h_alpha, IdBucket::Multi(vec![b, a]));
         }
-        let found = w.find_by_name("AlphaEntity").expect("must find AlphaEntity despite collision");
+        let found = w
+            .find_by_name("AlphaEntity")
+            .expect("must find AlphaEntity despite collision");
         assert_eq!(found.id, a);
         assert_eq!(found.name, "AlphaEntity");
     }
@@ -1763,8 +1838,10 @@ mod world_accel_tests {
     #[test]
     fn render_change_journal_propagates_parent_transform_to_descendants() {
         let mut w = World::new("JournalHierarchy");
-        let parent = w.spawn(Entity::new("ParentRoot").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
-        let mut child_ent = Entity::new("ChildNode").with_transform(Transform::from_xyz(1.0, 0.0, 0.0));
+        let parent =
+            w.spawn(Entity::new("ParentRoot").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
+        let mut child_ent =
+            Entity::new("ChildNode").with_transform(Transform::from_xyz(1.0, 0.0, 0.0));
         child_ent.parent = Some(parent);
         let child = w.spawn(child_ent);
         w.prepare_indexes();
@@ -1775,6 +1852,9 @@ mod world_accel_tests {
         assert!(!full);
         assert!(removed.is_empty());
         assert!(dirty.contains(&parent), "parent must be marked dirty");
-        assert!(dirty.contains(&child), "descendant must be marked dirty when parent moves");
+        assert!(
+            dirty.contains(&child),
+            "descendant must be marked dirty when parent moves"
+        );
     }
 }

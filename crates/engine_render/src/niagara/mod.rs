@@ -17,9 +17,9 @@ pub mod sim;
 pub mod skill_pack;
 pub mod soa_sim;
 pub mod stylized_presets;
-pub mod vfx_studio;
 #[cfg(test)]
 mod tests_vfx;
+pub mod vfx_studio;
 
 pub use ai_authoring::{
     generate_vfx_from_prompt, optimize_vfx_gpu_cost, GeneratedVfxBundle, VfxOptimizationReport,
@@ -97,7 +97,15 @@ mod tests {
                     intensity: 1.0,
                 })
                 .unwrap();
-            assert_eq!(mapping_ctrl.instances.iter().find(|instance| instance.id == id).unwrap().system_name, expected_system);
+            assert_eq!(
+                mapping_ctrl
+                    .instances
+                    .iter()
+                    .find(|instance| instance.id == id)
+                    .unwrap()
+                    .system_name,
+                expected_system
+            );
         }
 
         // 2. Live Blueprint `Set Variable` update
@@ -111,7 +119,10 @@ mod tests {
                 saw_exported_collision = true;
             }
         }
-        assert!(saw_exported_collision, "GroundCollisionBounce should export particle events to Blueprints");
+        assert!(
+            saw_exported_collision,
+            "GroundCollisionBounce should export particle events to Blueprints"
+        );
 
         // 4. Finished non-looping instance automatically returns to Object Pool and is reused!
         assert_eq!(ctrl.active_instance_count(), 0);
@@ -120,7 +131,10 @@ mod tests {
         let id2 = ctrl
             .spawn_system_at_location("NS_Impact_BloodBurst", Vec3::ZERO, 1.0, "Reused", None)
             .expect("Should reuse pooled slot");
-        assert_eq!(id1, id2, "Pooled NiagaraComponentInstance should be reused without reallocating");
+        assert_eq!(
+            id1, id2,
+            "Pooled NiagaraComponentInstance should be reused without reallocating"
+        );
     }
 
     #[test]
@@ -135,8 +149,14 @@ mod tests {
                 assert!(table.lookup(surface).is_none());
                 continue;
             }
-            let entry = table.lookup(surface).unwrap_or_else(|| panic!("missing VFX row for {surface:?}"));
-            assert!(library.contains(&entry.system_name), "{} for {surface:?} is missing", entry.system_name);
+            let entry = table
+                .lookup(surface)
+                .unwrap_or_else(|| panic!("missing VFX row for {surface:?}"));
+            assert!(
+                library.contains(&entry.system_name),
+                "{} for {surface:?} is missing",
+                entry.system_name
+            );
         }
     }
 }

@@ -9,7 +9,8 @@
 
 use anyhow::Result;
 use engine_gameplay::advanced_combat::{
-    CharacterHurtbox, ComboGraphAsset, ComboInputKind, CombatController, evaluate_swept_capsule_hits,
+    evaluate_swept_capsule_hits, CharacterHurtbox, CombatController, ComboGraphAsset,
+    ComboInputKind,
 };
 use engine_gameplay::foundation::{
     GameplayTagContainer, GameplayTagRegistry, Modifier, ModifierOp, ModifierStackPolicy,
@@ -24,7 +25,7 @@ use engine_gameplay::interaction::{
     InteractionQueryContext, InteractionSystem,
 };
 use engine_gameplay::items_inventory::{
-    EquipmentComponent, InventoryContainer, InventoryPolicy, ItemDefinition, transfer_item_atomic,
+    transfer_item_atomic, EquipmentComponent, InventoryContainer, InventoryPolicy, ItemDefinition,
 };
 use glam::Vec3;
 use serde_json::json;
@@ -183,14 +184,12 @@ pub fn run_gameplay_benchmarks(out_path: Option<&Path>) -> Result<()> {
             asc
         })
         .collect();
-    let mut controllers: Vec<CombatController> =
-        (0..1000).map(|i| CombatController::new(i as u64 + 1)).collect();
+    let mut controllers: Vec<CombatController> = (0..1000)
+        .map(|i| CombatController::new(i as u64 + 1))
+        .collect();
     let defender_hurtboxes: Vec<[CharacterHurtbox; 3]> = (0..500)
         .map(|i| {
-            CharacterHurtbox::humanoid_set(
-                (501 + i) as u64,
-                Vec3::new((i as f32) * 2.0, 0.0, 1.0),
-            )
+            CharacterHurtbox::humanoid_set((501 + i) as u64, Vec3::new((i as f32) * 2.0, 0.0, 1.0))
         })
         .collect();
 
@@ -238,8 +237,12 @@ pub fn run_gameplay_benchmarks(out_path: Option<&Path>) -> Result<()> {
     for i in 0..10_000u64 {
         let gx = (i % 100) as f32 * 4.0;
         let gz = (i / 100) as f32 * 4.0;
-        let mut comp =
-            InteractableComponent::new(10_000 + i, format!("Interactable_{i}"), Vec3::new(gx, 0.0, gz), 3.0);
+        let mut comp = InteractableComponent::new(
+            10_000 + i,
+            format!("Interactable_{i}"),
+            Vec3::new(gx, 0.0, gz),
+            3.0,
+        );
         comp.actions.push(InteractionDefinition {
             action_id: "use".into(),
             display_label: "Use".into(),

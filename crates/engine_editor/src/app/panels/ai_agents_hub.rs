@@ -80,9 +80,21 @@ impl EditorApp {
                 "● LIVE AI Bridge: http://127.0.0.1:7777",
             );
             ui.separator();
-            ui.selectable_value(&mut self.ai_hub_state.tab, AiHubSubTab::McpPlayground, "🛠 MCP Playground");
-            ui.selectable_value(&mut self.ai_hub_state.tab, AiHubSubTab::HooksInspector, "🪝 Hooks Inspector");
-            ui.selectable_value(&mut self.ai_hub_state.tab, AiHubSubTab::CliConfigs, "⌨ Live CLI & Configs");
+            ui.selectable_value(
+                &mut self.ai_hub_state.tab,
+                AiHubSubTab::McpPlayground,
+                "🛠 MCP Playground",
+            );
+            ui.selectable_value(
+                &mut self.ai_hub_state.tab,
+                AiHubSubTab::HooksInspector,
+                "🪝 Hooks Inspector",
+            );
+            ui.selectable_value(
+                &mut self.ai_hub_state.tab,
+                AiHubSubTab::CliConfigs,
+                "⌨ Live CLI & Configs",
+            );
             ui.selectable_value(
                 &mut self.ai_hub_state.tab,
                 AiHubSubTab::ActivityFeed,
@@ -107,7 +119,11 @@ impl EditorApp {
                 arr.iter()
                     .filter_map(|t| {
                         let n = t.get("name")?.as_str()?.to_string();
-                        let d = t.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        let d = t
+                            .get("description")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         Some((n, d))
                     })
                     .collect()
@@ -117,13 +133,16 @@ impl EditorApp {
         let fq = self.ai_hub_state.tool_search.trim().to_lowercase();
         let filtered: Vec<&(String, String)> = all_tools
             .iter()
-            .filter(|(n, d)| fq.is_empty() || n.to_lowercase().contains(&fq) || d.to_lowercase().contains(&fq))
+            .filter(|(n, d)| {
+                fq.is_empty() || n.to_lowercase().contains(&fq) || d.to_lowercase().contains(&fq)
+            })
             .collect();
 
         ui.horizontal_wrapped(|ui| {
             ui.add_sized(
                 [135.0, 20.0],
-                egui::TextEdit::singleline(&mut self.ai_hub_state.tool_search).hint_text("🔍 Filter tools..."),
+                egui::TextEdit::singleline(&mut self.ai_hub_state.tool_search)
+                    .hint_text("🔍 Filter tools..."),
             );
             egui::ComboBox::from_id_salt("ai_hub_mcp_tool")
                 .selected_text(&self.ai_hub_state.selected_tool)
@@ -149,13 +168,16 @@ impl EditorApp {
                 .add(egui::Button::new("▶ Execute MCP Tool").fill(theme::UE5_PLAY_GREEN))
                 .clicked()
             {
-                let parsed: Value =
-                    serde_json::from_str(&self.ai_hub_state.tool_args_json).unwrap_or_else(|_| json!({}));
+                let parsed: Value = serde_json::from_str(&self.ai_hub_state.tool_args_json)
+                    .unwrap_or_else(|_| json!({}));
                 match mcp.call_tool(&self.ai_hub_state.selected_tool, &parsed) {
                     Ok(res) => {
                         self.ai_hub_state.last_tool_result =
                             serde_json::to_string_pretty(&res).unwrap_or_else(|_| res.to_string());
-                        self.show_toast(format!("✓ MCP '{}' executed", self.ai_hub_state.selected_tool));
+                        self.show_toast(format!(
+                            "✓ MCP '{}' executed",
+                            self.ai_hub_state.selected_tool
+                        ));
                     }
                     Err(e) => {
                         self.ai_hub_state.last_tool_result = format!("ERROR: {}", e);
@@ -163,7 +185,8 @@ impl EditorApp {
                 }
             }
             if ui.small_button("Copy JSON").clicked() {
-                ui.ctx().copy_text(self.ai_hub_state.last_tool_result.clone());
+                ui.ctx()
+                    .copy_text(self.ai_hub_state.last_tool_result.clone());
                 self.show_toast("✓ Output JSON copiato!");
             }
             ui.small(format!("({}/{} tools)", filtered.len(), all_tools.len()));
@@ -190,7 +213,9 @@ impl EditorApp {
                                 .pointer("/contents/0/text")
                                 .and_then(|v| v.as_str())
                                 .map(|s| s.to_string())
-                                .unwrap_or_else(|| serde_json::to_string_pretty(&res).unwrap_or_default());
+                                .unwrap_or_else(|| {
+                                    serde_json::to_string_pretty(&res).unwrap_or_default()
+                                });
                         }
                         Err(e) => self.ai_hub_state.last_tool_result = format!("ERROR: {}", e),
                     }
@@ -198,13 +223,18 @@ impl EditorApp {
             }
         });
 
-        if let Some((_, desc)) = all_tools.iter().find(|(n, _)| n == &self.ai_hub_state.selected_tool) {
+        if let Some((_, desc)) = all_tools
+            .iter()
+            .find(|(n, _)| n == &self.ai_hub_state.selected_tool)
+        {
             ui.small(RichText::new(desc).color(Color32::from_rgb(168, 182, 202)));
         }
         ui.separator();
-        egui::ScrollArea::vertical().id_salt("ai_hub_mcp_out").show(ui, |ui| {
-            ui.monospace(&self.ai_hub_state.last_tool_result);
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("ai_hub_mcp_out")
+            .show(ui, |ui| {
+                ui.monospace(&self.ai_hub_state.last_tool_result);
+            });
     }
 
     fn draw_ai_hub_hooks_inspector(&mut self, ui: &mut egui::Ui) {
@@ -223,25 +253,35 @@ impl EditorApp {
                 .add(egui::Button::new("⚡ Fire Hook").fill(theme::UE5_ACCENT))
                 .clicked()
             {
-                let payload: Value =
-                    serde_json::from_str(&self.ai_hub_state.hook_payload_json).unwrap_or_else(|_| json!({}));
+                let payload: Value = serde_json::from_str(&self.ai_hub_state.hook_payload_json)
+                    .unwrap_or_else(|_| json!({}));
                 self.ctx
                     .hooks
                     .do_action(&self.ai_hub_state.hook_name_input, "ai_hub", &payload);
                 self.blueprints
                     .write()
                     .dispatch_hook(&self.ai_hub_state.hook_name_input, &self.ctx);
-                self.ai_hub_state.last_hook_status = format!("✓ Fired '{}'", self.ai_hub_state.hook_name_input);
-                self.show_toast(format!("⚡ Fired Hook '{}'", self.ai_hub_state.hook_name_input));
+                self.ai_hub_state.last_hook_status =
+                    format!("✓ Fired '{}'", self.ai_hub_state.hook_name_input);
+                self.show_toast(format!(
+                    "⚡ Fired Hook '{}'",
+                    self.ai_hub_state.hook_name_input
+                ));
             }
             if !self.ai_hub_state.last_hook_status.is_empty() {
-                ui.colored_label(Color32::from_rgb(122, 224, 156), &self.ai_hub_state.last_hook_status);
+                ui.colored_label(
+                    Color32::from_rgb(122, 224, 156),
+                    &self.ai_hub_state.last_hook_status,
+                );
             }
         });
         ui.horizontal_wrapped(|ui| {
             ui.small(RichText::new("Quick Presets:").color(theme::UE5_TEXT_MUTED));
             for (h, pl) in [
-                ("horror.pickup_item", "{\"level\":\"Mansion\",\"item\":\"SwordKey\"}"),
+                (
+                    "horror.pickup_item",
+                    "{\"level\":\"Mansion\",\"item\":\"SwordKey\"}",
+                ),
                 ("ui.remake_use", "{\"slot\":0,\"source\":\"hub\"}"),
                 ("physics.impact", "{\"impulse\":12.5,\"surface\":\"stone\"}"),
             ] {
@@ -253,21 +293,27 @@ impl EditorApp {
             ui.separator();
             ui.add_sized(
                 [140.0, 18.0],
-                egui::TextEdit::singleline(&mut self.ai_hub_state.hook_filter).hint_text("🔍 Filter feed..."),
+                egui::TextEdit::singleline(&mut self.ai_hub_state.hook_filter)
+                    .hint_text("🔍 Filter feed..."),
             );
         });
         ui.separator();
         let recent = self.ctx.hooks.recent_hooks();
         let hf = self.ai_hub_state.hook_filter.trim().to_lowercase();
         ui.small(format!("Recent Hook Executions ({}):", recent.len()));
-        egui::ScrollArea::vertical().id_salt("ai_hub_hooks_list").show(ui, |ui| {
-            for (h, src) in recent.iter().rev().take(40) {
-                if !hf.is_empty() && !h.to_lowercase().contains(&hf) && !src.to_lowercase().contains(&hf) {
-                    continue;
+        egui::ScrollArea::vertical()
+            .id_salt("ai_hub_hooks_list")
+            .show(ui, |ui| {
+                for (h, src) in recent.iter().rev().take(40) {
+                    if !hf.is_empty()
+                        && !h.to_lowercase().contains(&hf)
+                        && !src.to_lowercase().contains(&hf)
+                    {
+                        continue;
+                    }
+                    ui.monospace(format!("  ⚡ {:<34}  (source: {})", h, src));
                 }
-                ui.monospace(format!("  ⚡ {:<34}  (source: {})", h, src));
-            }
-        });
+            });
     }
 
     fn draw_ai_hub_cli_configs(&mut self, ui: &mut egui::Ui, mcp: &engine_ai::McpServer) {
@@ -329,9 +375,12 @@ impl EditorApp {
                 self.ai_hub_state.cli_output.push_str(&format!("$ {}\n{}\n", line, out));
             }
         });
-        egui::ScrollArea::vertical().id_salt("ai_hub_cli_ref").stick_to_bottom(true).show(ui, |ui| {
-            ui.monospace(&self.ai_hub_state.cli_output);
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("ai_hub_cli_ref")
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                ui.monospace(&self.ai_hub_state.cli_output);
+            });
     }
 
     fn draw_ai_hub_activity_feed(&mut self, ui: &mut egui::Ui) {
@@ -346,7 +395,10 @@ impl EditorApp {
             ui.horizontal_wrapped(|ui| {
                 ui.small("Connected Agents:");
                 for (id, role) in &agents {
-                    ui.colored_label(Color32::from_rgb(92, 224, 152), format!("● {} ({})", id, role));
+                    ui.colored_label(
+                        Color32::from_rgb(92, 224, 152),
+                        format!("● {} ({})", id, role),
+                    );
                 }
             });
             ui.separator();

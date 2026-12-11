@@ -207,7 +207,11 @@ impl LightProbeFramework {
             }
         }
         if total_w > 1e-4 {
-            Some((acc_irr / total_w, (acc_refl / total_w).normalize_or_zero(), total_w.clamp(0.0, 1.0)))
+            Some((
+                acc_irr / total_w,
+                (acc_refl / total_w).normalize_or_zero(),
+                total_w.clamp(0.0, 1.0),
+            ))
         } else {
             None
         }
@@ -224,7 +228,8 @@ mod tests {
         fw.max_probe_updates_per_frame = 1;
         let mut p1 = ReflectionProbe::box_probe(1, "RoomA", Vec3::ZERO, Vec3::splat(5.0));
         p1.priority = 0;
-        let mut p2 = ReflectionProbe::box_probe(2, "Alcove", Vec3::new(1.0, 0.0, 0.0), Vec3::splat(2.0));
+        let mut p2 =
+            ReflectionProbe::box_probe(2, "Alcove", Vec3::new(1.0, 0.0, 0.0), Vec3::splat(2.0));
         p2.priority = 5;
         fw.add_reflection_probe(p1);
         fw.add_reflection_probe(p2);
@@ -238,8 +243,12 @@ mod tests {
         assert_eq!(fw.stats.dirty_probes, 0);
 
         // Parallax correction shifts reflection vector toward box wall intersection
-        let corr = fw.reflection_probes[0].parallax_correct_reflection(Vec3::new(3.0, 0.0, 0.0), Vec3::Z);
-        assert!(corr.x > 0.3 && corr.z > 0.3, "Box parallax must bend reflection toward +X/+Z wall: {corr:?}");
+        let corr =
+            fw.reflection_probes[0].parallax_correct_reflection(Vec3::new(3.0, 0.0, 0.0), Vec3::Z);
+        assert!(
+            corr.x > 0.3 && corr.z > 0.3,
+            "Box parallax must bend reflection toward +X/+Z wall: {corr:?}"
+        );
 
         // Higher priority probe dominates inside alcove
         let sampled = fw.sample_at(Vec3::new(1.0, 0.0, 0.0), Vec3::Y, Vec3::Z);

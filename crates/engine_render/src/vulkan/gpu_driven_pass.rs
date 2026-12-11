@@ -148,7 +148,11 @@ pub fn cpu_frustum_visible_count_objects(
         if (obj.flags & 1) == 0 {
             continue;
         }
-        let c = [obj.bound_sphere[0], obj.bound_sphere[1], obj.bound_sphere[2]];
+        let c = [
+            obj.bound_sphere[0],
+            obj.bound_sphere[1],
+            obj.bound_sphere[2],
+        ];
         let r = obj.bound_sphere[3];
         for pl in &frustum_planes {
             let dist = pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] + pl[3] + r;
@@ -229,7 +233,8 @@ impl GpuDrivenVulkanPass {
             "cs_cull_compact",
             naga::ShaderStage::Compute,
         )?;
-        let sm = device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spv), None)?;
+        let sm =
+            device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&spv), None)?;
 
         let compute_bindings = [
             vk::DescriptorSetLayoutBinding::default()
@@ -312,7 +317,9 @@ impl GpuDrivenVulkanPass {
                     .layout(pipeline_layout)],
                 None,
             )
-            .map_err(|(_, e)| anyhow::anyhow!("Failed to create GPU cull compute pipeline: {:?}", e))?[0];
+            .map_err(|(_, e)| {
+                anyhow::anyhow!("Failed to create GPU cull compute pipeline: {:?}", e)
+            })?[0];
         device.destroy_shader_module(sm, None);
 
         let instance_capacity = INITIAL_GPU_INSTANCES;
@@ -324,7 +331,11 @@ impl GpuDrivenVulkanPass {
             16,
             vk::BufferUsageFlags::STORAGE_BUFFER,
         )?;
-        upload_to_buffer(device, &default_hiz_vis_ssbo, bytemuck::cast_slice(&[1u32; 4]))?;
+        upload_to_buffer(
+            device,
+            &default_hiz_vis_ssbo,
+            bytemuck::cast_slice(&[1u32; 4]),
+        )?;
         let mut slots = Vec::with_capacity(MAX_FRAMES_IN_FLIGHT);
         for _ in 0..MAX_FRAMES_IN_FLIGHT {
             let compute_desc_set = device.allocate_descriptor_sets(
@@ -422,23 +433,70 @@ impl GpuDrivenVulkanPass {
         })
     }
 
-    unsafe fn write_slot_descriptors(device: &ash::Device, slot: &FrameGpuDrivenSlot, hiz_vis_buf: vk::Buffer) {
-        let b0 = [vk::DescriptorBufferInfo::default().buffer(slot.cull_ubo.buffer).offset(0).range(slot.cull_ubo.size)];
-        let b1 = [vk::DescriptorBufferInfo::default().buffer(slot.object_ssbo.buffer).offset(0).range(slot.object_ssbo.size)];
-        let b2 = [vk::DescriptorBufferInfo::default().buffer(slot.indirect_cmd_ssbo.buffer).offset(0).range(slot.indirect_cmd_ssbo.size)];
-        let b3 = [vk::DescriptorBufferInfo::default().buffer(slot.visible_indices_ssbo.buffer).offset(0).range(slot.visible_indices_ssbo.size)];
-        let b4 = [vk::DescriptorBufferInfo::default().buffer(hiz_vis_buf).offset(0).range(vk::WHOLE_SIZE)];
+    unsafe fn write_slot_descriptors(
+        device: &ash::Device,
+        slot: &FrameGpuDrivenSlot,
+        hiz_vis_buf: vk::Buffer,
+    ) {
+        let b0 = [vk::DescriptorBufferInfo::default()
+            .buffer(slot.cull_ubo.buffer)
+            .offset(0)
+            .range(slot.cull_ubo.size)];
+        let b1 = [vk::DescriptorBufferInfo::default()
+            .buffer(slot.object_ssbo.buffer)
+            .offset(0)
+            .range(slot.object_ssbo.size)];
+        let b2 = [vk::DescriptorBufferInfo::default()
+            .buffer(slot.indirect_cmd_ssbo.buffer)
+            .offset(0)
+            .range(slot.indirect_cmd_ssbo.size)];
+        let b3 = [vk::DescriptorBufferInfo::default()
+            .buffer(slot.visible_indices_ssbo.buffer)
+            .offset(0)
+            .range(slot.visible_indices_ssbo.size)];
+        let b4 = [vk::DescriptorBufferInfo::default()
+            .buffer(hiz_vis_buf)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
         device.update_descriptor_sets(
             &[
                 // Compute Set 0
-                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&b0),
-                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
-                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b2),
-                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
-                vk::WriteDescriptorSet::default().dst_set(slot.compute_desc_set).dst_binding(4).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b4),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.compute_desc_set)
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                    .buffer_info(&b0),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.compute_desc_set)
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b1),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.compute_desc_set)
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b2),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.compute_desc_set)
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b3),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.compute_desc_set)
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b4),
                 // Graphics Set 1
-                vk::WriteDescriptorSet::default().dst_set(slot.graphics_desc_set).dst_binding(0).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b1),
-                vk::WriteDescriptorSet::default().dst_set(slot.graphics_desc_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&b3),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.graphics_desc_set)
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b1),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(slot.graphics_desc_set)
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&b3),
             ],
             &[],
         );
@@ -468,41 +526,61 @@ impl GpuDrivenVulkanPass {
         }
         let _ = device.device_wait_idle();
         let new_inst_cap = if grow_inst {
-            needed_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES)
+            needed_instances
+                .next_power_of_two()
+                .max(INITIAL_GPU_INSTANCES)
         } else {
             self.instance_capacity
         };
         let new_cmd_cap = if grow_cmds {
-            needed_cmds.next_power_of_two().max(INITIAL_INDIRECT_COMMANDS)
+            needed_cmds
+                .next_power_of_two()
+                .max(INITIAL_INDIRECT_COMMANDS)
         } else {
             self.indirect_cmd_capacity
         };
 
         let new_vis_cap = if grow_vis {
-            needed_visible_indices.next_power_of_two().max(INITIAL_GPU_INSTANCES)
+            needed_visible_indices
+                .next_power_of_two()
+                .max(INITIAL_GPU_INSTANCES)
         } else {
             self.visible_index_capacity
         };
         for slot in &mut self.slots {
             if grow_inst {
                 let replacement = create_buffer(
-                    instance, physical_device, device,
+                    instance,
+                    physical_device,
+                    device,
                     (new_inst_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                destroy_buffer(device, std::mem::replace(&mut slot.object_ssbo, replacement));
+                destroy_buffer(
+                    device,
+                    std::mem::replace(&mut slot.object_ssbo, replacement),
+                );
                 slot.synced_scene_version = 0;
             }
             if grow_vis {
                 let replacement = create_buffer(
-                    instance, physical_device, device,
+                    instance,
+                    physical_device,
+                    device,
                     (new_vis_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                destroy_buffer(device, std::mem::replace(&mut slot.visible_indices_ssbo, replacement));
+                destroy_buffer(
+                    device,
+                    std::mem::replace(&mut slot.visible_indices_ssbo, replacement),
+                );
             }
             if grow_cmds {
-                let old_cmd = GpuBuffer { buffer: slot.indirect_cmd_ssbo.buffer, memory: slot.indirect_cmd_ssbo.memory, size: slot.indirect_cmd_ssbo.size };
+                let old_cmd = GpuBuffer {
+                    buffer: slot.indirect_cmd_ssbo.buffer,
+                    memory: slot.indirect_cmd_ssbo.memory,
+                    size: slot.indirect_cmd_ssbo.size,
+                };
                 slot.indirect_cmd_ssbo = create_buffer(
                     instance,
                     physical_device,
@@ -514,7 +592,11 @@ impl GpuDrivenVulkanPass {
                 )?;
                 destroy_buffer(device, old_cmd);
             }
-            let def_buf = self.default_hiz_vis_ssbo.as_ref().map(|b| b.buffer).unwrap_or(vk::Buffer::null());
+            let def_buf = self
+                .default_hiz_vis_ssbo
+                .as_ref()
+                .map(|b| b.buffer)
+                .unwrap_or(vk::Buffer::null());
             Self::write_slot_descriptors(device, slot, def_buf);
         }
         self.instance_capacity = new_inst_cap;
@@ -526,7 +608,11 @@ impl GpuDrivenVulkanPass {
 
     /// Reads back the GPU-computed visible instance sum from the completed `frame_slot` AFTER its fence has signaled!
     /// Compares against `slot.last_cpu_visible_instances` of that EXACT same frame for exact culling parity (Mandato 11D §2 & §9).
-    pub unsafe fn readback_completed_slot(&mut self, device: &ash::Device, frame_slot: usize) -> u32 {
+    pub unsafe fn readback_completed_slot(
+        &mut self,
+        device: &ash::Device,
+        frame_slot: usize,
+    ) -> u32 {
         let idx = frame_slot % self.slots.len();
         let slot = &self.slots[idx];
         if slot.last_cmd_count == 0 {
@@ -534,7 +620,12 @@ impl GpuDrivenVulkanPass {
         }
         let n = (slot.last_cmd_count as usize).min(self.indirect_cmd_capacity);
         let byte_len = (n * std::mem::size_of::<GpuLodDraw>()) as vk::DeviceSize;
-        if let Ok(ptr) = device.map_memory(slot.indirect_cmd_ssbo.memory, 0, byte_len, vk::MemoryMapFlags::empty()) {
+        if let Ok(ptr) = device.map_memory(
+            slot.indirect_cmd_ssbo.memory,
+            0,
+            byte_len,
+            vk::MemoryMapFlags::empty(),
+        ) {
             let slice = std::slice::from_raw_parts(ptr as *const GpuLodDraw, n);
             let mut sum = 0;
             let mut triangles = 0;
@@ -555,7 +646,8 @@ impl GpuDrivenVulkanPass {
             device.unmap_memory(slot.indirect_cmd_ssbo.memory);
             self.last_gpu_visible_instances = sum;
             self.last_cpu_visible_instances = slot.last_cpu_visible_instances;
-            self.last_culling_parity_delta = (sum as i64 - slot.last_cpu_visible_instances as i64).unsigned_abs() as u32;
+            self.last_culling_parity_delta =
+                (sum as i64 - slot.last_cpu_visible_instances as i64).unsigned_abs() as u32;
             sum
         } else {
             self.last_gpu_visible_instances
@@ -584,28 +676,46 @@ impl GpuDrivenVulkanPass {
             return Ok(());
         }
         self.underutilized_frames = 0;
-        let obj_cap = active_instances.next_power_of_two().max(INITIAL_GPU_INSTANCES);
-        let vis_cap = active_visible_indices.next_power_of_two().max(INITIAL_GPU_INSTANCES);
+        let obj_cap = active_instances
+            .next_power_of_two()
+            .max(INITIAL_GPU_INSTANCES);
+        let vis_cap = active_visible_indices
+            .next_power_of_two()
+            .max(INITIAL_GPU_INSTANCES);
         device.device_wait_idle()?;
         for slot in &mut self.slots {
             if shrink_obj {
                 let replacement = create_buffer(
-                    instance, physical_device, device,
+                    instance,
+                    physical_device,
+                    device,
                     (obj_cap * std::mem::size_of::<GpuObjectData>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                destroy_buffer(device, std::mem::replace(&mut slot.object_ssbo, replacement));
+                destroy_buffer(
+                    device,
+                    std::mem::replace(&mut slot.object_ssbo, replacement),
+                );
                 slot.synced_scene_version = 0;
             }
             if shrink_vis {
                 let replacement = create_buffer(
-                    instance, physical_device, device,
+                    instance,
+                    physical_device,
+                    device,
                     (vis_cap * std::mem::size_of::<u32>()) as vk::DeviceSize,
                     vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
-                destroy_buffer(device, std::mem::replace(&mut slot.visible_indices_ssbo, replacement));
+                destroy_buffer(
+                    device,
+                    std::mem::replace(&mut slot.visible_indices_ssbo, replacement),
+                );
             }
-            let def_buf = self.default_hiz_vis_ssbo.as_ref().map(|b| b.buffer).unwrap_or(vk::Buffer::null());
+            let def_buf = self
+                .default_hiz_vis_ssbo
+                .as_ref()
+                .map(|b| b.buffer)
+                .unwrap_or(vk::Buffer::null());
             Self::write_slot_descriptors(device, slot, def_buf);
         }
         if shrink_obj {
@@ -644,8 +754,21 @@ impl GpuDrivenVulkanPass {
             self.last_frame_upload_bytes = 0;
             return Ok(());
         }
-        self.ensure_capacity(instance, physical_device, device, objects.len(), indirect_templates.len(), visible_index_slots)?;
-        let _ = self.maybe_shrink_capacity(instance, physical_device, device, objects.len(), visible_index_slots);
+        self.ensure_capacity(
+            instance,
+            physical_device,
+            device,
+            objects.len(),
+            indirect_templates.len(),
+            visible_index_slots,
+        )?;
+        let _ = self.maybe_shrink_capacity(
+            instance,
+            physical_device,
+            device,
+            objects.len(),
+            visible_index_slots,
+        );
         let inst_count = objects.len();
         let cmd_count = indirect_templates.len();
         let cpu_vis = cpu_frustum_visible_count_objects(frustum_planes, objects);
@@ -670,7 +793,10 @@ impl GpuDrivenVulkanPass {
         }
 
         let slot = &mut self.slots[slot_idx];
-        if scene_version != 0 && scene_version == slot.synced_scene_version && slot.pending_dirty_slots.is_empty() {
+        if scene_version != 0
+            && scene_version == slot.synced_scene_version
+            && slot.pending_dirty_slots.is_empty()
+        {
             // Static scene hit: 0 bytes uploaded for object SSBO!
             self.ssbo_uploads_skipped_static += 1;
         } else if scene_version != 0
@@ -681,8 +807,14 @@ impl GpuDrivenVulkanPass {
             // Partial SSBO upload: map once and write ONLY the accumulated dirty GpuObjectData slots for this FIF slot!
             let elem_size = std::mem::size_of::<GpuObjectData>();
             let total_map = (objects.len() * elem_size) as vk::DeviceSize;
-            if let Ok(ptr) = device.map_memory(slot.object_ssbo.memory, 0, total_map, vk::MemoryMapFlags::empty()) {
-                let dst_slice = std::slice::from_raw_parts_mut(ptr as *mut GpuObjectData, objects.len());
+            if let Ok(ptr) = device.map_memory(
+                slot.object_ssbo.memory,
+                0,
+                total_map,
+                vk::MemoryMapFlags::empty(),
+            ) {
+                let dst_slice =
+                    std::slice::from_raw_parts_mut(ptr as *mut GpuObjectData, objects.len());
                 for &s_idx in &slot.pending_dirty_slots {
                     if s_idx < objects.len() {
                         dst_slice[s_idx] = objects[s_idx];
@@ -711,12 +843,18 @@ impl GpuDrivenVulkanPass {
         let (hiz_buf, hiz_limit) = match gpu_hiz_visibility {
             Some((buf, cnt)) => (buf, cnt),
             None => (
-                self.default_hiz_vis_ssbo.as_ref().map(|b| b.buffer).unwrap_or(vk::Buffer::null()),
+                self.default_hiz_vis_ssbo
+                    .as_ref()
+                    .map(|b| b.buffer)
+                    .unwrap_or(vk::Buffer::null()),
                 0,
             ),
         };
         if hiz_buf != vk::Buffer::null() {
-            let b4 = [vk::DescriptorBufferInfo::default().buffer(hiz_buf).offset(0).range(vk::WHOLE_SIZE)];
+            let b4 = [vk::DescriptorBufferInfo::default()
+                .buffer(hiz_buf)
+                .offset(0)
+                .range(vk::WHOLE_SIZE)];
             device.update_descriptor_sets(
                 &[vk::WriteDescriptorSet::default()
                     .dst_set(slot.compute_desc_set)
@@ -791,12 +929,24 @@ impl GpuDrivenVulkanPass {
         let stride = std::mem::size_of::<GpuLodDraw>() as u32;
         let offset = (first_cmd_slot as vk::DeviceSize) * (stride as vk::DeviceSize);
         if self.multi_draw_indirect_supported || draw_count <= 1 {
-            device.cmd_draw_indexed_indirect(cmd, slot.indirect_cmd_ssbo.buffer, offset, draw_count, stride);
+            device.cmd_draw_indexed_indirect(
+                cmd,
+                slot.indirect_cmd_ssbo.buffer,
+                offset,
+                draw_count,
+                stride,
+            );
             self.total_indirect_draws = self.total_indirect_draws.wrapping_add(draw_count as u64);
         } else {
             for i in 0..draw_count {
                 let off = offset + (i as vk::DeviceSize) * (stride as vk::DeviceSize);
-                device.cmd_draw_indexed_indirect(cmd, slot.indirect_cmd_ssbo.buffer, off, 1, stride);
+                device.cmd_draw_indexed_indirect(
+                    cmd,
+                    slot.indirect_cmd_ssbo.buffer,
+                    off,
+                    1,
+                    stride,
+                );
             }
             self.total_indirect_draws = self.total_indirect_draws.wrapping_add(draw_count as u64);
         }

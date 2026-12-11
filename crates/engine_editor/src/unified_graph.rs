@@ -121,34 +121,127 @@ impl UnifiedGraphDocument {
         };
         let (n1, n2, n3) = match domain {
             GraphDomainKind::Dialogue => (
-                ("Dialogue Entry", "Flow", vec![], vec![mk_pin("Out", "Exec", true)]),
-                ("NPC Greeting", "Speech", vec![mk_pin("In", "Exec", false)], vec![mk_pin("Choice A", "Exec", true), mk_pin("Choice B", "Exec", true)]),
-                ("Grant Quest Hook", "Action", vec![mk_pin("In", "Exec", false)], vec![]),
+                (
+                    "Dialogue Entry",
+                    "Flow",
+                    vec![],
+                    vec![mk_pin("Out", "Exec", true)],
+                ),
+                (
+                    "NPC Greeting",
+                    "Speech",
+                    vec![mk_pin("In", "Exec", false)],
+                    vec![
+                        mk_pin("Choice A", "Exec", true),
+                        mk_pin("Choice B", "Exec", true),
+                    ],
+                ),
+                (
+                    "Grant Quest Hook",
+                    "Action",
+                    vec![mk_pin("In", "Exec", false)],
+                    vec![],
+                ),
             ),
             GraphDomainKind::Quests => (
-                ("Quest Start", "Event", vec![], vec![mk_pin("Begin", "Exec", true)]),
-                ("Objective: Reach Zone", "Objective", vec![mk_pin("In", "Exec", false)], vec![mk_pin("Completed", "Exec", true)]),
-                ("Reward XP & Item", "Reward", vec![mk_pin("Trigger", "Exec", false)], vec![]),
+                (
+                    "Quest Start",
+                    "Event",
+                    vec![],
+                    vec![mk_pin("Begin", "Exec", true)],
+                ),
+                (
+                    "Objective: Reach Zone",
+                    "Objective",
+                    vec![mk_pin("In", "Exec", false)],
+                    vec![mk_pin("Completed", "Exec", true)],
+                ),
+                (
+                    "Reward XP & Item",
+                    "Reward",
+                    vec![mk_pin("Trigger", "Exec", false)],
+                    vec![],
+                ),
             ),
             GraphDomainKind::ProceduralPcg => (
-                ("Surface Sampler", "Points", vec![], vec![mk_pin("Points", "PointCloud", true)]),
-                ("Slope & Density Filter", "Filter", vec![mk_pin("In", "PointCloud", false)], vec![mk_pin("Filtered", "PointCloud", true)]),
-                ("Static Mesh Spawner", "Output", vec![mk_pin("Points", "PointCloud", false)], vec![]),
+                (
+                    "Surface Sampler",
+                    "Points",
+                    vec![],
+                    vec![mk_pin("Points", "PointCloud", true)],
+                ),
+                (
+                    "Slope & Density Filter",
+                    "Filter",
+                    vec![mk_pin("In", "PointCloud", false)],
+                    vec![mk_pin("Filtered", "PointCloud", true)],
+                ),
+                (
+                    "Static Mesh Spawner",
+                    "Output",
+                    vec![mk_pin("Points", "PointCloud", false)],
+                    vec![],
+                ),
             ),
             GraphDomainKind::TerrainGraph => (
-                ("Perlin FBM Noise", "Noise", vec![], vec![mk_pin("Height", "Float", true)]),
-                ("Thermal + Hydraulic Erosion", "Filter", vec![mk_pin("Height", "Float", false)], vec![mk_pin("Eroded", "Float", true)]),
-                ("Terrain Heightmap Output", "Output", vec![mk_pin("Height", "Float", false)], vec![]),
+                (
+                    "Perlin FBM Noise",
+                    "Noise",
+                    vec![],
+                    vec![mk_pin("Height", "Float", true)],
+                ),
+                (
+                    "Thermal + Hydraulic Erosion",
+                    "Filter",
+                    vec![mk_pin("Height", "Float", false)],
+                    vec![mk_pin("Eroded", "Float", true)],
+                ),
+                (
+                    "Terrain Heightmap Output",
+                    "Output",
+                    vec![mk_pin("Height", "Float", false)],
+                    vec![],
+                ),
             ),
             GraphDomainKind::GameplayAbilities => (
-                ("Ability Activate", "Event", vec![], vec![mk_pin("Exec", "Exec", true)]),
-                ("Commit Cost & Cooldown", "GAS", vec![mk_pin("In", "Exec", false)], vec![mk_pin("Ready", "Exec", true)]),
-                ("Play Montage + Apply Effect", "Action", vec![mk_pin("In", "Exec", false)], vec![]),
+                (
+                    "Ability Activate",
+                    "Event",
+                    vec![],
+                    vec![mk_pin("Exec", "Exec", true)],
+                ),
+                (
+                    "Commit Cost & Cooldown",
+                    "GAS",
+                    vec![mk_pin("In", "Exec", false)],
+                    vec![mk_pin("Ready", "Exec", true)],
+                ),
+                (
+                    "Play Montage + Apply Effect",
+                    "Action",
+                    vec![mk_pin("In", "Exec", false)],
+                    vec![],
+                ),
             ),
             _ => (
-                ("Entry / Source", "Core", vec![], vec![mk_pin("Out", "Flow", true)]),
-                ("Process / Transform", "Node", vec![mk_pin("In", "Flow", false)], vec![mk_pin("Out", "Flow", true)]),
-                ("Domain Output", "Output", vec![mk_pin("In", "Flow", false)], vec![]),
+                (
+                    "Entry / Source",
+                    "Core",
+                    vec![],
+                    vec![mk_pin("Out", "Flow", true)],
+                ),
+                (
+                    "Process / Transform",
+                    "Node",
+                    vec![mk_pin("In", "Flow", false)],
+                    vec![mk_pin("Out", "Flow", true)],
+                ),
+                (
+                    "Domain Output",
+                    "Output",
+                    vec![mk_pin("In", "Flow", false)],
+                    vec![],
+                ),
             ),
         };
         let nodes = vec![
@@ -322,7 +415,12 @@ impl UnifiedGraphStudioState {
                         if let Some(doc) = self.graphs.get(&self.active_domain) {
                             let issues = doc.validate();
                             self.status_msg = if issues.is_empty() {
-                                format!("✓ {} valido ({} nodi, {} connessioni)", doc.name, doc.nodes.len(), doc.links.len())
+                                format!(
+                                    "✓ {} valido ({} nodi, {} connessioni)",
+                                    doc.name,
+                                    doc.nodes.len(),
+                                    doc.links.len()
+                                )
                             } else {
                                 format!("⚠ {} problemi: {}", issues.len(), issues.join("; "))
                             };
@@ -350,7 +448,8 @@ impl UnifiedGraphStudioState {
                 });
                 ui.separator();
 
-                let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+                let (rect, resp) =
+                    ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 let painter = ui.painter_at(rect);
                 painter.rect_filled(rect, 4.0, Color32::from_rgb(18, 20, 25));
 
@@ -365,12 +464,18 @@ impl UnifiedGraphStudioState {
                 let grid_col = Color32::from_rgb(30, 33, 40);
                 let mut x = rect.min.x + ox;
                 while x < rect.max.x {
-                    painter.line_segment([Pos2::new(x, rect.min.y), Pos2::new(x, rect.max.y)], Stroke::new(1.0_f32, grid_col));
+                    painter.line_segment(
+                        [Pos2::new(x, rect.min.y), Pos2::new(x, rect.max.y)],
+                        Stroke::new(1.0_f32, grid_col),
+                    );
                     x += step;
                 }
                 let mut y = rect.min.y + oy;
                 while y < rect.max.y {
-                    painter.line_segment([Pos2::new(rect.min.x, y), Pos2::new(rect.max.x, y)], Stroke::new(1.0_f32, grid_col));
+                    painter.line_segment(
+                        [Pos2::new(rect.min.x, y), Pos2::new(rect.max.x, y)],
+                        Stroke::new(1.0_f32, grid_col),
+                    );
                     y += step;
                 }
 
@@ -385,9 +490,14 @@ impl UnifiedGraphStudioState {
 
                     // Draw cubic Bezier links
                     for link in &doc.links {
-                        let Some(src) = doc.nodes.iter().find(|n| n.id == link.from_node) else { continue };
-                        let Some(dst) = doc.nodes.iter().find(|n| n.id == link.to_node) else { continue };
-                        let p0 = to_screen(src.pos) + Vec2::new(190.0 * self.zoom, 42.0 * self.zoom);
+                        let Some(src) = doc.nodes.iter().find(|n| n.id == link.from_node) else {
+                            continue;
+                        };
+                        let Some(dst) = doc.nodes.iter().find(|n| n.id == link.to_node) else {
+                            continue;
+                        };
+                        let p0 =
+                            to_screen(src.pos) + Vec2::new(190.0 * self.zoom, 42.0 * self.zoom);
                         let p3 = to_screen(dst.pos) + Vec2::new(0.0, 42.0 * self.zoom);
                         let dx = (p3.x - p0.x).abs().max(48.0) * 0.5;
                         let bez = egui::epaint::CubicBezierShape::from_points_stroke(
@@ -410,7 +520,8 @@ impl UnifiedGraphStudioState {
                         let size = Vec2::new(190.0, 72.0) * self.zoom;
                         let nrect = Rect::from_min_size(sp, size);
                         let is_sel = self.selected_nodes.contains(&node.id);
-                        let matches_search = !q_low.is_empty() && node.title.to_lowercase().contains(&q_low);
+                        let matches_search =
+                            !q_low.is_empty() && node.title.to_lowercase().contains(&q_low);
                         let border = if matches_search {
                             Color32::from_rgb(255, 224, 64)
                         } else if is_sel {
@@ -421,7 +532,18 @@ impl UnifiedGraphStudioState {
                         painter.rect_filled(nrect, 6.0, Color32::from_rgb(30, 34, 42));
                         let hdr = Rect::from_min_size(sp, Vec2::new(size.x, 22.0 * self.zoom));
                         painter.rect_filled(hdr, 6.0, accent.linear_multiply(0.55));
-                        painter.rect_stroke(nrect, 6.0, Stroke::new(if is_sel || matches_search { 2.0_f32 } else { 1.0_f32 }, border));
+                        painter.rect_stroke(
+                            nrect,
+                            6.0,
+                            Stroke::new(
+                                if is_sel || matches_search {
+                                    2.0_f32
+                                } else {
+                                    1.0_f32
+                                },
+                                border,
+                            ),
+                        );
                         painter.text(
                             hdr.center(),
                             egui::Align2::CENTER_CENTER,
@@ -432,7 +554,12 @@ impl UnifiedGraphStudioState {
                         painter.text(
                             nrect.center() + Vec2::new(0.0, 10.0),
                             egui::Align2::CENTER_CENTER,
-                            format!("{} | in:{} out:{}", node.category, node.inputs.len(), node.outputs.len()),
+                            format!(
+                                "{} | in:{} out:{}",
+                                node.category,
+                                node.inputs.len(),
+                                node.outputs.len()
+                            ),
                             FontId::monospace(9.5 * self.zoom),
                             Color32::from_rgb(176, 184, 200),
                         );

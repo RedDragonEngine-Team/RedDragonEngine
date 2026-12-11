@@ -205,8 +205,8 @@ impl CineLensSpec {
             f32::INFINITY
         };
         let d_mm = probe_distance_m.max(0.05) * 1000.0;
-        let coc_mm = ((d_mm - s_mm).abs() / d_mm.max(1.0)) * (f_mm * f_mm)
-            / (n * (s_mm - f_mm).max(1.0));
+        let coc_mm =
+            ((d_mm - s_mm).abs() / d_mm.max(1.0)) * (f_mm * f_mm) / (n * (s_mm - f_mm).max(1.0));
         DepthOfFieldRange {
             hyperfocal_m: h_mm * 0.001,
             near_focus_m: near_mm * 0.001,
@@ -351,16 +351,20 @@ impl CameraPose {
     pub fn lerp(&self, other: &Self, t: f32) -> Self {
         let alpha = t.clamp(0.0, 1.0);
         let mut lens = self.lens;
-        lens.focal_length_mm =
-            self.lens.focal_length_mm + (other.lens.focal_length_mm - self.lens.focal_length_mm) * alpha;
-        lens.aperture_f_stop =
-            self.lens.aperture_f_stop + (other.lens.aperture_f_stop - self.lens.aperture_f_stop) * alpha;
-        lens.focus_distance_m =
-            self.lens.focus_distance_m + (other.lens.focus_distance_m - self.lens.focus_distance_m) * alpha;
+        lens.focal_length_mm = self.lens.focal_length_mm
+            + (other.lens.focal_length_mm - self.lens.focal_length_mm) * alpha;
+        lens.aperture_f_stop = self.lens.aperture_f_stop
+            + (other.lens.aperture_f_stop - self.lens.aperture_f_stop) * alpha;
+        lens.focus_distance_m = self.lens.focus_distance_m
+            + (other.lens.focus_distance_m - self.lens.focus_distance_m) * alpha;
         lens.lens_shift = self.lens.lens_shift.lerp(other.lens.lens_shift, alpha);
         Self {
             position: self.position.lerp(other.position, alpha),
-            rotation: self.rotation.normalize().slerp(other.rotation.normalize(), alpha).normalize(),
+            rotation: self
+                .rotation
+                .normalize()
+                .slerp(other.rotation.normalize(), alpha)
+                .normalize(),
             lens,
         }
     }

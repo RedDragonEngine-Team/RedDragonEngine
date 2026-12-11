@@ -4,7 +4,9 @@
 //! - Exact Convex Hull, Compound Collider (`UCX_`/`UBX_`/`USP_`/`UCP_`), and Terrain Heightfield colliders
 //! - Unified Capsule Sweep Test / Shape Cast (TOI) on `QueryPipeline`
 
-use crate::collision_system::{AutoConvexParams, CollisionPreset, CollisionResponse, ObjectChannel};
+use crate::collision_system::{
+    AutoConvexParams, CollisionPreset, CollisionResponse, ObjectChannel,
+};
 use crate::{BodyKind, ColliderShapeDesc, PhysicsWorld, RaycastHit, RigidBodyDesc};
 use engine_core::mesh::MeshData;
 use engine_core::world::EntityId;
@@ -50,7 +52,10 @@ pub fn object_channel_to_group(ch: ObjectChannel) -> Group {
 }
 
 /// Converts a UE5-style `(ObjectChannel, CollisionPreset)` pair into deterministic Rapier3D `InteractionGroups`.
-pub fn preset_to_interaction_groups(channel: ObjectChannel, preset: CollisionPreset) -> InteractionGroups {
+pub fn preset_to_interaction_groups(
+    channel: ObjectChannel,
+    preset: CollisionPreset,
+) -> InteractionGroups {
     const ALL_CHANNELS: [ObjectChannel; 8] = [
         ObjectChannel::WorldStatic,
         ObjectChannel::WorldDynamic,
@@ -82,9 +87,18 @@ fn shape_desc_to_shared(desc: &ColliderShapeDesc) -> SharedShape {
     match *desc {
         ColliderShapeDesc::Box { half_extents: h } => SharedShape::cuboid(h[0], h[1], h[2]),
         ColliderShapeDesc::Sphere { radius } => SharedShape::ball(radius),
-        ColliderShapeDesc::CapsuleY { half_height, radius } => SharedShape::capsule_y(half_height, radius),
-        ColliderShapeDesc::CylinderY { half_height, radius } => SharedShape::cylinder(half_height, radius),
-        ColliderShapeDesc::ConeY { half_height, radius } => SharedShape::cone(half_height, radius),
+        ColliderShapeDesc::CapsuleY {
+            half_height,
+            radius,
+        } => SharedShape::capsule_y(half_height, radius),
+        ColliderShapeDesc::CylinderY {
+            half_height,
+            radius,
+        } => SharedShape::cylinder(half_height, radius),
+        ColliderShapeDesc::ConeY {
+            half_height,
+            radius,
+        } => SharedShape::cone(half_height, radius),
     }
 }
 
@@ -104,7 +118,13 @@ impl PhysicsWorld {
         let pts: Vec<Point<Real>> = mesh
             .vertices
             .iter()
-            .map(|v| point![v.position[0] * s.x, v.position[1] * s.y, v.position[2] * s.z])
+            .map(|v| {
+                point![
+                    v.position[0] * s.x,
+                    v.position[1] * s.y,
+                    v.position[2] * s.z
+                ]
+            })
             .collect();
         let Some(col_builder) = ColliderBuilder::convex_hull(&pts) else {
             return false;
@@ -130,7 +150,13 @@ impl PhysicsWorld {
         let pts: Vec<Point<Real>> = mesh
             .vertices
             .iter()
-            .map(|v| point![v.position[0] * s.x, v.position[1] * s.y, v.position[2] * s.z])
+            .map(|v| {
+                point![
+                    v.position[0] * s.x,
+                    v.position[1] * s.y,
+                    v.position[2] * s.z
+                ]
+            })
             .collect();
         let tris: Vec<[u32; 3]> = mesh
             .indices
@@ -185,13 +211,17 @@ impl PhysicsWorld {
         if nrows < 2 || ncols < 2 || heights_row_major.len() < nrows * ncols {
             return false;
         }
-        let mat = rapier3d::na::DMatrix::from_fn(nrows, ncols, |r, c| heights_row_major[r * ncols + c]);
+        let mat =
+            rapier3d::na::DMatrix::from_fn(nrows, ncols, |r, c| heights_row_major[r * ncols + c]);
         let col_builder = ColliderBuilder::heightfield(mat, vector![scale.x, scale.y, scale.z]);
         let desc = RigidBodyDesc {
             kind: BodyKind::Static,
             ..Default::default()
         };
-        let placement = ColliderPlacement { position, ..Default::default() };
+        let placement = ColliderPlacement {
+            position,
+            ..Default::default()
+        };
         self.insert_advanced_collider(entity, placement, col_builder, &desc);
         true
     }
@@ -227,7 +257,15 @@ impl PhysicsWorld {
             compute_impact_geometry_on_penetration: true,
         };
         self.query_pipeline
-            .cast_shape(&self.rigid_body_set, &self.collider_set, &shape_pos, &shape_vel, &shape, opts, filter)
+            .cast_shape(
+                &self.rigid_body_set,
+                &self.collider_set,
+                &shape_pos,
+                &shape_vel,
+                &shape,
+                opts,
+                filter,
+            )
             .map(|(col_h, hit)| {
                 let entity = self.collider_to_entity.get(&col_h).copied();
                 let pt = hit.witness1;
@@ -261,7 +299,11 @@ impl PhysicsWorld {
             placement.rotation.z,
         ));
         rb = rb
-            .translation(vector![placement.position.x, placement.position.y, placement.position.z])
+            .translation(vector![
+                placement.position.x,
+                placement.position.y,
+                placement.position.z
+            ])
             .rotation(rot.scaled_axis())
             .linear_damping(desc.linear_damping)
             .angular_damping(desc.angular_damping)
@@ -277,9 +319,9 @@ impl PhysicsWorld {
             .sensor(desc.is_sensor)
             .active_events(ActiveEvents::COLLISION_EVENTS)
             .build();
-        let col_handle = self
-            .collider_set
-            .insert_with_parent(col, body_handle, &mut self.rigid_body_set);
+        let col_handle =
+            self.collider_set
+                .insert_with_parent(col, body_handle, &mut self.rigid_body_set);
         if desc.is_sensor {
             self.sensor_colliders.insert(col_handle);
         }
@@ -299,10 +341,20 @@ mod tests {
         let mut pw = PhysicsWorld::default();
         let floor_id = Uuid::new_v4();
         let heights = vec![0.0f32; 9];
-        assert!(pw.add_heightfield_body(floor_id, Vec3::ZERO, &heights, 3, 3, Vec3::new(20.0, 1.0, 20.0)));
+        assert!(pw.add_heightfield_body(
+            floor_id,
+            Vec3::ZERO,
+            &heights,
+            3,
+            3,
+            Vec3::new(20.0, 1.0, 20.0)
+        ));
 
         let hit = pw.shape_cast_capsule(Vec3::new(0.0, 3.0, 0.0), -Vec3::Y, 10.0, 0.5, 0.35, None);
-        assert!(hit.is_some(), "Capsule sweep should hit Terrain heightfield");
+        assert!(
+            hit.is_some(),
+            "Capsule sweep should hit Terrain heightfield"
+        );
         assert_eq!(hit.unwrap().entity, Some(floor_id));
 
         let cube = MeshData::cube(1.0);
@@ -324,8 +376,18 @@ mod tests {
         assert!(pw.add_compound_body(
             comp_id,
             &[
-                (Vec3::new(-0.5, 0.0, 0.0), Quat::IDENTITY, ColliderShapeDesc::Box { half_extents: [0.25, 0.5, 0.25] }),
-                (Vec3::new(0.5, 0.0, 0.0), Quat::IDENTITY, ColliderShapeDesc::Sphere { radius: 0.35 }),
+                (
+                    Vec3::new(-0.5, 0.0, 0.0),
+                    Quat::IDENTITY,
+                    ColliderShapeDesc::Box {
+                        half_extents: [0.25, 0.5, 0.25]
+                    }
+                ),
+                (
+                    Vec3::new(0.5, 0.0, 0.0),
+                    Quat::IDENTITY,
+                    ColliderShapeDesc::Sphere { radius: 0.35 }
+                ),
             ],
             ColliderPlacement {
                 position: Vec3::new(-4.0, 0.5, 0.0),
@@ -333,7 +395,10 @@ mod tests {
                 preset: CollisionPreset::Interactable,
                 ..Default::default()
             },
-            &RigidBodyDesc { kind: BodyKind::Static, ..Default::default() },
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                ..Default::default()
+            },
         ));
     }
 }

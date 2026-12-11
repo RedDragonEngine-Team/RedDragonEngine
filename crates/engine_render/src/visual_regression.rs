@@ -180,13 +180,19 @@ pub fn analyze_temporal_motion_sequence(
     }
     for (idx, f) in frames_rgba.iter().enumerate() {
         if f.len() != expected {
-            bail!("Frame {idx} size mismatch: got {}, expected {expected}", f.len());
+            bail!(
+                "Frame {idx} size mismatch: got {}, expected {expected}",
+                f.len()
+            );
         }
     }
 
     let mut blank_frames = 0usize;
     for f in frames_rgba {
-        let non_black = f.chunks_exact(4).filter(|p| p[0] > 4 || p[1] > 4 || p[2] > 4).count();
+        let non_black = f
+            .chunks_exact(4)
+            .filter(|p| p[0] > 4 || p[1] > 4 || p[2] > 4)
+            .count();
         if non_black * 20 < (width as usize * height as usize) {
             blank_frames += 1;
         }
@@ -198,7 +204,14 @@ pub fn analyze_temporal_motion_sequence(
     let pairs = frames_rgba.len() - 1;
     for win in frames_rgba.windows(2) {
         let ssim = crate::image_metrics::compute_ssim_rgba8(&win[0], &win[1]) as f64;
-        let rep = compare_rgba8_images(&win[0], &win[1], width, height, VisualRegressionTolerance::default(), None)?;
+        let rep = compare_rgba8_images(
+            &win[0],
+            &win[1],
+            width,
+            height,
+            VisualRegressionTolerance::default(),
+            None,
+        )?;
         ssim_sum += ssim;
         min_ssim = min_ssim.min(ssim);
         mae_sum += rep.mae;
@@ -210,9 +223,15 @@ pub fn analyze_temporal_motion_sequence(
     for tri in frames_rgba.windows(3) {
         for p in 0..px_count {
             let b = p * 4;
-            let l0 = 0.2126 * tri[0][b] as f32 + 0.7152 * tri[0][b + 1] as f32 + 0.0722 * tri[0][b + 2] as f32;
-            let l1 = 0.2126 * tri[1][b] as f32 + 0.7152 * tri[1][b + 1] as f32 + 0.0722 * tri[1][b + 2] as f32;
-            let l2 = 0.2126 * tri[2][b] as f32 + 0.7152 * tri[2][b + 1] as f32 + 0.0722 * tri[2][b + 2] as f32;
+            let l0 = 0.2126 * tri[0][b] as f32
+                + 0.7152 * tri[0][b + 1] as f32
+                + 0.0722 * tri[0][b + 2] as f32;
+            let l1 = 0.2126 * tri[1][b] as f32
+                + 0.7152 * tri[1][b + 1] as f32
+                + 0.0722 * tri[1][b + 2] as f32;
+            let l2 = 0.2126 * tri[2][b] as f32
+                + 0.7152 * tri[2][b + 1] as f32
+                + 0.0722 * tri[2][b + 2] as f32;
             let d01 = l1 - l0;
             let d12 = l2 - l1;
             // High-frequency oscillation reversal > 18 luma units on consecutive steps
@@ -260,7 +279,9 @@ pub fn audit_dark_roi_light_leaking(
         for x in roi_xywh[0].min(img_w)..x_end {
             let idx = ((y * img_w + x) * 4) as usize;
             if idx + 3 < rgba.len() {
-                sum += 0.2126 * rgba[idx] as f64 + 0.7152 * rgba[idx + 1] as f64 + 0.0722 * rgba[idx + 2] as f64;
+                sum += 0.2126 * rgba[idx] as f64
+                    + 0.7152 * rgba[idx + 1] as f64
+                    + 0.0722 * rgba[idx + 2] as f64;
                 cnt += 1;
             }
         }
@@ -280,7 +301,15 @@ mod tests {
     #[test]
     fn visual_regression_detects_identical_and_divergent_images_with_heatmap() {
         let golden = vec![128u8; 16 * 16 * 4];
-        let rep_same = compare_rgba8_images(&golden, &golden, 16, 16, VisualRegressionTolerance::default(), None).unwrap();
+        let rep_same = compare_rgba8_images(
+            &golden,
+            &golden,
+            16,
+            16,
+            VisualRegressionTolerance::default(),
+            None,
+        )
+        .unwrap();
         assert!(rep_same.passed && rep_same.psnr_db >= 99.0 && rep_same.mae == 0.0);
 
         let mut broken = golden.clone();
@@ -289,7 +318,15 @@ mod tests {
             p[1] = 0;
         }
         let tmp = std::env::temp_dir().join("rde_mandato28_diff_heatmap.png");
-        let rep_diff = compare_rgba8_images(&golden, &broken, 16, 16, VisualRegressionTolerance::default(), Some(&tmp)).unwrap();
+        let rep_diff = compare_rgba8_images(
+            &golden,
+            &broken,
+            16,
+            16,
+            VisualRegressionTolerance::default(),
+            Some(&tmp),
+        )
+        .unwrap();
         assert!(!rep_diff.passed);
         assert!(tmp.is_file());
         let _ = std::fs::remove_file(&tmp);

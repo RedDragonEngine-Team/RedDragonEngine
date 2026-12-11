@@ -137,9 +137,21 @@ pub fn lock_root_bone_in_place(
     let bind_model = parent_mat.transform_point3(bind.translation);
     let cur_model = parent_mat.transform_point3(poses[root_idx].translation);
     let locked_model = Vec3::new(
-        if lock_horizontal_xz { bind_model.x } else { cur_model.x },
-        if lock_vertical_y { bind_model.y } else { cur_model.y },
-        if lock_horizontal_xz { bind_model.z } else { cur_model.z },
+        if lock_horizontal_xz {
+            bind_model.x
+        } else {
+            cur_model.x
+        },
+        if lock_vertical_y {
+            bind_model.y
+        } else {
+            cur_model.y
+        },
+        if lock_horizontal_xz {
+            bind_model.z
+        } else {
+            cur_model.z
+        },
     );
     let inv_parent = parent_mat.inverse();
     poses[root_idx].translation = inv_parent.transform_point3(locked_model);
@@ -232,7 +244,12 @@ pub struct SyncGroup {
 impl SyncGroup {
     /// Advances the sync group using weighted clip durations `[(clip_duration_s, blend_weight)]`
     /// and returns the updated normalized phase `0.0..1.0`.
-    pub fn advance(&mut self, weighted_durations: &[(f32, f32)], playback_rate: f32, dt: f32) -> f32 {
+    pub fn advance(
+        &mut self,
+        weighted_durations: &[(f32, f32)],
+        playback_rate: f32,
+        dt: f32,
+    ) -> f32 {
         let mut w_sum = 0.0_f32;
         let mut dur_sum = 0.0_f32;
         for &(dur, w) in weighted_durations {
@@ -241,10 +258,15 @@ impl SyncGroup {
                 w_sum += w;
             }
         }
-        let eff_dur = if w_sum > 1e-4 { (dur_sum / w_sum).max(0.05) } else { 1.0 };
+        let eff_dur = if w_sum > 1e-4 {
+            (dur_sum / w_sum).max(0.05)
+        } else {
+            1.0
+        };
         self.effective_cycle_duration_s = eff_dur;
         if dt > 0.0 {
-            self.normalized_phase = (self.normalized_phase + (dt * playback_rate.max(0.0)) / eff_dur).rem_euclid(1.0);
+            self.normalized_phase =
+                (self.normalized_phase + (dt * playback_rate.max(0.0)) / eff_dur).rem_euclid(1.0);
         }
         self.normalized_phase
     }
@@ -333,11 +355,17 @@ mod tests {
             vec![
                 Keyframe {
                     time: 0.0,
-                    transform: BoneTransform { translation: Vec3::ZERO, ..Default::default() },
+                    transform: BoneTransform {
+                        translation: Vec3::ZERO,
+                        ..Default::default()
+                    },
                 },
                 Keyframe {
                     time: 1.0,
-                    transform: BoneTransform { translation: Vec3::new(0.0, 0.5, 2.0), ..Default::default() },
+                    transform: BoneTransform {
+                        translation: Vec3::new(0.0, 0.5, 2.0),
+                        ..Default::default()
+                    },
                 },
             ],
         );
@@ -348,7 +376,15 @@ mod tests {
             tracks,
             notifies: Vec::new(),
         };
-        let rm = extract_clip_root_motion(&clip, &skel, 0.9, 0.1, 1.0, Quat::IDENTITY, RootMotionMode::ExtractHorizontal);
+        let rm = extract_clip_root_motion(
+            &clip,
+            &skel,
+            0.9,
+            0.1,
+            1.0,
+            Quat::IDENTITY,
+            RootMotionMode::ExtractHorizontal,
+        );
         assert!((rm.world_translation.z - 0.4).abs() < 1e-3);
         assert_eq!(rm.world_translation.y, 0.0);
 

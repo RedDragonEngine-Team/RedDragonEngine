@@ -60,7 +60,12 @@ impl EditorApp {
         self.player_ctrl.apply_engine_settings(s);
         self.re_fixed_camera_mode = s.camera_mode == GameplayCameraMode::FixedCamera;
         self.camera.fov_degrees = s.camera_fov.clamp(30.0, 120.0);
-        if let Some(bp) = self.blueprints.write().graphs.get_mut("BP_ThirdPersonCharacter") {
+        if let Some(bp) = self
+            .blueprints
+            .write()
+            .graphs
+            .get_mut("BP_ThirdPersonCharacter")
+        {
             for v in &mut bp.var_defs {
                 match v.name.as_str() {
                     "WalkSpeed" => v.default_value = serde_json::json!(s.walk_speed),
@@ -87,9 +92,12 @@ impl EditorApp {
         };
 
         // 4. Audio (WASAPI / MetaSound)
-        self.audio_mixer.set_bus(AudioBus::Master, s.master_volume, s.mute_audio);
-        self.audio_mixer.set_bus(AudioBus::Sfx, s.sfx_volume, s.mute_audio);
-        self.audio_mixer.set_bus(AudioBus::Ambient, s.ambient_volume, s.mute_audio);
+        self.audio_mixer
+            .set_bus(AudioBus::Master, s.master_volume, s.mute_audio);
+        self.audio_mixer
+            .set_bus(AudioBus::Sfx, s.sfx_volume, s.mute_audio);
+        self.audio_mixer
+            .set_bus(AudioBus::Ambient, s.ambient_volume, s.mute_audio);
 
         // 5. AI & Combat Coordinator
         self.combat_coordinator.max_attack_tokens = s.max_attack_tokens.max(1);
@@ -104,26 +112,49 @@ impl EditorApp {
 
     /// Saves `EngineSettings` into `<ProjectRoot>/Saved/engine_settings.json`.
     pub(crate) fn save_engine_settings(&mut self) {
-        let path = self.current_project.saved_dir().join("engine_settings.json");
+        let path = self
+            .current_project
+            .saved_dir()
+            .join("engine_settings.json");
         match self.engine_settings.save_to_file(&path) {
             Ok(()) => {
-                let interaction_path = self.current_project.content_dir().join("Physics").join(engine_physics::materials::MaterialInteractionMatrix::PROJECT_FILENAME);
-                let interaction_save = std::fs::create_dir_all(interaction_path.parent().unwrap_or(&self.current_project.content_dir()))
-                    .and_then(|_| {
-                        let text = self.physics.material_interactions.to_json().map_err(std::io::Error::other)?;
-                        std::fs::write(&interaction_path, text)
-                    });
+                let interaction_path =
+                    self.current_project.content_dir().join("Physics").join(
+                        engine_physics::materials::MaterialInteractionMatrix::PROJECT_FILENAME,
+                    );
+                let interaction_save = std::fs::create_dir_all(
+                    interaction_path
+                        .parent()
+                        .unwrap_or(&self.current_project.content_dir()),
+                )
+                .and_then(|_| {
+                    let text = self
+                        .physics
+                        .material_interactions
+                        .to_json()
+                        .map_err(std::io::Error::other)?;
+                    std::fs::write(&interaction_path, text)
+                });
                 if let Err(error) = interaction_save {
-                    self.ctx.logger.error("Physics", format!("Failed to save material interactions: {}", error));
+                    self.ctx.logger.error(
+                        "Physics",
+                        format!("Failed to save material interactions: {}", error),
+                    );
                 }
                 self.status_toast = Some((
                     format!("💾 Engine Settings salvate ({})", path.display()),
                     Instant::now(),
                 ));
-                self.ctx.logger.info("Settings", format!("Saved engine_settings.json -> {}", path.display()));
+                self.ctx.logger.info(
+                    "Settings",
+                    format!("Saved engine_settings.json -> {}", path.display()),
+                );
             }
             Err(e) => {
-                self.ctx.logger.error("Settings", format!("Failed to save engine_settings.json: {}", e));
+                self.ctx.logger.error(
+                    "Settings",
+                    format!("Failed to save engine_settings.json: {}", e),
+                );
             }
         }
     }
@@ -135,9 +166,15 @@ impl EditorApp {
 
         // Top Action Bar
         ui.horizontal(|ui| {
-            ui.strong(format!("⚙ Project & Engine Settings — {}", self.project_name));
+            ui.strong(format!(
+                "⚙ Project & Engine Settings — {}",
+                self.project_name
+            ));
             ui.separator();
-            if ui.add(egui::Button::new("💾 Save Settings").fill(theme::UE5_PLAY_GREEN)).clicked() {
+            if ui
+                .add(egui::Button::new("💾 Save Settings").fill(theme::UE5_PLAY_GREEN))
+                .clicked()
+            {
                 do_save = true;
             }
             if ui.button("🧟 Survival Horror Preset").clicked() {
@@ -175,13 +212,13 @@ impl EditorApp {
                         ui.add_space(6.0);
                         for cat in SettingsCategory::ALL {
                             let selected = self.settings_tab == cat;
-                            let btn = egui::Button::new(
-                                egui::RichText::new(cat.label()).color(if selected {
+                            let btn = egui::Button::new(egui::RichText::new(cat.label()).color(
+                                if selected {
                                     egui::Color32::WHITE
                                 } else {
                                     egui::Color32::from_gray(220)
-                                }),
-                            )
+                                },
+                            ))
                             .fill(if selected {
                                 theme::UE5_ACCENT
                             } else {
@@ -223,11 +260,21 @@ impl EditorApp {
                                 );
                                 ui.separator();
                                 ui.heading("Presentazione e frequenza dei fotogrammi");
-                                ui.checkbox(&mut self.engine_settings.frame_pacing.vsync, "Sincronizzazione verticale (VSync)")
-                                    .on_hover_text("Si applica quando la modalità di presentazione è automatica.");
+                                ui.checkbox(
+                                    &mut self.engine_settings.frame_pacing.vsync,
+                                    "Sincronizzazione verticale (VSync)",
+                                )
+                                .on_hover_text(
+                                    "Si applica quando la modalità di presentazione è automatica.",
+                                );
                                 ui.horizontal(|ui| {
                                     ui.label("Limite FPS (0 = illimitato)");
-                                    ui.add(egui::DragValue::new(&mut self.engine_settings.frame_pacing.fps_cap).range(0..=u32::MAX));
+                                    ui.add(
+                                        egui::DragValue::new(
+                                            &mut self.engine_settings.frame_pacing.fps_cap,
+                                        )
+                                        .range(0..=u32::MAX),
+                                    );
                                 });
                             }
                             SettingsCategory::Physics => {
@@ -281,7 +328,9 @@ impl EditorApp {
                     gms.push(cname.clone());
                 } else if cname != "GameInstance" && chain.iter().any(|p| p == "GameInstance") {
                     gis.push(cname.clone());
-                } else if cname != "GameInstanceSubsystem" && chain.iter().any(|p| p == "GameInstanceSubsystem") {
+                } else if cname != "GameInstanceSubsystem"
+                    && chain.iter().any(|p| p == "GameInstanceSubsystem")
+                {
                     subs.push(cname.clone());
                 }
             }
@@ -358,10 +407,14 @@ impl EditorApp {
 
         // 3. GameInstance Subsystems
         ui.horizontal(|ui| {
-            ui.strong(format!("🧩 Game Instance Subsystems ({})", gis_classes.len()));
+            ui.strong(format!(
+                "🧩 Game Instance Subsystems ({})",
+                gis_classes.len()
+            ));
             if ui.small_button("➕ Crea GameInstanceSubsystem").clicked() {
                 let count = self.ctx.classes.read().classes.len();
-                self.class_picker.open_with_parent("GameInstanceSubsystem", count);
+                self.class_picker
+                    .open_with_parent("GameInstanceSubsystem", count);
             }
         });
         ui.small("I sottosistemi GameInstance sono singleton modulari creati automaticamente con il GameInstance globale (es. SaveSubsystem, QuestSubsystem, AudioSubsystem).");
@@ -372,9 +425,13 @@ impl EditorApp {
                 ui.horizontal(|ui| {
                     ui.colored_label(egui::Color32::from_rgb(72, 162, 224), "●");
                     ui.label(sub);
-                    if self.blueprints.read().graphs.contains_key(sub) && ui.small_button("📘 Apri").clicked() {
+                    if self.blueprints.read().graphs.contains_key(sub)
+                        && ui.small_button("📘 Apri").clicked()
+                    {
                         self.active_blueprint_name = sub.clone();
-                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(sub.clone()));
+                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::Blueprint(
+                            sub.clone(),
+                        ));
                     }
                 });
             }
@@ -400,11 +457,36 @@ impl EditorApp {
         let mut bp = BlueprintGraph::new(&name);
         bp.parent_class = "GameInstance".into();
         for (vn, vt, val, tip) in [
-            ("PlayerScore", PinType::Int, json!(0), "Punteggio persistente tra tutte le scene"),
-            ("CurrentChapter", PinType::String, json!("Chapter_01"), "Capitolo o livello corrente"),
-            ("bHardcoreMode", PinType::Bool, json!(false), "Flag globale modalità difficile"),
-            ("MasterDifficultyScale", PinType::Float, json!(1.0), "Moltiplicatore difficoltà globale"),
-            ("LastCheckpointLocation", PinType::Vec3, json!([0.0, 0.0, 0.0]), "Ultima posizione checkpoint globale"),
+            (
+                "PlayerScore",
+                PinType::Int,
+                json!(0),
+                "Punteggio persistente tra tutte le scene",
+            ),
+            (
+                "CurrentChapter",
+                PinType::String,
+                json!("Chapter_01"),
+                "Capitolo o livello corrente",
+            ),
+            (
+                "bHardcoreMode",
+                PinType::Bool,
+                json!(false),
+                "Flag globale modalità difficile",
+            ),
+            (
+                "MasterDifficultyScale",
+                PinType::Float,
+                json!(1.0),
+                "Moltiplicatore difficoltà globale",
+            ),
+            (
+                "LastCheckpointLocation",
+                PinType::Vec3,
+                json!([0.0, 0.0, 0.0]),
+                "Ultima posizione checkpoint globale",
+            ),
         ] {
             let mut v = BlueprintVariable::new(vn, vt);
             v.default_value = val;
@@ -444,72 +526,126 @@ fn draw_gameplay_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
     ui.heading("🎮 Gameplay, Movement & Camera");
     ui.separator();
 
-    egui::Grid::new("settings_gameplay_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.strong("Movement Mode");
-        ui.horizontal(|ui| {
-            if ui.selectable_value(&mut s.movement_mode, MovementMode::Modern, MovementMode::Modern.label()).changed() {
-                dirty = true;
-            }
-            if ui.selectable_value(&mut s.movement_mode, MovementMode::Tank, MovementMode::Tank.label()).changed() {
-                dirty = true;
-            }
-        });
-        ui.end_row();
-
-        ui.strong("Gameplay Camera Mode");
-        ui.horizontal(|ui| {
-            for mode in [
-                GameplayCameraMode::ThirdPerson,
-                GameplayCameraMode::FirstPerson,
-                GameplayCameraMode::FixedCamera,
-            ] {
-                if ui.selectable_value(&mut s.camera_mode, mode, mode.label()).changed() {
+    egui::Grid::new("settings_gameplay_grid")
+        .num_columns(2)
+        .spacing([18.0, 10.0])
+        .show(ui, |ui| {
+            ui.strong("Movement Mode");
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_value(
+                        &mut s.movement_mode,
+                        MovementMode::Modern,
+                        MovementMode::Modern.label(),
+                    )
+                    .changed()
+                {
                     dirty = true;
                 }
-            }
+                if ui
+                    .selectable_value(
+                        &mut s.movement_mode,
+                        MovementMode::Tank,
+                        MovementMode::Tank.label(),
+                    )
+                    .changed()
+                {
+                    dirty = true;
+                }
+            });
+            ui.end_row();
+
+            ui.strong("Gameplay Camera Mode");
+            ui.horizontal(|ui| {
+                for mode in [
+                    GameplayCameraMode::ThirdPerson,
+                    GameplayCameraMode::FirstPerson,
+                    GameplayCameraMode::FixedCamera,
+                ] {
+                    if ui
+                        .selectable_value(&mut s.camera_mode, mode, mode.label())
+                        .changed()
+                    {
+                        dirty = true;
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label("Walk Speed (m/s)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.walk_speed, 1.0..=12.0))
+                .changed();
+            ui.end_row();
+
+            ui.label("Sprint Multiplier");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.sprint_multiplier, 1.0..=3.0))
+                .changed();
+            ui.end_row();
+
+            ui.label("Jump Velocity (m/s)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.jump_velocity, 2.0..=15.0))
+                .changed();
+            ui.end_row();
+
+            ui.label("Tank Turn Speed (rad/s)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.tank_turn_speed, 0.8..=6.0))
+                .changed();
+            ui.end_row();
+
+            ui.label("Mouse Look Sensitivity");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.mouse_sensitivity, 0.2..=3.5))
+                .changed();
+            ui.end_row();
+
+            ui.label("Invert Mouse Y");
+            dirty |= ui
+                .checkbox(&mut s.invert_y, "Invert vertical look axis")
+                .changed();
+            ui.end_row();
+
+            ui.label("Third-Person Boom Distance");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.camera_distance, 2.0..=12.0))
+                .changed();
+            ui.end_row();
+
+            ui.label("Camera Field of View (FOV)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.camera_fov, 35.0..=110.0).suffix("°"))
+                .changed();
+            ui.end_row();
+
+            ui.label("Fixed Camera Position (X, Y, Z)");
+            ui.horizontal(|ui| {
+                dirty |= ui
+                    .add(
+                        egui::DragValue::new(&mut s.fixed_camera_pos[0])
+                            .speed(0.1)
+                            .prefix("X: "),
+                    )
+                    .changed();
+                dirty |= ui
+                    .add(
+                        egui::DragValue::new(&mut s.fixed_camera_pos[1])
+                            .speed(0.1)
+                            .prefix("Y: "),
+                    )
+                    .changed();
+                dirty |= ui
+                    .add(
+                        egui::DragValue::new(&mut s.fixed_camera_pos[2])
+                            .speed(0.1)
+                            .prefix("Z: "),
+                    )
+                    .changed();
+            });
+            ui.end_row();
         });
-        ui.end_row();
-
-        ui.label("Walk Speed (m/s)");
-        dirty |= ui.add(egui::Slider::new(&mut s.walk_speed, 1.0..=12.0)).changed();
-        ui.end_row();
-
-        ui.label("Sprint Multiplier");
-        dirty |= ui.add(egui::Slider::new(&mut s.sprint_multiplier, 1.0..=3.0)).changed();
-        ui.end_row();
-
-        ui.label("Jump Velocity (m/s)");
-        dirty |= ui.add(egui::Slider::new(&mut s.jump_velocity, 2.0..=15.0)).changed();
-        ui.end_row();
-
-        ui.label("Tank Turn Speed (rad/s)");
-        dirty |= ui.add(egui::Slider::new(&mut s.tank_turn_speed, 0.8..=6.0)).changed();
-        ui.end_row();
-
-        ui.label("Mouse Look Sensitivity");
-        dirty |= ui.add(egui::Slider::new(&mut s.mouse_sensitivity, 0.2..=3.5)).changed();
-        ui.end_row();
-
-        ui.label("Invert Mouse Y");
-        dirty |= ui.checkbox(&mut s.invert_y, "Invert vertical look axis").changed();
-        ui.end_row();
-
-        ui.label("Third-Person Boom Distance");
-        dirty |= ui.add(egui::Slider::new(&mut s.camera_distance, 2.0..=12.0)).changed();
-        ui.end_row();
-
-        ui.label("Camera Field of View (FOV)");
-        dirty |= ui.add(egui::Slider::new(&mut s.camera_fov, 35.0..=110.0).suffix("°")).changed();
-        ui.end_row();
-
-        ui.label("Fixed Camera Position (X, Y, Z)");
-        ui.horizontal(|ui| {
-            dirty |= ui.add(egui::DragValue::new(&mut s.fixed_camera_pos[0]).speed(0.1).prefix("X: ")).changed();
-            dirty |= ui.add(egui::DragValue::new(&mut s.fixed_camera_pos[1]).speed(0.1).prefix("Y: ")).changed();
-            dirty |= ui.add(egui::DragValue::new(&mut s.fixed_camera_pos[2]).speed(0.1).prefix("Z: ")).changed();
-        });
-        ui.end_row();
-    });
 
     ui.add_space(8.0);
     ui.small("Tip: Movement Mode e Camera Mode sono indipendenti — puoi usare tutte e 6 le combinazioni (es. Fixed Camera + Modern come RE HD Remaster Alternative, oppure Fixed Camera + Tank classico).");
@@ -539,14 +675,35 @@ fn draw_rendering_tab(
     ui.horizontal_wrapped(|ui| {
         ui.strong("Biome Presets (PDA_BiomeRenderProfile):");
         for (lbl, prof) in [
-            ("⛈ Mansion Storm", BiomeRenderProfile::preset_mansion_storm()),
-            ("☀ Mediterranean Noon", BiomeRenderProfile::preset_mediterranean_noon()),
+            (
+                "⛈ Mansion Storm",
+                BiomeRenderProfile::preset_mansion_storm(),
+            ),
+            (
+                "☀ Mediterranean Noon",
+                BiomeRenderProfile::preset_mediterranean_noon(),
+            ),
             ("❄ Alpine Snow", BiomeRenderProfile::preset_alpine_snow()),
-            ("🌧 Cyber Rain Noir", BiomeRenderProfile::preset_cyber_rain_noir()),
-            ("🕳 Cave: Mezzogiorno Zenitale", BiomeRenderProfile::preset_cave_zenith_noon()),
-            ("🌅 Cave: Pomeriggio Caldo", BiomeRenderProfile::preset_cave_warm_afternoon()),
-            ("☁ Cave: Nuvoloso", BiomeRenderProfile::preset_cave_overcast()),
-            ("🌌 Cave: Crepuscolo", BiomeRenderProfile::preset_cave_twilight()),
+            (
+                "🌧 Cyber Rain Noir",
+                BiomeRenderProfile::preset_cyber_rain_noir(),
+            ),
+            (
+                "🕳 Cave: Mezzogiorno Zenitale",
+                BiomeRenderProfile::preset_cave_zenith_noon(),
+            ),
+            (
+                "🌅 Cave: Pomeriggio Caldo",
+                BiomeRenderProfile::preset_cave_warm_afternoon(),
+            ),
+            (
+                "☁ Cave: Nuvoloso",
+                BiomeRenderProfile::preset_cave_overcast(),
+            ),
+            (
+                "🌌 Cave: Crepuscolo",
+                BiomeRenderProfile::preset_cave_twilight(),
+            ),
         ] {
             if ui.button(lbl).clicked() {
                 director.transition_to_profile(prof, 0.0);
@@ -768,14 +925,35 @@ pub(crate) fn apply_biome_fog_preview(
 
 pub(crate) fn draw_video_effect_controls(ui: &mut egui::Ui, effects: &mut VideoEffects) -> bool {
     let mut changed = false;
-    ui.label("Griglia di snap dei vertici").on_hover_text("0 disattiva lo snap");
-    changed |= ui.add(egui::DragValue::new(&mut effects.vertex_snap_grid).speed(1.0).range(0.0..=f32::MAX)).changed();
+    ui.label("Griglia di snap dei vertici")
+        .on_hover_text("0 disattiva lo snap");
+    changed |= ui
+        .add(
+            egui::DragValue::new(&mut effects.vertex_snap_grid)
+                .speed(1.0)
+                .range(0.0..=f32::MAX),
+        )
+        .changed();
     ui.end_row();
-    ui.label("Livelli di colore").on_hover_text("0 disattiva la quantizzazione");
-    changed |= ui.add(egui::DragValue::new(&mut effects.color_levels).speed(1.0).range(0.0..=f32::MAX)).changed();
+    ui.label("Livelli di colore")
+        .on_hover_text("0 disattiva la quantizzazione");
+    changed |= ui
+        .add(
+            egui::DragValue::new(&mut effects.color_levels)
+                .speed(1.0)
+                .range(0.0..=f32::MAX),
+        )
+        .changed();
     ui.end_row();
-    ui.label("Intensità scanline CRT").on_hover_text("0 disattiva le scanline");
-    changed |= ui.add(egui::DragValue::new(&mut effects.crt_scanlines).speed(0.01).range(0.0..=1.0)).changed();
+    ui.label("Intensità scanline CRT")
+        .on_hover_text("0 disattiva le scanline");
+    changed |= ui
+        .add(
+            egui::DragValue::new(&mut effects.crt_scanlines)
+                .speed(0.01)
+                .range(0.0..=1.0),
+        )
+        .changed();
     ui.end_row();
     changed
 }
@@ -795,52 +973,78 @@ fn draw_physics_tab(
     ui.heading("⚙ Physics (Rapier3D) & Collision Channels");
     ui.separator();
 
-    egui::Grid::new("settings_physics_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.label("Gravity Y (m/s²)");
-        dirty |= ui.add(egui::Slider::new(&mut s.gravity_y, -30.0..=0.0)).changed();
-        ui.end_row();
+    egui::Grid::new("settings_physics_grid")
+        .num_columns(2)
+        .spacing([18.0, 10.0])
+        .show(ui, |ui| {
+            ui.label("Gravity Y (m/s²)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.gravity_y, -30.0..=0.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Physics Time Scale");
-        dirty |= ui.add(egui::Slider::new(&mut s.physics_time_scale, 0.05..=3.0)).changed();
-        ui.end_row();
+            ui.label("Physics Time Scale");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.physics_time_scale, 0.05..=3.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Water Buoyancy Plane");
-        dirty |= ui.checkbox(&mut s.water_buoyancy_enabled, "Enable water floating & drag").changed();
-        ui.end_row();
+            ui.label("Water Buoyancy Plane");
+            dirty |= ui
+                .checkbox(
+                    &mut s.water_buoyancy_enabled,
+                    "Enable water floating & drag",
+                )
+                .changed();
+            ui.end_row();
 
-        ui.label("Water Level Height (Y)");
-        dirty |= ui.add(egui::Slider::new(&mut s.water_level, -5.0..=10.0)).changed();
-        ui.end_row();
-    });
+            ui.label("Water Level Height (Y)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.water_level, -5.0..=10.0))
+                .changed();
+            ui.end_row();
+        });
 
     ui.add_space(12.0);
     ui.strong("🛡 Collision Presets & Channel Matrix (Object + Trace Channels)");
     ui.separator();
-    egui::Grid::new("collision_matrix_grid").striped(true).spacing([10.0, 4.0]).show(ui, |ui| {
-        ui.strong("Preset");
-        ui.strong("WorldStatic");
-        ui.strong("Pawn");
-        ui.strong("Projectile");
-        ui.strong("Hitbox");
-        ui.strong("WeaponTrace");
-        ui.end_row();
-        for preset in [
-            CollisionPreset::BlockAll,
-            CollisionPreset::Projectile,
-            CollisionPreset::Interactable,
-            CollisionPreset::Hitbox,
-            CollisionPreset::RagdollDebris,
-            CollisionPreset::GhostPhase,
-        ] {
-            ui.label(format!("{:?}", preset));
-            ui.small(format!("{:?}", preset.response_to(ObjectChannel::WorldStatic)));
-            ui.small(format!("{:?}", preset.response_to(ObjectChannel::Pawn)));
-            ui.small(format!("{:?}", preset.response_to(ObjectChannel::Projectile)));
-            ui.small(format!("{:?}", preset.response_to(ObjectChannel::Hitbox)));
-            ui.small(format!("{:?}", preset.trace_response(TraceChannel::WeaponTrace)));
+    egui::Grid::new("collision_matrix_grid")
+        .striped(true)
+        .spacing([10.0, 4.0])
+        .show(ui, |ui| {
+            ui.strong("Preset");
+            ui.strong("WorldStatic");
+            ui.strong("Pawn");
+            ui.strong("Projectile");
+            ui.strong("Hitbox");
+            ui.strong("WeaponTrace");
             ui.end_row();
-        }
-    });
+            for preset in [
+                CollisionPreset::BlockAll,
+                CollisionPreset::Projectile,
+                CollisionPreset::Interactable,
+                CollisionPreset::Hitbox,
+                CollisionPreset::RagdollDebris,
+                CollisionPreset::GhostPhase,
+            ] {
+                ui.label(format!("{:?}", preset));
+                ui.small(format!(
+                    "{:?}",
+                    preset.response_to(ObjectChannel::WorldStatic)
+                ));
+                ui.small(format!("{:?}", preset.response_to(ObjectChannel::Pawn)));
+                ui.small(format!(
+                    "{:?}",
+                    preset.response_to(ObjectChannel::Projectile)
+                ));
+                ui.small(format!("{:?}", preset.response_to(ObjectChannel::Hitbox)));
+                ui.small(format!(
+                    "{:?}",
+                    preset.trace_response(TraceChannel::WeaponTrace)
+                ));
+                ui.end_row();
+            }
+        });
 
     ui.add_space(12.0);
     ui.strong("Physical Material Interaction Asset");
@@ -868,32 +1072,57 @@ fn draw_physics_tab(
     let had_override = matrix.has_override(*selected_a, *selected_b);
     let mut interaction_dirty = false;
     let mut remove_override = false;
-    egui::Grid::new("physical_material_pair_grid").num_columns(2).spacing([18.0, 8.0]).show(ui, |ui| {
-        ui.label("Rule source");
-        ui.label(if matrix.has_authored_override(*selected_a, *selected_b) {
-            "Project-authored pair override"
-        } else if had_override {
-            "Calibrated engine preset"
-        } else {
-            "Combined material presets"
+    egui::Grid::new("physical_material_pair_grid")
+        .num_columns(2)
+        .spacing([18.0, 8.0])
+        .show(ui, |ui| {
+            ui.label("Rule source");
+            ui.label(if matrix.has_authored_override(*selected_a, *selected_b) {
+                "Project-authored pair override"
+            } else if had_override {
+                "Calibrated engine preset"
+            } else {
+                "Combined material presets"
+            });
+            ui.end_row();
+            ui.label("Static friction");
+            interaction_dirty |= ui
+                .add(egui::Slider::new(
+                    &mut interaction.static_friction,
+                    0.0..=2.0,
+                ))
+                .changed();
+            ui.end_row();
+            ui.label("Dynamic friction");
+            interaction_dirty |= ui
+                .add(egui::Slider::new(
+                    &mut interaction.dynamic_friction,
+                    0.0..=2.0,
+                ))
+                .changed();
+            ui.end_row();
+            ui.label("Restitution");
+            interaction_dirty |= ui
+                .add(egui::Slider::new(&mut interaction.restitution, 0.0..=1.0))
+                .changed();
+            ui.end_row();
+            ui.label("Rolling resistance");
+            interaction_dirty |= ui
+                .add(egui::Slider::new(
+                    &mut interaction.rolling_resistance,
+                    0.0..=0.5,
+                ))
+                .changed();
+            ui.end_row();
+            ui.label("Impact absorption");
+            interaction_dirty |= ui
+                .add(egui::Slider::new(
+                    &mut interaction.impact_absorption,
+                    0.0..=1.0,
+                ))
+                .changed();
+            ui.end_row();
         });
-        ui.end_row();
-        ui.label("Static friction");
-        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.static_friction, 0.0..=2.0)).changed();
-        ui.end_row();
-        ui.label("Dynamic friction");
-        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.dynamic_friction, 0.0..=2.0)).changed();
-        ui.end_row();
-        ui.label("Restitution");
-        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.restitution, 0.0..=1.0)).changed();
-        ui.end_row();
-        ui.label("Rolling resistance");
-        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.rolling_resistance, 0.0..=0.5)).changed();
-        ui.end_row();
-        ui.label("Impact absorption");
-        interaction_dirty |= ui.add(egui::Slider::new(&mut interaction.impact_absorption, 0.0..=1.0)).changed();
-        ui.end_row();
-    });
     ui.horizontal(|ui| {
         ui.label("Impact effect");
         egui::ComboBox::from_id_salt("interaction_effect_profile")
@@ -909,7 +1138,9 @@ fn draw_physics_tab(
                     ImpactEffectProfile::MudSpray,
                     ImpactEffectProfile::SnowPuff,
                 ] {
-                    interaction_dirty |= ui.selectable_value(&mut interaction.effect, effect, format!("{:?}", effect)).changed();
+                    interaction_dirty |= ui
+                        .selectable_value(&mut interaction.effect, effect, format!("{:?}", effect))
+                        .changed();
                 }
             });
         if had_override && ui.button("Remove override").clicked() {
@@ -947,23 +1178,34 @@ fn draw_audio_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
     ui.heading("🎵 Audio (Windows WASAPI / MetaSound)");
     ui.separator();
 
-    egui::Grid::new("settings_audio_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.label("Master Volume");
-        dirty |= ui.add(egui::Slider::new(&mut s.master_volume, 0.0..=1.5)).changed();
-        ui.end_row();
+    egui::Grid::new("settings_audio_grid")
+        .num_columns(2)
+        .spacing([18.0, 10.0])
+        .show(ui, |ui| {
+            ui.label("Master Volume");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.master_volume, 0.0..=1.5))
+                .changed();
+            ui.end_row();
 
-        ui.label("SFX Bus Volume");
-        dirty |= ui.add(egui::Slider::new(&mut s.sfx_volume, 0.0..=1.5)).changed();
-        ui.end_row();
+            ui.label("SFX Bus Volume");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.sfx_volume, 0.0..=1.5))
+                .changed();
+            ui.end_row();
 
-        ui.label("Ambient Bus Volume");
-        dirty |= ui.add(egui::Slider::new(&mut s.ambient_volume, 0.0..=1.5)).changed();
-        ui.end_row();
+            ui.label("Ambient Bus Volume");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.ambient_volume, 0.0..=1.5))
+                .changed();
+            ui.end_row();
 
-        ui.label("Mute All Audio");
-        dirty |= ui.checkbox(&mut s.mute_audio, "Mute Master / SFX / Ambient buses").changed();
-        ui.end_row();
-    });
+            ui.label("Mute All Audio");
+            dirty |= ui
+                .checkbox(&mut s.mute_audio, "Mute Master / SFX / Ambient buses")
+                .changed();
+            ui.end_row();
+        });
     dirty
 }
 
@@ -972,19 +1214,31 @@ fn draw_ai_mcp_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
     ui.heading("🤖 Enemy AI & Agent MCP Bridge");
     ui.separator();
 
-    egui::Grid::new("settings_ai_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.label("Enemy AI Enabled (PIE)");
-        dirty |= ui.checkbox(&mut s.ai_enabled, "Run Perception, Behavior Trees & Tactical Steering").changed();
-        ui.end_row();
+    egui::Grid::new("settings_ai_grid")
+        .num_columns(2)
+        .spacing([18.0, 10.0])
+        .show(ui, |ui| {
+            ui.label("Enemy AI Enabled (PIE)");
+            dirty |= ui
+                .checkbox(
+                    &mut s.ai_enabled,
+                    "Run Perception, Behavior Trees & Tactical Steering",
+                )
+                .changed();
+            ui.end_row();
 
-        ui.label("Max Concurrent Attackers");
-        dirty |= ui.add(egui::Slider::new(&mut s.max_attack_tokens, 1..=8)).changed();
-        ui.end_row();
+            ui.label("Max Concurrent Attackers");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.max_attack_tokens, 1..=8))
+                .changed();
+            ui.end_row();
 
-        ui.label("AI MCP Bridge Port");
-        dirty |= ui.add(egui::DragValue::new(&mut s.mcp_port).range(1024..=65535)).changed();
-        ui.end_row();
-    });
+            ui.label("AI MCP Bridge Port");
+            dirty |= ui
+                .add(egui::DragValue::new(&mut s.mcp_port).range(1024..=65535))
+                .changed();
+            ui.end_row();
+        });
     dirty
 }
 
@@ -993,31 +1247,52 @@ fn draw_editor_tab(ui: &mut egui::Ui, s: &mut EngineSettings) -> bool {
     ui.heading("🖥 Editor & Viewport Preferences");
     ui.separator();
 
-    egui::Grid::new("settings_editor_grid").num_columns(2).spacing([18.0, 10.0]).show(ui, |ui| {
-        ui.label("Viewport Camera Fly Speed");
-        dirty |= ui.add(egui::Slider::new(&mut s.camera_fly_speed, 2.0..=50.0)).changed();
-        ui.end_row();
+    egui::Grid::new("settings_editor_grid")
+        .num_columns(2)
+        .spacing([18.0, 10.0])
+        .show(ui, |ui| {
+            ui.label("Viewport Camera Fly Speed");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.camera_fly_speed, 2.0..=50.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Position Grid Snap (0 = Off)");
-        dirty |= ui.add(egui::Slider::new(&mut s.grid_snap, 0.0..=4.0)).changed();
-        ui.end_row();
+            ui.label("Position Grid Snap (0 = Off)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.grid_snap, 0.0..=4.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Rotation Snap Degrees (0 = Off)");
-        dirty |= ui.add(egui::Slider::new(&mut s.rot_snap_deg, 0.0..=90.0)).changed();
-        ui.end_row();
+            ui.label("Rotation Snap Degrees (0 = Off)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.rot_snap_deg, 0.0..=90.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Scale Snap Step (0 = Off)");
-        dirty |= ui.add(egui::Slider::new(&mut s.scale_snap, 0.0..=1.0)).changed();
-        ui.end_row();
+            ui.label("Scale Snap Step (0 = Off)");
+            dirty |= ui
+                .add(egui::Slider::new(&mut s.scale_snap, 0.0..=1.0))
+                .changed();
+            ui.end_row();
 
-        ui.label("Show 3D Transform Gizmo");
-        dirty |= ui.checkbox(&mut s.show_gizmo, "Display Move / Rotate / Scale viewport gizmos").changed();
-        ui.end_row();
+            ui.label("Show 3D Transform Gizmo");
+            dirty |= ui
+                .checkbox(
+                    &mut s.show_gizmo,
+                    "Display Move / Rotate / Scale viewport gizmos",
+                )
+                .changed();
+            ui.end_row();
 
-        ui.label("Auto-Save Project Settings");
-        dirty |= ui.checkbox(&mut s.auto_save_enabled, "Save engine_settings.json on Project Save").changed();
-        ui.end_row();
-    });
+            ui.label("Auto-Save Project Settings");
+            dirty |= ui
+                .checkbox(
+                    &mut s.auto_save_enabled,
+                    "Save engine_settings.json on Project Save",
+                )
+                .changed();
+            ui.end_row();
+        });
     dirty
 }
 

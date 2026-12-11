@@ -37,7 +37,13 @@ impl VmSlot {
         match *self {
             Self::Float(f) => f,
             Self::Int(i) => i as f64,
-            Self::Bool(b) => if b { 1.0 } else { 0.0 },
+            Self::Bool(b) => {
+                if b {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             _ => 0.0,
         }
     }
@@ -47,7 +53,13 @@ impl VmSlot {
         match *self {
             Self::Int(i) => i,
             Self::Float(f) => f as i64,
-            Self::Bool(b) => if b { 1 } else { 0 },
+            Self::Bool(b) => {
+                if b {
+                    1
+                } else {
+                    0
+                }
+            }
             _ => 0,
         }
     }
@@ -66,23 +78,77 @@ impl VmSlot {
 /// Compact register-based bytecode instructions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum OpCode {
-    LoadFloat { dst: Reg, val: f64 },
-    LoadInt { dst: Reg, val: i64 },
-    LoadBool { dst: Reg, val: bool },
-    Move { dst: Reg, src: Reg },
-    AddF { dst: Reg, a: Reg, b: Reg },
-    SubF { dst: Reg, a: Reg, b: Reg },
-    MulF { dst: Reg, a: Reg, b: Reg },
-    DivF { dst: Reg, a: Reg, b: Reg },
-    AddI { dst: Reg, a: Reg, b: Reg },
-    SubI { dst: Reg, a: Reg, b: Reg },
-    MulI { dst: Reg, a: Reg, b: Reg },
-    CmpLtI { dst: Reg, a: Reg, b: Reg },
-    CmpGtF { dst: Reg, a: Reg, b: Reg },
+    LoadFloat {
+        dst: Reg,
+        val: f64,
+    },
+    LoadInt {
+        dst: Reg,
+        val: i64,
+    },
+    LoadBool {
+        dst: Reg,
+        val: bool,
+    },
+    Move {
+        dst: Reg,
+        src: Reg,
+    },
+    AddF {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    SubF {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    MulF {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    DivF {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    AddI {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    SubI {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    MulI {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    CmpLtI {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
+    CmpGtF {
+        dst: Reg,
+        a: Reg,
+        b: Reg,
+    },
     Jump(usize),
-    JumpIfFalse { cond: Reg, target: usize },
+    JumpIfFalse {
+        cond: Reg,
+        target: usize,
+    },
     /// Side-effecting event emission (never eliminated by DCE).
-    EmitEvent { event_name: String, payload_reg: Reg },
+    EmitEvent {
+        event_name: String,
+        payload_reg: Reg,
+    },
     Return(Reg),
 }
 
@@ -102,7 +168,9 @@ impl OpCode {
             | Self::MulI { dst, .. }
             | Self::CmpLtI { dst, .. }
             | Self::CmpGtF { dst, .. } => Some(dst),
-            Self::Jump(_) | Self::JumpIfFalse { .. } | Self::EmitEvent { .. } | Self::Return(_) => None,
+            Self::Jump(_) | Self::JumpIfFalse { .. } | Self::EmitEvent { .. } | Self::Return(_) => {
+                None
+            }
         }
     }
 
@@ -115,7 +183,9 @@ impl OpCode {
 
     pub fn read_regs(&self, out: &mut Vec<Reg>) {
         match *self {
-            Self::Move { src, .. } | Self::JumpIfFalse { cond: src, .. } | Self::Return(src) => out.push(src),
+            Self::Move { src, .. } | Self::JumpIfFalse { cond: src, .. } | Self::Return(src) => {
+                out.push(src)
+            }
             Self::EmitEvent { payload_reg, .. } => out.push(payload_reg),
             Self::AddF { a, b, .. }
             | Self::SubF { a, b, .. }
@@ -129,7 +199,10 @@ impl OpCode {
                 out.push(a);
                 out.push(b);
             }
-            Self::LoadFloat { .. } | Self::LoadInt { .. } | Self::LoadBool { .. } | Self::Jump(_) => {}
+            Self::LoadFloat { .. }
+            | Self::LoadInt { .. }
+            | Self::LoadBool { .. }
+            | Self::Jump(_) => {}
         }
     }
 }
@@ -250,8 +323,8 @@ pub fn optimize_bytecode(
         let mut reads = Vec::new();
         for i in (0..folded.len()).rev() {
             let op = &folded[i];
-            let needed = op.has_side_effects()
-                || op.dst_reg().is_some_and(|d| live_regs.contains(&d));
+            let needed =
+                op.has_side_effects() || op.dst_reg().is_some_and(|d| live_regs.contains(&d));
             if needed {
                 keep[i] = true;
                 if let Some(d) = op.dst_reg() {
@@ -306,7 +379,10 @@ impl BlueprintCompileCache {
 }
 
 /// Compiles a visual `BlueprintGraph` into an optimized `CompiledBlueprint` artifact.
-pub fn compile_graph_to_bytecode(graph: &BlueprintGraph, content_hash_hex: String) -> CompiledBlueprint {
+pub fn compile_graph_to_bytecode(
+    graph: &BlueprintGraph,
+    content_hash_hex: String,
+) -> CompiledBlueprint {
     let mut code = Vec::new();
     let mut source_map = Vec::new();
     let mut next_reg: Reg = 0;
@@ -424,19 +500,30 @@ impl BlueprintVm {
         for (i, op) in program.code.iter().enumerate() {
             if let Some(d) = op.dst_reg() {
                 if (d as usize) >= program.register_count {
-                    return Err(format!("Bytecode error at pc={}: dst register {} out of bounds", i, d));
+                    return Err(format!(
+                        "Bytecode error at pc={}: dst register {} out of bounds",
+                        i, d
+                    ));
                 }
             }
             check_regs.clear();
             op.read_regs(&mut check_regs);
             for &r in &check_regs {
                 if (r as usize) >= program.register_count {
-                    return Err(format!("Bytecode error at pc={}: read register {} out of bounds", i, r));
+                    return Err(format!(
+                        "Bytecode error at pc={}: read register {} out of bounds",
+                        i, r
+                    ));
                 }
             }
             match *op {
-                OpCode::Jump(t) | OpCode::JumpIfFalse { target: t, .. } if t > program.code.len() => {
-                    return Err(format!("Bytecode error at pc={}: jump target {} out of bounds", i, t));
+                OpCode::Jump(t) | OpCode::JumpIfFalse { target: t, .. }
+                    if t > program.code.len() =>
+                {
+                    return Err(format!(
+                        "Bytecode error at pc={}: jump target {} out of bounds",
+                        i, t
+                    ));
                 }
                 _ => {}
             }
@@ -478,17 +565,20 @@ impl BlueprintVm {
                     pc += 1;
                 }
                 OpCode::AddF { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_f64() + self.registers[*b as usize].as_f64();
+                    let v =
+                        self.registers[*a as usize].as_f64() + self.registers[*b as usize].as_f64();
                     self.registers[*dst as usize] = VmSlot::Float(v);
                     pc += 1;
                 }
                 OpCode::SubF { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_f64() - self.registers[*b as usize].as_f64();
+                    let v =
+                        self.registers[*a as usize].as_f64() - self.registers[*b as usize].as_f64();
                     self.registers[*dst as usize] = VmSlot::Float(v);
                     pc += 1;
                 }
                 OpCode::MulF { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_f64() * self.registers[*b as usize].as_f64();
+                    let v =
+                        self.registers[*a as usize].as_f64() * self.registers[*b as usize].as_f64();
                     self.registers[*dst as usize] = VmSlot::Float(v);
                     pc += 1;
                 }
@@ -503,27 +593,35 @@ impl BlueprintVm {
                     pc += 1;
                 }
                 OpCode::AddI { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_i64().wrapping_add(self.registers[*b as usize].as_i64());
+                    let v = self.registers[*a as usize]
+                        .as_i64()
+                        .wrapping_add(self.registers[*b as usize].as_i64());
                     self.registers[*dst as usize] = VmSlot::Int(v);
                     pc += 1;
                 }
                 OpCode::SubI { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_i64().wrapping_sub(self.registers[*b as usize].as_i64());
+                    let v = self.registers[*a as usize]
+                        .as_i64()
+                        .wrapping_sub(self.registers[*b as usize].as_i64());
                     self.registers[*dst as usize] = VmSlot::Int(v);
                     pc += 1;
                 }
                 OpCode::MulI { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_i64().wrapping_mul(self.registers[*b as usize].as_i64());
+                    let v = self.registers[*a as usize]
+                        .as_i64()
+                        .wrapping_mul(self.registers[*b as usize].as_i64());
                     self.registers[*dst as usize] = VmSlot::Int(v);
                     pc += 1;
                 }
                 OpCode::CmpLtI { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_i64() < self.registers[*b as usize].as_i64();
+                    let v =
+                        self.registers[*a as usize].as_i64() < self.registers[*b as usize].as_i64();
                     self.registers[*dst as usize] = VmSlot::Bool(v);
                     pc += 1;
                 }
                 OpCode::CmpGtF { dst, a, b } => {
-                    let v = self.registers[*a as usize].as_f64() > self.registers[*b as usize].as_f64();
+                    let v =
+                        self.registers[*a as usize].as_f64() > self.registers[*b as usize].as_f64();
                     self.registers[*dst as usize] = VmSlot::Bool(v);
                     pc += 1;
                 }
@@ -537,9 +635,14 @@ impl BlueprintVm {
                         pc += 1;
                     }
                 }
-                OpCode::EmitEvent { event_name, payload_reg } => {
-                    self.emitted_events
-                        .push((event_name.clone(), self.registers[*payload_reg as usize].clone()));
+                OpCode::EmitEvent {
+                    event_name,
+                    payload_reg,
+                } => {
+                    self.emitted_events.push((
+                        event_name.clone(),
+                        self.registers[*payload_reg as usize].clone(),
+                    ));
                     pc += 1;
                 }
                 OpCode::Return(r) => {
@@ -570,16 +673,22 @@ mod tests {
         let raw = vec![
             OpCode::LoadFloat { dst: 0, val: 10.0 },
             OpCode::LoadFloat { dst: 1, val: 5.0 },
-            OpCode::MulF { dst: 2, a: 0, b: 1 },        // Folds to 50.0
-            OpCode::LoadFloat { dst: 3, val: 999.0 },   // Dead unused register!
-            OpCode::AddF { dst: 4, a: 2, b: 1 },        // Folds to 55.0
-            OpCode::EmitEvent { event_name: "combat.hit".into(), payload_reg: 4 }, // Side effect preserved!
+            OpCode::MulF { dst: 2, a: 0, b: 1 }, // Folds to 50.0
+            OpCode::LoadFloat { dst: 3, val: 999.0 }, // Dead unused register!
+            OpCode::AddF { dst: 4, a: 2, b: 1 }, // Folds to 55.0
+            OpCode::EmitEvent {
+                event_name: "combat.hit".into(),
+                payload_reg: 4,
+            }, // Side effect preserved!
             OpCode::Return(4),
         ];
         let map = vec![None; raw.len()];
         let (opt, _, stats) = optimize_bytecode(&raw, &map);
         assert_eq!(stats.constants_folded, 2);
-        assert!(stats.dead_instructions_eliminated >= 3, "Unused loads & folded inputs must be eliminated");
+        assert!(
+            stats.dead_instructions_eliminated >= 3,
+            "Unused loads & folded inputs must be eliminated"
+        );
         assert!(opt.len() < raw.len());
 
         let prog = CompiledBlueprint {
@@ -615,7 +724,10 @@ mod tests {
             source_map: vec![None],
             opt_stats: OptimizationStats::default(),
         };
-        let mut vm = BlueprintVm { max_instructions: 500, ..Default::default() };
+        let mut vm = BlueprintVm {
+            max_instructions: 500,
+            ..Default::default()
+        };
         assert!(vm.execute(&bad, None).is_err());
     }
 
@@ -635,8 +747,8 @@ mod tests {
                 // pc=4: loop header
                 OpCode::CmpLtI { dst: 4, a: 0, b: 2 }, // r4 = i < 1000
                 OpCode::JumpIfFalse { cond: 4, target: 9 },
-                OpCode::AddI { dst: 1, a: 1, b: 0 },   // sum += i
-                OpCode::AddI { dst: 0, a: 0, b: 3 },   // i += 1
+                OpCode::AddI { dst: 1, a: 1, b: 0 }, // sum += i
+                OpCode::AddI { dst: 0, a: 0, b: 3 }, // i += 1
                 OpCode::Jump(4),
                 // pc=9: exit
                 OpCode::Return(1),
@@ -670,6 +782,11 @@ mod tests {
         assert_eq!(vm_total, 49_950_000);
         assert!(prof.instructions_executed > 400_000);
         // Must execute 500,000+ VM instructions well under 100ms in --release!
-        assert!(vm_us < 100_000, "Blueprint 2.0 VM took {} us (native {} us)", vm_us, native_us);
+        assert!(
+            vm_us < 100_000,
+            "Blueprint 2.0 VM took {} us (native {} us)",
+            vm_us,
+            native_us
+        );
     }
 }

@@ -6,150 +6,166 @@ use engine_core::logging::LogLevel;
 use engine_core::profiler::FrameMetrics;
 
 impl EditorApp {
-    pub(super) fn draw_cb_tool_windows(&mut self, ui_ctx: &egui::Context, _latest_metrics: Option<&FrameMetrics>) {
-            // Dedicated Window-Menu Panels: Output Log, Profiler & AI Agents MCP
-            let mut show_outlog = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_output_log")).unwrap_or(false));
-            if show_outlog {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_output_log_anim", true);
-                egui::Window::new("Output Log")
-                    .open(&mut show_outlog)
-                    .frame(frame)
-                    .default_size([720.0, 260.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        let info_id = egui::Id::new("outlog_show_info");
-                        let warn_id = egui::Id::new("outlog_show_warn");
-                        let err_id = egui::Id::new("outlog_show_err");
-                        let filter_id = egui::Id::new("outlog_filter_str");
-                        let mut show_info = ui.ctx().data(|d| d.get_temp::<bool>(info_id).unwrap_or(true));
-                        let mut show_warn = ui.ctx().data(|d| d.get_temp::<bool>(warn_id).unwrap_or(true));
-                        let mut show_err = ui.ctx().data(|d| d.get_temp::<bool>(err_id).unwrap_or(true));
-                        let mut filter_str = ui.ctx().data(|d| d.get_temp::<String>(filter_id).unwrap_or_default());
+    pub(super) fn draw_cb_tool_windows(
+        &mut self,
+        ui_ctx: &egui::Context,
+        _latest_metrics: Option<&FrameMetrics>,
+    ) {
+        // Dedicated Window-Menu Panels: Output Log, Profiler & AI Agents MCP
+        let mut show_outlog = ui_ctx.data(|d| {
+            d.get_temp::<bool>(egui::Id::new("win_output_log"))
+                .unwrap_or(false)
+        });
+        if show_outlog {
+            let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_output_log_anim", true);
+            egui::Window::new("Output Log")
+                .open(&mut show_outlog)
+                .frame(frame)
+                .default_size([720.0, 260.0])
+                .resizable(true)
+                .show(ui_ctx, |ui| {
+                    ui.multiply_opacity(t);
+                    let info_id = egui::Id::new("outlog_show_info");
+                    let warn_id = egui::Id::new("outlog_show_warn");
+                    let err_id = egui::Id::new("outlog_show_err");
+                    let filter_id = egui::Id::new("outlog_filter_str");
+                    let mut show_info = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<bool>(info_id).unwrap_or(true));
+                    let mut show_warn = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<bool>(warn_id).unwrap_or(true));
+                    let mut show_err = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<bool>(err_id).unwrap_or(true));
+                    let mut filter_str = ui
+                        .ctx()
+                        .data(|d| d.get_temp::<String>(filter_id).unwrap_or_default());
 
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut show_info, "Info");
-                            ui.checkbox(&mut show_warn, "Warnings");
-                            ui.checkbox(&mut show_err, "Errors");
-                            if ui.small_button("Clear").clicked() {
-                                self.ctx.logger.clear();
-                            }
-                            ui.add_sized(
-                                [200.0, 20.0],
-                                egui::TextEdit::singleline(&mut filter_str).hint_text("Filter the log..."),
-                            );
-                        });
-                        ui.ctx().data_mut(|d| {
-                            d.insert_temp(info_id, show_info);
-                            d.insert_temp(warn_id, show_warn);
-                            d.insert_temp(err_id, show_err);
-                            d.insert_temp(filter_id, filter_str.clone());
-                        });
-                        ui.separator();
-
-                        let fq = filter_str.trim().to_lowercase();
-                        egui::ScrollArea::vertical()
-                            .id_salt("output_log_scroll")
-                            .stick_to_bottom(true)
-                            .show(ui, |ui| {
-                                for entry in self.ctx.logger.entries().iter().rev().take(120).rev() {
-                                    let level_ok = match entry.level {
-                                        LogLevel::Error => show_err,
-                                        LogLevel::Warn => show_warn,
-                                        _ => show_info,
-                                    };
-                                    if !level_ok {
-                                        continue;
-                                    }
-                                    if !fq.is_empty()
-                                        && !entry.category.to_lowercase().contains(&fq)
-                                        && !entry.message.to_lowercase().contains(&fq)
-                                    {
-                                        continue;
-                                    }
-                                    let col = match entry.level {
-                                        LogLevel::Error => theme::UE5_BRAND_RED,
-                                        LogLevel::Warn => Color32::from_rgb(242, 196, 76),
-                                        _ => Color32::from_rgb(206, 210, 218),
-                                    };
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "[{}][{}] {}",
-                                            entry.timestamp.format("%H:%M:%S"),
-                                            entry.category,
-                                            entry.message
-                                        ))
-                                        .monospace()
-                                        .size(11.0)
-                                        .color(col),
-                                    );
-                                }
-                            });
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut show_info, "Info");
+                        ui.checkbox(&mut show_warn, "Warnings");
+                        ui.checkbox(&mut show_err, "Errors");
+                        if ui.small_button("Clear").clicked() {
+                            self.ctx.logger.clear();
+                        }
+                        ui.add_sized(
+                            [200.0, 20.0],
+                            egui::TextEdit::singleline(&mut filter_str)
+                                .hint_text("Filter the log..."),
+                        );
                     });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
-            }
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(info_id, show_info);
+                        d.insert_temp(warn_id, show_warn);
+                        d.insert_temp(err_id, show_err);
+                        d.insert_temp(filter_id, filter_str.clone());
+                    });
+                    ui.separator();
 
-            self.profiler_panel.record_frame(&self.ctx);
-            let mut show_prof = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_profiler")).unwrap_or(false));
-            if show_prof {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_profiler_anim", true);
-                let pb_count = self.physics.metrics().total_colliders;
-                let part_count = self.niagara.total_particles();
-                let npc_count = self.zombie_enemies.len();
-                let bp_count = self.blueprints.read().graphs.len();
-                egui::Window::new("Unified Profiler & Multi-Subsystem Diagnostics")
-                    .open(&mut show_prof)
-                    .frame(frame)
-                    .default_size([720.0, 390.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        if let Some(renderer) = self.renderer.as_mut() {
-                            ui.checkbox(&mut renderer.profile_gpu_passes, "Misura pass GPU Raster");
-                            if renderer.profile_gpu_passes {
-                                if let Some(times) = renderer.last_raster_pass_ms {
-                                    let mut passes = [
-                                        ("Setup e culling", times[0]),
-                                        ("Ombre", times[1]),
-                                        ("Cielo", times[2]),
-                                        ("Geometria", times[3]),
-                                        ("DragonFX", times[4]),
-                                        ("Resolve e motion", renderer.last_raster_resolve_ms),
-                                        ("UI", renderer.last_ui_gpu_ms),
-                                    ];
-                                    passes.sort_by(|a, b| b.1.total_cmp(&a.1));
-                                    for (name, ms) in passes {
-                                        ui.label(format!("{name}  {ms:.3} ms"));
-                                    }
+                    let fq = filter_str.trim().to_lowercase();
+                    egui::ScrollArea::vertical()
+                        .id_salt("output_log_scroll")
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            for entry in self.ctx.logger.entries().iter().rev().take(120).rev() {
+                                let level_ok = match entry.level {
+                                    LogLevel::Error => show_err,
+                                    LogLevel::Warn => show_warn,
+                                    _ => show_info,
+                                };
+                                if !level_ok {
+                                    continue;
+                                }
+                                if !fq.is_empty()
+                                    && !entry.category.to_lowercase().contains(&fq)
+                                    && !entry.message.to_lowercase().contains(&fq)
+                                {
+                                    continue;
+                                }
+                                let col = match entry.level {
+                                    LogLevel::Error => theme::UE5_BRAND_RED,
+                                    LogLevel::Warn => Color32::from_rgb(242, 196, 76),
+                                    _ => Color32::from_rgb(206, 210, 218),
+                                };
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "[{}][{}] {}",
+                                        entry.timestamp.format("%H:%M:%S"),
+                                        entry.category,
+                                        entry.message
+                                    ))
+                                    .monospace()
+                                    .size(11.0)
+                                    .color(col),
+                                );
+                            }
+                        });
+                });
+            ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_output_log"), show_outlog));
+        }
+
+        self.profiler_panel.record_frame(&self.ctx);
+        let mut show_prof = ui_ctx.data(|d| {
+            d.get_temp::<bool>(egui::Id::new("win_profiler"))
+                .unwrap_or(false)
+        });
+        if show_prof {
+            let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_profiler_anim", true);
+            let pb_count = self.physics.metrics().total_colliders;
+            let part_count = self.niagara.total_particles();
+            let npc_count = self.zombie_enemies.len();
+            let bp_count = self.blueprints.read().graphs.len();
+            egui::Window::new("Unified Profiler & Multi-Subsystem Diagnostics")
+                .open(&mut show_prof)
+                .frame(frame)
+                .default_size([720.0, 390.0])
+                .resizable(true)
+                .show(ui_ctx, |ui| {
+                    ui.multiply_opacity(t);
+                    if let Some(renderer) = self.renderer.as_mut() {
+                        ui.checkbox(&mut renderer.profile_gpu_passes, "Misura pass GPU Raster");
+                        if renderer.profile_gpu_passes {
+                            if let Some(times) = renderer.last_raster_pass_ms {
+                                let mut passes = [
+                                    ("Setup e culling", times[0]),
+                                    ("Ombre", times[1]),
+                                    ("Cielo", times[2]),
+                                    ("Geometria", times[3]),
+                                    ("DragonFX", times[4]),
+                                    ("Resolve e motion", renderer.last_raster_resolve_ms),
+                                    ("UI", renderer.last_ui_gpu_ms),
+                                ];
+                                passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+                                for (name, ms) in passes {
+                                    ui.label(format!("{name}  {ms:.3} ms"));
                                 }
                             }
                         }
-                        self.profiler_panel.draw_contents(
-                            ui,
-                            &self.ctx,
-                            pb_count,
-                            part_count,
-                            npc_count,
-                            bp_count,
-                        );
-                    });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
-            }
+                    }
+                    self.profiler_panel
+                        .draw_contents(ui, &self.ctx, pb_count, part_count, npc_count, bp_count);
+                });
+            ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_profiler"), show_prof));
+        }
 
-            let mut show_ai_mcp = ui_ctx.data(|d| d.get_temp::<bool>(egui::Id::new("win_ai_mcp")).unwrap_or(false));
-            if show_ai_mcp {
-                let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_ai_mcp_anim", true);
-                egui::Window::new("AI Agents MCP (Port 7777)")
-                    .open(&mut show_ai_mcp)
-                    .frame(frame)
-                    .default_size([740.0, 380.0])
-                    .resizable(true)
-                    .show(ui_ctx, |ui| {
-                        ui.multiply_opacity(t);
-                        self.draw_ai_agents_hub(ui);
-                    });
-                ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
-            }
+        let mut show_ai_mcp = ui_ctx.data(|d| {
+            d.get_temp::<bool>(egui::Id::new("win_ai_mcp"))
+                .unwrap_or(false)
+        });
+        if show_ai_mcp {
+            let (t, frame) = ue5_panels::animate_window_open(ui_ctx, "win_ai_mcp_anim", true);
+            egui::Window::new("AI Agents MCP (Port 7777)")
+                .open(&mut show_ai_mcp)
+                .frame(frame)
+                .default_size([740.0, 380.0])
+                .resizable(true)
+                .show(ui_ctx, |ui| {
+                    ui.multiply_opacity(t);
+                    self.draw_ai_agents_hub(ui);
+                });
+            ui_ctx.data_mut(|d| d.insert_temp(egui::Id::new("win_ai_mcp"), show_ai_mcp));
+        }
     }
 }
 
@@ -193,7 +209,11 @@ pub(super) fn draw_folder_context_menu_items(
     });
     let is_fav = favs.iter().any(|x| x == folder_path);
     if ui
-        .button(if is_fav { "★ Remove from Favorites" } else { "☆ Add to Favorites" })
+        .button(if is_fav {
+            "★ Remove from Favorites"
+        } else {
+            "☆ Add to Favorites"
+        })
         .clicked()
     {
         *out_action = Some(FolderTreeAction::ToggleFav(folder_path.to_string()));

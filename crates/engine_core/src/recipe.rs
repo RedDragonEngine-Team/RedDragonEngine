@@ -81,15 +81,24 @@ impl SocketSet {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum RecipePrimitive {
-    Box { size: [f32; 3] },
-    Sphere { radius: f32, rings: u32, sectors: u32 },
+    Box {
+        size: [f32; 3],
+    },
+    Sphere {
+        radius: f32,
+        rings: u32,
+        sectors: u32,
+    },
     Extrude2D {
         outer_xz: Vec<[f32; 2]>,
         #[serde(default)]
         holes_xz: Vec<Vec<[f32; 2]>>,
         height: f32,
     },
-    Lathe { profile_ry: Vec<[f32; 2]>, segments: u32 },
+    Lathe {
+        profile_ry: Vec<[f32; 2]>,
+        segments: u32,
+    },
     Sweep {
         profile_2d: Vec<[f32; 2]>,
         path: Vec<[f32; 3]>,
@@ -156,7 +165,10 @@ pub struct ObjectRecipe {
 
 impl ObjectRecipe {
     pub fn to_ron_pretty(&self) -> anyhow::Result<String> {
-        Ok(ron::ser::to_string_pretty(self, ron::ser::PrettyConfig::default())?)
+        Ok(ron::ser::to_string_pretty(
+            self,
+            ron::ser::PrettyConfig::default(),
+        )?)
     }
 
     pub fn from_ron(src: &str) -> anyhow::Result<Self> {
@@ -177,7 +189,10 @@ impl ObjectRecipe {
         if self.schema_version != RECIPE_SCHEMA_VERSION {
             diags.push(RecipeDiagnostic {
                 part_id: self.name.clone(),
-                message: format!("Schema version {} != supported {}", self.schema_version, RECIPE_SCHEMA_VERSION),
+                message: format!(
+                    "Schema version {} != supported {}",
+                    self.schema_version, RECIPE_SCHEMA_VERSION
+                ),
                 is_error: true,
             });
         }
@@ -189,7 +204,9 @@ impl ObjectRecipe {
             });
         }
         for p in &self.parts {
-            if !p.position.iter().all(|v| v.is_finite()) || !p.scale.iter().all(|v| v.is_finite() && *v != 0.0) {
+            if !p.position.iter().all(|v| v.is_finite())
+                || !p.scale.iter().all(|v| v.is_finite() && *v != 0.0)
+            {
                 diags.push(RecipeDiagnostic {
                     part_id: p.id.clone(),
                     message: "Invalid non-finite position or zero scale".into(),
@@ -201,7 +218,10 @@ impl ObjectRecipe {
                     if self.sockets.find(target_socket).is_none() {
                         diags.push(RecipeDiagnostic {
                             part_id: p.id.clone(),
-                            message: format!("SocketBind references missing socket '{}'", target_socket),
+                            message: format!(
+                                "SocketBind references missing socket '{}'",
+                                target_socket
+                            ),
                             is_error: true,
                         });
                     }
@@ -300,7 +320,9 @@ impl ObjectRecipe {
             parts: vec![
                 RecipePart {
                     id: "LowerBody".into(),
-                    primitive: RecipePrimitive::Box { size: [1.85, 0.62, 4.35] },
+                    primitive: RecipePrimitive::Box {
+                        size: [1.85, 0.62, 4.35],
+                    },
                     position: [0.0, 0.62, 0.0],
                     rotation_deg: [0.0, 0.0, 0.0],
                     scale: [1.0, 1.0, 1.0],
@@ -309,7 +331,9 @@ impl ObjectRecipe {
                 },
                 RecipePart {
                     id: "Cabin".into(),
-                    primitive: RecipePrimitive::Box { size: [1.56, 0.56, 2.15] },
+                    primitive: RecipePrimitive::Box {
+                        size: [1.56, 0.56, 2.15],
+                    },
                     position: [0.0, 1.18, -0.22],
                     rotation_deg: [0.0, 0.0, 0.0],
                     scale: [1.0, 1.0, 1.0],
@@ -332,7 +356,9 @@ impl ObjectRecipe {
                             step_pos: [0.0, 0.0, -2.70],
                             step_rot_deg: [0.0, 0.0, 0.0],
                         },
-                        RecipeModifier::Mirror { axis: MirrorAxis::X },
+                        RecipeModifier::Mirror {
+                            axis: MirrorAxis::X,
+                        },
                     ],
                 },
             ],

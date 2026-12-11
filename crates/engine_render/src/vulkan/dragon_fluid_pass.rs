@@ -224,69 +224,205 @@ impl DragonFluidGpuPass {
         let pressure_spv = compile_fluid_wgsl(DRAGON_FLUID_PRESSURE_WGSL, "DragonFluid Pressure")?;
 
         let uniform_buf = unsafe {
-            create_buffer(instance, pdevice, device, std::mem::size_of::<DragonFluidUniforms>() as vk::DeviceSize, vk::BufferUsageFlags::UNIFORM_BUFFER)?
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                std::mem::size_of::<DragonFluidUniforms>() as vk::DeviceSize,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?
         };
-        let field_a = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
-        let field_b = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
-        let aux_a = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
-        let aux_b = unsafe { create_buffer(instance, pdevice, device, cell_bytes, vk::BufferUsageFlags::STORAGE_BUFFER)? };
+        let field_a = unsafe {
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                cell_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let field_b = unsafe {
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                cell_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let aux_a = unsafe {
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                cell_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let aux_b = unsafe {
+            create_buffer(
+                instance,
+                pdevice,
+                device,
+                cell_bytes,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
         // Zero-initialize all fluid ping-pong grids so uninitialized VRAM never injects garbage density/velocity (Mandato 18 §11 audit fix!)
         for buf in [&field_a, &field_b, &aux_a, &aux_b] {
             unsafe {
-                let ptr = device.map_memory(buf.memory, 0, cell_bytes, vk::MemoryMapFlags::empty())?;
+                let ptr =
+                    device.map_memory(buf.memory, 0, cell_bytes, vk::MemoryMapFlags::empty())?;
                 std::ptr::write_bytes(ptr as *mut u8, 0, cell_bytes as usize);
                 device.unmap_memory(buf.memory);
             }
         }
 
         let bindings = [
-            vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
-            vk::DescriptorSetLayoutBinding::default().binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let desc_layout = unsafe {
-            device.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings), None)?
+            device.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                None,
+            )?
         };
         let pool_sizes = [
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER, descriptor_count: 2 },
-            vk::DescriptorPoolSize { ty: vk::DescriptorType::STORAGE_BUFFER, descriptor_count: 6 },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::UNIFORM_BUFFER,
+                descriptor_count: 2,
+            },
+            vk::DescriptorPoolSize {
+                ty: vk::DescriptorType::STORAGE_BUFFER,
+                descriptor_count: 6,
+            },
         ];
         let desc_pool = unsafe {
-            device.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(2).pool_sizes(&pool_sizes), None)?
+            device.create_descriptor_pool(
+                &vk::DescriptorPoolCreateInfo::default()
+                    .max_sets(2)
+                    .pool_sizes(&pool_sizes),
+                None,
+            )?
         };
         let sets = unsafe {
-            device.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(desc_pool).set_layouts(&[desc_layout, desc_layout]))?
+            device.allocate_descriptor_sets(
+                &vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(desc_pool)
+                    .set_layouts(&[desc_layout, desc_layout]),
+            )?
         };
         let advect_set = sets[0];
         let pressure_set = sets[1];
 
-        let u_info = [vk::DescriptorBufferInfo::default().buffer(uniform_buf.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let fa_info = [vk::DescriptorBufferInfo::default().buffer(field_a.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let fb_info = [vk::DescriptorBufferInfo::default().buffer(field_b.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let aa_info = [vk::DescriptorBufferInfo::default().buffer(aux_a.buffer).offset(0).range(vk::WHOLE_SIZE)];
-        let ab_info = [vk::DescriptorBufferInfo::default().buffer(aux_b.buffer).offset(0).range(vk::WHOLE_SIZE)];
+        let u_info = [vk::DescriptorBufferInfo::default()
+            .buffer(uniform_buf.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let fa_info = [vk::DescriptorBufferInfo::default()
+            .buffer(field_a.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let fb_info = [vk::DescriptorBufferInfo::default()
+            .buffer(field_b.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let aa_info = [vk::DescriptorBufferInfo::default()
+            .buffer(aux_a.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
+        let ab_info = [vk::DescriptorBufferInfo::default()
+            .buffer(aux_b.buffer)
+            .offset(0)
+            .range(vk::WHOLE_SIZE)];
         let writes = [
-            vk::WriteDescriptorSet::default().dst_set(advect_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&u_info),
-            vk::WriteDescriptorSet::default().dst_set(advect_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&fa_info),
-            vk::WriteDescriptorSet::default().dst_set(advect_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&fb_info),
-            vk::WriteDescriptorSet::default().dst_set(advect_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&aa_info),
-            vk::WriteDescriptorSet::default().dst_set(pressure_set).dst_binding(0).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER).buffer_info(&u_info),
-            vk::WriteDescriptorSet::default().dst_set(pressure_set).dst_binding(1).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&fb_info),
-            vk::WriteDescriptorSet::default().dst_set(pressure_set).dst_binding(2).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&aa_info),
-            vk::WriteDescriptorSet::default().dst_set(pressure_set).dst_binding(3).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(&ab_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(advect_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&u_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(advect_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&fa_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(advect_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&fb_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(advect_set)
+                .dst_binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&aa_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(pressure_set)
+                .dst_binding(0)
+                .descriptor_type(vk::DescriptorType::UNIFORM_BUFFER)
+                .buffer_info(&u_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(pressure_set)
+                .dst_binding(1)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&fb_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(pressure_set)
+                .dst_binding(2)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&aa_info),
+            vk::WriteDescriptorSet::default()
+                .dst_set(pressure_set)
+                .dst_binding(3)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&ab_info),
         ];
         unsafe { device.update_descriptor_sets(&writes, &[]) };
 
         let pipeline_layout = unsafe {
-            device.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]), None)?
+            device.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default().set_layouts(&[desc_layout]),
+                None,
+            )?
         };
 
         let make_pipe = |spv: &[u32], entry: &std::ffi::CStr| -> Result<vk::Pipeline> {
-            let sm = unsafe { device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)? };
-            let st = vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(sm).name(entry);
+            let sm = unsafe {
+                device
+                    .create_shader_module(&vk::ShaderModuleCreateInfo::default().code(spv), None)?
+            };
+            let st = vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::COMPUTE)
+                .module(sm)
+                .name(entry);
             let p = unsafe {
-                device.create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().stage(st).layout(pipeline_layout)], None)
+                device
+                    .create_compute_pipelines(
+                        vk::PipelineCache::null(),
+                        &[vk::ComputePipelineCreateInfo::default()
+                            .stage(st)
+                            .layout(pipeline_layout)],
+                        None,
+                    )
                     .map_err(|(_, e)| e)?[0]
             };
             unsafe { device.destroy_shader_module(sm, None) };
@@ -313,7 +449,13 @@ impl DragonFluidGpuPass {
         })
     }
 
-    pub fn record_step(&self, device: &ash::Device, cmd: vk::CommandBuffer, uniforms: &DragonFluidUniforms, jacobi_iters: u32) -> Result<()> {
+    pub fn record_step(
+        &self,
+        device: &ash::Device,
+        cmd: vk::CommandBuffer,
+        uniforms: &DragonFluidUniforms,
+        jacobi_iters: u32,
+    ) -> Result<()> {
         unsafe { upload_to_buffer(device, &self.uniform_buf, bytemuck::bytes_of(uniforms))? };
         let gx = self.grid_w.div_ceil(8);
         let gy = self.grid_h.div_ceil(8);
@@ -322,37 +464,77 @@ impl DragonFluidGpuPass {
             .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE);
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.advect_pipeline);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline_layout, 0, &[self.advect_set], &[]);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.pipeline_layout,
+                0,
+                &[self.advect_set],
+                &[],
+            );
             device.cmd_dispatch(cmd, gx, gy, 1);
-            device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+            device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::DependencyFlags::empty(),
+                &[barrier],
+                &[],
+                &[],
+            );
 
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, self.pressure_pipeline);
-            device.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, self.pipeline_layout, 0, &[self.pressure_set], &[]);
+            device.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                self.pipeline_layout,
+                0,
+                &[self.pressure_set],
+                &[],
+            );
             for _ in 0..jacobi_iters.max(1) {
                 device.cmd_dispatch(cmd, gx, gy, 1);
-                device.cmd_pipeline_barrier(cmd, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(), &[barrier], &[], &[]);
+                device.cmd_pipeline_barrier(
+                    cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::DependencyFlags::empty(),
+                    &[barrier],
+                    &[],
+                    &[],
+                );
             }
         }
         Ok(())
     }
 
     pub fn vram_bytes(&self) -> usize {
-        (self.grid_w as usize) * (self.grid_h as usize) * 16 * 4 + std::mem::size_of::<DragonFluidUniforms>()
+        (self.grid_w as usize) * (self.grid_h as usize) * 16 * 4
+            + std::mem::size_of::<DragonFluidUniforms>()
     }
 
     /// Scientific validation readback of real GPU fluid output (ONLY for audit/benchmark, §11):
     /// checks NaN/Inf count, divergence, density bounds, max velocity, and SDF obstacle zeroing!
-    pub fn readback_scientific_validation(&self, device: &ash::Device) -> Result<DragonFluidValidationMetrics> {
+    pub fn readback_scientific_validation(
+        &self,
+        device: &ash::Device,
+    ) -> Result<DragonFluidValidationMetrics> {
         let cells = (self.grid_w as usize) * (self.grid_h as usize);
         let byte_len = (cells * 16) as vk::DeviceSize;
         let mut field_data = vec![[0.0f32; 4]; cells];
         let mut aux_data = vec![[0.0f32; 4]; cells];
         unsafe {
-            let ptr_f = device.map_memory(self.field_b.memory, 0, byte_len, vk::MemoryMapFlags::empty())?;
+            let ptr_f = device.map_memory(
+                self.field_b.memory,
+                0,
+                byte_len,
+                vk::MemoryMapFlags::empty(),
+            )?;
             std::ptr::copy_nonoverlapping(ptr_f as *const [f32; 4], field_data.as_mut_ptr(), cells);
             device.unmap_memory(self.field_b.memory);
 
-            let ptr_a = device.map_memory(self.aux_b.memory, 0, byte_len, vk::MemoryMapFlags::empty())?;
+            let ptr_a =
+                device.map_memory(self.aux_b.memory, 0, byte_len, vk::MemoryMapFlags::empty())?;
             std::ptr::copy_nonoverlapping(ptr_a as *const [f32; 4], aux_data.as_mut_ptr(), cells);
             device.unmap_memory(self.aux_b.memory);
         }

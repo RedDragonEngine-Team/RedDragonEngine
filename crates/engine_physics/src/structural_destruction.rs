@@ -74,7 +74,9 @@ pub fn plan_impact_voronoi_fracture(
             dir
         };
         let shard_extent = (size / (count as f32).cbrt().max(1.0)) * 0.5;
-        let dv = out_dir * blast_speed * (0.4 + 0.6 * (1.0 / (center.distance(event.impact_point) + 1.0)));
+        let dv = out_dir
+            * blast_speed
+            * (0.4 + 0.6 * (1.0 / (center.distance(event.impact_point) + 1.0)));
         vel_accum += dv * mass;
         shards.push(FractureCellShard {
             shard_id: i as u32,
@@ -131,7 +133,8 @@ impl DeformationField {
         let radius = event.affected_radius_m.max(0.05);
         let push_dir = event.impact_direction.normalize_or_zero();
         let excess_j = (event.energy_j - mat.physics.deform_threshold_j).max(0.0);
-        let plastic_mag = ((excess_j / (mat.physics.deform_threshold_j.max(1.0) * 6.0)) * self.max_dent_depth_m)
+        let plastic_mag = ((excess_j / (mat.physics.deform_threshold_j.max(1.0) * 6.0))
+            * self.max_dent_depth_m)
             .clamp(0.0, self.max_dent_depth_m);
         let elastic_mag = ((event.energy_j / mat.physics.deform_threshold_j.max(1.0)) * 0.04)
             .clamp(0.0, self.max_dent_depth_m * 0.35);
@@ -230,7 +233,8 @@ impl StructuralGraph {
             if !bond.intact {
                 continue;
             }
-            let (Some(na), Some(nb)) = (self.nodes.get(&bond.node_a), self.nodes.get(&bond.node_b)) else {
+            let (Some(na), Some(nb)) = (self.nodes.get(&bond.node_a), self.nodes.get(&bond.node_b))
+            else {
                 bond.intact = false;
                 continue;
             };
@@ -327,7 +331,11 @@ mod tests {
         assert_eq!(out.shards.len(), 16);
         let mass_sum: f32 = out.shards.iter().map(|s| s.mass_kg).sum();
         assert!((mass_sum - 12.0).abs() < 1e-3);
-        let mom_sum: Vec3 = out.shards.iter().map(|s| s.linear_velocity * s.mass_kg).sum();
+        let mom_sum: Vec3 = out
+            .shards
+            .iter()
+            .map(|s| s.linear_velocity * s.mass_kg)
+            .sum();
         assert!(mom_sum.distance(parent_v * 12.0) < 1e-2);
 
         // 2. Plastic chassis denting on steel
@@ -343,9 +351,27 @@ mod tests {
 
         // 3. Structural graph chain collapse: anchor(1) -> pillar(2) -> roof(3)
         let mut graph = StructuralGraph::default();
-        graph.add_node(StructuralNode { id: 1, position: Vec3::new(0.0, 0.0, 0.0), mass_kg: 500.0, is_anchored: true, integrity: 1.0 });
-        graph.add_node(StructuralNode { id: 2, position: Vec3::new(0.0, 1.0, 0.0), mass_kg: 300.0, is_anchored: false, integrity: 1.0 });
-        graph.add_node(StructuralNode { id: 3, position: Vec3::new(0.0, 3.0, 0.0), mass_kg: 400.0, is_anchored: false, integrity: 1.0 });
+        graph.add_node(StructuralNode {
+            id: 1,
+            position: Vec3::new(0.0, 0.0, 0.0),
+            mass_kg: 500.0,
+            is_anchored: true,
+            integrity: 1.0,
+        });
+        graph.add_node(StructuralNode {
+            id: 2,
+            position: Vec3::new(0.0, 1.0, 0.0),
+            mass_kg: 300.0,
+            is_anchored: false,
+            integrity: 1.0,
+        });
+        graph.add_node(StructuralNode {
+            id: 3,
+            position: Vec3::new(0.0, 3.0, 0.0),
+            mass_kg: 400.0,
+            is_anchored: false,
+            integrity: 1.0,
+        });
         graph.add_bond(1, 2, 4_000.0);
         graph.add_bond(2, 3, 4_000.0);
         assert!(graph.find_unsupported_nodes().is_empty());

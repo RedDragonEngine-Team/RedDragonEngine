@@ -76,7 +76,11 @@ impl PhysicsWorld {
                 Some(RaycastHit {
                     entity: self.collider_to_entity.get(&handle).copied(),
                     point: Vec3::new(point.x, point.y, point.z),
-                    normal: Vec3::new(intersection.normal.x, intersection.normal.y, intersection.normal.z),
+                    normal: Vec3::new(
+                        intersection.normal.x,
+                        intersection.normal.y,
+                        intersection.normal.z,
+                    ),
                     distance: intersection.time_of_impact,
                 })
             })
@@ -84,7 +88,13 @@ impl PhysicsWorld {
     }
 
     /// Closest-Hit raycast that automatically refreshes the `QueryPipeline` BVH before querying.
-    pub fn raycast_closest(&mut self, origin: Vec3, dir: Vec3, max_dist: f32, ignore: Option<EntityId>) -> Option<RaycastHit> {
+    pub fn raycast_closest(
+        &mut self,
+        origin: Vec3,
+        dir: Vec3,
+        max_dist: f32,
+        ignore: Option<EntityId>,
+    ) -> Option<RaycastHit> {
         self.refresh_queries();
         let d = dir.normalize_or_zero();
         if d.length_squared() < 1e-6 {
@@ -115,7 +125,13 @@ impl PhysicsWorld {
     }
 
     /// Fast boolean occlusion / visibility check (`Any-Hit` raycast, stops on first intersection).
-    pub fn raycast_any(&mut self, origin: Vec3, dir: Vec3, max_dist: f32, ignore: Option<EntityId>) -> bool {
+    pub fn raycast_any(
+        &mut self,
+        origin: Vec3,
+        dir: Vec3,
+        max_dist: f32,
+        ignore: Option<EntityId>,
+    ) -> bool {
         self.refresh_queries();
         let d = dir.normalize_or_zero();
         if d.length_squared() < 1e-6 {
@@ -129,12 +145,25 @@ impl PhysicsWorld {
             }
         }
         self.query_pipeline
-            .cast_ray(&self.rigid_body_set, &self.collider_set, &ray, max_dist, true, filter)
+            .cast_ray(
+                &self.rigid_body_set,
+                &self.collider_set,
+                &ray,
+                max_dist,
+                true,
+                filter,
+            )
             .is_some()
     }
 
     /// Multi-Hit raycast returning ALL intersections sorted by ascending distance.
-    pub fn raycast_multi(&mut self, origin: Vec3, dir: Vec3, max_dist: f32, ignore: Option<EntityId>) -> Vec<RaycastHit> {
+    pub fn raycast_multi(
+        &mut self,
+        origin: Vec3,
+        dir: Vec3,
+        max_dist: f32,
+        ignore: Option<EntityId>,
+    ) -> Vec<RaycastHit> {
         self.refresh_queries();
         let d = dir.normalize_or_zero();
         if d.length_squared() < 1e-6 {
@@ -166,7 +195,11 @@ impl PhysicsWorld {
                 true
             },
         );
-        hits.sort_by(|a, b| a.distance.partial_cmp(&b.distance).unwrap_or(std::cmp::Ordering::Equal));
+        hits.sort_by(|a, b| {
+            a.distance
+                .partial_cmp(&b.distance)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         hits
     }
 
@@ -200,7 +233,15 @@ impl PhysicsWorld {
             compute_impact_geometry_on_penetration: true,
         };
         self.query_pipeline
-            .cast_shape(&self.rigid_body_set, &self.collider_set, &pos, &vel, &shape, opts, filter)
+            .cast_shape(
+                &self.rigid_body_set,
+                &self.collider_set,
+                &pos,
+                &vel,
+                &shape,
+                opts,
+                filter,
+            )
             .map(|(ch, hit)| RaycastHit {
                 entity: self.collider_to_entity.get(&ch).copied(),
                 point: Vec3::new(hit.witness1.x, hit.witness1.y, hit.witness1.z),
@@ -247,7 +288,15 @@ impl PhysicsWorld {
             compute_impact_geometry_on_penetration: true,
         };
         self.query_pipeline
-            .cast_shape(&self.rigid_body_set, &self.collider_set, &pos, &vel, &shape, opts, filter)
+            .cast_shape(
+                &self.rigid_body_set,
+                &self.collider_set,
+                &pos,
+                &vel,
+                &shape,
+                opts,
+                filter,
+            )
             .map(|(ch, hit)| RaycastHit {
                 entity: self.collider_to_entity.get(&ch).copied(),
                 point: Vec3::new(hit.witness1.x, hit.witness1.y, hit.witness1.z),
@@ -257,7 +306,13 @@ impl PhysicsWorld {
     }
 
     /// Exact Oriented Box Overlap test (for placement validation & doorway/ceiling clearance checks).
-    pub fn overlap_box(&mut self, center: Vec3, rotation: Quat, half_extents: Vec3, ignore: Option<EntityId>) -> Vec<EntityId> {
+    pub fn overlap_box(
+        &mut self,
+        center: Vec3,
+        rotation: Quat,
+        half_extents: Vec3,
+        ignore: Option<EntityId>,
+    ) -> Vec<EntityId> {
         self.refresh_queries();
         let shape = Cuboid::new(vector![
             half_extents.x.max(1e-4),
@@ -294,7 +349,12 @@ impl PhysicsWorld {
     }
 
     /// Exact Closest Point / Distance query on the nearest collider surface.
-    pub fn closest_point(&mut self, pt: Vec3, max_dist: f32, ignore: Option<EntityId>) -> Option<ClosestPointHit> {
+    pub fn closest_point(
+        &mut self,
+        pt: Vec3,
+        max_dist: f32,
+        ignore: Option<EntityId>,
+    ) -> Option<ClosestPointHit> {
         self.refresh_queries();
         let p = point![pt.x, pt.y, pt.z];
         let mut filter = QueryFilter::default().exclude_sensors();
@@ -332,10 +392,16 @@ impl PhysicsWorld {
         let delta = desired_cam_pos - pivot;
         let max_len = delta.length();
         if max_len < 1e-4 {
-            return CameraBoomResult { resolved_pos: desired_cam_pos, obstructed: false, distance: 0.0 };
+            return CameraBoomResult {
+                resolved_pos: desired_cam_pos,
+                obstructed: false,
+                distance: 0.0,
+            };
         }
         let dir = delta / max_len;
-        if let Some(hit) = self.sphere_cast(pivot, dir, max_len, probe_radius_m.max(0.08), ignore_player) {
+        if let Some(hit) =
+            self.sphere_cast(pivot, dir, max_len, probe_radius_m.max(0.08), ignore_player)
+        {
             let safe_d = (hit.distance - 0.05).max(0.25);
             CameraBoomResult {
                 resolved_pos: pivot + dir * safe_d,
@@ -390,7 +456,9 @@ mod batch_tests {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [5.0, 0.1, 5.0] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [5.0, 0.1, 5.0],
+                },
                 ..Default::default()
             },
         );
@@ -400,7 +468,9 @@ mod batch_tests {
             Quat::IDENTITY,
             &RigidBodyDesc {
                 kind: BodyKind::Static,
-                shape: ColliderShapeDesc::Box { half_extents: [0.4, 0.5, 0.4] },
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [0.4, 0.5, 0.4],
+                },
                 ..Default::default()
             },
         );
@@ -412,7 +482,11 @@ mod batch_tests {
         let hits = physics.raycast_closest_batch(&rays, Some(obstacle));
         assert_eq!(hits.len(), rays.len());
         assert_eq!(hits[0].as_ref().and_then(|hit| hit.entity), Some(floor));
-        assert_eq!(hits[1].as_ref().and_then(|hit| hit.entity), Some(floor), "the ignored vehicle body must not mask road contact");
+        assert_eq!(
+            hits[1].as_ref().and_then(|hit| hit.entity),
+            Some(floor),
+            "the ignored vehicle body must not mask road contact"
+        );
         assert!(hits[2].is_none());
     }
 }

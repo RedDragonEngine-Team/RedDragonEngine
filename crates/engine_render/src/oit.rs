@@ -71,10 +71,22 @@ pub fn evaluate_glass_beer_lambert_transmission(
 #[inline]
 pub fn alpha_to_coverage_bayer4x4(px: u32, py: u32, alpha: f32) -> bool {
     const BAYER: [f32; 16] = [
-        0.0 / 16.0,  8.0 / 16.0,  2.0 / 16.0, 10.0 / 16.0,
-        12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0,  6.0 / 16.0,
-        3.0 / 16.0, 11.0 / 16.0,  1.0 / 16.0,  9.0 / 16.0,
-        15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0,  5.0 / 16.0,
+        0.0 / 16.0,
+        8.0 / 16.0,
+        2.0 / 16.0,
+        10.0 / 16.0,
+        12.0 / 16.0,
+        4.0 / 16.0,
+        14.0 / 16.0,
+        6.0 / 16.0,
+        3.0 / 16.0,
+        11.0 / 16.0,
+        1.0 / 16.0,
+        9.0 / 16.0,
+        15.0 / 16.0,
+        7.0 / 16.0,
+        13.0 / 16.0,
+        5.0 / 16.0,
     ];
     let t = BAYER[((py & 3) * 4 + (px & 3)) as usize] + 0.03125;
     alpha >= t
@@ -122,8 +134,12 @@ mod tests {
 
     #[test]
     fn wboit_is_order_independent_and_compiles_to_spirv() {
-        let spv = compile_wgsl_to_spirv(WBOIT_RESOLVE_WGSL, "wboit_resolve_main", ShaderStage::Compute)
-            .expect("WBOIT_RESOLVE_WGSL must compile via naga");
+        let spv = compile_wgsl_to_spirv(
+            WBOIT_RESOLVE_WGSL,
+            "wboit_resolve_main",
+            ShaderStage::Compute,
+        )
+        .expect("WBOIT_RESOLVE_WGSL must compile via naga");
         assert!(!spv.is_empty());
 
         let l0 = (Vec3::new(1.0, 0.2, 0.2), 0.5, 5.0);
@@ -131,6 +147,9 @@ mod tests {
         let bg = Vec3::new(0.1, 0.1, 0.1);
         let ab = composite_wboit_layers(&[l0, l1], bg);
         let ba = composite_wboit_layers(&[l1, l0], bg);
-        assert!((ab - ba).length() < 1e-6, "WBOIT must be strictly order-independent: {ab:?} vs {ba:?}");
+        assert!(
+            (ab - ba).length() < 1e-6,
+            "WBOIT must be strictly order-independent: {ab:?} vs {ba:?}"
+        );
     }
 }

@@ -23,7 +23,10 @@ pub(super) fn draw_gallery_and_theme_toolbar(
                     state.push_undo(tree);
                     *tree = preset.instantiate(&BTreeMap::new());
                     state.selected_widget = tree.roots.first().copied();
-                    ctx.logger.info("UMG", format!("Loaded Widget Gallery preset '{}'", preset.name));
+                    ctx.logger.info(
+                        "UMG",
+                        format!("Loaded Widget Gallery preset '{}'", preset.name),
+                    );
                 }
             }
         });
@@ -42,12 +45,17 @@ pub(super) fn draw_gallery_and_theme_toolbar(
                 if ui.selectable_label(false, &th.name).clicked() {
                     state.push_undo(tree);
                     apply_theme_to_tree(tree, &th);
-                    ctx.logger.info("UMG", format!("Applied Design Token Theme '{}'", th.name));
+                    ctx.logger
+                        .info("UMG", format!("Applied Design Token Theme '{}'", th.name));
                 }
             }
         });
 
-    if ui.small_button("📦 .ron").on_hover_text("Export current UI Tree as declarative UiPrefab (.ron)").clicked() {
+    if ui
+        .small_button("📦 .ron")
+        .on_hover_text("Export current UI Tree as declarative UiPrefab (.ron)")
+        .clicked()
+    {
         let prefab = UiPrefab {
             version: UI_PREFAB_VERSION,
             name: "Exported_UI_Prefab".into(),
@@ -60,7 +68,8 @@ pub(super) fn draw_gallery_and_theme_toolbar(
             let _ = std::fs::create_dir_all("Saved/UI");
             let path = "Saved/UI/exported_prefab.ui.ron";
             if std::fs::write(path, ron_txt).is_ok() {
-                ctx.logger.info("UMG", format!("Exported declarative UiPrefab -> {}", path));
+                ctx.logger
+                    .info("UMG", format!("Exported declarative UiPrefab -> {}", path));
             }
         }
     }

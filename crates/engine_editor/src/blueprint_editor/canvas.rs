@@ -1,6 +1,8 @@
 //! Blueprint Node Graph Interactive Canvas (Dragging, Bezier Wires, Comment Boxes, Context Palette & Minimap).
 
-use super::{auto_connect_dragged_pin, BlueprintEditorState, BpSelection, DraggedPin, NodeActionMenu};
+use super::{
+    auto_connect_dragged_pin, BlueprintEditorState, BpSelection, DraggedPin, NodeActionMenu,
+};
 use crate::blueprint_palette::{build_node_catalog, node_header_color, pin_color, pins_compatible};
 use crate::theme;
 use egui::epaint::CubicBezierShape;
@@ -66,16 +68,36 @@ pub(super) fn draw_bp_canvas(
     let mut gx = canvas_rect.left() + ox;
     let mut col_idx = 0i32;
     while gx < canvas_rect.right() {
-        let col = if col_idx % 4 == 0 { Color32::from_rgb(31, 35, 44) } else { Color32::from_rgb(23, 26, 33) };
-        painter.line_segment([Pos2::new(gx, canvas_rect.top()), Pos2::new(gx, canvas_rect.bottom())], Stroke::new(1.0_f32, col));
+        let col = if col_idx % 4 == 0 {
+            Color32::from_rgb(31, 35, 44)
+        } else {
+            Color32::from_rgb(23, 26, 33)
+        };
+        painter.line_segment(
+            [
+                Pos2::new(gx, canvas_rect.top()),
+                Pos2::new(gx, canvas_rect.bottom()),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
         gx += grid;
         col_idx += 1;
     }
     let mut gy = canvas_rect.top() + oy;
     let mut row_idx = 0i32;
     while gy < canvas_rect.bottom() {
-        let col = if row_idx % 4 == 0 { Color32::from_rgb(31, 35, 44) } else { Color32::from_rgb(23, 26, 33) };
-        painter.line_segment([Pos2::new(canvas_rect.left(), gy), Pos2::new(canvas_rect.right(), gy)], Stroke::new(1.0_f32, col));
+        let col = if row_idx % 4 == 0 {
+            Color32::from_rgb(31, 35, 44)
+        } else {
+            Color32::from_rgb(23, 26, 33)
+        };
+        painter.line_segment(
+            [
+                Pos2::new(canvas_rect.left(), gy),
+                Pos2::new(canvas_rect.right(), gy),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
         gy += grid;
         row_idx += 1;
     }
@@ -113,17 +135,37 @@ pub(super) fn draw_bp_canvas(
     // 1. DRAW & INTERACT WITH COMMENT BOXES (behind nodes; dragging a comment moves enclosed nodes!)
     let mut comment_drag_delta: Option<(Rect, Vec2)> = None;
     for c in &mut graph.comments {
-        let cr = Rect::from_min_size(to_screen(c.position), Vec2::new(c.size[0], c.size[1]) * zoom);
+        let cr = Rect::from_min_size(
+            to_screen(c.position),
+            Vec2::new(c.size[0], c.size[1]) * zoom,
+        );
         let is_sel = state.selection == BpSelection::Comment(c.id);
         let c_fill = Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 36);
         let c_hdr = Color32::from_rgba_unmultiplied(c.color[0], c.color[1], c.color[2], 170);
-        let border = if is_sel { Color32::from_rgb(245, 200, 72) } else { c_hdr };
+        let border = if is_sel {
+            Color32::from_rgb(245, 200, 72)
+        } else {
+            c_hdr
+        };
 
         painter.rect_filled(cr, 6.0 * zoom, c_fill);
         let hdr_h = 24.0 * zoom;
         let hdr = Rect::from_min_size(cr.min, Vec2::new(cr.width(), hdr_h));
-        painter.rect_filled(hdr, Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 }, c_hdr);
-        painter.rect_stroke(cr, 6.0 * zoom, Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, border));
+        painter.rect_filled(
+            hdr,
+            Rounding {
+                nw: 6.0 * zoom,
+                ne: 6.0 * zoom,
+                sw: 0.0,
+                se: 0.0,
+            },
+            c_hdr,
+        );
+        painter.rect_stroke(
+            cr,
+            6.0 * zoom,
+            Stroke::new(if is_sel { 2.0_f32 } else { 1.0_f32 }, border),
+        );
         painter.text(
             hdr.left_center() + Vec2::new(8.0 * zoom, 0.0),
             egui::Align2::LEFT_CENTER,
@@ -135,10 +177,17 @@ pub(super) fn draw_bp_canvas(
         // Resize grip (bottom-right corner)
         let grip = Rect::from_min_max(cr.max - Vec2::splat(16.0 * zoom), cr.max);
         painter.line_segment(
-            [Pos2::new(grip.left() + 4.0, grip.bottom() - 3.0), Pos2::new(grip.right() - 3.0, grip.top() + 4.0)],
+            [
+                Pos2::new(grip.left() + 4.0, grip.bottom() - 3.0),
+                Pos2::new(grip.right() - 3.0, grip.top() + 4.0),
+            ],
             Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 130)),
         );
-        let grip_resp = ui.interact(grip, ui.id().with(("bp_comment_resize", c.id)), Sense::drag());
+        let grip_resp = ui.interact(
+            grip,
+            ui.id().with(("bp_comment_resize", c.id)),
+            Sense::drag(),
+        );
         if grip_resp.dragged() {
             state.selection = BpSelection::Comment(c.id);
             c.size[0] = (c.size[0] + grip_resp.drag_delta().x / zoom).max(150.0);
@@ -146,14 +195,21 @@ pub(super) fn draw_bp_canvas(
         }
 
         // Header drag moves the comment AND all nodes inside its bounds!
-        let hdr_resp = ui.interact(hdr, ui.id().with(("bp_comment_hdr", c.id)), Sense::click_and_drag());
+        let hdr_resp = ui.interact(
+            hdr,
+            ui.id().with(("bp_comment_hdr", c.id)),
+            Sense::click_and_drag(),
+        );
         if hdr_resp.clicked() || hdr_resp.drag_started() {
             state.selection = BpSelection::Comment(c.id);
             state.node_menu = None;
         }
         if hdr_resp.dragged() {
             let g_delta = hdr_resp.drag_delta() / zoom;
-            let old_rect = Rect::from_min_size(Pos2::new(c.position[0], c.position[1]), Vec2::new(c.size[0], c.size[1]));
+            let old_rect = Rect::from_min_size(
+                Pos2::new(c.position[0], c.position[1]),
+                Vec2::new(c.size[0], c.size[1]),
+            );
             c.position[0] += g_delta.x;
             c.position[1] += g_delta.y;
             comment_drag_delta = Some((old_rect, g_delta));
@@ -170,15 +226,19 @@ pub(super) fn draw_bp_canvas(
     }
 
     // 2. PRECOMPUTE CONNECTED PIN SETS & EXACT PIN SCREEN POSITIONS
-    let mut connected_out: std::collections::HashSet<(NodeId, String)> = std::collections::HashSet::new();
-    let mut connected_in: std::collections::HashSet<(NodeId, String)> = std::collections::HashSet::new();
+    let mut connected_out: std::collections::HashSet<(NodeId, String)> =
+        std::collections::HashSet::new();
+    let mut connected_in: std::collections::HashSet<(NodeId, String)> =
+        std::collections::HashSet::new();
     for l in &graph.links {
         connected_out.insert((l.from_node, l.from_pin.clone()));
         connected_in.insert((l.to_node, l.to_pin.clone()));
     }
 
-    let mut out_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> = std::collections::HashMap::new();
-    let mut in_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> = std::collections::HashMap::new();
+    let mut out_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> =
+        std::collections::HashMap::new();
+    let mut in_pin_pos: std::collections::HashMap<(NodeId, String), (Pos2, PinType)> =
+        std::collections::HashMap::new();
     let node_ids: Vec<NodeId> = graph.nodes.keys().copied().collect();
 
     let node_header_height = |kind: &BlueprintNodeKind| -> f32 {
@@ -194,23 +254,46 @@ pub(super) fn draw_bp_canvas(
         let node = &graph.nodes[&nid];
         if let BlueprintNodeKind::Reroute { pin_type } = node.kind {
             let center = to_screen(node.position);
-            let (in_name, out_name) = if pin_type == PinType::Exec { ("exec_in", "exec_out") } else { ("in", "out") };
-            in_pin_pos.insert((nid, in_name.to_string()), (center - Vec2::new(6.0 * zoom, 0.0), pin_type));
-            out_pin_pos.insert((nid, out_name.to_string()), (center + Vec2::new(6.0 * zoom, 0.0), pin_type));
+            let (in_name, out_name) = if pin_type == PinType::Exec {
+                ("exec_in", "exec_out")
+            } else {
+                ("in", "out")
+            };
+            in_pin_pos.insert(
+                (nid, in_name.to_string()),
+                (center - Vec2::new(6.0 * zoom, 0.0), pin_type),
+            );
+            out_pin_pos.insert(
+                (nid, out_name.to_string()),
+                (center + Vec2::new(6.0 * zoom, 0.0), pin_type),
+            );
             continue;
         }
         let (in_pins, out_pins) = node.kind.pins();
         let hdr_h = node_header_height(&node.kind);
-        let body_out_count = out_pins.iter().filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out")).count();
+        let body_out_count = out_pins
+            .iter()
+            .filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out"))
+            .count();
         let rows = in_pins.len().max(body_out_count).max(1);
-        let extra_h = if node_inline_summary(&node.kind).is_some() { 20.0 } else { 0.0 };
+        let extra_h = if node_inline_summary(&node.kind).is_some() {
+            20.0
+        } else {
+            0.0
+        };
         let node_w = 192.0 * zoom;
         let node_h = (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(node.position), Vec2::new(node_w, node_h));
         for (i, p) in in_pins.iter().enumerate() {
             in_pin_pos.insert(
                 (nid, p.name.to_string()),
-                (Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom), p.pin_type),
+                (
+                    Pos2::new(
+                        nrect.left() + 12.0 * zoom,
+                        nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom,
+                    ),
+                    p.pin_type,
+                ),
             );
         }
         let mut out_row = 0usize;
@@ -219,12 +302,24 @@ pub(super) fn draw_bp_canvas(
                 // Iconic UE5 Red Rounded Square in top-right of Event header bar!
                 out_pin_pos.insert(
                     (nid, p.name.to_string()),
-                    (Pos2::new(nrect.right() - 13.0 * zoom, nrect.top() + (hdr_h * 0.5) * zoom), p.pin_type),
+                    (
+                        Pos2::new(
+                            nrect.right() - 13.0 * zoom,
+                            nrect.top() + (hdr_h * 0.5) * zoom,
+                        ),
+                        p.pin_type,
+                    ),
                 );
             } else {
                 out_pin_pos.insert(
                     (nid, p.name.to_string()),
-                    (Pos2::new(nrect.right() - 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom), p.pin_type),
+                    (
+                        Pos2::new(
+                            nrect.right() - 12.0 * zoom,
+                            nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom,
+                        ),
+                        p.pin_type,
+                    ),
                 );
                 out_row += 1;
             }
@@ -277,7 +372,8 @@ pub(super) fn draw_bp_canvas(
             out_pin_pos.get(&(link.from_node, link.from_pin.clone())),
             in_pin_pos.get(&(link.to_node, link.to_pin.clone())),
         ) {
-            let active = graph.last_executed.contains(&link.from_node) && graph.last_executed.contains(&link.to_node);
+            let active = graph.last_executed.contains(&link.from_node)
+                && graph.last_executed.contains(&link.to_node);
             let is_hov = hovered_wire.map(|(idx, _, _)| idx == li).unwrap_or(false);
             let col = if active && pt == PinType::Exec {
                 Color32::from_rgb(255, 165, 38)
@@ -285,9 +381,22 @@ pub(super) fn draw_bp_canvas(
                 pin_color(pt)
             };
             let tangent = ((p1.x - p0.x).abs() * 0.5).max(40.0 * zoom);
-            let stroke_w = if is_hov { 3.4 } else if active { 3.0 } else if pt == PinType::Exec { 2.4 } else { 2.0 };
+            let stroke_w = if is_hov {
+                3.4
+            } else if active {
+                3.0
+            } else if pt == PinType::Exec {
+                2.4
+            } else {
+                2.0
+            };
             let bez = CubicBezierShape::from_points_stroke(
-                [p0, p0 + Vec2::new(tangent, 0.0), p1 - Vec2::new(tangent, 0.0), p1],
+                [
+                    p0,
+                    p0 + Vec2::new(tangent, 0.0),
+                    p1 - Vec2::new(tangent, 0.0),
+                    p1,
+                ],
                 false,
                 Color32::TRANSPARENT,
                 Stroke::new(stroke_w * zoom, col),
@@ -300,11 +409,21 @@ pub(super) fn draw_bp_canvas(
                 let phase = (ui.input(|i| i.time) as f32 * 1.45 + li as f32 * 0.17).fract();
                 let u = 1.0 - phase;
                 let dot = Pos2::new(
-                    u * u * u * p0.x + 3.0 * u * u * phase * c1.x + 3.0 * u * phase * phase * c2.x + phase * phase * phase * p1.x,
-                    u * u * u * p0.y + 3.0 * u * u * phase * c1.y + 3.0 * u * phase * phase * c2.y + phase * phase * phase * p1.y,
+                    u * u * u * p0.x
+                        + 3.0 * u * u * phase * c1.x
+                        + 3.0 * u * phase * phase * c2.x
+                        + phase * phase * phase * p1.x,
+                    u * u * u * p0.y
+                        + 3.0 * u * u * phase * c1.y
+                        + 3.0 * u * phase * phase * c2.y
+                        + phase * phase * phase * p1.y,
                 );
                 painter.circle_filled(dot, 4.2 * zoom, Color32::from_rgb(255, 224, 96));
-                painter.circle_stroke(dot, 6.0 * zoom, Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 165, 38, 170)));
+                painter.circle_stroke(
+                    dot,
+                    6.0 * zoom,
+                    Stroke::new(1.2_f32, Color32::from_rgba_unmultiplied(255, 165, 38, 170)),
+                );
                 ui.ctx().request_repaint();
             }
         }
@@ -326,15 +445,28 @@ pub(super) fn draw_bp_canvas(
     // Active drag wire preview (follows mouse smoothly!)
     if let Some(ref dp) = state.dragging_pin {
         let start_pos = if dp.is_output {
-            out_pin_pos.get(&(dp.node_id, dp.pin_name.clone())).map(|x| x.0)
+            out_pin_pos
+                .get(&(dp.node_id, dp.pin_name.clone()))
+                .map(|x| x.0)
         } else {
-            in_pin_pos.get(&(dp.node_id, dp.pin_name.clone())).map(|x| x.0)
+            in_pin_pos
+                .get(&(dp.node_id, dp.pin_name.clone()))
+                .map(|x| x.0)
         };
         if let (Some(p0), Some(mouse)) = (start_pos, pointer_pos) {
-            let (a, b) = if dp.is_output { (p0, mouse) } else { (mouse, p0) };
+            let (a, b) = if dp.is_output {
+                (p0, mouse)
+            } else {
+                (mouse, p0)
+            };
             let tangent = ((b.x - a.x).abs() * 0.5).max(46.0 * zoom);
             let bez = CubicBezierShape::from_points_stroke(
-                [a, a + Vec2::new(tangent, 0.0), b - Vec2::new(tangent, 0.0), b],
+                [
+                    a,
+                    a + Vec2::new(tangent, 0.0),
+                    b - Vec2::new(tangent, 0.0),
+                    b,
+                ],
                 false,
                 Color32::TRANSPARENT,
                 Stroke::new(2.5 * zoom, pin_color(dp.pin_type)),
@@ -347,7 +479,12 @@ pub(super) fn draw_bp_canvas(
     // - Exec: White right-pointing pentagon/triangle (filled if connected, hollow outline if disconnected)
     // - Delegate: Red rounded square (filled if connected, dark interior + red border if disconnected)
     // - Data/Vars: Small colored circle + tiny right-pointing triangular nub (filled if connected, hollow if disconnected)
-    let draw_ue5_pin = |painter: &egui::Painter, pos: Pos2, pt: PinType, is_conn: bool, hovered: bool, zoom: f32| {
+    let draw_ue5_pin = |painter: &egui::Painter,
+                        pos: Pos2,
+                        pt: PinType,
+                        is_conn: bool,
+                        hovered: bool,
+                        zoom: f32| {
         let col = pin_color(pt);
         match pt {
             PinType::Exec => {
@@ -359,22 +496,42 @@ pub(super) fn draw_bp_canvas(
                     pos + Vec2::new(0.4 * s, 5.2 * s),
                     pos + Vec2::new(-5.0 * s, 5.2 * s),
                 ];
-                let fill = if is_conn { col } else { Color32::from_rgb(20, 22, 26) };
-                painter.add(egui::Shape::convex_polygon(pts, fill, Stroke::new(1.65 * zoom, col)));
+                let fill = if is_conn {
+                    col
+                } else {
+                    Color32::from_rgb(20, 22, 26)
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    pts,
+                    fill,
+                    Stroke::new(1.65 * zoom, col),
+                ));
             }
             PinType::Delegate => {
                 let side = (if hovered { 11.8 } else { 10.4 }) * zoom;
                 let r = Rect::from_center_size(pos, Vec2::splat(side));
-                let fill = if is_conn { col } else { Color32::from_rgb(16, 12, 14) };
+                let fill = if is_conn {
+                    col
+                } else {
+                    Color32::from_rgb(16, 12, 14)
+                };
                 painter.rect_filled(r, Rounding::same(2.4 * zoom), fill);
                 painter.rect_stroke(r, Rounding::same(2.4 * zoom), Stroke::new(1.95 * zoom, col));
                 if hovered {
-                    painter.rect_stroke(r.expand(2.2 * zoom), Rounding::same(3.2 * zoom), Stroke::new(1.2_f32, Color32::WHITE));
+                    painter.rect_stroke(
+                        r.expand(2.2 * zoom),
+                        Rounding::same(3.2 * zoom),
+                        Stroke::new(1.2_f32, Color32::WHITE),
+                    );
                 }
             }
             _ => {
                 let rad = (if hovered { 5.0 } else { 4.2 }) * zoom;
-                let fill = if is_conn { col } else { Color32::from_rgb(18, 20, 25) };
+                let fill = if is_conn {
+                    col
+                } else {
+                    Color32::from_rgb(18, 20, 25)
+                };
                 painter.circle_filled(pos, rad, fill);
                 painter.circle_stroke(pos, rad, Stroke::new(1.75 * zoom, col));
                 // Iconic UE5 tiny right-pointing arrow nub next to data pin circle!
@@ -385,7 +542,11 @@ pub(super) fn draw_bp_canvas(
                 ];
                 painter.add(egui::Shape::convex_polygon(nub, col, Stroke::NONE));
                 if hovered {
-                    painter.circle_stroke(pos, rad + 2.6 * zoom, Stroke::new(1.2_f32, Color32::WHITE));
+                    painter.circle_stroke(
+                        pos,
+                        rad + 2.6 * zoom,
+                        Stroke::new(1.2_f32, Color32::WHITE),
+                    );
                 }
             }
         }
@@ -399,21 +560,44 @@ pub(super) fn draw_bp_canvas(
         let nid = *nid;
         let (title, pos, kind, executed) = {
             let n = &graph.nodes[&nid];
-            (n.title.clone(), n.position, n.kind.clone(), graph.last_executed.contains(&nid))
+            (
+                n.title.clone(),
+                n.position,
+                n.kind.clone(),
+                graph.last_executed.contains(&nid),
+            )
         };
 
         // 4a. COMPACT UE5 REROUTE NODE ("Ponte sul filo")
         if let BlueprintNodeKind::Reroute { pin_type } = kind {
             let center = to_screen(pos);
             let pill = Rect::from_center_size(center, Vec2::new(28.0 * zoom, 19.0 * zoom));
-            let selected = state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
-            let (in_name, out_name) = if pin_type == PinType::Exec { ("exec_in", "exec_out") } else { ("in", "out") };
-            let is_conn = connected_in.contains(&(nid, in_name.to_string())) || connected_out.contains(&(nid, out_name.to_string()));
-            let r_resp = ui.interact(pill.expand(4.0 * zoom), ui.id().with(("bp_reroute", nid)), Sense::click_and_drag());
+            let selected =
+                state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
+            let (in_name, out_name) = if pin_type == PinType::Exec {
+                ("exec_in", "exec_out")
+            } else {
+                ("in", "out")
+            };
+            let is_conn = connected_in.contains(&(nid, in_name.to_string()))
+                || connected_out.contains(&(nid, out_name.to_string()));
+            let r_resp = ui.interact(
+                pill.expand(4.0 * zoom),
+                ui.id().with(("bp_reroute", nid)),
+                Sense::click_and_drag(),
+            );
             let hovered = r_resp.hovered();
 
-            painter.rect_filled(pill.translate(Vec2::new(1.5, 2.0)), Rounding::same(9.5 * zoom), Color32::from_rgba_unmultiplied(0, 0, 0, 95));
-            painter.rect_filled(pill, Rounding::same(9.5 * zoom), Color32::from_rgba_unmultiplied(24, 26, 32, 240));
+            painter.rect_filled(
+                pill.translate(Vec2::new(1.5, 2.0)),
+                Rounding::same(9.5 * zoom),
+                Color32::from_rgba_unmultiplied(0, 0, 0, 95),
+            );
+            painter.rect_filled(
+                pill,
+                Rounding::same(9.5 * zoom),
+                Color32::from_rgba_unmultiplied(24, 26, 32, 240),
+            );
             let border = if selected {
                 Color32::from_rgb(238, 170, 26)
             } else if hovered {
@@ -421,7 +605,11 @@ pub(super) fn draw_bp_canvas(
             } else {
                 Color32::from_rgb(64, 70, 84)
             };
-            painter.rect_stroke(pill, Rounding::same(9.5 * zoom), Stroke::new(if selected { 2.0_f32 } else { 1.1_f32 }, border));
+            painter.rect_stroke(
+                pill,
+                Rounding::same(9.5 * zoom),
+                Stroke::new(if selected { 2.0_f32 } else { 1.1_f32 }, border),
+            );
             draw_ue5_pin(&painter, center, pin_type, is_conn, hovered, zoom);
 
             // Dragging with Shift or from right edge drags out a new wire; normal drag moves the Reroute bridge!
@@ -478,7 +666,10 @@ pub(super) fn draw_bp_canvas(
 
         let (in_pins, out_pins) = kind.pins();
         let hdr_h = node_header_height(&kind);
-        let body_out_count = out_pins.iter().filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out")).count();
+        let body_out_count = out_pins
+            .iter()
+            .filter(|p| !(p.pin_type == PinType::Delegate && p.name == "delegate_out"))
+            .count();
         let rows = in_pins.len().max(body_out_count).max(1);
         let inline_badge = node_inline_summary(&kind);
         let extra_h = if inline_badge.is_some() { 20.0 } else { 0.0 };
@@ -486,7 +677,8 @@ pub(super) fn draw_bp_canvas(
         let node_h = (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom;
         let nrect = Rect::from_min_size(to_screen(pos), Vec2::new(node_w, node_h));
 
-        let selected = state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
+        let selected =
+            state.selection == BpSelection::Node(nid) || state.selected_nodes.contains(&nid);
         let border_col = if executed {
             Color32::from_rgb(255, 165, 38)
         } else if selected {
@@ -501,18 +693,50 @@ pub(super) fn draw_bp_canvas(
             7.0 * zoom,
             Color32::from_rgba_unmultiplied(0, 0, 0, 110),
         );
-        painter.rect_filled(nrect, 7.0 * zoom, Color32::from_rgba_unmultiplied(24, 26, 32, 246));
+        painter.rect_filled(
+            nrect,
+            7.0 * zoom,
+            Color32::from_rgba_unmultiplied(24, 26, 32, 246),
+        );
         let hdr = Rect::from_min_size(nrect.min, Vec2::new(node_w, hdr_h * zoom));
         let hdr_col = node_header_color(&kind);
-        painter.rect_filled(hdr, Rounding { nw: 7.0 * zoom, ne: 7.0 * zoom, sw: 0.0, se: 0.0 }, hdr_col);
+        painter.rect_filled(
+            hdr,
+            Rounding {
+                nw: 7.0 * zoom,
+                ne: 7.0 * zoom,
+                sw: 0.0,
+                se: 0.0,
+            },
+            hdr_col,
+        );
         // Subtle UE5 glossy top highlight inside header bar
-        let gloss = Rect::from_min_size(hdr.min + Vec2::new(1.0, 1.0), Vec2::new((node_w - 2.0).max(1.0), (hdr_h * 0.42) * zoom));
+        let gloss = Rect::from_min_size(
+            hdr.min + Vec2::new(1.0, 1.0),
+            Vec2::new((node_w - 2.0).max(1.0), (hdr_h * 0.42) * zoom),
+        );
         painter.rect_filled(
             gloss,
-            Rounding { nw: 6.0 * zoom, ne: 6.0 * zoom, sw: 0.0, se: 0.0 },
+            Rounding {
+                nw: 6.0 * zoom,
+                ne: 6.0 * zoom,
+                sw: 0.0,
+                se: 0.0,
+            },
             Color32::from_rgba_unmultiplied(255, 255, 255, 24),
         );
-        painter.rect_stroke(nrect, 7.0 * zoom, Stroke::new(if selected || executed { 2.2_f32 } else { 1.1_f32 }, border_col));
+        painter.rect_stroke(
+            nrect,
+            7.0 * zoom,
+            Stroke::new(
+                if selected || executed {
+                    2.2_f32
+                } else {
+                    1.1_f32
+                },
+                border_col,
+            ),
+        );
 
         // Live Debugger Breakpoint Dot (F9) & Paused Ring + Profiler Heatmap Glow (§44, §45)
         if selected && ui.input(|i| i.key_pressed(egui::Key::F9)) {
@@ -526,7 +750,14 @@ pub(super) fn draw_bp_canvas(
             painter.circle_stroke(
                 bp_center,
                 7.0 * zoom,
-                Stroke::new(1.5_f32, if is_paused_here { Color32::from_rgb(255, 230, 75) } else { Color32::WHITE }),
+                Stroke::new(
+                    1.5_f32,
+                    if is_paused_here {
+                        Color32::from_rgb(255, 230, 75)
+                    } else {
+                        Color32::WHITE
+                    },
+                ),
             );
             if is_paused_here {
                 painter.rect_stroke(
@@ -555,8 +786,16 @@ pub(super) fn draw_bp_canvas(
                         Pos2::new(nrect.right() - 78.0 * zoom, nrect.top() - 16.0 * zoom),
                         Vec2::new(78.0 * zoom, 14.0 * zoom),
                     );
-                    painter.rect_filled(badge_rect, Rounding::same(3.0 * zoom), Color32::from_rgba_unmultiplied(18, 20, 26, 225));
-                    painter.rect_stroke(badge_rect, Rounding::same(3.0 * zoom), Stroke::new(1.0_f32, heat_col));
+                    painter.rect_filled(
+                        badge_rect,
+                        Rounding::same(3.0 * zoom),
+                        Color32::from_rgba_unmultiplied(18, 20, 26, 225),
+                    );
+                    painter.rect_stroke(
+                        badge_rect,
+                        Rounding::same(3.0 * zoom),
+                        Stroke::new(1.0_f32, heat_col),
+                    );
                     painter.text(
                         badge_rect.center(),
                         egui::Align2::CENTER_CENTER,
@@ -601,18 +840,46 @@ pub(super) fn draw_bp_canvas(
         }
 
         // UE5-style inline value pill at bottom of node (shows selected Level, Key, Actor, Delay, Var, Color swatch, etc.!)
-        if let BlueprintNodeKind::SetTargetProperty { property_name, default_value, .. } = &kind {
+        if let BlueprintNodeKind::SetTargetProperty {
+            property_name,
+            default_value,
+            ..
+        } = &kind
+        {
             if property_name.to_lowercase().contains("color") {
                 if let Some(arr) = default_value.as_array() {
-                    let r = (arr.first().and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.0, 1.0) * 255.0) as u8;
-                    let g = (arr.get(1).and_then(|v| v.as_f64()).unwrap_or(0.85).clamp(0.0, 1.0) * 255.0) as u8;
-                    let b = (arr.get(2).and_then(|v| v.as_f64()).unwrap_or(0.55).clamp(0.0, 1.0) * 255.0) as u8;
+                    let r = (arr
+                        .first()
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(1.0)
+                        .clamp(0.0, 1.0)
+                        * 255.0) as u8;
+                    let g = (arr
+                        .get(1)
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.85)
+                        .clamp(0.0, 1.0)
+                        * 255.0) as u8;
+                    let b = (arr
+                        .get(2)
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.55)
+                        .clamp(0.0, 1.0)
+                        * 255.0) as u8;
                     let swatch = Rect::from_min_max(
                         Pos2::new(nrect.right() - 44.0 * zoom, nrect.bottom() - 19.0 * zoom),
                         Pos2::new(nrect.right() - 8.0 * zoom, nrect.bottom() - 6.0 * zoom),
                     );
-                    painter.rect_filled(swatch, Rounding::same(3.0 * zoom), Color32::from_rgb(r, g, b));
-                    painter.rect_stroke(swatch, Rounding::same(3.0 * zoom), Stroke::new(1.0_f32, Color32::WHITE));
+                    painter.rect_filled(
+                        swatch,
+                        Rounding::same(3.0 * zoom),
+                        Color32::from_rgb(r, g, b),
+                    );
+                    painter.rect_stroke(
+                        swatch,
+                        Rounding::same(3.0 * zoom),
+                        Stroke::new(1.0_f32, Color32::WHITE),
+                    );
                 }
             }
         }
@@ -621,8 +888,16 @@ pub(super) fn draw_bp_canvas(
                 Pos2::new(nrect.left() + 7.0 * zoom, nrect.bottom() - 21.0 * zoom),
                 Pos2::new(nrect.right() - 7.0 * zoom, nrect.bottom() - 5.0 * zoom),
             );
-            painter.rect_filled(pill_rect, 3.0 * zoom, Color32::from_rgba_unmultiplied(14, 17, 24, 220));
-            painter.rect_stroke(pill_rect, 3.0 * zoom, Stroke::new(1.0_f32, Color32::from_rgb(56, 66, 86)));
+            painter.rect_filled(
+                pill_rect,
+                3.0 * zoom,
+                Color32::from_rgba_unmultiplied(14, 17, 24, 220),
+            );
+            painter.rect_stroke(
+                pill_rect,
+                3.0 * zoom,
+                Stroke::new(1.0_f32, Color32::from_rgb(56, 66, 86)),
+            );
             painter.text(
                 pill_rect.left_center() + Vec2::new(5.0 * zoom, 0.0),
                 egui::Align2::LEFT_CENTER,
@@ -637,9 +912,16 @@ pub(super) fn draw_bp_canvas(
 
         // Input Pins
         for (i, p) in in_pins.iter().enumerate() {
-            let ppos = Pos2::new(nrect.left() + 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom);
+            let ppos = Pos2::new(
+                nrect.left() + 12.0 * zoom,
+                nrect.top() + (hdr_h + 14.0 + i as f32 * 22.0) * zoom,
+            );
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_in", nid, p.name.as_ref())), Sense::click_and_drag());
+            let resp = ui.interact(
+                prect,
+                ui.id().with(("bp_in", nid, p.name.as_ref())),
+                Sense::click_and_drag(),
+            );
             let hovered = resp.hovered();
             let is_conn = connected_in.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -662,7 +944,8 @@ pub(super) fn draw_bp_canvas(
                     pin_type: p.pin_type,
                     is_output: false,
                 });
-            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt)) {
+            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt))
+            {
                 pin_captured = true;
                 disconnect_req = Some((nid, p.name.to_string()));
             }
@@ -675,12 +958,19 @@ pub(super) fn draw_bp_canvas(
             let ppos = if is_header_delegate {
                 Pos2::new(nrect.right() - 13.0 * zoom, hdr.center().y)
             } else {
-                let pos_r = Pos2::new(nrect.right() - 12.0 * zoom, nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom);
+                let pos_r = Pos2::new(
+                    nrect.right() - 12.0 * zoom,
+                    nrect.top() + (hdr_h + 14.0 + out_row as f32 * 22.0) * zoom,
+                );
                 out_row += 1;
                 pos_r
             };
             let prect = Rect::from_center_size(ppos, Vec2::splat(18.0 * zoom));
-            let resp = ui.interact(prect, ui.id().with(("bp_out", nid, p.name.as_ref())), Sense::click_and_drag());
+            let resp = ui.interact(
+                prect,
+                ui.id().with(("bp_out", nid, p.name.as_ref())),
+                Sense::click_and_drag(),
+            );
             let hovered = resp.hovered();
             let is_conn = connected_out.contains(&(nid, p.name.to_string()));
             draw_ue5_pin(&painter, ppos, p.pin_type, is_conn, hovered, zoom);
@@ -703,7 +993,8 @@ pub(super) fn draw_bp_canvas(
                     pin_type: p.pin_type,
                     is_output: true,
                 });
-            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt)) {
+            } else if resp.secondary_clicked() || (resp.clicked() && ui.input(|i| i.modifiers.alt))
+            {
                 pin_captured = true;
                 disconnect_req = Some((nid, p.name.to_string()));
             }
@@ -714,7 +1005,11 @@ pub(super) fn draw_bp_canvas(
             Pos2::new(nrect.left() + 18.0 * zoom, nrect.top()),
             Pos2::new(nrect.right() - 18.0 * zoom, nrect.bottom()),
         );
-        let body_resp = ui.interact(body_drag_rect, ui.id().with(("bp_node_body", nid)), Sense::click_and_drag());
+        let body_resp = ui.interact(
+            body_drag_rect,
+            ui.id().with(("bp_node_body", nid)),
+            Sense::click_and_drag(),
+        );
         if !pin_captured && state.dragging_pin.is_none() {
             if body_resp.drag_started() {
                 state.push_active_undo(graph);
@@ -741,11 +1036,12 @@ pub(super) fn draw_bp_canvas(
             }
             if body_resp.dragged_by(egui::PointerButton::Primary) {
                 let delta = body_resp.drag_delta() / zoom;
-                let move_ids: Vec<NodeId> = if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
-                    state.selected_nodes.iter().copied().collect()
-                } else {
-                    vec![nid]
-                };
+                let move_ids: Vec<NodeId> =
+                    if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
+                        state.selected_nodes.iter().copied().collect()
+                    } else {
+                        vec![nid]
+                    };
                 if state.snap_to_grid {
                     state.drag_accum += delta;
                     let sx = (state.drag_accum.x / 16.0).trunc() * 16.0;
@@ -771,11 +1067,12 @@ pub(super) fn draw_bp_canvas(
             }
             if body_resp.drag_stopped() && state.snap_to_grid {
                 state.drag_accum = Vec2::ZERO;
-                let snap_ids: Vec<NodeId> = if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
-                    state.selected_nodes.iter().copied().collect()
-                } else {
-                    vec![nid]
-                };
+                let snap_ids: Vec<NodeId> =
+                    if state.selected_nodes.contains(&nid) && !state.selected_nodes.is_empty() {
+                        state.selected_nodes.iter().copied().collect()
+                    } else {
+                        vec![nid]
+                    };
                 for mid in snap_ids {
                     if let Some(n) = graph.nodes.get_mut(&mid) {
                         n.position[0] = (n.position[0] / 16.0).round() * 16.0;
@@ -792,7 +1089,12 @@ pub(super) fn draw_bp_canvas(
                     ui.set_max_width(275.0);
                     ui.horizontal(|ui| {
                         ui.colored_label(tip_col, "●");
-                        ui.label(egui::RichText::new(&tip_title).strong().size(12.5).color(Color32::WHITE));
+                        ui.label(
+                            egui::RichText::new(&tip_title)
+                                .strong()
+                                .size(12.5)
+                                .color(Color32::WHITE),
+                        );
                     });
                     ui.add_space(2.0);
                     ui.label(
@@ -818,11 +1120,14 @@ pub(super) fn draw_bp_canvas(
                     if let Some(((tid, tpin), _)) = in_pin_pos
                         .iter()
                         .filter(|((tid, _), (ppos, pt))| {
-                            *tid != dp.node_id && pins_compatible(dp.pin_type, *pt) && ppos.distance(drop_pos) <= hit_radius
+                            *tid != dp.node_id
+                                && pins_compatible(dp.pin_type, *pt)
+                                && ppos.distance(drop_pos) <= hit_radius
                         })
                         .min_by(|a, b| {
-                            a.1.0.distance(drop_pos)
-                                .partial_cmp(&b.1.0.distance(drop_pos))
+                            a.1 .0
+                                .distance(drop_pos)
+                                .partial_cmp(&b.1 .0.distance(drop_pos))
                                 .unwrap_or(std::cmp::Ordering::Equal)
                         })
                     {
@@ -834,11 +1139,14 @@ pub(super) fn draw_bp_canvas(
                     if let Some(((fid, fpin), _)) = out_pin_pos
                         .iter()
                         .filter(|((fid, _), (ppos, pt))| {
-                            *fid != dp.node_id && pins_compatible(*pt, dp.pin_type) && ppos.distance(drop_pos) <= hit_radius
+                            *fid != dp.node_id
+                                && pins_compatible(*pt, dp.pin_type)
+                                && ppos.distance(drop_pos) <= hit_radius
                         })
                         .min_by(|a, b| {
-                            a.1.0.distance(drop_pos)
-                                .partial_cmp(&b.1.0.distance(drop_pos))
+                            a.1 .0
+                                .distance(drop_pos)
+                                .partial_cmp(&b.1 .0.distance(drop_pos))
                                 .unwrap_or(std::cmp::Ordering::Equal)
                         })
                     {
@@ -894,22 +1202,40 @@ pub(super) fn draw_bp_canvas(
     if let Some(m_start) = state.marquee_start {
         if let Some(m_cur) = pointer_pos {
             let mrect = Rect::from_two_pos(m_start, m_cur);
-            painter.rect_filled(mrect, Rounding::same(2.0), Color32::from_rgba_unmultiplied(46, 134, 240, 42));
-            painter.rect_stroke(mrect, Rounding::same(2.0), Stroke::new(1.4_f32, Color32::from_rgb(76, 168, 255)));
+            painter.rect_filled(
+                mrect,
+                Rounding::same(2.0),
+                Color32::from_rgba_unmultiplied(46, 134, 240, 42),
+            );
+            painter.rect_stroke(
+                mrect,
+                Rounding::same(2.0),
+                Stroke::new(1.4_f32, Color32::from_rgb(76, 168, 255)),
+            );
 
             state.selected_nodes.clear();
             for &nid in &node_ids {
                 if let Some(node) = graph.nodes.get(&nid) {
                     let nrect = if matches!(node.kind, BlueprintNodeKind::Reroute { .. }) {
-                        Rect::from_center_size(to_screen(node.position), Vec2::new(28.0 * zoom, 19.0 * zoom))
+                        Rect::from_center_size(
+                            to_screen(node.position),
+                            Vec2::new(28.0 * zoom, 19.0 * zoom),
+                        )
                     } else {
                         let (in_p, out_p) = node.kind.pins();
                         let hdr_h = node_header_height(&node.kind);
                         let rows = in_p.len().max(out_p.len()).max(1);
-                        let extra_h = if node_inline_summary(&node.kind).is_some() { 20.0 } else { 0.0 };
+                        let extra_h = if node_inline_summary(&node.kind).is_some() {
+                            20.0
+                        } else {
+                            0.0
+                        };
                         Rect::from_min_size(
                             to_screen(node.position),
-                            Vec2::new(192.0 * zoom, (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom),
+                            Vec2::new(
+                                192.0 * zoom,
+                                (hdr_h + 4.0 + rows as f32 * 22.0 + extra_h + 6.0) * zoom,
+                            ),
                         )
                     };
                     if mrect.intersects(nrect) {
@@ -951,7 +1277,8 @@ pub(super) fn draw_bp_canvas(
 
     // 5c. UE5 DRAG-AND-DROP VARIABLE FROM `My Blueprint -> Variables` ONTO GRAPH (Get / Set Popup!)
     if let Some((vname, vtype, vcontainer, is_comp)) = state.dragging_variable.clone() {
-        if let Some(mpos) = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos())) {
+        if let Some(mpos) = ui.input(|i| i.pointer.interact_pos().or_else(|| i.pointer.hover_pos()))
+        {
             let over_canvas = canvas_rect.contains(mpos);
             egui::Area::new(egui::Id::new("ue5_bp_var_drag_ghost"))
                 .fixed_pos(mpos + Vec2::new(14.0, -10.0))
@@ -960,18 +1287,38 @@ pub(super) fn draw_bp_canvas(
                 .show(ui.ctx(), |ui| {
                     egui::Frame::none()
                         .fill(Color32::from_rgba_unmultiplied(22, 26, 34, 235))
-                        .stroke(Stroke::new(1.3_f32, if over_canvas { pin_color(vtype) } else { Color32::from_rgb(90, 96, 108) }))
+                        .stroke(Stroke::new(
+                            1.3_f32,
+                            if over_canvas {
+                                pin_color(vtype)
+                            } else {
+                                Color32::from_rgb(90, 96, 108)
+                            },
+                        ))
                         .rounding(Rounding::same(5.0))
                         .inner_margin(egui::Margin::symmetric(8.0, 4.0))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                super::type_picker::paint_ue5_container_icon(ui, vcontainer, pin_color(vtype));
-                                ui.label(egui::RichText::new(&vname).strong().size(11.2).color(Color32::WHITE));
+                                super::type_picker::paint_ue5_container_icon(
+                                    ui,
+                                    vcontainer,
+                                    pin_color(vtype),
+                                );
+                                ui.label(
+                                    egui::RichText::new(&vname)
+                                        .strong()
+                                        .size(11.2)
+                                        .color(Color32::WHITE),
+                                );
                                 if over_canvas {
                                     ui.label(
-                                        egui::RichText::new(if is_comp { "→ Get" } else { "→ Get / Set" })
-                                            .size(10.0)
-                                            .color(Color32::from_rgb(138, 210, 255)),
+                                        egui::RichText::new(if is_comp {
+                                            "→ Get"
+                                        } else {
+                                            "→ Get / Set"
+                                        })
+                                        .size(10.0)
+                                        .color(Color32::from_rgb(138, 210, 255)),
                                     );
                                 }
                             });
@@ -986,9 +1333,13 @@ pub(super) fn draw_bp_canvas(
                     if is_comp || ctrl {
                         state.push_active_undo(graph);
                         let kind = if is_comp {
-                            BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                            BlueprintNodeKind::GetComponentRef {
+                                component_name: vname.clone(),
+                            }
                         } else {
-                            BlueprintNodeKind::GetVariable { name: vname.clone() }
+                            BlueprintNodeKind::GetVariable {
+                                name: vname.clone(),
+                            }
                         };
                         let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
                         state.selection = BpSelection::Node(nid);
@@ -997,7 +1348,9 @@ pub(super) fn draw_bp_canvas(
                         let nid = graph.add_node(
                             format!("Set {}", vname),
                             gpos,
-                            BlueprintNodeKind::SetVariable { name: vname.clone() },
+                            BlueprintNodeKind::SetVariable {
+                                name: vname.clone(),
+                            },
                         );
                         state.selection = BpSelection::Node(nid);
                     } else {
@@ -1038,16 +1391,23 @@ pub(super) fn draw_bp_canvas(
                         if ui
                             .add_sized(
                                 [156.0, 22.0],
-                                egui::Button::new(egui::RichText::new(format!("Get {}", vname)).color(Color32::WHITE))
-                                    .fill(Color32::from_rgb(34, 42, 54)),
+                                egui::Button::new(
+                                    egui::RichText::new(format!("Get {}", vname))
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(Color32::from_rgb(34, 42, 54)),
                             )
                             .clicked()
                         {
                             state.push_active_undo(graph);
                             let kind = if is_comp {
-                                BlueprintNodeKind::GetComponentRef { component_name: vname.clone() }
+                                BlueprintNodeKind::GetComponentRef {
+                                    component_name: vname.clone(),
+                                }
                             } else {
-                                BlueprintNodeKind::GetVariable { name: vname.clone() }
+                                BlueprintNodeKind::GetVariable {
+                                    name: vname.clone(),
+                                }
                             };
                             let nid = graph.add_node(format!("Get {}", vname), gpos, kind);
                             state.selection = BpSelection::Node(nid);
@@ -1058,8 +1418,11 @@ pub(super) fn draw_bp_canvas(
                             if ui
                                 .add_sized(
                                     [156.0, 22.0],
-                                    egui::Button::new(egui::RichText::new(format!("Set {}", vname)).color(Color32::WHITE))
-                                        .fill(Color32::from_rgb(34, 42, 54)),
+                                    egui::Button::new(
+                                        egui::RichText::new(format!("Set {}", vname))
+                                            .color(Color32::WHITE),
+                                    )
+                                    .fill(Color32::from_rgb(34, 42, 54)),
                                 )
                                 .clicked()
                             {
@@ -1067,7 +1430,9 @@ pub(super) fn draw_bp_canvas(
                                 let nid = graph.add_node(
                                     format!("Set {}", vname),
                                     gpos,
-                                    BlueprintNodeKind::SetVariable { name: vname.clone() },
+                                    BlueprintNodeKind::SetVariable {
+                                        name: vname.clone(),
+                                    },
                                 );
                                 state.selection = BpSelection::Node(nid);
                                 close_drop = true;
@@ -1076,7 +1441,10 @@ pub(super) fn draw_bp_canvas(
                     });
             });
         if ui.input(|i| i.pointer.any_pressed())
-            && !area_resp.response.rect.contains(ui.input(|i| i.pointer.interact_pos().unwrap_or(Pos2::ZERO)))
+            && !area_resp
+                .response
+                .rect
+                .contains(ui.input(|i| i.pointer.interact_pos().unwrap_or(Pos2::ZERO)))
         {
             close_drop = true;
         }
@@ -1087,13 +1455,20 @@ pub(super) fn draw_bp_canvas(
 
     // 6. FLOATING UE5 NODE ACTION MENU (with smooth fade-in animation & auto-connect!)
     let menu_open = state.node_menu.is_some();
-    let (menu_t, menu_frame) = crate::ue5_panels::animate_window_open(ui.ctx(), "bp_node_action_menu", menu_open);
+    let (menu_t, menu_frame) =
+        crate::ue5_panels::animate_window_open(ui.ctx(), "bp_node_action_menu", menu_open);
     if let Some(mut menu) = state.node_menu.clone() {
         let scr = ui.ctx().screen_rect();
         let menu_w = 270.0;
         let menu_h = 330.0;
-        let clamped_x = menu.screen_pos.x.clamp(scr.left() + 8.0, (scr.right() - menu_w - 8.0).max(scr.left() + 8.0));
-        let clamped_y = menu.screen_pos.y.clamp(scr.top() + 8.0, (scr.bottom() - menu_h - 8.0).max(scr.top() + 8.0));
+        let clamped_x = menu.screen_pos.x.clamp(
+            scr.left() + 8.0,
+            (scr.right() - menu_w - 8.0).max(scr.left() + 8.0),
+        );
+        let clamped_y = menu.screen_pos.y.clamp(
+            scr.top() + 8.0,
+            (scr.bottom() - menu_h - 8.0).max(scr.top() + 8.0),
+        );
         let mut close_menu = false;
 
         egui::Area::new(egui::Id::new("ue5_bp_floating_node_menu"))
@@ -1944,37 +2319,69 @@ pub(super) fn draw_bp_canvas(
 fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
     let trunc = |s: &str, max: usize| -> String {
         if s.chars().count() > max {
-            format!("{}…", s.chars().take(max.saturating_sub(1)).collect::<String>())
+            format!(
+                "{}…",
+                s.chars().take(max.saturating_sub(1)).collect::<String>()
+            )
         } else {
             s.to_string()
         }
     };
     match kind {
         BlueprintNodeKind::OpenLevel { level_name } => Some(format!("🗺 {}", trunc(level_name, 20))),
-        BlueprintNodeKind::OpenLevelTravel { level_name, fade_s, .. } => {
-            Some(format!("🗺 {} ({:.1}s)", trunc(level_name, 14), fade_s))
+        BlueprintNodeKind::OpenLevelTravel {
+            level_name, fade_s, ..
+        } => Some(format!("🗺 {} ({:.1}s)", trunc(level_name, 14), fade_s)),
+        BlueprintNodeKind::LoadStreamLevel { level_name, .. } => {
+            Some(format!("⬇ {}", trunc(level_name, 20)))
         }
-        BlueprintNodeKind::LoadStreamLevel { level_name, .. } => Some(format!("⬇ {}", trunc(level_name, 20))),
-        BlueprintNodeKind::UnloadStreamLevel { level_name } => Some(format!("⬆ {}", trunc(level_name, 20))),
+        BlueprintNodeKind::UnloadStreamLevel { level_name } => {
+            Some(format!("⬆ {}", trunc(level_name, 20)))
+        }
         BlueprintNodeKind::GetGameInstanceVar { key } => Some(format!("🌐 {}", trunc(key, 20))),
         BlueprintNodeKind::SetGameInstanceVar { key, value } => {
             Some(format!("🌐 {} = {}", trunc(key, 10), trunc(value, 8)))
         }
         BlueprintNodeKind::EventInputKey { key } => Some(format!("⌨ [{}]", trunc(key, 16))),
         BlueprintNodeKind::EventOnOverlap { tag_filter } => {
-            let lbl = if tag_filter.trim().is_empty() { "Any Actor" } else { tag_filter.as_str() };
+            let lbl = if tag_filter.trim().is_empty() {
+                "Any Actor"
+            } else {
+                tag_filter.as_str()
+            };
             Some(format!("🎯 {}", trunc(lbl, 18)))
         }
-        BlueprintNodeKind::EventTimer { timer_name, interval } => {
-            Some(format!("⏱ {} ({:.1}s)", trunc(timer_name, 10), interval))
-        }
-        BlueprintNodeKind::SetTimerByEvent { event_name, time, looping, .. } => {
+        BlueprintNodeKind::EventTimer {
+            timer_name,
+            interval,
+        } => Some(format!("⏱ {} ({:.1}s)", trunc(timer_name, 10), interval)),
+        BlueprintNodeKind::SetTimerByEvent {
+            event_name,
+            time,
+            looping,
+            ..
+        } => {
             let mode = if *looping { "🔁" } else { "1x" };
-            Some(format!("⏱ {:.2}s {} → {}", time, mode, trunc(event_name, 10)))
+            Some(format!(
+                "⏱ {:.2}s {} → {}",
+                time,
+                mode,
+                trunc(event_name, 10)
+            ))
         }
-        BlueprintNodeKind::SetTimerByFunctionName { function_name, time, looping, .. } => {
+        BlueprintNodeKind::SetTimerByFunctionName {
+            function_name,
+            time,
+            looping,
+            ..
+        } => {
             let mode = if *looping { "🔁" } else { "1x" };
-            Some(format!("⏱ {:.2}s {} → {}()", time, mode, trunc(function_name, 9)))
+            Some(format!(
+                "⏱ {:.2}s {} → {}()",
+                time,
+                mode,
+                trunc(function_name, 9)
+            ))
         }
         BlueprintNodeKind::ClearTimer { event_name } => {
             Some(format!("⏹ Clear {}", trunc(event_name, 14)))
@@ -1988,18 +2395,25 @@ fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
         BlueprintNodeKind::EventEnhancedInput { action_name } => {
             Some(format!("🎮 {}", trunc(action_name, 20)))
         }
-        BlueprintNodeKind::AddMappingContext { context_name, priority } => {
-            Some(format!("➕ {} (P{})", trunc(context_name, 14), priority))
-        }
+        BlueprintNodeKind::AddMappingContext {
+            context_name,
+            priority,
+        } => Some(format!("➕ {} (P{})", trunc(context_name, 14), priority)),
         BlueprintNodeKind::RemoveMappingContext { context_name } => {
             Some(format!("➖ {}", trunc(context_name, 18)))
         }
         BlueprintNodeKind::GetInputActionValue { action_name } => {
             Some(format!("🎮 Val {}", trunc(action_name, 16)))
         }
-        BlueprintNodeKind::RebindInputAction { action_name, new_key, .. } => {
-            Some(format!("⌨ {} → {}", trunc(action_name, 9), trunc(new_key, 8)))
-        }
+        BlueprintNodeKind::RebindInputAction {
+            action_name,
+            new_key,
+            ..
+        } => Some(format!(
+            "⌨ {} → {}",
+            trunc(action_name, 9),
+            trunc(new_key, 8)
+        )),
         BlueprintNodeKind::Delay { seconds } => Some(format!("⏱ {:.2}s", seconds)),
         BlueprintNodeKind::PrintLog { message } => Some(format!("💬 \"{}\"", trunc(message, 18))),
         BlueprintNodeKind::GetVariable { name } | BlueprintNodeKind::SetVariable { name } => {
@@ -2010,7 +2424,11 @@ fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
         }
         BlueprintNodeKind::ConstFloat(v) => Some(format!("{:.2}", v)),
         BlueprintNodeKind::ConstInt(v) => Some(format!("{}", v)),
-        BlueprintNodeKind::ConstBool(b) => Some(if *b { "✓ true".into() } else { "✕ false".into() }),
+        BlueprintNodeKind::ConstBool(b) => Some(if *b {
+            "✓ true".into()
+        } else {
+            "✕ false".into()
+        }),
         BlueprintNodeKind::ConstString(s) => Some(format!("\"{}\"", trunc(s, 20))),
         BlueprintNodeKind::SpawnEntity { name, mesh, .. } => {
             Some(format!("✨ {} ({})", trunc(name, 10), trunc(mesh, 8)))
@@ -2023,19 +2441,37 @@ fn node_inline_summary(kind: &BlueprintNodeKind) -> Option<String> {
         | BlueprintNodeKind::SetActorScale { entity_name, .. }
         | BlueprintNodeKind::SetEntityActive { entity_name, .. }
         | BlueprintNodeKind::AddPhysicsImpulse { entity_name, .. }
-        | BlueprintNodeKind::MoveNpcTo { entity_name, .. } => Some(format!("🎭 {}", trunc(entity_name, 20))),
-        BlueprintNodeKind::SetEntityMaterial { entity_name, material } => {
-            Some(format!("🎨 {} -> {}", trunc(entity_name, 9), trunc(material, 9)))
+        | BlueprintNodeKind::MoveNpcTo { entity_name, .. } => {
+            Some(format!("🎭 {}", trunc(entity_name, 20)))
         }
-        BlueprintNodeKind::ApplyDamage { target_name, amount } => {
-            Some(format!("💥 {} (-{:.0})", trunc(target_name, 11), amount))
+        BlueprintNodeKind::SetEntityMaterial {
+            entity_name,
+            material,
+        } => Some(format!(
+            "🎨 {} -> {}",
+            trunc(entity_name, 9),
+            trunc(material, 9)
+        )),
+        BlueprintNodeKind::ApplyDamage {
+            target_name,
+            amount,
+        } => Some(format!("💥 {} (-{:.0})", trunc(target_name, 11), amount)),
+        BlueprintNodeKind::PlayAnimation {
+            entity_name,
+            state_name,
+        } => Some(format!(
+            "🦴 {}: {}",
+            trunc(entity_name, 9),
+            trunc(state_name, 9)
+        )),
+        BlueprintNodeKind::PlaySoundSurface { surface } => {
+            Some(format!("🔊 {}", trunc(surface, 18)))
         }
-        BlueprintNodeKind::PlayAnimation { entity_name, state_name } => {
-            Some(format!("🦴 {}: {}", trunc(entity_name, 9), trunc(state_name, 9)))
+        BlueprintNodeKind::CastToClass { target_class, .. } => {
+            Some(format!("🔷 As {}", trunc(target_class, 16)))
         }
-        BlueprintNodeKind::PlaySoundSurface { surface } => Some(format!("🔊 {}", trunc(surface, 18))),
-        BlueprintNodeKind::CastToClass { target_class, .. } => Some(format!("🔷 As {}", trunc(target_class, 16))),
-        BlueprintNodeKind::SaveGameSlot { slot_name } | BlueprintNodeKind::LoadGameSlot { slot_name } => {
+        BlueprintNodeKind::SaveGameSlot { slot_name }
+        | BlueprintNodeKind::LoadGameSlot { slot_name } => {
             Some(format!("💾 {}", trunc(slot_name, 18)))
         }
         BlueprintNodeKind::SetHudText { widget_name, text } => {

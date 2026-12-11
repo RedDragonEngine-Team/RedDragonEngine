@@ -116,13 +116,26 @@ impl BusinessCategory {
             Some(Self::Pizzeria)
         } else if s.contains("restaurant") || s.contains("fast_food") || s.contains("trattoria") {
             Some(Self::Ristorante)
-        } else if s.contains("supermarket") || s.contains("convenience") || s.contains("grocery") || s.contains("greengrocer") || s.contains("butcher") {
+        } else if s.contains("supermarket")
+            || s.contains("convenience")
+            || s.contains("grocery")
+            || s.contains("greengrocer")
+            || s.contains("butcher")
+        {
             Some(Self::Supermercato)
-        } else if s.contains("clothes") || s.contains("shoes") || s.contains("fashion") || s.contains("boutique") {
+        } else if s.contains("clothes")
+            || s.contains("shoes")
+            || s.contains("fashion")
+            || s.contains("boutique")
+        {
             Some(Self::Abbigliamento)
         } else if s.contains("pharmacy") || s.contains("farmac") || s.contains("chemist") {
             Some(Self::Farmacia)
-        } else if s.contains("car_repair") || s.contains("tyres") || s.contains("auto") || s.contains("motorcycle") {
+        } else if s.contains("car_repair")
+            || s.contains("tyres")
+            || s.contains("auto")
+            || s.contains("motorcycle")
+        {
             Some(Self::Autofficina)
         } else if s.contains("tobacco") || s.contains("newsagent") || s.contains("kiosk") {
             Some(Self::Tabaccheria)
@@ -130,7 +143,11 @@ impl BusinessCategory {
             Some(Self::Parrucchiere)
         } else if s.contains("bank") || s.contains("atm") || s.contains("post_office") {
             Some(Self::Banca)
-        } else if s.contains("hardware") || s.contains("doityourself") || s.contains("electronics") || s.contains("mobile_phone") {
+        } else if s.contains("hardware")
+            || s.contains("doityourself")
+            || s.contains("electronics")
+            || s.contains("mobile_phone")
+        {
             Some(Self::Ferramenta)
         } else if s.contains("music") || s.contains("instrument") || s.contains("record") {
             Some(Self::NegozioMusica)
@@ -138,7 +155,15 @@ impl BusinessCategory {
             Some(Self::Palestra)
         } else if s.contains("books") || s.contains("stationery") {
             Some(Self::Libreria)
-        } else if s.contains("optician") || s.contains("laundry") || s.contains("dry_cleaning") || s.contains("travel") || s.contains("estate") || s.contains("florist") || s.contains("jewelry") || s.contains("pet") {
+        } else if s.contains("optician")
+            || s.contains("laundry")
+            || s.contains("dry_cleaning")
+            || s.contains("travel")
+            || s.contains("estate")
+            || s.contains("florist")
+            || s.contains("jewelry")
+            || s.contains("pet")
+        {
             Some(Self::Servizi)
         } else {
             None
@@ -302,7 +327,9 @@ impl PoiBusinessWorkspace {
         let mut node_coords: HashMap<i64, (f64, f64)> = HashMap::new();
         for el in elements {
             if el["type"].as_str() == Some("node") {
-                if let (Some(id), Some(lat), Some(lon)) = (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64()) {
+                if let (Some(id), Some(lat), Some(lon)) =
+                    (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64())
+                {
                     node_coords.insert(id, (lat, lon));
                 }
             }
@@ -310,39 +337,62 @@ impl PoiBusinessWorkspace {
 
         let mut raw_count = 0usize;
         for el in elements {
-            let Some(tags) = el["tags"].as_object() else { continue; };
+            let Some(tags) = el["tags"].as_object() else {
+                continue;
+            };
             let raw_cat = tags
                 .get("shop")
                 .or_else(|| tags.get("amenity"))
                 .or_else(|| tags.get("craft"))
                 .or_else(|| tags.get("office"))
                 .and_then(|v| v.as_str());
-            let Some(cat_str) = raw_cat else { continue; };
-            let Some(category) = BusinessCategory::from_raw_tags(cat_str) else { continue; };
+            let Some(cat_str) = raw_cat else {
+                continue;
+            };
+            let Some(category) = BusinessCategory::from_raw_tags(cat_str) else {
+                continue;
+            };
 
             // Filter disused / closed / abandoned businesses
-            if tags.contains_key("disused:shop") || tags.contains_key("abandoned:shop") || tags.get("opening_hours").and_then(|v| v.as_str()) == Some("off") {
+            if tags.contains_key("disused:shop")
+                || tags.contains_key("abandoned:shop")
+                || tags.get("opening_hours").and_then(|v| v.as_str()) == Some("off")
+            {
                 self.closed_filtered += 1;
                 continue;
             }
 
             let (lat, lon, pid) = if el["type"].as_str() == Some("node") {
-                let (Some(id), Some(lat), Some(lon)) = (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64()) else { continue; };
+                let (Some(id), Some(lat), Some(lon)) =
+                    (el["id"].as_i64(), el["lat"].as_f64(), el["lon"].as_f64())
+                else {
+                    continue;
+                };
                 (lat, lon, format!("poi:osm:node:{}", id))
             } else if el["type"].as_str() == Some("way") {
-                let (Some(id), Some(nds)) = (el["id"].as_i64(), el["nodes"].as_array()) else { continue; };
+                let (Some(id), Some(nds)) = (el["id"].as_i64(), el["nodes"].as_array()) else {
+                    continue;
+                };
                 let mut sum_lat = 0.0;
                 let mut sum_lon = 0.0;
                 let mut cnt = 0usize;
                 for n in nds {
                     if let Some(nid) = n.as_i64() {
                         if let Some(&(la, lo)) = node_coords.get(&nid) {
-                            sum_lat += la; sum_lon += lo; cnt += 1;
+                            sum_lat += la;
+                            sum_lon += lo;
+                            cnt += 1;
                         }
                     }
                 }
-                if cnt == 0 { continue; }
-                (sum_lat / cnt as f64, sum_lon / cnt as f64, format!("poi:osm:way:{}", id))
+                if cnt == 0 {
+                    continue;
+                }
+                (
+                    sum_lat / cnt as f64,
+                    sum_lon / cnt as f64,
+                    format!("poi:osm:way:{}", id),
+                )
             } else {
                 continue;
             };
@@ -397,23 +447,39 @@ impl PoiBusinessWorkspace {
         license: &str,
     ) -> Result<usize> {
         let mut lines = csv_str.lines();
-        let Some(header) = lines.next() else { return Ok(0); };
+        let Some(header) = lines.next() else {
+            return Ok(0);
+        };
         let sep = if header.contains(';') { ';' } else { ',' };
-        let cols: Vec<String> = header.split(sep).map(|s| s.trim().trim_matches('"').to_lowercase()).collect();
+        let cols: Vec<String> = header
+            .split(sep)
+            .map(|s| s.trim().trim_matches('"').to_lowercase())
+            .collect();
         let i_lat = cols.iter().position(|c| c.contains("lat"));
         let i_lon = cols.iter().position(|c| c.contains("lon"));
-        let (Some(ilat), Some(ilon)) = (i_lat, i_lon) else { return Ok(0); };
+        let (Some(ilat), Some(ilon)) = (i_lat, i_lon) else {
+            return Ok(0);
+        };
 
         let mut raw_count = 0usize;
         for (idx, line) in lines.enumerate() {
-            let parts: Vec<&str> = line.split(sep).map(|s| s.trim().trim_matches('"')).collect();
-            if parts.len() <= ilat.max(ilon) { continue; }
+            let parts: Vec<&str> = line
+                .split(sep)
+                .map(|s| s.trim().trim_matches('"'))
+                .collect();
+            if parts.len() <= ilat.max(ilon) {
+                continue;
+            }
             let (Ok(lat), Ok(lon)) = (
                 parts[ilat].replace(',', ".").parse::<f64>(),
                 parts[ilon].replace(',', ".").parse::<f64>(),
-            ) else { continue; };
+            ) else {
+                continue;
+            };
             let pos = self.origin.wgs84_to_local_xz(lat, lon);
-            if pos[0].hypot(pos[1]) > self.radius_m { continue; }
+            if pos[0].hypot(pos[1]) > self.radius_m {
+                continue;
+            }
             raw_count += 1;
             self.raw_pois_total += 1;
             self.insert_or_deduplicate(
@@ -458,7 +524,8 @@ impl PoiBusinessWorkspace {
     ) {
         // Spatial + Category deduplication across sources (within 18m!)
         if let Some(existing) = self.businesses.iter_mut().find(|b| {
-            b.category == category && (b.pos_xz[0] - pos_xz[0]).hypot(b.pos_xz[1] - pos_xz[1]) < 18.0
+            b.category == category
+                && (b.pos_xz[0] - pos_xz[0]).hypot(b.pos_xz[1] - pos_xz[1]) < 18.0
         }) {
             self.duplicates_removed += 1;
             existing.confidence = existing.confidence.max(confidence).min(1.0);
@@ -473,8 +540,18 @@ impl PoiBusinessWorkspace {
         let sign = match self.policy {
             IdentityProtectionPolicy::AnonymizeGeneric => category.generic_sign_label().to_string(),
             IdentityProtectionPolicy::Fictionalize => {
-                let suffixes = ["CENTRALE", "DEL QUARTIERE", "NOTTURNO", "MODERNO", "CLASSICO"];
-                format!("{} {}", category.generic_sign_label(), suffixes[(seed as usize) % suffixes.len()])
+                let suffixes = [
+                    "CENTRALE",
+                    "DEL QUARTIERE",
+                    "NOTTURNO",
+                    "MODERNO",
+                    "CLASSICO",
+                ];
+                format!(
+                    "{} {}",
+                    category.generic_sign_label(),
+                    suffixes[(seed as usize) % suffixes.len()]
+                )
             }
         };
 
@@ -513,18 +590,25 @@ impl PoiBusinessWorkspace {
                 .iter()
                 .filter(|b| b.footprint_xz.len() >= 3)
                 .min_by(|a, b| {
-                    let da = (a.centroid_xz[0] - biz.pos_xz[0]).hypot(a.centroid_xz[1] - biz.pos_xz[1]);
-                    let db = (b.centroid_xz[0] - biz.pos_xz[0]).hypot(b.centroid_xz[1] - biz.pos_xz[1]);
+                    let da =
+                        (a.centroid_xz[0] - biz.pos_xz[0]).hypot(a.centroid_xz[1] - biz.pos_xz[1]);
+                    let db =
+                        (b.centroid_xz[0] - biz.pos_xz[0]).hypot(b.centroid_xz[1] - biz.pos_xz[1]);
                     da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
                 });
-            let Some(bldg) = nearest_b else { continue; };
-            let dist_b = (bldg.centroid_xz[0] - biz.pos_xz[0]).hypot(bldg.centroid_xz[1] - biz.pos_xz[1]);
+            let Some(bldg) = nearest_b else {
+                continue;
+            };
+            let dist_b =
+                (bldg.centroid_xz[0] - biz.pos_xz[0]).hypot(bldg.centroid_xz[1] - biz.pos_xz[1]);
             if dist_b > 28.0 {
                 continue;
             }
 
             // Pick the facade edge closest to the nearest road (or closest to the POI itself)
-            let slot_idx = *building_slot_counts.entry(bldg.persistent_id.clone()).or_insert(0);
+            let slot_idx = *building_slot_counts
+                .entry(bldg.persistent_id.clone())
+                .or_insert(0);
             *building_slot_counts.get_mut(&bldg.persistent_id).unwrap() += 1;
 
             let mut best_edge = None;
@@ -533,7 +617,9 @@ impl PoiBusinessWorkspace {
                 let p0 = bldg.footprint_xz[i];
                 let p1 = bldg.footprint_xz[(i + 1) % bldg.footprint_xz.len()];
                 let edge_len = (p1[0] - p0[0]).hypot(p1[1] - p0[1]);
-                if edge_len < 3.0 { continue; }
+                if edge_len < 3.0 {
+                    continue;
+                }
                 let mid = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
                 let d_poi = (mid[0] - biz.pos_xz[0]).hypot(mid[1] - biz.pos_xz[1]);
                 let d_road = roads
@@ -552,7 +638,9 @@ impl PoiBusinessWorkspace {
                 let dx = p1[0] - p0[0];
                 let dz = p1[1] - p0[1];
                 // Spread multiple businesses along the same building facade deterministically
-                let t = (0.5 + ((slot_idx as f32) * 0.22) * if slot_idx % 2 == 0 { 1.0 } else { -1.0 }).clamp(0.18, 0.82);
+                let t = (0.5
+                    + ((slot_idx as f32) * 0.22) * if slot_idx % 2 == 0 { 1.0 } else { -1.0 })
+                .clamp(0.18, 0.82);
                 let nx = -dz / edge_len;
                 let nz = dx / edge_len;
                 biz.pos_xz = [p0[0] + dx * t + nx * 0.35, p0[1] + dz * t + nz * 0.35];
@@ -573,20 +661,38 @@ impl PoiBusinessWorkspace {
                 continue;
             }
             if let Some(b) = self.businesses.iter_mut().find(|b| &b.persistent_id == pid) {
-                if let Some(p) = ov.pos_xz { b.pos_xz = p; b.uncertain_position = false; applied += 1; }
-                if let Some(c) = ov.category { b.category = c; applied += 1; }
-                if let Some(ref s) = ov.custom_sign_text { b.protected_sign_text = s.clone(); applied += 1; }
-                if let Some(v) = ov.prefab_variant { b.prefab_variant = v; applied += 1; }
+                if let Some(p) = ov.pos_xz {
+                    b.pos_xz = p;
+                    b.uncertain_position = false;
+                    applied += 1;
+                }
+                if let Some(c) = ov.category {
+                    b.category = c;
+                    applied += 1;
+                }
+                if let Some(ref s) = ov.custom_sign_text {
+                    b.protected_sign_text = s.clone();
+                    applied += 1;
+                }
+                if let Some(v) = ov.prefab_variant {
+                    b.prefab_variant = v;
+                    applied += 1;
+                }
             }
         }
         if !excluded.is_empty() {
-            self.businesses.retain(|b| !excluded.contains(&b.persistent_id));
+            self.businesses
+                .retain(|b| !excluded.contains(&b.persistent_id));
         }
         applied
     }
 
     /// Evaluates tiered simulation LOD for every business based on camera/player distance & time of day.
-    pub fn evaluate_simulation_lod(&self, viewer_xz: [f32; 2], current_hour: u8) -> Vec<BusinessSimSnapshot> {
+    pub fn evaluate_simulation_lod(
+        &self,
+        viewer_xz: [f32; 2],
+        current_hour: u8,
+    ) -> Vec<BusinessSimSnapshot> {
         self.businesses
             .iter()
             .map(|b| {
@@ -605,8 +711,16 @@ impl PoiBusinessWorkspace {
                     tier,
                     is_open,
                     shutter_open_fraction: if is_open { 1.0 } else { 0.0 },
-                    neon_lit: is_night && (is_open || matches!(b.category, BusinessCategory::Bar | BusinessCategory::Farmacia | BusinessCategory::Pizzeria)),
-                    interior_loaded: tier == BusinessSimTier::ActiveFull && d <= b.interior_stream_radius_m,
+                    neon_lit: is_night
+                        && (is_open
+                            || matches!(
+                                b.category,
+                                BusinessCategory::Bar
+                                    | BusinessCategory::Farmacia
+                                    | BusinessCategory::Pizzeria
+                            )),
+                    interior_loaded: tier == BusinessSimTier::ActiveFull
+                        && d <= b.interior_stream_radius_m,
                     active_npcs: match (tier, is_open) {
                         (BusinessSimTier::ActiveFull, true) => 3,
                         (BusinessSimTier::AmbientMedium, true) => 1,
@@ -621,7 +735,10 @@ impl PoiBusinessWorkspace {
     /// 1. `poi_storefronts_base`: storefront frames, glass windows, doors, roll-up shutters, outdoor tables/chairs
     /// 2. `poi_awnings_signs`: category-colored awnings (`tendoni`) & 3D signboard backings
     /// 3. `poi_neon_lights`: glowing night neon sign bars & pharmacy crosses
-    pub fn build_batched_business_meshes(&self, current_hour: u8) -> (MeshData, MeshData, MeshData) {
+    pub fn build_batched_business_meshes(
+        &self,
+        current_hour: u8,
+    ) -> (MeshData, MeshData, MeshData) {
         let (mut sf_v, mut sf_i) = (Vec::new(), Vec::new());
         let (mut aw_v, mut aw_i) = (Vec::new(), Vec::new());
         let (mut ne_v, mut ne_i) = (Vec::new(), Vec::new());
@@ -639,28 +756,95 @@ impl PoiBusinessWorkspace {
 
             // Storefront frame + glass display window + door (or closed metal shutter!)
             let frame_col = [0.14, 0.14, 0.18, 1.0];
-            let glass_col = if is_open { [0.95, 0.78, 0.42, 1.0] } else { [0.22, 0.24, 0.30, 1.0] };
-            push_box(&mut sf_v, &mut sf_i, origin + rot * Vec3::new(0.0, 1.45, 0.08), Vec3::new(1.85, 1.45, 0.14), rot, frame_col);
-            push_box(&mut sf_v, &mut sf_i, origin + rot * Vec3::new(0.0, 1.35, 0.16), Vec3::new(1.55, 1.15, 0.04), rot, glass_col);
+            let glass_col = if is_open {
+                [0.95, 0.78, 0.42, 1.0]
+            } else {
+                [0.22, 0.24, 0.30, 1.0]
+            };
+            push_box(
+                &mut sf_v,
+                &mut sf_i,
+                origin + rot * Vec3::new(0.0, 1.45, 0.08),
+                Vec3::new(1.85, 1.45, 0.14),
+                rot,
+                frame_col,
+            );
+            push_box(
+                &mut sf_v,
+                &mut sf_i,
+                origin + rot * Vec3::new(0.0, 1.35, 0.16),
+                Vec3::new(1.55, 1.15, 0.04),
+                rot,
+                glass_col,
+            );
 
             // Outdoor tables & chairs for Bars / Restaurants / Pizzerias
             if b.category.has_outdoor_seating() && b.floor_level == 0 {
                 for sx in [-1.1_f32, 1.1_f32] {
-                    push_box(&mut sf_v, &mut sf_i, origin + rot * Vec3::new(sx, 0.74, 1.45), Vec3::new(0.42, 0.04, 0.42), rot, [0.85, 0.82, 0.78, 1.0]);
-                    push_box(&mut sf_v, &mut sf_i, origin + rot * Vec3::new(sx, 0.36, 1.45), Vec3::new(0.06, 0.36, 0.06), rot, frame_col);
+                    push_box(
+                        &mut sf_v,
+                        &mut sf_i,
+                        origin + rot * Vec3::new(sx, 0.74, 1.45),
+                        Vec3::new(0.42, 0.04, 0.42),
+                        rot,
+                        [0.85, 0.82, 0.78, 1.0],
+                    );
+                    push_box(
+                        &mut sf_v,
+                        &mut sf_i,
+                        origin + rot * Vec3::new(sx, 0.36, 1.45),
+                        Vec3::new(0.06, 0.36, 0.06),
+                        rot,
+                        frame_col,
+                    );
                 }
             }
 
             // Angled Awning (`Tendone`) + Signboard Backing
             let awning_rot = rot * Quat::from_rotation_x(0.32);
-            push_box(&mut aw_v, &mut aw_i, origin + rot * Vec3::new(0.0, 2.75, 0.55), Vec3::new(1.92, 0.06, 0.65), awning_rot, theme);
-            push_box(&mut aw_v, &mut aw_i, origin + rot * Vec3::new(0.0, 3.22, 0.18), Vec3::new(1.75, 0.32, 0.10), rot, [0.08, 0.07, 0.14, 1.0]);
+            push_box(
+                &mut aw_v,
+                &mut aw_i,
+                origin + rot * Vec3::new(0.0, 2.75, 0.55),
+                Vec3::new(1.92, 0.06, 0.65),
+                awning_rot,
+                theme,
+            );
+            push_box(
+                &mut aw_v,
+                &mut aw_i,
+                origin + rot * Vec3::new(0.0, 3.22, 0.18),
+                Vec3::new(1.75, 0.32, 0.10),
+                rot,
+                [0.08, 0.07, 0.14, 1.0],
+            );
 
             // Glowing Neon Sign Strip (and green cross for Farmacia!)
-            push_box(&mut ne_v, &mut ne_i, origin + rot * Vec3::new(0.0, 3.22, 0.25), Vec3::new(1.55, 0.14, 0.04), rot, theme);
+            push_box(
+                &mut ne_v,
+                &mut ne_i,
+                origin + rot * Vec3::new(0.0, 3.22, 0.25),
+                Vec3::new(1.55, 0.14, 0.04),
+                rot,
+                theme,
+            );
             if b.category == BusinessCategory::Farmacia {
-                push_box(&mut ne_v, &mut ne_i, origin + rot * Vec3::new(1.95, 3.15, 0.35), Vec3::new(0.32, 0.10, 0.06), rot, [0.10, 0.96, 0.40, 1.0]);
-                push_box(&mut ne_v, &mut ne_i, origin + rot * Vec3::new(1.95, 3.15, 0.35), Vec3::new(0.10, 0.32, 0.06), rot, [0.10, 0.96, 0.40, 1.0]);
+                push_box(
+                    &mut ne_v,
+                    &mut ne_i,
+                    origin + rot * Vec3::new(1.95, 3.15, 0.35),
+                    Vec3::new(0.32, 0.10, 0.06),
+                    rot,
+                    [0.10, 0.96, 0.40, 1.0],
+                );
+                push_box(
+                    &mut ne_v,
+                    &mut ne_i,
+                    origin + rot * Vec3::new(1.95, 3.15, 0.35),
+                    Vec3::new(0.10, 0.32, 0.06),
+                    rot,
+                    [0.10, 0.96, 0.40, 1.0],
+                );
             }
         }
 
@@ -681,8 +865,16 @@ impl PoiBusinessWorkspace {
 
     pub fn build_report(&self, area_name: &str, generation_ms: f64) -> PoiBusinessReport {
         let cats: HashSet<BusinessCategory> = self.businesses.iter().map(|b| b.category).collect();
-        let assoc = self.businesses.iter().filter(|b| b.building_id.is_some()).count();
-        let uncert = self.businesses.iter().filter(|b| b.uncertain_position).count();
+        let assoc = self
+            .businesses
+            .iter()
+            .filter(|b| b.building_id.is_some())
+            .count();
+        let uncert = self
+            .businesses
+            .iter()
+            .filter(|b| b.uncertain_position)
+            .count();
         let mut per_bldg: HashMap<&str, usize> = HashMap::new();
         for b in &self.businesses {
             if let Some(ref bid) = b.building_id {
@@ -708,24 +900,51 @@ impl PoiBusinessWorkspace {
     }
 }
 
-fn push_box(v: &mut Vec<Vertex>, idx: &mut Vec<u32>, center: Vec3, half: Vec3, rot: Quat, col: [f32; 4]) {
+fn push_box(
+    v: &mut Vec<Vertex>,
+    idx: &mut Vec<u32>,
+    center: Vec3,
+    half: Vec3,
+    rot: Quat,
+    col: [f32; 4],
+) {
     let base = v.len() as u32;
     let corners = [
-        Vec3::new(-half.x, -half.y, -half.z), Vec3::new(half.x, -half.y, -half.z),
-        Vec3::new(half.x, half.y, -half.z), Vec3::new(-half.x, half.y, -half.z),
-        Vec3::new(-half.x, -half.y, half.z), Vec3::new(half.x, -half.y, half.z),
-        Vec3::new(half.x, half.y, half.z), Vec3::new(-half.x, half.y, half.z),
+        Vec3::new(-half.x, -half.y, -half.z),
+        Vec3::new(half.x, -half.y, -half.z),
+        Vec3::new(half.x, half.y, -half.z),
+        Vec3::new(-half.x, half.y, -half.z),
+        Vec3::new(-half.x, -half.y, half.z),
+        Vec3::new(half.x, -half.y, half.z),
+        Vec3::new(half.x, half.y, half.z),
+        Vec3::new(-half.x, half.y, half.z),
     ];
     for c in corners {
         let p = center + rot * c;
-        v.push(Vertex { position: p.to_array(), normal: [0.0, 1.0, 0.0], uv: [0.5, 0.5], color: col });
+        v.push(Vertex {
+            position: p.to_array(),
+            normal: [0.0, 1.0, 0.0],
+            uv: [0.5, 0.5],
+            color: col,
+        });
     }
     let faces = [
-        [0, 3, 2, 1], [4, 5, 6, 7], [0, 4, 7, 3],
-        [1, 2, 6, 5], [0, 1, 5, 4], [3, 7, 6, 2],
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 4, 7, 3],
+        [1, 2, 6, 5],
+        [0, 1, 5, 4],
+        [3, 7, 6, 2],
     ];
     for f in faces {
-        idx.extend_from_slice(&[base + f[0], base + f[1], base + f[2], base + f[0], base + f[2], base + f[3]]);
+        idx.extend_from_slice(&[
+            base + f[0],
+            base + f[1],
+            base + f[2],
+            base + f[0],
+            base + f[2],
+            base + f[3],
+        ]);
     }
 }
 
@@ -736,7 +955,8 @@ mod tests {
     #[test]
     fn test_universal_poi_anonymization_dedup_facade_snap_and_lod() {
         let origin = GeoOriginMetric::new(38.12195, 13.34245, 46.5);
-        let mut ws = PoiBusinessWorkspace::new(origin, 300.0, IdentityProtectionPolicy::AnonymizeGeneric);
+        let mut ws =
+            PoiBusinessWorkspace::new(origin, 300.0, IdentityProtectionPolicy::AnonymizeGeneric);
 
         let osm = r#"{
           "elements": [
@@ -746,7 +966,8 @@ mod tests {
             {"type":"node","id":4,"lat":38.1224,"lon":13.3429,"tags":{"amenity":"pharmacy","name":"Farmacia Reale"}}
           ]
         }"#;
-        ws.ingest_osm_pois(osm, "osm_test", "https://openstreetmap.org").unwrap();
+        ws.ingest_osm_pois(osm, "osm_test", "https://openstreetmap.org")
+            .unwrap();
         assert_eq!(ws.raw_pois_total, 4);
         assert_eq!(ws.duplicates_removed, 1);
         assert_eq!(ws.businesses.len(), 3);

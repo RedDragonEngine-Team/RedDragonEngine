@@ -25,7 +25,8 @@ mod tests {
     }
 
     fn read_toml(rel: &str) -> String {
-        std::fs::read_to_string(workspace_root().join(rel)).expect("Failed to read workspace Cargo.toml")
+        std::fs::read_to_string(workspace_root().join(rel))
+            .expect("Failed to read workspace Cargo.toml")
     }
 
     fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -81,8 +82,16 @@ mod tests {
             "plugins/plugin_survival_horror/Cargo.toml",
         ] {
             let ptoml = read_toml(plugin_toml_path);
-            assert!(!ptoml.contains("engine_editor"), "{} must not depend on engine_editor", plugin_toml_path);
-            assert!(!ptoml.contains("engine_runtime"), "{} must not depend on engine_runtime", plugin_toml_path);
+            assert!(
+                !ptoml.contains("engine_editor"),
+                "{} must not depend on engine_editor",
+                plugin_toml_path
+            );
+            assert!(
+                !ptoml.contains("engine_runtime"),
+                "{} must not depend on engine_runtime",
+                plugin_toml_path
+            );
         }
 
         // Enforce ZERO cross-crate `#[path = "...engine_editor..."]` bypasses in engine_runtime & plugins!
@@ -208,7 +217,16 @@ mod tests {
     fn test_mandato_13_ui_layer_isolation_and_zero_game_hardcoding() {
         let root = workspace_root();
         let ui_toml = read_toml("crates/engine_ui/Cargo.toml");
-        for forbidden in ["engine_gameplay", "engine_render", "engine_editor", "plugin_", "cef", "electron", "webkit", "chromium"] {
+        for forbidden in [
+            "engine_gameplay",
+            "engine_render",
+            "engine_editor",
+            "plugin_",
+            "cef",
+            "electron",
+            "webkit",
+            "chromium",
+        ] {
             assert!(
                 !ui_toml.contains(forbidden),
                 "UI ISOLATION VIOLATION: crates/engine_ui/Cargo.toml must NOT depend on '{}'",
@@ -216,7 +234,16 @@ mod tests {
             );
         }
 
-        let forbidden_terms = ["Palermo", "Metallari", "Truzzi", "Samurai Edge", "Remy", "GTA", "Tekken", "Dragon Ball"];
+        let forbidden_terms = [
+            "Palermo",
+            "Metallari",
+            "Truzzi",
+            "Samurai Edge",
+            "Remy",
+            "GTA",
+            "Tekken",
+            "Dragon Ball",
+        ];
         let mut ui_files = Vec::new();
         collect_rs_files(&root.join("crates/engine_ui/src"), &mut ui_files);
         for file in ui_files {
@@ -242,7 +269,14 @@ mod tests {
             "RUNTIME ISOLATION VIOLATION: engine_runtime must NEVER depend on engine_editor"
         );
         let core_toml = read_toml("crates/engine_core/Cargo.toml");
-        for higher in ["engine_render", "engine_physics", "engine_gameplay", "engine_ui", "engine_editor", "engine_runtime"] {
+        for higher in [
+            "engine_render",
+            "engine_physics",
+            "engine_gameplay",
+            "engine_ui",
+            "engine_editor",
+            "engine_runtime",
+        ] {
             assert!(
                 !core_toml.contains(higher),
                 "CORE LAYER VIOLATION: engine_core must NOT depend on higher layer '{}'",
@@ -258,7 +292,8 @@ mod tests {
             for m in 0..5u32 {
                 let name = format!("scene_{cycle}_mesh_{m}");
                 // Each scene creates distinct unpinned procedural meshes
-                let mesh = crate::mesh::MeshData::plane(2.0 + cycle as f32 * 0.1, 2.0 + m as f32 * 0.1, 2);
+                let mesh =
+                    crate::mesh::MeshData::plane(2.0 + cycle as f32 * 0.1, 2.0 + m as f32 * 0.1, 2);
                 reg.register_mesh(name, mesh, false);
             }
             let (evicted, reclaimed) = reg.release_unpinned_scene_assets();
@@ -273,7 +308,10 @@ mod tests {
 
         // Verify in-flight load coalescing & MemoryInspectorSnapshot
         assert!(reg.begin_in_flight_load("textures/brick.png"));
-        assert!(!reg.begin_in_flight_load("textures/brick.png"), "Duplicate concurrent load must coalesce");
+        assert!(
+            !reg.begin_in_flight_load("textures/brick.png"),
+            "Duplicate concurrent load must coalesce"
+        );
         let snap = reg.memory_inspector_snapshot(5);
         assert_eq!(snap.in_flight_requests, 1);
         assert!(snap.peak_ram_bytes > baseline_ram);

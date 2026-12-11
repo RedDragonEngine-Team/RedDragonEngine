@@ -31,7 +31,11 @@ pub fn verify_five_integration_scenarios() {
     assert!(wet_road.dynamic_friction < dry_road.dynamic_friction);
     let bolt = env.trigger_lightning(Vec3::new(1_029.0, 0.0, 0.0), 5.0);
     assert!((bolt.thunder_delay_s(Vec3::ZERO) - 3.0).abs() < 1e-2);
-    assert_eq!(env.sample_environment_at(Vec3::new(0.0, 1.5, 0.0)).rain_intensity, 0.0);
+    assert_eq!(
+        env.sample_environment_at(Vec3::new(0.0, 1.5, 0.0))
+            .rain_intensity,
+        0.0
+    );
     let wet_step = resolve_material_audio(
         AcousticInteractionKind::Footstep,
         SurfaceKind::Plastic,
@@ -107,11 +111,19 @@ pub fn verify_five_integration_scenarios() {
         60.0,
     );
     assert!(after_break.attenuation_gain > before_break.attenuation_gain * 5.0);
-    assert!(env.sample_environment_at(Vec3::new(0.0, 1.5, 0.0)).rain_intensity > 0.4);
+    assert!(
+        env.sample_environment_at(Vec3::new(0.0, 1.5, 0.0))
+            .rain_intensity
+            > 0.4
+    );
 
     // --- Scenario 3: Vehicle Collision (Plastic Chassis Dent + Glass Shatter + Impact Audio) ---
     let mut hood = DeformationField::new(
-        vec![Vec3::new(0.0, 0.8, 2.0), Vec3::new(0.3, 0.8, 2.0), Vec3::new(0.0, 0.8, -2.0)],
+        vec![
+            Vec3::new(0.0, 0.8, 2.0),
+            Vec3::new(0.3, 0.8, 2.0),
+            Vec3::new(0.0, 0.8, -2.0),
+        ],
         SurfaceKind::Steel,
         0.40,
     );
@@ -144,9 +156,27 @@ pub fn verify_five_integration_scenarios() {
 
     // --- Scenario 4: Structural Chain Collapse ---
     let mut building = StructuralGraph::default();
-    building.add_node(StructuralNode { id: 1, position: Vec3::new(0.0, 0.0, 0.0), mass_kg: 1000.0, is_anchored: true, integrity: 1.0 });
-    building.add_node(StructuralNode { id: 2, position: Vec3::new(0.0, 2.0, 0.0), mass_kg: 600.0, is_anchored: false, integrity: 1.0 });
-    building.add_node(StructuralNode { id: 3, position: Vec3::new(0.0, 4.0, 0.0), mass_kg: 800.0, is_anchored: false, integrity: 1.0 });
+    building.add_node(StructuralNode {
+        id: 1,
+        position: Vec3::new(0.0, 0.0, 0.0),
+        mass_kg: 1000.0,
+        is_anchored: true,
+        integrity: 1.0,
+    });
+    building.add_node(StructuralNode {
+        id: 2,
+        position: Vec3::new(0.0, 2.0, 0.0),
+        mass_kg: 600.0,
+        is_anchored: false,
+        integrity: 1.0,
+    });
+    building.add_node(StructuralNode {
+        id: 3,
+        position: Vec3::new(0.0, 4.0, 0.0),
+        mass_kg: 800.0,
+        is_anchored: false,
+        integrity: 1.0,
+    });
     building.add_bond(1, 2, 10_000.0);
     building.add_bond(2, 3, 10_000.0);
     let pillar_hit = DamageEvent {
@@ -164,10 +194,24 @@ pub fn verify_five_integration_scenarios() {
     let out_sample = env.sample_environment_at(Vec3::new(15.0, 1.5, 0.0));
     let in_sample = env.sample_environment_at(Vec3::new(0.0, 1.5, 0.0));
     let out_reverb = acoustics
-        .evaluate_propagation(Vec3::new(15.0, 1.5, 0.0), Vec3::ZERO, Vec3::new(14.0, 1.5, 0.0), Vec3::Z, Vec3::ZERO, 40.0)
+        .evaluate_propagation(
+            Vec3::new(15.0, 1.5, 0.0),
+            Vec3::ZERO,
+            Vec3::new(14.0, 1.5, 0.0),
+            Vec3::Z,
+            Vec3::ZERO,
+            40.0,
+        )
         .reverb;
     let in_reverb = acoustics
-        .evaluate_propagation(Vec3::new(0.5, 1.5, 0.0), Vec3::ZERO, Vec3::new(0.0, 1.5, 0.0), Vec3::Z, Vec3::ZERO, 40.0)
+        .evaluate_propagation(
+            Vec3::new(0.5, 1.5, 0.0),
+            Vec3::ZERO,
+            Vec3::new(0.0, 1.5, 0.0),
+            Vec3::Z,
+            Vec3::ZERO,
+            40.0,
+        )
         .reverb;
     assert!(out_sample.outdoor_exposure > 0.99 && in_sample.outdoor_exposure < 0.01);
     assert!(in_reverb.rt60_s > out_reverb.rt60_s * 2.0);

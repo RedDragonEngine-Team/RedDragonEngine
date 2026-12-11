@@ -138,11 +138,7 @@ pub struct InputGlyph {
 }
 
 /// Resolves an action's active binding into the appropriate visual glyph for the player's active device.
-pub fn resolve_action_glyph(
-    router: &InputRouter,
-    player_id: u32,
-    action_id: &str,
-) -> InputGlyph {
+pub fn resolve_action_glyph(router: &InputRouter, player_id: u32, action_id: &str) -> InputGlyph {
     let player = router.players.get(&player_id);
     let active_kind = player
         .and_then(|p| p.active_device_kind)
@@ -153,10 +149,19 @@ pub fn resolve_action_glyph(
             for b in &ctx.bindings {
                 if b.action_id == action_id {
                     let matches_family = match (&b.primary, active_kind) {
-                        (PhysicalInput::GamepadButton(_) | PhysicalInput::GamepadAxis(_),
-                         DeviceKind::GamepadXbox | DeviceKind::GamepadPlayStation | DeviceKind::GamepadNintendo | DeviceKind::GamepadGeneric) => true,
-                        (PhysicalInput::Key(_) | PhysicalInput::MouseButton(_) | PhysicalInput::MouseAxis(_),
-                         DeviceKind::Keyboard | DeviceKind::Mouse) => true,
+                        (
+                            PhysicalInput::GamepadButton(_) | PhysicalInput::GamepadAxis(_),
+                            DeviceKind::GamepadXbox
+                            | DeviceKind::GamepadPlayStation
+                            | DeviceKind::GamepadNintendo
+                            | DeviceKind::GamepadGeneric,
+                        ) => true,
+                        (
+                            PhysicalInput::Key(_)
+                            | PhysicalInput::MouseButton(_)
+                            | PhysicalInput::MouseAxis(_),
+                            DeviceKind::Keyboard | DeviceKind::Mouse,
+                        ) => true,
                         (PhysicalInput::WheelAxis(_), DeviceKind::SteeringWheel) => true,
                         (PhysicalInput::TouchGesture(_), DeviceKind::TouchScreen) => true,
                         _ => false,
@@ -171,7 +176,8 @@ pub fn resolve_action_glyph(
     });
 
     let label = match (bound_physical, active_kind) {
-        (Some(PhysicalInput::GamepadButton(b)), DeviceKind::GamepadPlayStation) => match b.as_str() {
+        (Some(PhysicalInput::GamepadButton(b)), DeviceKind::GamepadPlayStation) => match b.as_str()
+        {
             "South" => "Cross (✕)".into(),
             "East" => "Circle (○)".into(),
             "West" => "Square (□)".into(),
@@ -234,8 +240,10 @@ impl VirtualCursor {
     }
 
     pub fn update(&mut self, stick_xy: [f32; 2], dt: f32) {
-        self.x = (self.x + stick_xy[0] * self.speed_px_per_sec * dt).clamp(0.0, self.viewport_width);
-        self.y = (self.y + stick_xy[1] * self.speed_px_per_sec * dt).clamp(0.0, self.viewport_height);
+        self.x =
+            (self.x + stick_xy[0] * self.speed_px_per_sec * dt).clamp(0.0, self.viewport_width);
+        self.y =
+            (self.y + stick_xy[1] * self.speed_px_per_sec * dt).clamp(0.0, self.viewport_height);
     }
 }
 
@@ -345,22 +353,58 @@ mod tests {
             is_synthetic: true,
         });
         router.tick(0.016);
-        assert_eq!(resolve_action_glyph(&router, 0, "Confirm").label, "Cross (✕)");
+        assert_eq!(
+            resolve_action_glyph(&router, 0, "Confirm").label,
+            "Cross (✕)"
+        );
 
         // Spatial 2D navigation
         let w_top = Uuid::new_v4();
         let w_bot = Uuid::new_v4();
         let w_right = Uuid::new_v4();
         let rects = vec![
-            (w_top, UiRect { x: 100.0, y: 100.0, width: 120.0, height: 40.0 }),
-            (w_bot, UiRect { x: 100.0, y: 200.0, width: 120.0, height: 40.0 }),
-            (w_right, UiRect { x: 300.0, y: 100.0, width: 120.0, height: 40.0 }),
+            (
+                w_top,
+                UiRect {
+                    x: 100.0,
+                    y: 100.0,
+                    width: 120.0,
+                    height: 40.0,
+                },
+            ),
+            (
+                w_bot,
+                UiRect {
+                    x: 100.0,
+                    y: 200.0,
+                    width: 120.0,
+                    height: 40.0,
+                },
+            ),
+            (
+                w_right,
+                UiRect {
+                    x: 300.0,
+                    y: 100.0,
+                    width: 120.0,
+                    height: 40.0,
+                },
+            ),
         ];
-        assert_eq!(spatial_navigate(w_top, NavDirection::Down, &rects), Some(w_bot));
-        assert_eq!(spatial_navigate(w_top, NavDirection::Right, &rects), Some(w_right));
+        assert_eq!(
+            spatial_navigate(w_top, NavDirection::Down, &rects),
+            Some(w_bot)
+        );
+        assert_eq!(
+            spatial_navigate(w_top, NavDirection::Right, &rects),
+            Some(w_right)
+        );
 
         // Modal push & automatic focus restoration
-        let mut stack = UiLayerStack { current_focus: Some(w_top), ..Default::default() };
+        let mut stack = UiLayerStack {
+            current_focus: Some(w_top),
+            ..Default::default()
+        };
         let w_modal_ok = Uuid::new_v4();
         stack.push_layer(UiLayerEntry {
             id: "confirm_quit".into(),
@@ -374,7 +418,11 @@ mod tests {
         assert_eq!(stack.current_focus, Some(w_modal_ok));
         stack.pop_layer("confirm_quit");
         assert!(!stack.is_gameplay_blocked());
-        assert_eq!(stack.current_focus, Some(w_top), "Focus must restore on modal close");
+        assert_eq!(
+            stack.current_focus,
+            Some(w_top),
+            "Focus must restore on modal close"
+        );
     }
 
     /// Lab 3 + 4 + 5 (§94-§96): Gameplay Context Stack (OnFoot -> Inventory -> Driving -> Modal -> Rebind) + Buffering + FFB Safety.
@@ -448,13 +496,26 @@ mod tests {
             is_synthetic: true,
         });
         router.tick(0.016);
-        assert_eq!(router.action_state(0, "UI_Confirm"), ActionLifecycleState::Triggered);
-        assert_eq!(router.action_state(0, "Jump"), ActionLifecycleState::Idle, "Inventory must block OnFoot Jump");
+        assert_eq!(
+            router.action_state(0, "UI_Confirm"),
+            ActionLifecycleState::Triggered
+        );
+        assert_eq!(
+            router.action_state(0, "Jump"),
+            ActionLifecycleState::Idle,
+            "Inventory must block OnFoot Jump"
+        );
 
         // Close Inventory -> OnFoot restored; swap rebind Jump <-> Interact
         router.pop_context(0, "Inventory");
         router
-            .rebind_action(0, "OnFoot", "Jump", PhysicalInput::Key("KeyF".into()), RebindConflictPolicy::SwapBindings)
+            .rebind_action(
+                0,
+                "OnFoot",
+                "Jump",
+                PhysicalInput::Key("KeyF".into()),
+                RebindConflictPolicy::SwapBindings,
+            )
             .unwrap();
 
         // 3. Driving FFB safety cap & hot-unplug emergency torque zeroing (§20, §89)
@@ -472,7 +533,10 @@ mod tests {
         );
         assert!((router.haptics.active_effects[0].force_feedback_torque - 0.85).abs() < 1e-4);
         router.disconnect_device(3);
-        assert!(router.haptics.active_effects.is_empty(), "Hot-unplug must immediately kill FFB torque");
+        assert!(
+            router.haptics.active_effects.is_empty(),
+            "Hot-unplug must immediately kill FFB torque"
+        );
     }
 
     /// Lab 6 (§97) + Robustness (§89): Local Multiplayer 2-Player Independence + Focus-Loss Anti-Stuck-Key.
@@ -509,7 +573,10 @@ mod tests {
             is_synthetic: true,
         });
         router.tick(0.016);
-        assert_eq!(router.action_state(0, "Fire"), ActionLifecycleState::Triggered);
+        assert_eq!(
+            router.action_state(0, "Fire"),
+            ActionLifecycleState::Triggered
+        );
         assert_eq!(router.action_state(1, "Fire"), ActionLifecycleState::Idle);
 
         // Independent UI focus stacks
@@ -555,7 +622,11 @@ mod tests {
         // Inject 8,000 synthetic events (1 full second at 8kHz polling rate), including a micro-tap & NaN injection
         let t0 = Instant::now();
         for i in 0..8_000u64 {
-            let val = if i == 4000 { f32::NAN } else { (i as f32 * 0.001).sin() };
+            let val = if i == 4000 {
+                f32::NAN
+            } else {
+                (i as f32 * 0.001).sin()
+            };
             router.push_raw_event(RawInputEvent {
                 device_id: 1,
                 input: PhysicalInput::MouseAxis(0),
@@ -582,13 +653,24 @@ mod tests {
 
         router.tick(0.016);
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        assert_eq!(router.action_state(0, "Shoot"), ActionLifecycleState::Triggered, "Sub-frame 8kHz click must never be lost");
-        assert!(elapsed_ms < 50.0, "8,000 Hz ingestion + tick took {:.2} ms", elapsed_ms);
+        assert_eq!(
+            router.action_state(0, "Shoot"),
+            ActionLifecycleState::Triggered,
+            "Sub-frame 8kHz click must never be lost"
+        );
+        assert!(
+            elapsed_ms < 50.0,
+            "8,000 Hz ingestion + tick took {:.2} ms",
+            elapsed_ms
+        );
 
         // Scaled radial deadzone & NaN resistance
         let clean = apply_input_modifiers(
             [f32::NAN, 0.5],
-            &[InputModifier::DeadZoneScaledRadial { inner: 0.15, outer: 0.95 }],
+            &[InputModifier::DeadZoneScaledRadial {
+                inner: 0.15,
+                outer: 0.95,
+            }],
         );
         assert!(clean[0].is_finite() && clean[1].is_finite());
         assert_eq!(clean[0], 0.0);

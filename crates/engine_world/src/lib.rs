@@ -16,6 +16,7 @@ pub mod lab_scenes;
 pub mod landscape;
 pub mod landscape_demos;
 pub mod navmesh;
+mod noce_square;
 pub mod optimization;
 pub mod parametric;
 pub mod pcg;
@@ -25,22 +26,21 @@ pub mod recipe_builder;
 pub mod spline;
 pub mod streaming;
 pub mod terrain;
+#[cfg(test)]
+mod tests_acceptance;
+#[cfg(test)]
+mod tests_deep_audit;
 pub mod tiled_navmesh;
 pub mod time_climate;
 pub mod traffic_signage;
 pub mod urban_model;
-pub mod urban_tile_importer;
-pub mod urban_stream_worker;
 pub mod urban_scene;
+pub mod urban_stream_worker;
 pub mod urban_surfaces;
-mod noce_square;
+pub mod urban_tile_importer;
 pub mod vehicle_mesh_builder;
 pub mod visual_fidelity_presets;
 pub mod visual_labs;
 pub mod volumes;
 pub mod water;
 pub mod world_generators;
-#[cfg(test)]
-mod tests_acceptance;
-#[cfg(test)]
-mod tests_deep_audit;

@@ -325,9 +325,16 @@ pub fn draw_metasound_palette_panel(
 ) -> Option<(&'static str, DspNodeKind)> {
     let entries = dsp_palette_entries();
     ui.horizontal(|ui| {
-        ui.label(RichText::new("🎛 Palette").strong().color(Color32::from_rgb(220, 226, 236)));
+        ui.label(
+            RichText::new("🎛 Palette")
+                .strong()
+                .color(Color32::from_rgb(220, 226, 236)),
+        );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.small(RichText::new(format!("{} DSP nodes", entries.len())).color(Color32::from_rgb(135, 145, 160)));
+            ui.small(
+                RichText::new(format!("{} DSP nodes", entries.len()))
+                    .color(Color32::from_rgb(135, 145, 160)),
+            );
         });
     });
 
@@ -336,7 +343,11 @@ pub fn draw_metasound_palette_panel(
             [ui.available_width() - 24.0, 20.0],
             egui::TextEdit::singleline(search).hint_text("🔍 Search DSP nodes..."),
         );
-        if ui.small_button("✕").on_hover_text("Pulisci ricerca").clicked() {
+        if ui
+            .small_button("✕")
+            .on_hover_text("Pulisci ricerca")
+            .clicked()
+        {
             search.clear();
         }
     });
@@ -376,8 +387,10 @@ pub fn draw_metasound_palette_panel(
                     for entry in matching {
                         let resp = ui
                             .horizontal(|ui| {
-                                let (dot_rect, _) =
-                                    ui.allocate_exact_size(egui::vec2(7.0, 14.0), egui::Sense::hover());
+                                let (dot_rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(7.0, 14.0),
+                                    egui::Sense::hover(),
+                                );
                                 ui.painter().circle_filled(dot_rect.center(), 3.2, accent);
                                 ui.selectable_label(false, RichText::new(entry.title).size(11.5))
                             })

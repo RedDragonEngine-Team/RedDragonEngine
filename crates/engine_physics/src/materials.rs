@@ -59,14 +59,47 @@ pub enum MaterialKind {
 
 impl MaterialKind {
     pub const ALL: [Self; 41] = [
-        Self::Steel, Self::Iron, Self::Aluminum, Self::Concrete, Self::ReinforcedConcrete,
-        Self::Brick, Self::Stone, Self::Marble, Self::Tuff, Self::WoodLight, Self::WoodHard,
-        Self::Glass, Self::TemperedGlass, Self::Ceramic, Self::Plastic, Self::Rubber,
-        Self::Fabric, Self::Dirt, Self::Sand, Self::Gravel, Self::Asphalt, Self::AsphaltWet,
-        Self::Grass, Self::Mud, Self::Snow, Self::Ice, Self::Water, Self::StructuralSteel,
-        Self::HighStrengthSteel, Self::LaminatedGlass, Self::CarbonFiber, Self::Fiberglass,
-        Self::Polycarbonate, Self::Leather, Self::FoamPadding, Self::TireRubber, Self::Copper,
-        Self::SoftPlastic, Self::Paper, Self::Cardboard, Self::Flesh,
+        Self::Steel,
+        Self::Iron,
+        Self::Aluminum,
+        Self::Concrete,
+        Self::ReinforcedConcrete,
+        Self::Brick,
+        Self::Stone,
+        Self::Marble,
+        Self::Tuff,
+        Self::WoodLight,
+        Self::WoodHard,
+        Self::Glass,
+        Self::TemperedGlass,
+        Self::Ceramic,
+        Self::Plastic,
+        Self::Rubber,
+        Self::Fabric,
+        Self::Dirt,
+        Self::Sand,
+        Self::Gravel,
+        Self::Asphalt,
+        Self::AsphaltWet,
+        Self::Grass,
+        Self::Mud,
+        Self::Snow,
+        Self::Ice,
+        Self::Water,
+        Self::StructuralSteel,
+        Self::HighStrengthSteel,
+        Self::LaminatedGlass,
+        Self::CarbonFiber,
+        Self::Fiberglass,
+        Self::Polycarbonate,
+        Self::Leather,
+        Self::FoamPadding,
+        Self::TireRubber,
+        Self::Copper,
+        Self::SoftPlastic,
+        Self::Paper,
+        Self::Cardboard,
+        Self::Flesh,
     ];
 }
 
@@ -108,8 +141,7 @@ impl PhysicalMaterial {
     /// Core values remain authoritative where the editor exposes them; SI preset
     /// properties provide structural values until a material overrides them.
     pub fn from_core_material(material: &engine_core::material::Material) -> Self {
-        let kind = MaterialKind::from_core_material(material)
-            .unwrap_or(MaterialKind::Plastic);
+        let kind = MaterialKind::from_core_material(material).unwrap_or(MaterialKind::Plastic);
         let mut profile = Self::preset(kind);
         profile.name = material.name.clone();
         if material.physical.density_kg_m3.is_finite() && material.physical.density_kg_m3 > 0.0 {
@@ -157,47 +189,396 @@ impl PhysicalMaterial {
         };
         use ImpactEffectProfile::*;
         match kind {
-            MaterialKind::Steel => mk("Steel", 7850.0, 0.74, 0.57, 0.35, 0.005, 0.02, 250.0, 4500.0, 0.10, 0.25, MetalSparks),
-            MaterialKind::Iron => mk("Iron", 7870.0, 0.72, 0.55, 0.30, 0.006, 0.03, 210.0, 3200.0, 0.25, 0.30, MetalSparks),
-            MaterialKind::Aluminum => mk("Aluminum", 2700.0, 0.61, 0.47, 0.38, 0.006, 0.03, 95.0, 1800.0, 0.15, 0.35, MetalSparks),
-            MaterialKind::Concrete => mk("Concrete", 2400.0, 0.85, 0.70, 0.15, 0.015, 0.05, 30.0, 900.0, 0.82, 0.55, StoneDust),
-            MaterialKind::ReinforcedConcrete => mk("Reinforced Concrete", 2500.0, 0.85, 0.70, 0.15, 0.015, 0.05, 55.0, 2600.0, 0.55, 0.50, StoneDust),
-            MaterialKind::Brick => mk("Brick", 1920.0, 0.80, 0.65, 0.12, 0.020, 0.06, 18.0, 420.0, 0.85, 0.60, StoneDust),
-            MaterialKind::Stone => mk("Stone", 2650.0, 0.82, 0.68, 0.18, 0.018, 0.05, 45.0, 1400.0, 0.78, 0.50, StoneDust),
-            MaterialKind::Marble => mk("Marble", 2710.0, 0.65, 0.50, 0.25, 0.010, 0.04, 40.0, 1100.0, 0.80, 0.45, StoneDust),
-            MaterialKind::Tuff => mk("Tuff", 1600.0, 0.78, 0.64, 0.10, 0.025, 0.08, 10.0, 260.0, 0.88, 0.68, StoneDust),
-            MaterialKind::WoodLight => mk("Light Wood", 450.0, 0.55, 0.42, 0.22, 0.020, 0.08, 25.0, 160.0, 0.45, 0.58, WoodSplinters),
-            MaterialKind::WoodHard => mk("Hard Wood", 780.0, 0.62, 0.48, 0.25, 0.015, 0.06, 50.0, 420.0, 0.40, 0.50, WoodSplinters),
-            MaterialKind::Glass => mk("Glass", 2500.0, 0.40, 0.25, 0.45, 0.005, 0.02, 33.0, 35.0, 0.98, 0.15, GlassShatter),
-            MaterialKind::TemperedGlass => mk("Tempered Glass", 2500.0, 0.40, 0.25, 0.50, 0.005, 0.02, 120.0, 140.0, 0.95, 0.18, GlassShatter),
-            MaterialKind::Ceramic => mk("Ceramic", 2300.0, 0.50, 0.38, 0.32, 0.008, 0.03, 28.0, 55.0, 0.95, 0.25, GlassShatter),
-            MaterialKind::Plastic => mk("Plastic", 1150.0, 0.42, 0.32, 0.40, 0.012, 0.06, 40.0, 220.0, 0.30, 0.45, SoftThud),
-            MaterialKind::Rubber => mk("Rubber", 1200.0, 1.05, 0.88, 0.78, 0.018, 0.12, 15.0, 600.0, 0.05, 0.35, SoftThud),
-            MaterialKind::Fabric => mk("Fabric", 320.0, 0.68, 0.55, 0.05, 0.080, 0.28, 8.0, 90.0, 0.10, 0.85, SoftThud),
-            MaterialKind::Dirt => mk("Dirt", 1500.0, 0.72, 0.58, 0.06, 0.065, 0.18, 4.0, 120.0, 0.60, 0.82, StoneDust),
-            MaterialKind::Sand => mk("Sand", 1600.0, 0.62, 0.48, 0.03, 0.120, 0.26, 2.0, 80.0, 0.70, 0.92, StoneDust),
-            MaterialKind::Gravel => mk("Gravel", 1750.0, 0.68, 0.54, 0.08, 0.090, 0.20, 5.0, 140.0, 0.75, 0.84, StoneDust),
-            MaterialKind::Asphalt => mk("Asphalt", 2350.0, 0.92, 0.78, 0.14, 0.012, 0.05, 25.0, 750.0, 0.72, 0.58, StoneDust),
-            MaterialKind::AsphaltWet => mk("Wet Asphalt", 2350.0, 0.58, 0.44, 0.10, 0.016, 0.07, 25.0, 750.0, 0.72, 0.62, WaterSplash),
-            MaterialKind::Grass => mk("Grass", 900.0, 0.56, 0.42, 0.08, 0.055, 0.16, 3.0, 80.0, 0.20, 0.80, SoftThud),
-            MaterialKind::Mud => mk("Mud", 1730.0, 0.36, 0.24, 0.02, 0.180, 0.35, 1.5, 50.0, 0.10, 0.95, MudSpray),
-            MaterialKind::Snow => mk("Snow", 400.0, 0.30, 0.20, 0.04, 0.140, 0.30, 1.0, 40.0, 0.35, 0.92, SnowPuff),
-            MaterialKind::Ice => mk("Ice", 917.0, 0.09, 0.04, 0.22, 0.004, 0.01, 6.0, 95.0, 0.90, 0.30, GlassShatter),
-            MaterialKind::Water => mk("Water", WATER_DENSITY_KG_M3, 0.02, 0.01, 0.0, 0.0, 0.40, 0.0, 0.0, 0.0, 0.98, WaterSplash),
-            MaterialKind::StructuralSteel => mk("Structural Steel", 7850.0, 0.74, 0.57, 0.32, 0.005, 0.02, 355.0, 6200.0, 0.08, 0.28, MetalSparks),
-            MaterialKind::HighStrengthSteel => mk("High-Strength Steel", 7860.0, 0.75, 0.58, 0.34, 0.005, 0.02, 690.0, 8800.0, 0.12, 0.24, MetalSparks),
-            MaterialKind::LaminatedGlass => mk("Laminated Safety Glass", 2520.0, 0.42, 0.28, 0.30, 0.006, 0.08, 95.0, 380.0, 0.72, 0.48, GlassShatter),
-            MaterialKind::CarbonFiber => mk("Carbon Fiber Composite", 1600.0, 0.55, 0.42, 0.35, 0.007, 0.04, 600.0, 3400.0, 0.65, 0.38, WoodSplinters),
-            MaterialKind::Fiberglass => mk("Fiberglass Composite", 1850.0, 0.52, 0.40, 0.32, 0.009, 0.05, 310.0, 2100.0, 0.58, 0.42, WoodSplinters),
-            MaterialKind::Polycarbonate => mk("Polycarbonate", 1200.0, 0.45, 0.35, 0.44, 0.010, 0.06, 65.0, 950.0, 0.18, 0.52, SoftThud),
-            MaterialKind::Leather => mk("Leather Upholstery", 860.0, 0.65, 0.52, 0.08, 0.050, 0.22, 18.0, 240.0, 0.08, 0.80, SoftThud),
-            MaterialKind::FoamPadding => mk("Polyurethane Foam", 85.0, 0.70, 0.58, 0.12, 0.120, 0.45, 0.8, 110.0, 0.04, 0.94, SoftThud),
-            MaterialKind::TireRubber => mk("Automotive Tire Rubber", 1180.0, 1.15, 0.96, 0.62, 0.011, 0.14, 22.0, 850.0, 0.04, 0.42, SoftThud),
-            MaterialKind::Copper => mk("Copper", 8960.0, 0.62, 0.47, 0.28, 0.006, 0.04, 70.0, 1300.0, 0.12, 0.32, MetalSparks),
-            MaterialKind::SoftPlastic => mk("Soft Plastic", 950.0, 0.48, 0.36, 0.48, 0.018, 0.12, 12.0, 180.0, 0.12, 0.68, SoftThud),
-            MaterialKind::Paper => mk("Paper", 800.0, 0.55, 0.42, 0.05, 0.080, 0.24, 4.0, 18.0, 0.35, 0.88, SoftThud),
-            MaterialKind::Cardboard => mk("Cardboard", 650.0, 0.58, 0.44, 0.08, 0.060, 0.20, 7.0, 45.0, 0.40, 0.82, WoodSplinters),
-            MaterialKind::Flesh => mk("Flesh", 1050.0, 0.65, 0.52, 0.10, 0.050, 0.22, 18.0, 250.0, 0.10, 0.80, SoftThud),
+            MaterialKind::Steel => mk(
+                "Steel",
+                7850.0,
+                0.74,
+                0.57,
+                0.35,
+                0.005,
+                0.02,
+                250.0,
+                4500.0,
+                0.10,
+                0.25,
+                MetalSparks,
+            ),
+            MaterialKind::Iron => mk(
+                "Iron",
+                7870.0,
+                0.72,
+                0.55,
+                0.30,
+                0.006,
+                0.03,
+                210.0,
+                3200.0,
+                0.25,
+                0.30,
+                MetalSparks,
+            ),
+            MaterialKind::Aluminum => mk(
+                "Aluminum",
+                2700.0,
+                0.61,
+                0.47,
+                0.38,
+                0.006,
+                0.03,
+                95.0,
+                1800.0,
+                0.15,
+                0.35,
+                MetalSparks,
+            ),
+            MaterialKind::Concrete => mk(
+                "Concrete", 2400.0, 0.85, 0.70, 0.15, 0.015, 0.05, 30.0, 900.0, 0.82, 0.55,
+                StoneDust,
+            ),
+            MaterialKind::ReinforcedConcrete => mk(
+                "Reinforced Concrete",
+                2500.0,
+                0.85,
+                0.70,
+                0.15,
+                0.015,
+                0.05,
+                55.0,
+                2600.0,
+                0.55,
+                0.50,
+                StoneDust,
+            ),
+            MaterialKind::Brick => mk(
+                "Brick", 1920.0, 0.80, 0.65, 0.12, 0.020, 0.06, 18.0, 420.0, 0.85, 0.60, StoneDust,
+            ),
+            MaterialKind::Stone => mk(
+                "Stone", 2650.0, 0.82, 0.68, 0.18, 0.018, 0.05, 45.0, 1400.0, 0.78, 0.50, StoneDust,
+            ),
+            MaterialKind::Marble => mk(
+                "Marble", 2710.0, 0.65, 0.50, 0.25, 0.010, 0.04, 40.0, 1100.0, 0.80, 0.45,
+                StoneDust,
+            ),
+            MaterialKind::Tuff => mk(
+                "Tuff", 1600.0, 0.78, 0.64, 0.10, 0.025, 0.08, 10.0, 260.0, 0.88, 0.68, StoneDust,
+            ),
+            MaterialKind::WoodLight => mk(
+                "Light Wood",
+                450.0,
+                0.55,
+                0.42,
+                0.22,
+                0.020,
+                0.08,
+                25.0,
+                160.0,
+                0.45,
+                0.58,
+                WoodSplinters,
+            ),
+            MaterialKind::WoodHard => mk(
+                "Hard Wood",
+                780.0,
+                0.62,
+                0.48,
+                0.25,
+                0.015,
+                0.06,
+                50.0,
+                420.0,
+                0.40,
+                0.50,
+                WoodSplinters,
+            ),
+            MaterialKind::Glass => mk(
+                "Glass",
+                2500.0,
+                0.40,
+                0.25,
+                0.45,
+                0.005,
+                0.02,
+                33.0,
+                35.0,
+                0.98,
+                0.15,
+                GlassShatter,
+            ),
+            MaterialKind::TemperedGlass => mk(
+                "Tempered Glass",
+                2500.0,
+                0.40,
+                0.25,
+                0.50,
+                0.005,
+                0.02,
+                120.0,
+                140.0,
+                0.95,
+                0.18,
+                GlassShatter,
+            ),
+            MaterialKind::Ceramic => mk(
+                "Ceramic",
+                2300.0,
+                0.50,
+                0.38,
+                0.32,
+                0.008,
+                0.03,
+                28.0,
+                55.0,
+                0.95,
+                0.25,
+                GlassShatter,
+            ),
+            MaterialKind::Plastic => mk(
+                "Plastic", 1150.0, 0.42, 0.32, 0.40, 0.012, 0.06, 40.0, 220.0, 0.30, 0.45, SoftThud,
+            ),
+            MaterialKind::Rubber => mk(
+                "Rubber", 1200.0, 1.05, 0.88, 0.78, 0.018, 0.12, 15.0, 600.0, 0.05, 0.35, SoftThud,
+            ),
+            MaterialKind::Fabric => mk(
+                "Fabric", 320.0, 0.68, 0.55, 0.05, 0.080, 0.28, 8.0, 90.0, 0.10, 0.85, SoftThud,
+            ),
+            MaterialKind::Dirt => mk(
+                "Dirt", 1500.0, 0.72, 0.58, 0.06, 0.065, 0.18, 4.0, 120.0, 0.60, 0.82, StoneDust,
+            ),
+            MaterialKind::Sand => mk(
+                "Sand", 1600.0, 0.62, 0.48, 0.03, 0.120, 0.26, 2.0, 80.0, 0.70, 0.92, StoneDust,
+            ),
+            MaterialKind::Gravel => mk(
+                "Gravel", 1750.0, 0.68, 0.54, 0.08, 0.090, 0.20, 5.0, 140.0, 0.75, 0.84, StoneDust,
+            ),
+            MaterialKind::Asphalt => mk(
+                "Asphalt", 2350.0, 0.92, 0.78, 0.14, 0.012, 0.05, 25.0, 750.0, 0.72, 0.58,
+                StoneDust,
+            ),
+            MaterialKind::AsphaltWet => mk(
+                "Wet Asphalt",
+                2350.0,
+                0.58,
+                0.44,
+                0.10,
+                0.016,
+                0.07,
+                25.0,
+                750.0,
+                0.72,
+                0.62,
+                WaterSplash,
+            ),
+            MaterialKind::Grass => mk(
+                "Grass", 900.0, 0.56, 0.42, 0.08, 0.055, 0.16, 3.0, 80.0, 0.20, 0.80, SoftThud,
+            ),
+            MaterialKind::Mud => mk(
+                "Mud", 1730.0, 0.36, 0.24, 0.02, 0.180, 0.35, 1.5, 50.0, 0.10, 0.95, MudSpray,
+            ),
+            MaterialKind::Snow => mk(
+                "Snow", 400.0, 0.30, 0.20, 0.04, 0.140, 0.30, 1.0, 40.0, 0.35, 0.92, SnowPuff,
+            ),
+            MaterialKind::Ice => mk(
+                "Ice",
+                917.0,
+                0.09,
+                0.04,
+                0.22,
+                0.004,
+                0.01,
+                6.0,
+                95.0,
+                0.90,
+                0.30,
+                GlassShatter,
+            ),
+            MaterialKind::Water => mk(
+                "Water",
+                WATER_DENSITY_KG_M3,
+                0.02,
+                0.01,
+                0.0,
+                0.0,
+                0.40,
+                0.0,
+                0.0,
+                0.0,
+                0.98,
+                WaterSplash,
+            ),
+            MaterialKind::StructuralSteel => mk(
+                "Structural Steel",
+                7850.0,
+                0.74,
+                0.57,
+                0.32,
+                0.005,
+                0.02,
+                355.0,
+                6200.0,
+                0.08,
+                0.28,
+                MetalSparks,
+            ),
+            MaterialKind::HighStrengthSteel => mk(
+                "High-Strength Steel",
+                7860.0,
+                0.75,
+                0.58,
+                0.34,
+                0.005,
+                0.02,
+                690.0,
+                8800.0,
+                0.12,
+                0.24,
+                MetalSparks,
+            ),
+            MaterialKind::LaminatedGlass => mk(
+                "Laminated Safety Glass",
+                2520.0,
+                0.42,
+                0.28,
+                0.30,
+                0.006,
+                0.08,
+                95.0,
+                380.0,
+                0.72,
+                0.48,
+                GlassShatter,
+            ),
+            MaterialKind::CarbonFiber => mk(
+                "Carbon Fiber Composite",
+                1600.0,
+                0.55,
+                0.42,
+                0.35,
+                0.007,
+                0.04,
+                600.0,
+                3400.0,
+                0.65,
+                0.38,
+                WoodSplinters,
+            ),
+            MaterialKind::Fiberglass => mk(
+                "Fiberglass Composite",
+                1850.0,
+                0.52,
+                0.40,
+                0.32,
+                0.009,
+                0.05,
+                310.0,
+                2100.0,
+                0.58,
+                0.42,
+                WoodSplinters,
+            ),
+            MaterialKind::Polycarbonate => mk(
+                "Polycarbonate",
+                1200.0,
+                0.45,
+                0.35,
+                0.44,
+                0.010,
+                0.06,
+                65.0,
+                950.0,
+                0.18,
+                0.52,
+                SoftThud,
+            ),
+            MaterialKind::Leather => mk(
+                "Leather Upholstery",
+                860.0,
+                0.65,
+                0.52,
+                0.08,
+                0.050,
+                0.22,
+                18.0,
+                240.0,
+                0.08,
+                0.80,
+                SoftThud,
+            ),
+            MaterialKind::FoamPadding => mk(
+                "Polyurethane Foam",
+                85.0,
+                0.70,
+                0.58,
+                0.12,
+                0.120,
+                0.45,
+                0.8,
+                110.0,
+                0.04,
+                0.94,
+                SoftThud,
+            ),
+            MaterialKind::TireRubber => mk(
+                "Automotive Tire Rubber",
+                1180.0,
+                1.15,
+                0.96,
+                0.62,
+                0.011,
+                0.14,
+                22.0,
+                850.0,
+                0.04,
+                0.42,
+                SoftThud,
+            ),
+            MaterialKind::Copper => mk(
+                "Copper",
+                8960.0,
+                0.62,
+                0.47,
+                0.28,
+                0.006,
+                0.04,
+                70.0,
+                1300.0,
+                0.12,
+                0.32,
+                MetalSparks,
+            ),
+            MaterialKind::SoftPlastic => mk(
+                "Soft Plastic",
+                950.0,
+                0.48,
+                0.36,
+                0.48,
+                0.018,
+                0.12,
+                12.0,
+                180.0,
+                0.12,
+                0.68,
+                SoftThud,
+            ),
+            MaterialKind::Paper => mk(
+                "Paper", 800.0, 0.55, 0.42, 0.05, 0.080, 0.24, 4.0, 18.0, 0.35, 0.88, SoftThud,
+            ),
+            MaterialKind::Cardboard => mk(
+                "Cardboard",
+                650.0,
+                0.58,
+                0.44,
+                0.08,
+                0.060,
+                0.20,
+                7.0,
+                45.0,
+                0.40,
+                0.82,
+                WoodSplinters,
+            ),
+            MaterialKind::Flesh => mk(
+                "Flesh", 1050.0, 0.65, 0.52, 0.10, 0.050, 0.22, 18.0, 250.0, 0.10, 0.80, SoftThud,
+            ),
         }
     }
 }
@@ -299,40 +680,106 @@ pub struct MaterialInteractionMatrix {
 
 impl Default for MaterialInteractionMatrix {
     fn default() -> Self {
-        let mut m = Self { overrides: Vec::new() };
+        let mut m = Self {
+            overrides: Vec::new(),
+        };
         // Real-world calibrated pair overrides
-        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Asphalt, MaterialInteraction {
-            static_friction: 1.05, dynamic_friction: 0.90, restitution: 0.25,
-            rolling_resistance: 0.015, impact_absorption: 0.45, effect: ImpactEffectProfile::SoftThud,
-        });
-        m.set_preset_override(MaterialKind::Rubber, MaterialKind::AsphaltWet, MaterialInteraction {
-            static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
-            rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
-        });
-        m.set_preset_override(MaterialKind::TireRubber, MaterialKind::AsphaltWet, MaterialInteraction {
-            static_friction: 0.62, dynamic_friction: 0.48, restitution: 0.20,
-            rolling_resistance: 0.022, impact_absorption: 0.50, effect: ImpactEffectProfile::WaterSplash,
-        });
-        m.set_preset_override(MaterialKind::TireRubber, MaterialKind::Asphalt, MaterialInteraction {
-            static_friction: 1.05, dynamic_friction: 0.90, restitution: 0.25,
-            rolling_resistance: 0.015, impact_absorption: 0.45, effect: ImpactEffectProfile::SoftThud,
-        });
-        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Ice, MaterialInteraction {
-            static_friction: 0.10, dynamic_friction: 0.06, restitution: 0.22,
-            rolling_resistance: 0.006, impact_absorption: 0.35, effect: ImpactEffectProfile::SoftThud,
-        });
-        m.set_preset_override(MaterialKind::Rubber, MaterialKind::Mud, MaterialInteraction {
-            static_friction: 0.38, dynamic_friction: 0.26, restitution: 0.05,
-            rolling_resistance: 0.180, impact_absorption: 0.85, effect: ImpactEffectProfile::MudSpray,
-        });
-        m.set_preset_override(MaterialKind::Steel, MaterialKind::Steel, MaterialInteraction {
-            static_friction: 0.74, dynamic_friction: 0.57, restitution: 0.42,
-            rolling_resistance: 0.004, impact_absorption: 0.20, effect: ImpactEffectProfile::MetalSparks,
-        });
-        m.set_preset_override(MaterialKind::Glass, MaterialKind::Stone, MaterialInteraction {
-            static_friction: 0.45, dynamic_friction: 0.32, restitution: 0.20,
-            rolling_resistance: 0.010, impact_absorption: 0.25, effect: ImpactEffectProfile::GlassShatter,
-        });
+        m.set_preset_override(
+            MaterialKind::Rubber,
+            MaterialKind::Asphalt,
+            MaterialInteraction {
+                static_friction: 1.05,
+                dynamic_friction: 0.90,
+                restitution: 0.25,
+                rolling_resistance: 0.015,
+                impact_absorption: 0.45,
+                effect: ImpactEffectProfile::SoftThud,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::Rubber,
+            MaterialKind::AsphaltWet,
+            MaterialInteraction {
+                static_friction: 0.62,
+                dynamic_friction: 0.48,
+                restitution: 0.20,
+                rolling_resistance: 0.022,
+                impact_absorption: 0.50,
+                effect: ImpactEffectProfile::WaterSplash,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::TireRubber,
+            MaterialKind::AsphaltWet,
+            MaterialInteraction {
+                static_friction: 0.62,
+                dynamic_friction: 0.48,
+                restitution: 0.20,
+                rolling_resistance: 0.022,
+                impact_absorption: 0.50,
+                effect: ImpactEffectProfile::WaterSplash,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::TireRubber,
+            MaterialKind::Asphalt,
+            MaterialInteraction {
+                static_friction: 1.05,
+                dynamic_friction: 0.90,
+                restitution: 0.25,
+                rolling_resistance: 0.015,
+                impact_absorption: 0.45,
+                effect: ImpactEffectProfile::SoftThud,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::Rubber,
+            MaterialKind::Ice,
+            MaterialInteraction {
+                static_friction: 0.10,
+                dynamic_friction: 0.06,
+                restitution: 0.22,
+                rolling_resistance: 0.006,
+                impact_absorption: 0.35,
+                effect: ImpactEffectProfile::SoftThud,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::Rubber,
+            MaterialKind::Mud,
+            MaterialInteraction {
+                static_friction: 0.38,
+                dynamic_friction: 0.26,
+                restitution: 0.05,
+                rolling_resistance: 0.180,
+                impact_absorption: 0.85,
+                effect: ImpactEffectProfile::MudSpray,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::Steel,
+            MaterialKind::Steel,
+            MaterialInteraction {
+                static_friction: 0.74,
+                dynamic_friction: 0.57,
+                restitution: 0.42,
+                rolling_resistance: 0.004,
+                impact_absorption: 0.20,
+                effect: ImpactEffectProfile::MetalSparks,
+            },
+        );
+        m.set_preset_override(
+            MaterialKind::Glass,
+            MaterialKind::Stone,
+            MaterialInteraction {
+                static_friction: 0.45,
+                dynamic_friction: 0.32,
+                restitution: 0.20,
+                rolling_resistance: 0.010,
+                impact_absorption: 0.25,
+                effect: ImpactEffectProfile::GlassShatter,
+            },
+        );
         m
     }
 }
@@ -354,37 +801,64 @@ impl MaterialInteractionMatrix {
             Err(error) => return Err(error),
         };
         let value: serde_json::Value = serde_json::from_str(&legacy)?;
-        if value.get("overrides").and_then(|entries| entries.as_array()).is_some_and(|entries| {
-            !entries.is_empty() && entries.iter().all(|entry| {
-                entry.get("surface_a").is_some_and(|v| v.is_string())
-                    && entry.get("surface_b").is_some_and(|v| v.is_string())
-                    && entry.get("material_a").is_none()
-                    && entry.get("material_b").is_none()
-                    && entry.get("interaction").is_none()
+        if value
+            .get("overrides")
+            .and_then(|entries| entries.as_array())
+            .is_some_and(|entries| {
+                !entries.is_empty()
+                    && entries.iter().all(|entry| {
+                        entry.get("surface_a").is_some_and(|v| v.is_string())
+                            && entry.get("surface_b").is_some_and(|v| v.is_string())
+                            && entry.get("material_a").is_none()
+                            && entry.get("material_b").is_none()
+                            && entry.get("interaction").is_none()
+                    })
             })
-        }) {
+        {
             return Ok(());
         }
         self.merge_json(&legacy).map_err(std::io::Error::from)
     }
 
     fn canonical(a: MaterialKind, b: MaterialKind) -> (MaterialKind, MaterialKind) {
-        if (a as u32) <= (b as u32) { (a, b) } else { (b, a) }
+        if (a as u32) <= (b as u32) {
+            (a, b)
+        } else {
+            (b, a)
+        }
     }
 
-    pub fn set_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction) {
+    pub fn set_override(
+        &mut self,
+        a: MaterialKind,
+        b: MaterialKind,
+        interaction: MaterialInteraction,
+    ) {
         self.insert_override(a, b, interaction, true);
     }
 
-    fn set_preset_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction) {
+    fn set_preset_override(
+        &mut self,
+        a: MaterialKind,
+        b: MaterialKind,
+        interaction: MaterialInteraction,
+    ) {
         self.insert_override(a, b, interaction, false);
     }
 
-    fn insert_override(&mut self, a: MaterialKind, b: MaterialKind, interaction: MaterialInteraction, is_authored: bool) {
+    fn insert_override(
+        &mut self,
+        a: MaterialKind,
+        b: MaterialKind,
+        interaction: MaterialInteraction,
+        is_authored: bool,
+    ) {
         let pair = Self::canonical(a, b);
-        if let Some(existing) = self.overrides.iter_mut().find(|entry| {
-            Self::canonical(entry.material_a, entry.material_b) == pair
-        }) {
+        if let Some(existing) = self
+            .overrides
+            .iter_mut()
+            .find(|entry| Self::canonical(entry.material_a, entry.material_b) == pair)
+        {
             existing.interaction = interaction;
             existing.is_authored = is_authored;
         } else {
@@ -418,16 +892,24 @@ impl MaterialInteractionMatrix {
     /// Serializes the current matrix for an editor or project asset.
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         let authored = Self {
-            overrides: self.overrides.iter().copied().filter(|entry| entry.is_authored).collect(),
+            overrides: self
+                .overrides
+                .iter()
+                .copied()
+                .filter(|entry| entry.is_authored)
+                .collect(),
         };
         serde_json::to_string_pretty(&authored)
     }
 
     pub fn resolve(&self, a: MaterialKind, b: MaterialKind) -> MaterialInteraction {
         let pair = Self::canonical(a, b);
-        if let Some(ov) = self.overrides.iter().rev().find(|entry| {
-            Self::canonical(entry.material_a, entry.material_b) == pair
-        }) {
+        if let Some(ov) = self
+            .overrides
+            .iter()
+            .rev()
+            .find(|entry| Self::canonical(entry.material_a, entry.material_b) == pair)
+        {
             return ov.interaction;
         }
         let ma = PhysicalMaterial::preset(a);
@@ -435,19 +917,24 @@ impl MaterialInteractionMatrix {
         MaterialInteraction {
             static_friction: (ma.static_friction * mb.static_friction).sqrt(),
             dynamic_friction: (ma.dynamic_friction * mb.dynamic_friction).sqrt(),
-            restitution: ma.restitution.max(mb.restitution) * 0.5 + (ma.restitution * mb.restitution).sqrt() * 0.5,
+            restitution: ma.restitution.max(mb.restitution) * 0.5
+                + (ma.restitution * mb.restitution).sqrt() * 0.5,
             rolling_resistance: (ma.rolling_resistance + mb.rolling_resistance) * 0.5,
             impact_absorption: (ma.energy_absorption + mb.energy_absorption) * 0.5,
-            effect: if ma.brittleness >= mb.brittleness { ma.effect_profile } else { mb.effect_profile },
+            effect: if ma.brittleness >= mb.brittleness {
+                ma.effect_profile
+            } else {
+                mb.effect_profile
+            },
         }
     }
 
     /// Returns whether this pair has an explicit authored rule (as opposed to a preset fallback).
     pub fn has_override(&self, a: MaterialKind, b: MaterialKind) -> bool {
         let pair = Self::canonical(a, b);
-        self.overrides.iter().any(|entry| {
-            Self::canonical(entry.material_a, entry.material_b) == pair
-        })
+        self.overrides
+            .iter()
+            .any(|entry| Self::canonical(entry.material_a, entry.material_b) == pair)
     }
 
     pub fn has_authored_override(&self, a: MaterialKind, b: MaterialKind) -> bool {
@@ -460,9 +947,8 @@ impl MaterialInteractionMatrix {
     pub fn remove_override(&mut self, a: MaterialKind, b: MaterialKind) -> bool {
         let pair = Self::canonical(a, b);
         let before = self.overrides.len();
-        self.overrides.retain(|entry| {
-            Self::canonical(entry.material_a, entry.material_b) != pair
-        });
+        self.overrides
+            .retain(|entry| Self::canonical(entry.material_a, entry.material_b) != pair);
         self.overrides.len() != before
     }
 }
@@ -470,13 +956,22 @@ impl MaterialInteractionMatrix {
 /// Computes exact geometric volume in `m³` for primitive collider shapes (never approximates with AABB!).
 pub fn compute_shape_volume_m3(shape: &ColliderShapeDesc) -> f32 {
     match *shape {
-        ColliderShapeDesc::Box { half_extents: [hx, hy, hz] } => (2.0 * hx) * (2.0 * hy) * (2.0 * hz),
+        ColliderShapeDesc::Box {
+            half_extents: [hx, hy, hz],
+        } => (2.0 * hx) * (2.0 * hy) * (2.0 * hz),
         ColliderShapeDesc::Sphere { radius: r } => (4.0 / 3.0) * PI * r * r * r,
-        ColliderShapeDesc::CapsuleY { half_height: hh, radius: r } => {
-            PI * r * r * (2.0 * hh) + (4.0 / 3.0) * PI * r * r * r
-        }
-        ColliderShapeDesc::CylinderY { half_height: hh, radius: r } => PI * r * r * (2.0 * hh),
-        ColliderShapeDesc::ConeY { half_height: hh, radius: r } => (1.0 / 3.0) * PI * r * r * (2.0 * hh),
+        ColliderShapeDesc::CapsuleY {
+            half_height: hh,
+            radius: r,
+        } => PI * r * r * (2.0 * hh) + (4.0 / 3.0) * PI * r * r * r,
+        ColliderShapeDesc::CylinderY {
+            half_height: hh,
+            radius: r,
+        } => PI * r * r * (2.0 * hh),
+        ColliderShapeDesc::ConeY {
+            half_height: hh,
+            radius: r,
+        } => (1.0 / 3.0) * PI * r * r * (2.0 * hh),
     }
     .max(1e-5)
 }
@@ -523,7 +1018,8 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let legacy = dir.join("MaterialInteractions.json");
         let current = dir.join(MaterialInteractionMatrix::PROJECT_FILENAME);
-        let gameplay = r#"{"overrides":[{"surface_a":"Metal","surface_b":"Flesh","damage_multiplier":1.18}]}"#;
+        let gameplay =
+            r#"{"overrides":[{"surface_a":"Metal","surface_b":"Flesh","damage_multiplier":1.18}]}"#;
         std::fs::write(&legacy, gameplay).unwrap();
         let mut matrix = MaterialInteractionMatrix::default();
         matrix.load_project_contacts(&dir).unwrap();
@@ -534,13 +1030,23 @@ mod tests {
         std::fs::write(&current, &contact).unwrap();
         let mut loaded = MaterialInteractionMatrix::default();
         loaded.load_project_contacts(&dir).unwrap();
-        assert_eq!(loaded.resolve(MaterialKind::Steel, MaterialKind::Glass).static_friction, 0.123);
+        assert_eq!(
+            loaded
+                .resolve(MaterialKind::Steel, MaterialKind::Glass)
+                .static_friction,
+            0.123
+        );
         assert_eq!(std::fs::read_to_string(&legacy).unwrap(), gameplay);
         std::fs::remove_file(&current).unwrap();
         std::fs::write(&legacy, contact).unwrap();
         let mut migrated = MaterialInteractionMatrix::default();
         migrated.load_project_contacts(&dir).unwrap();
-        assert_eq!(migrated.resolve(MaterialKind::Steel, MaterialKind::Glass).static_friction, 0.123);
+        assert_eq!(
+            migrated
+                .resolve(MaterialKind::Steel, MaterialKind::Glass)
+                .static_friction,
+            0.123
+        );
         std::fs::write(&legacy, r#"{"overrides":[{"material_a":"Steel"}]}"#).unwrap();
         assert!(migrated.load_project_contacts(&dir).is_err());
         std::fs::remove_file(&legacy).unwrap();
@@ -556,12 +1062,24 @@ mod tests {
 
         assert!(paper.density_kg_m3 > cardboard.density_kg_m3);
         assert!(copper.density_kg_m3 > 8_000.0);
-        assert!(soft_plastic.brittleness < PhysicalMaterial::preset(MaterialKind::Plastic).brittleness);
-        assert_eq!(MaterialMechanics::for_kind(MaterialKind::Copper).fracture_model, FractureModel::Ductile);
-        assert_eq!(MaterialMechanics::for_kind(MaterialKind::Paper).fracture_model, FractureModel::Fibrous);
-        assert_eq!(MaterialMechanics::for_kind(MaterialKind::SoftPlastic).fracture_model, FractureModel::Elastic);
+        assert!(
+            soft_plastic.brittleness < PhysicalMaterial::preset(MaterialKind::Plastic).brittleness
+        );
+        assert_eq!(
+            MaterialMechanics::for_kind(MaterialKind::Copper).fracture_model,
+            FractureModel::Ductile
+        );
+        assert_eq!(
+            MaterialMechanics::for_kind(MaterialKind::Paper).fracture_model,
+            FractureModel::Fibrous
+        );
+        assert_eq!(
+            MaterialMechanics::for_kind(MaterialKind::SoftPlastic).fracture_model,
+            FractureModel::Elastic
+        );
 
-        let pair = MaterialInteractionMatrix::default().resolve(MaterialKind::Paper, MaterialKind::Concrete);
+        let pair = MaterialInteractionMatrix::default()
+            .resolve(MaterialKind::Paper, MaterialKind::Concrete);
         assert!(pair.static_friction.is_finite() && pair.static_friction > 0.0);
     }
 
@@ -604,14 +1122,24 @@ mod tests {
 
         for (name, surface, kind) in [
             ("copper", Surface::Copper, MaterialKind::Copper),
-            ("soft_plastic", Surface::SoftPlastic, MaterialKind::SoftPlastic),
+            (
+                "soft_plastic",
+                Surface::SoftPlastic,
+                MaterialKind::SoftPlastic,
+            ),
             ("paper", Surface::Paper, MaterialKind::Paper),
             ("cardboard", Surface::Cardboard, MaterialKind::Cardboard),
         ] {
             let core = Material::preset(name, surface);
             assert_eq!(MaterialKind::from_surface_type(surface), Some(kind));
-            assert_eq!(core.physical.density_kg_m3, PhysicalMaterial::preset(kind).density_kg_m3);
-            assert_eq!(core.physical.restitution, PhysicalMaterial::preset(kind).restitution);
+            assert_eq!(
+                core.physical.density_kg_m3,
+                PhysicalMaterial::preset(kind).density_kg_m3
+            );
+            assert_eq!(
+                core.physical.restitution,
+                PhysicalMaterial::preset(kind).restitution
+            );
         }
     }
 
@@ -649,14 +1177,26 @@ mod tests {
         use engine_core::material::{Material, PhysicalSurfaceType};
 
         let mut asphalt = Material::preset("road", PhysicalSurfaceType::Asphalt);
-        assert_eq!(MaterialKind::from_core_material(&asphalt), Some(MaterialKind::Asphalt));
+        assert_eq!(
+            MaterialKind::from_core_material(&asphalt),
+            Some(MaterialKind::Asphalt)
+        );
         asphalt.physical.wetness = 0.5;
-        assert_eq!(MaterialKind::from_core_material(&asphalt), Some(MaterialKind::AsphaltWet));
+        assert_eq!(
+            MaterialKind::from_core_material(&asphalt),
+            Some(MaterialKind::AsphaltWet)
+        );
         let mut dirt = Material::preset("ground", PhysicalSurfaceType::Dirt);
         dirt.physical.wetness = 0.6;
-        assert_eq!(MaterialKind::from_core_material(&dirt), Some(MaterialKind::Mud));
+        assert_eq!(
+            MaterialKind::from_core_material(&dirt),
+            Some(MaterialKind::Mud)
+        );
         let wet_profile = PhysicalMaterial::from_core_material(&asphalt);
-        assert!(wet_profile.dynamic_friction < PhysicalMaterial::preset(MaterialKind::Asphalt).dynamic_friction);
+        assert!(
+            wet_profile.dynamic_friction
+                < PhysicalMaterial::preset(MaterialKind::Asphalt).dynamic_friction
+        );
     }
 
     #[test]

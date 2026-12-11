@@ -13,7 +13,9 @@ pub use director::{
     generate_shot_list_from_prompt, AutoDirector, BlendCurve, CameraStack, CameraZone,
     DirectorCandidate, DirectorConfig, ShotType, VirtualCamera,
 };
-pub use optics::{CameraPose, CineLensSpec, DepthOfFieldRange, ProjectionKind, SensorFilmback, SensorPreset};
+pub use optics::{
+    CameraPose, CineLensSpec, DepthOfFieldRange, ProjectionKind, SensorFilmback, SensorPreset,
+};
 pub use sequencer::{
     CameraCutSegment, CinematicSequence, CurveInterpolation, FloatKeyframe, FloatTrack, FrameRate,
     PhotoModeController, ReplayEntityState, ReplayFrame, ReplayRecorder, SequenceEvalOutput,

@@ -7,8 +7,8 @@
 ### Causa nel Mandato 34
 Durante `soak_15m` (M34), lo scanner HDRI selezionava ricorsivamente qualsiasi file `*.exr` sotto `D:\materiale-per-engine`. Nella sottocartella `Texture\Brick & Block\textures\` erano presenti **12 texture PBR in formato OpenEXR**:
 - 6 normal map RGB 1:1 (`*_nor_gl_4k.exr`, `4096×4096`, canali `B:HALF, G:HALF, R:HALF`)
-- 5 roughness map monocanale 1:1 (`*_rough_4k.exr`, `4096×4096`, canale `Y:HALF`)
-- 1 roughness map RGB 1:1 (`checkered_pavement_tiles_rough_4k.exr`, `4096×4096`, `R/G/B:HALF`)
+- 5 roughness map monocanale 1:1 (`herringbone_concrete_tile_03_rough_4k.exr`, `red_brick_floor_rough_4k.exr`, `mixed_brick_wall_rough_4k.exr`, `checkered_pavement_tiles_rough_4k.exr`, `stacked_brick_wall_rough_4k.exr`, `4096×4096`, canale `Y:HALF`)
+- 1 roughness map RGB 1:1 (`japanese_stone_wall_rough_4k.exr`, `4096×4096`, `R/G/B:HALF`)
 
 Le 5 mappe monocanale `Y:HALF` venivano passate a `load_hdri_environment`, generando l'errore applicativo `image does not contain non-deep rgb channels` (17 occorrenze su 82 tentativi randomici), mentre le normal map `4096×4096` rischiavano di essere interpretate come environment map!
 
@@ -32,7 +32,7 @@ La classificazione combina **ispezione header/canali**, **aspect ratio**, **nami
 |---|---:|---|---|
 | **`.glb` / `.gltf`** | 18 | **Supportato Nativamente** | Mesh, gerarchia nodi, instancing TRS, skinning rest-pose + LBS, MikkTSpace/tangenti esplicite, UV0/UV1, `KHR_materials_*`, e in M35 anche **`KHR_lights_punctual`** (`WS13`). |
 | **`.exr` (RGB 2:1 HDRI)** | 18 | **Supportato Nativamente** | `hdri_studio.rs` + `env_ibl.rs` + DDC cache persistente. |
-| **`.exr` (RGB / 1-ch PBR Data)** | 12 | **Supportato (Classificato + Decodifica Canale Singolo/RGB Lineare)** | Classificato come texture PBR lineare (`WS03` / `WS32`), mai passato per errore a `HdriStudio`. |
+| **`.exr` (RGB / 1-ch `Y:HALF` PBR Data)** | 12 | **Supportato (Classificato + Decodifica Flat-Layer `exr` + DDC ORM Cooking)** | Classificato come texture PBR lineare (`WS03`) e decodificato in sola lettura tramite `decode_pbr_image_any_channels` con cache derivata in `Saved/DDC/mandato35_pbr_cooked/` (`WS32`). |
 | **`.jpg` / `.png` (PBR 4K)** | 149 | **Supportato Nativamente** | Separazione rigorosa sRGB (BaseColor/Emissive) vs UNORM lineare (Normal/Roughness/Metallic/AO/Opacity) in Raster, RTX e Path Tracer (`WS09`). |
 | **`.mtlx` (MaterialX XML)** | 19 | **Companion Metadata** | I 19 set ambientCG forniscono già le texture `.jpg` 4K auto-associate da `MaterialSetDiscovery` (`WS32`). |
 | **`.blend` (Blender)** | 25 | **Conversione Esterna (Non supportato runtime)** | File sorgente Blender companion dei pacchetti texture Poly Haven / ambientCG; non viene dichiarato un parser `.blend` nativo. |

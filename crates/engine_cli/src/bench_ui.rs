@@ -7,7 +7,9 @@ use engine_core::profiler::UiGeometryUpload;
 use engine_core::EngineContext;
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_ui::builder::UiBuilder;
-use engine_ui::data_viz::{CellValue, ChartSeries, ColumnWidth, TableColumn, TableRow, VirtualTable};
+use engine_ui::data_viz::{
+    CellValue, ChartSeries, ColumnWidth, TableColumn, TableRow, VirtualTable,
+};
 use engine_ui::genre_widgets::build_high_density_mmo_style_hud;
 use engine_ui::layout::{UiDirtyFlags, UiLayoutCache};
 use engine_ui::paint::UiPaintCompiler;
@@ -27,7 +29,11 @@ use winit::window::{Window, WindowId};
 fn changed_bytes<T: bytemuck::Pod>(before: &[T], after: &[T]) -> usize {
     let before: &[u8] = bytemuck::cast_slice(before);
     let after: &[u8] = bytemuck::cast_slice(after);
-    before.iter().zip(after).filter(|(left, right)| left != right).count()
+    before
+        .iter()
+        .zip(after)
+        .filter(|(left, right)| left != right)
+        .count()
         + before.len().abs_diff(after.len())
 }
 
@@ -45,7 +51,11 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             .with_title("RedDragonEngine Vulkan UI Benchmark (Hidden)")
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_visible(false);
-        let win = Arc::new(event_loop.create_window(attrs).expect("create hidden bench window"));
+        let win = Arc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("create hidden bench window"),
+        );
         let sz = win.inner_size();
         self.framebuffer_size = [sz.width, sz.height];
         self.window = Some(win.clone());
@@ -59,8 +69,13 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             background_fps_cap: 0,
             frames_in_flight: 2,
         };
-        let mut renderer = VulkanRenderer::new_with_pacing(win.as_ref(), sz.width.max(1), sz.height.max(1), pacing)
-            .expect("VulkanRenderer init for bench-ui");
+        let mut renderer = VulkanRenderer::new_with_pacing(
+            win.as_ref(),
+            sz.width.max(1),
+            sz.height.max(1),
+            pacing,
+        )
+        .expect("VulkanRenderer init for bench-ui");
         self.gpu_name = renderer.gpu_name.clone();
 
         // The synthetic paint compiler emits placeholder glyph quads. Bind their slot and
@@ -69,7 +84,10 @@ impl ApplicationHandler for HiddenVulkanUiBench {
         tex_delta.set.push((
             egui::TextureId::default(),
             egui::epaint::ImageDelta::full(
-                egui::ImageData::Color(Arc::new(egui::ColorImage::new([2, 2], egui::Color32::WHITE))),
+                egui::ImageData::Color(Arc::new(egui::ColorImage::new(
+                    [2, 2],
+                    egui::Color32::WHITE,
+                ))),
                 egui::TextureOptions::LINEAR,
             ),
         ));
@@ -82,15 +100,34 @@ impl ApplicationHandler for HiddenVulkanUiBench {
         let ctx = EngineContext::new();
         ctx.logger.set_stdout(false);
         let camera = Camera::default();
-        let vp = UiRect { x: 0.0, y: 0.0, width: 1280.0, height: 720.0 };
+        let vp = UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 720.0,
+        };
 
         let cases: Vec<(&str, engine_ui::UiTree)> = vec![
-            ("vulkan_ui_high_density_mmo_hud", build_high_density_mmo_style_hud()),
+            (
+                "vulkan_ui_high_density_mmo_hud",
+                build_high_density_mmo_style_hud(),
+            ),
             ("vulkan_ui_1000_widgets", {
                 let mut b = UiBuilder::new();
                 b.hud_layer("R", |ui| {
                     for i in 0..1_000usize {
-                        ui.progress_bar(format!("W_{i}"), (i % 100) as f32, 100.0, UiColor::ACCENT, UiRect { x: (i % 50) as f32 * 24.0, y: (i / 50) as f32 * 18.0, width: 20.0, height: 14.0 });
+                        ui.progress_bar(
+                            format!("W_{i}"),
+                            (i % 100) as f32,
+                            100.0,
+                            UiColor::ACCENT,
+                            UiRect {
+                                x: (i % 50) as f32 * 24.0,
+                                y: (i / 50) as f32 * 18.0,
+                                width: 20.0,
+                                height: 14.0,
+                            },
+                        );
                     }
                 });
                 b.build()
@@ -99,7 +136,18 @@ impl ApplicationHandler for HiddenVulkanUiBench {
                 let mut b = UiBuilder::new();
                 b.hud_layer("R", |ui| {
                     for i in 0..10_000usize {
-                        ui.progress_bar(format!("W_{i}"), (i % 100) as f32, 100.0, UiColor::ACCENT, UiRect { x: (i % 100) as f32 * 12.0, y: (i / 100) as f32 * 7.0, width: 10.0, height: 6.0 });
+                        ui.progress_bar(
+                            format!("W_{i}"),
+                            (i % 100) as f32,
+                            100.0,
+                            UiColor::ACCENT,
+                            UiRect {
+                                x: (i % 100) as f32 * 12.0,
+                                y: (i / 100) as f32 * 7.0,
+                                width: 10.0,
+                                height: 6.0,
+                            },
+                        );
                     }
                 });
                 b.build()
@@ -111,18 +159,27 @@ impl ApplicationHandler for HiddenVulkanUiBench {
             let mut paint = UiPaintCompiler::new();
             let cmds = cache.get_or_build(&tree, vp.width, vp.height);
             let pstats = paint.compile(cmds, vp, 1);
-            let mut bindings: Vec<_> = paint.batches().iter()
-                .map(|batch| (batch.texture_id, egui::TextureId::default())).collect();
+            let mut bindings: Vec<_> = paint
+                .batches()
+                .iter()
+                .map(|batch| (batch.texture_id, egui::TextureId::default()))
+                .collect();
             bindings.sort_unstable_by_key(|binding| binding.0);
             bindings.dedup();
-            let patch_percentages: &[usize] = if name == "vulkan_ui_10000_widgets" { &[0, 1, 10, 100] } else { &[0] };
+            let patch_percentages: &[usize] = if name == "vulkan_ui_10000_widgets" {
+                &[0, 1, 10, 100]
+            } else {
+                &[0]
+            };
             for &patch_percent in patch_percentages {
                 let mut variant = UiPaintCompiler::new();
                 let mut variant_compile_us = 0;
                 let mut changed_widgets = 0;
                 if patch_percent > 0 {
                     let mut modified = cmds.to_vec();
-                    for command in modified.iter_mut().filter(|command| matches!(command.kind, WidgetKind::ProgressBar { .. }))
+                    for command in modified
+                        .iter_mut()
+                        .filter(|command| matches!(command.kind, WidgetKind::ProgressBar { .. }))
                         .take(10_000 * patch_percent / 100)
                     {
                         // Change the visible bar background without changing topology or clipping.
@@ -153,10 +210,23 @@ impl ApplicationHandler for HiddenVulkanUiBench {
                             wall_start = Instant::now();
                         }
                         // Two frames at a time make each frame-in-flight slot see both revisions.
-                        let input = if (frame / 2) % 2 == 0 { &paint } else { alternate };
+                        let input = if (frame / 2) % 2 == 0 {
+                            &paint
+                        } else {
+                            alternate
+                        };
                         ctx.profiler.begin_frame();
-                        if let Err(error) = renderer.render_frame_with_paint(&ctx, &camera, input, &bindings, 1.0, 1.0 / 60.0) {
-                            self.error = Some(error.context(format!("Rendering {name}, {patch_percent}% patched widgets")));
+                        if let Err(error) = renderer.render_frame_with_paint(
+                            &ctx,
+                            &camera,
+                            input,
+                            &bindings,
+                            1.0,
+                            1.0 / 60.0,
+                        ) {
+                            self.error = Some(error.context(format!(
+                                "Rendering {name}, {patch_percent}% patched widgets"
+                            )));
                             event_loop.exit();
                             return;
                         }
@@ -165,8 +235,12 @@ impl ApplicationHandler for HiddenVulkanUiBench {
                             frame_times.push(metrics.total_frame_ms as f32);
                             gpu_time_ms += metrics.gpu_frame_ms;
                             ui_gpu_time_ms += metrics.ui_gpu_ms;
-                            upload_cpu_ms += metrics.scopes.iter().filter(|scope| scope.name == "vulkan.ui_geometry_upload")
-                                .map(|scope| scope.duration_ms).sum::<f64>();
+                            upload_cpu_ms += metrics
+                                .scopes
+                                .iter()
+                                .filter(|scope| scope.name == "vulkan.ui_geometry_upload")
+                                .map(|scope| scope.duration_ms)
+                                .sum::<f64>();
                             let upload = metrics.ui_geometry_upload;
                             totals.vertex_bytes += upload.vertex_bytes;
                             totals.index_bytes += upload.index_bytes;
@@ -180,11 +254,22 @@ impl ApplicationHandler for HiddenVulkanUiBench {
                     run_fps.push(measure as f64 / wall_start.elapsed().as_secs_f64().max(1e-6));
                 }
                 let mean_fps = run_fps.iter().sum::<f64>() / repetitions as f64;
-                let stddev_fps = (run_fps.iter().map(|&fps| (fps - mean_fps).powi(2)).sum::<f64>() / repetitions as f64).sqrt();
+                let stddev_fps = (run_fps
+                    .iter()
+                    .map(|&fps| (fps - mean_fps).powi(2))
+                    .sum::<f64>()
+                    / repetitions as f64)
+                    .sqrt();
                 let pacing_report = analyze_frame_pacing(&frame_times);
                 let sample_count = frame_times.len() as f64;
-                if patch_percent == 0 && (totals.vertex_bytes != 0 || totals.index_bytes != 0 || totals.allocations != 0) {
-                    self.error = Some(anyhow::anyhow!("Static geometry in {name} was uploaded after warmup"));
+                if patch_percent == 0
+                    && (totals.vertex_bytes != 0
+                        || totals.index_bytes != 0
+                        || totals.allocations != 0)
+                {
+                    self.error = Some(anyhow::anyhow!(
+                        "Static geometry in {name} was uploaded after warmup"
+                    ));
                     event_loop.exit();
                     return;
                 }
@@ -226,7 +311,12 @@ impl ApplicationHandler for HiddenVulkanUiBench {
 }
 
 pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
-    let vp = UiRect { x: 0.0, y: 0.0, width: 1920.0, height: 1080.0 };
+    let vp = UiRect {
+        x: 0.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1080.0,
+    };
     let mut widget_scaling = Vec::new();
 
     for &count in &[100usize, 1_000, 5_000, 10_000] {
@@ -242,7 +332,12 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
                     (i % 100) as f32,
                     100.0,
                     UiColor::ACCENT,
-                    UiRect { x, y, width: 16.0, height: 8.0 },
+                    UiRect {
+                        x,
+                        y,
+                        width: 16.0,
+                        height: 8.0,
+                    },
                 );
                 ids.push(id);
             }
@@ -259,7 +354,11 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         // 2. Static frame cache hit (average over 100 frames, black_box guarded against DCE!)
         let t1 = Instant::now();
         for _ in 0..100 {
-            let cmds = std::hint::black_box(cache.get_or_build(std::hint::black_box(&tree), vp.width, vp.height));
+            let cmds = std::hint::black_box(cache.get_or_build(
+                std::hint::black_box(&tree),
+                vp.width,
+                vp.height,
+            ));
             std::hint::black_box(cmds.len());
         }
         let static_cache_hit_us = (t1.elapsed().as_secs_f64() * 1_000_000.0) / 100.0;
@@ -332,7 +431,10 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         }];
         let mut table = VirtualTable::new(cols, 24.0);
         table.rows = (0..rows as u64)
-            .map(|i| TableRow { id: i, cells: vec![CellValue::Number(i as f64)] })
+            .map(|i| TableRow {
+                id: i,
+                cells: vec![CellValue::Number(i as f64)],
+            })
             .collect();
         // Prime index once
         let _ = table.visible_rows(0.0, 600.0, 2);
@@ -352,7 +454,18 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
         let mut row_builder = UiBuilder::new();
         row_builder.hud_layer("VirtRows", |ui| {
             for (idx, row) in &vis_rows {
-                ui.text(format!("R_{}", row.id), format!("Row {}", row.id), 14.0, UiColor::WHITE, UiRect { x: 0.0, y: (*idx as f32) * 24.0, width: 320.0, height: 22.0 });
+                ui.text(
+                    format!("R_{}", row.id),
+                    format!("Row {}", row.id),
+                    14.0,
+                    UiColor::WHITE,
+                    UiRect {
+                        x: 0.0,
+                        y: (*idx as f32) * 24.0,
+                        width: 320.0,
+                        height: 22.0,
+                    },
+                );
             }
         });
         let row_tree = row_builder.build();
@@ -378,7 +491,13 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     let chart_100k_downsample_us = tc.elapsed().as_secs_f64() * 1_000_000.0;
 
     // REAL Live Vulkan 1.3 GPU UI Benchmark (hidden window, zero desktop disturbance!)
-    let mut vk_bench = HiddenVulkanUiBench { results: Vec::new(), gpu_name: String::new(), framebuffer_size: [0; 2], window: None, error: None };
+    let mut vk_bench = HiddenVulkanUiBench {
+        results: Vec::new(),
+        gpu_name: String::new(),
+        framebuffer_size: [0; 2],
+        window: None,
+        error: None,
+    };
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     event_loop.run_app(&mut vk_bench)?;
@@ -390,7 +509,8 @@ pub fn run_ui_benchmarks(out_path: Option<&Path>) -> Result<()> {
     // 1. 500-cycle Scene Switch Memory Lifecycle + Shared Asset Deduplication
     let ctx_life = EngineContext::new();
     ctx_life.logger.set_stdout(false);
-    let _ = ctx_life.register_mesh_shared("pinned_core", engine_core::mesh::MeshData::cube(1.0), true);
+    let _ =
+        ctx_life.register_mesh_shared("pinned_core", engine_core::mesh::MeshData::cube(1.0), true);
     let base_ram = ctx_life.memory_inspector_snapshot(5).used_ram_bytes;
     let t_sw = Instant::now();
     for cycle in 0..500u32 {

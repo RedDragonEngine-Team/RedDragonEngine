@@ -7,9 +7,9 @@ use crate::niagara::soa_sim::{
 };
 use anyhow::{bail, Result};
 use glam::Vec3;
-use std::sync::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::RwLock;
 
 /// The 9 distinct, composable stages of an Advanced Visual Effect Graph (§4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -134,52 +134,130 @@ pub enum VfxNodeKind {
     ConstVec3([f32; 3]),
     ConstColor([f32; 4]),
     ConstBool(bool),
-    ExposedParameter { name: String, default_float: f32 },
-    EnvironmentSensor { channel: String }, // "Wind", "Rain", "AmbientTemp", "Gravity"
+    ExposedParameter {
+        name: String,
+        default_float: f32,
+    },
+    EnvironmentSensor {
+        channel: String,
+    }, // "Wind", "Rain", "AmbientTemp", "Gravity"
 
     // Spawn & Shapes
-    SpawnContinuous { rate: f32 },
-    SpawnBurst { count: u32 },
-    SpawnOverDistance { particles_per_meter: f32 },
+    SpawnContinuous {
+        rate: f32,
+    },
+    SpawnBurst {
+        count: u32,
+    },
+    SpawnOverDistance {
+        particles_per_meter: f32,
+    },
     SpawnShape(EmissionShape),
-    RandomRange { min: f32, max: f32 },
+    RandomRange {
+        min: f32,
+        max: f32,
+    },
 
     // Math, Conditions, Curves & Gradients
     MathAdd,
     MathSub,
     MathMul,
     MathDiv,
-    MathLerp { alpha: f32 },
-    ConditionBranch { threshold: f32 },
+    MathLerp {
+        alpha: f32,
+    },
+    ConditionBranch {
+        threshold: f32,
+    },
     SampleCurve(FloatCurve),
     SampleGradient(ColorGradient),
 
     // Procedural Noise & Force Fields
-    ProceduralNoise { frequency: f32, strength: f32, octaves: u32, curl: bool },
-    Gravity { accel: [f32; 3] },
-    Drag { coefficient: f32 },
-    WindForce { velocity: [f32; 3], drag: f32 },
-    Vortex { strength: f32, pull: f32 },
-    Orbit { angular_speed: f32 },
-    Attractor { target: [f32; 3], strength: f32, radius: f32 },
-    ThermalBuoyancy { ambient_kelvin: f32, buoyancy_coeff: f32, cooling_rate: f32 },
-    FluidCohesion { viscosity: f32, surface_tension: f32 },
+    ProceduralNoise {
+        frequency: f32,
+        strength: f32,
+        octaves: u32,
+        curl: bool,
+    },
+    Gravity {
+        accel: [f32; 3],
+    },
+    Drag {
+        coefficient: f32,
+    },
+    WindForce {
+        velocity: [f32; 3],
+        drag: f32,
+    },
+    Vortex {
+        strength: f32,
+        pull: f32,
+    },
+    Orbit {
+        angular_speed: f32,
+    },
+    Attractor {
+        target: [f32; 3],
+        strength: f32,
+        radius: f32,
+    },
+    ThermalBuoyancy {
+        ambient_kelvin: f32,
+        buoyancy_coeff: f32,
+        cooling_rate: f32,
+    },
+    FluidCohesion {
+        viscosity: f32,
+        surface_tension: f32,
+    },
 
     // Collisions
-    PlaneBounce { plane_y: f32, restitution: f32 },
-    SdfSphereCollision { center: [f32; 3], radius: f32, restitution: f32 },
+    PlaneBounce {
+        plane_y: f32,
+        restitution: f32,
+    },
+    SdfSphereCollision {
+        center: [f32; 3],
+        radius: f32,
+        restitution: f32,
+    },
 
     // Events, Audio, Lights, Decals, Distortion & Sub-Emitters
-    TriggerSubEmitter { emitter_name: String, max_depth: u8 },
-    TriggerAudio { sound_tag: String, volume: f32 },
-    DynamicLight { color: [f32; 3], intensity: f32, radius: f32 },
-    SpawnDecal { material_tag: String, size: f32, lifetime_s: f32 },
-    ScreenDistortion { refraction_strength: f32 },
+    TriggerSubEmitter {
+        emitter_name: String,
+        max_depth: u8,
+    },
+    TriggerAudio {
+        sound_tag: String,
+        volume: f32,
+    },
+    DynamicLight {
+        color: [f32; 3],
+        intensity: f32,
+        radius: f32,
+    },
+    SpawnDecal {
+        material_tag: String,
+        size: f32,
+        lifetime_s: f32,
+    },
+    ScreenDistortion {
+        refraction_strength: f32,
+    },
 
     // Custom Functions, Subgraphs & Render Material
-    SubgraphRef { subgraph_name: String },
-    CustomExpression { wgsl_snippet: String },
-    RenderMaterial { blend_mode: String, flipbook_cols: u32, flipbook_rows: u32, soft_fade: f32 },
+    SubgraphRef {
+        subgraph_name: String,
+    },
+    CustomExpression {
+        wgsl_snippet: String,
+    },
+    RenderMaterial {
+        blend_mode: String,
+        flipbook_cols: u32,
+        flipbook_rows: u32,
+        soft_fade: f32,
+    },
 
     // Stage Sinks
     OutputSpawn,
@@ -227,7 +305,12 @@ pub struct VfxNode {
 }
 
 impl VfxNode {
-    pub fn new(id: u32, label: impl Into<String>, kind: VfxNodeKind, output_type: VfxPortType) -> Self {
+    pub fn new(
+        id: u32,
+        label: impl Into<String>,
+        kind: VfxNodeKind,
+        output_type: VfxPortType,
+    ) -> Self {
         Self {
             id,
             label: label.into(),
@@ -314,7 +397,8 @@ impl VfxCompilerCache {
             self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Ok(cached);
         }
-        self.misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.misses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let compiled = graph.compile_to_compute_spirv_uncached(h)?;
         self.shaders.write().unwrap().insert(h, compiled.clone());
         Ok(compiled)
@@ -350,7 +434,10 @@ impl VfxGraph {
 
     fn expand_subgraphs_inner(&self, lib: &VfxSubgraphLibrary, depth: u8) -> Result<Self> {
         if depth > 4 {
-            bail!("Subgraph expansion exceeded max recursion depth (4) in '{}'", self.name);
+            bail!(
+                "Subgraph expansion exceeded max recursion depth (4) in '{}'",
+                self.name
+            );
         }
         let mut out_nodes = Vec::with_capacity(self.nodes.len());
         let mut out_edges = self.edges.clone();
@@ -425,7 +512,9 @@ impl VfxGraph {
             if parents.len() == 2 {
                 let p0 = folded_nodes.get(&parents[0]).map(|n| &n.kind);
                 let p1 = folded_nodes.get(&parents[1]).map(|n| &n.kind);
-                if let (Some(VfxNodeKind::ConstFloat(a)), Some(VfxNodeKind::ConstFloat(b))) = (p0, p1) {
+                if let (Some(VfxNodeKind::ConstFloat(a)), Some(VfxNodeKind::ConstFloat(b))) =
+                    (p0, p1)
+                {
                     let a = *a;
                     let b = *b;
                     let new_const = match folded_nodes[&id].kind {
@@ -568,15 +657,20 @@ impl VfxGraph {
             }
             match &node_map[id].kind {
                 VfxNodeKind::SpawnContinuous { rate } => plan.spawn_rate += rate.max(0.0),
-                VfxNodeKind::SpawnBurst { count } => plan.burst_count = plan.burst_count.saturating_add(*count),
-                VfxNodeKind::SpawnOverDistance { particles_per_meter } => {
+                VfxNodeKind::SpawnBurst { count } => {
+                    plan.burst_count = plan.burst_count.saturating_add(*count)
+                }
+                VfxNodeKind::SpawnOverDistance {
+                    particles_per_meter,
+                } => {
                     plan.distance_spawn_per_m += particles_per_meter.max(0.0);
                 }
                 VfxNodeKind::SpawnShape(s) => plan.shape = s.clone(),
                 VfxNodeKind::SampleCurve(c) => plan.size_lut64 = c.bake_lut64(),
                 VfxNodeKind::SampleGradient(g) => plan.color_lut64 = g.bake_lut64(),
                 VfxNodeKind::Gravity { accel } => {
-                    plan.forces.push(VfxForceField::Gravity(Vec3::from_array(*accel)));
+                    plan.forces
+                        .push(VfxForceField::Gravity(Vec3::from_array(*accel)));
                 }
                 VfxNodeKind::Drag { coefficient } => {
                     plan.forces.push(VfxForceField::Wind {
@@ -693,7 +787,9 @@ impl VfxGraph {
                 } => {
                     plan.decal_on_hit = Some((material_tag.clone(), *size, *lifetime_s));
                 }
-                VfxNodeKind::ScreenDistortion { refraction_strength } => {
+                VfxNodeKind::ScreenDistortion {
+                    refraction_strength,
+                } => {
                     plan.distortion_strength = *refraction_strength;
                 }
                 _ => {}
@@ -708,7 +804,10 @@ impl VfxGraph {
         VfxCompilerCache::global().compile_shader_cached(self)
     }
 
-    pub fn compile_to_compute_spirv_uncached(&self, content_hash: u64) -> Result<CompiledVfxShader> {
+    pub fn compile_to_compute_spirv_uncached(
+        &self,
+        content_hash: u64,
+    ) -> Result<CompiledVfxShader> {
         let (folded, constants_folded) = self.fold_constants()?;
         let order = folded.validate_and_topo_sort()?;
         let node_map: HashMap<u32, &VfxNode> = folded.nodes.iter().map(|n| (n.id, n)).collect();
@@ -774,10 +873,7 @@ impl VfxGraph {
                         frequency, strength
                     ));
                 }
-                VfxNodeKind::ThermalBuoyancy {
-                    buoyancy_coeff,
-                    ..
-                } => {
+                VfxNodeKind::ThermalBuoyancy { buoyancy_coeff, .. } => {
                     body.push_str(&format!(
                         "    vel.y = vel.y + max(1.0 - p.pos_age.w, 0.0) * {:.4} * dt;\n",
                         buoyancy_coeff
@@ -921,7 +1017,10 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                         coefficient
                     ));
                 }
-                VfxNodeKind::WindForce { velocity: [wx, wy, wz], drag } => {
+                VfxNodeKind::WindForce {
+                    velocity: [wx, wy, wz],
+                    drag,
+                } => {
                     graph_body.push_str(&format!(
                         "    vel = vel + (vec3<f32>({:.4}, {:.4}, {:.4}) - vel) * clamp({:.4} * dt, 0.0, 1.0);\n",
                         wx, wy, wz, drag
@@ -939,25 +1038,40 @@ fn cs_main(@builtin(global_invocation_id) gid: vec3<u32>) {{
                         angular_speed
                     ));
                 }
-                VfxNodeKind::Attractor { target: [tx, ty, tz], strength, radius } => {
+                VfxNodeKind::Attractor {
+                    target: [tx, ty, tz],
+                    strength,
+                    radius,
+                } => {
                     graph_body.push_str(&format!(
                         "    {{ let ad = vec3<f32>({:.4}, {:.4}, {:.4}) - pos; let ad_len = max(length(ad), 0.02); if (ad_len < {:.4}) {{ vel = vel + (ad / ad_len) * {:.4} * dt; }} }}\n",
                         tx, ty, tz, radius, strength
                     ));
                 }
-                VfxNodeKind::ProceduralNoise { frequency, strength, .. } => {
+                VfxNodeKind::ProceduralNoise {
+                    frequency,
+                    strength,
+                    ..
+                } => {
                     graph_body.push_str(&format!(
                         "    {{ let np = pos * {:.4} + vec3<f32>(time * 1.6); let curl = vec3<f32>(sin(np.y) - cos(np.z), sin(np.z) - cos(np.x), sin(np.x) - cos(np.y)); vel = vel + curl * ({:.4} * dt); }}\n",
                         frequency, strength
                     ));
                 }
-                VfxNodeKind::PlaneBounce { plane_y, restitution } => {
+                VfxNodeKind::PlaneBounce {
+                    plane_y,
+                    restitution,
+                } => {
                     graph_body.push_str(&format!(
                         "    if (pos.y < {:.4} && vel.y < 0.0) {{ pos.y = {:.4}; vel.y = -vel.y * {:.4}; }}\n",
                         plane_y, plane_y, restitution
                     ));
                 }
-                VfxNodeKind::SdfSphereCollision { center: [cx, cy, cz], radius, restitution } => {
+                VfxNodeKind::SdfSphereCollision {
+                    center: [cx, cy, cz],
+                    radius,
+                    restitution,
+                } => {
                     graph_body.push_str(&format!(
                         "    {{ let sd = pos - vec3<f32>({:.4}, {:.4}, {:.4}); let sl = max(length(sd), 0.001); if (sl < {:.4}) {{ let sn = sd / sl; pos = vec3<f32>({:.4}, {:.4}, {:.4}) + sn * {:.4}; let vn = dot(vel, sn); if (vn < 0.0) {{ vel = vel - sn * ((1.0 + {:.4}) * vn); }} }} }}\n",
                         cx, cy, cz, radius, cx, cy, cz, radius, restitution
@@ -1066,8 +1180,12 @@ fn cs_vfx_simulate(@builtin(global_invocation_id) gid: vec3<u32>) {{
             size_line = size_line,
         );
 
-        let module = naga::front::wgsl::parse_str(&wgsl)
-            .map_err(|e| anyhow::anyhow!("Dynamic GPU VFX Pass WGSL parse error: {}", e.emit_to_string(&wgsl)))?;
+        let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| {
+            anyhow::anyhow!(
+                "Dynamic GPU VFX Pass WGSL parse error: {}",
+                e.emit_to_string(&wgsl)
+            )
+        })?;
         let info = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
             naga::valid::Capabilities::all(),

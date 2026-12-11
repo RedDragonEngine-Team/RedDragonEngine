@@ -70,17 +70,44 @@ fn parse_metric_number_after(lower: &str, keywords: &[&str]) -> Option<f32> {
 }
 
 fn parse_prompt_color(lower: &str) -> Option<([f32; 4], f32)> {
-    if lower.contains("blu") || lower.contains("blue") || lower.contains("azzurr") || lower.contains("ciano") || lower.contains("cyan") {
+    if lower.contains("blu")
+        || lower.contains("blue")
+        || lower.contains("azzurr")
+        || lower.contains("ciano")
+        || lower.contains("cyan")
+    {
         Some(([0.22, 0.72, 1.0, 0.95], 8800.0))
-    } else if lower.contains("dorat") || lower.contains("oro") || lower.contains("gold") || lower.contains("giall") || lower.contains("yellow") {
+    } else if lower.contains("dorat")
+        || lower.contains("oro")
+        || lower.contains("gold")
+        || lower.contains("giall")
+        || lower.contains("yellow")
+    {
         Some(([1.0, 0.84, 0.22, 0.95], 4500.0))
-    } else if lower.contains("viola") || lower.contains("purple") || lower.contains("violet") || lower.contains("maledett") || lower.contains("cursed") {
+    } else if lower.contains("viola")
+        || lower.contains("purple")
+        || lower.contains("violet")
+        || lower.contains("maledett")
+        || lower.contains("cursed")
+    {
         Some(([0.68, 0.18, 1.0, 0.95], 6800.0))
-    } else if lower.contains("verd") || lower.contains("green") || lower.contains("smeraldo") || lower.contains("acid") {
+    } else if lower.contains("verd")
+        || lower.contains("green")
+        || lower.contains("smeraldo")
+        || lower.contains("acid")
+    {
         Some(([0.22, 1.0, 0.42, 0.95], 5400.0))
-    } else if lower.contains("ross") || lower.contains("red") || lower.contains("cremisi") || lower.contains("crimson") {
+    } else if lower.contains("ross")
+        || lower.contains("red")
+        || lower.contains("cremisi")
+        || lower.contains("crimson")
+    {
         Some(([1.0, 0.18, 0.14, 0.95], 2600.0))
-    } else if lower.contains("bianc") || lower.contains("white") || lower.contains("argento") || lower.contains("silver") {
+    } else if lower.contains("bianc")
+        || lower.contains("white")
+        || lower.contains("argento")
+        || lower.contains("silver")
+    {
         Some(([0.95, 0.97, 1.0, 0.95], 6500.0))
     } else if lower.contains("aranc") || lower.contains("orange") {
         Some(([1.0, 0.52, 0.12, 0.95], 2900.0))
@@ -95,36 +122,120 @@ pub fn generate_vfx_from_prompt(prompt: &str) -> GeneratedVfxBundle {
     let (_catalog, all_systems) = build_complete_vfx_preset_catalog();
 
     // 1. Select best base archetype from the 115+ production library
-    let (base_id, archetype, category) = if lower.contains("esplosion") || lower.contains("explosion") || lower.contains("onda d'urto") || lower.contains("shockwave") {
+    let (base_id, archetype, category) = if lower.contains("esplosion")
+        || lower.contains("explosion")
+        || lower.contains("onda d'urto")
+        || lower.contains("shockwave")
+    {
         if lower.contains("anime") || lower.contains("energi") {
-            ("NS_Anime_EnergyExplosion", "AnimeExplosion", VfxPresetCategory::AnimeEnergy)
+            (
+                "NS_Anime_EnergyExplosion",
+                "AnimeExplosion",
+                VfxPresetCategory::AnimeEnergy,
+            )
         } else {
-            ("NS_Hit_Explosion", "PhysicalExplosion", VfxPresetCategory::ImpactsDestruction)
+            (
+                "NS_Hit_Explosion",
+                "PhysicalExplosion",
+                VfxPresetCategory::ImpactsDestruction,
+            )
         }
-    } else if lower.contains("sfera") || lower.contains("sphere") || lower.contains("caricament") || lower.contains("charge") {
-        ("NS_Anime_EnergyCharge", "EnergyChargeSphere", VfxPresetCategory::AnimeEnergy)
-    } else if lower.contains("aura") || lower.contains("trasformazion") || lower.contains("ki") || lower.contains("chakra") {
-        ("NS_Anime_Aura", "CombatAura", VfxPresetCategory::AnimeEnergy)
-    } else if lower.contains("scia") || lower.contains("trail") || lower.contains("spada") || lower.contains("sword") || lower.contains("fendente") || lower.contains("slash") {
-        ("NS_Anime_SwordTrail", "WeaponSlashTrail", VfxPresetCategory::AnimeEnergy)
-    } else if lower.contains("raggio") || lower.contains("beam") || lower.contains("kame") || lower.contains("laser") {
-        ("NS_Anime_EnergyBeam", "ConcentratedEnergyBeam", VfxPresetCategory::AnimeEnergy)
-    } else if lower.contains("cerchio magico") || lower.contains("magic circle") || lower.contains("sigil") || lower.contains("runa") {
-        ("NS_Anime_MagicCircle", "SdfMagicCircle", VfxPresetCategory::AnimeEnergy)
-    } else if lower.contains("fulmin") || lower.contains("lightning") || lower.contains("elettric") || lower.contains("scaric") {
-        ("NS_Elec_LightningStrike", "HighVoltageLightning", VfxPresetCategory::Electricity)
-    } else if lower.contains("acqua") || lower.contains("water") || lower.contains("pioggia") || lower.contains("rain") || lower.contains("splash") {
-        ("NS_Water_Splash", "FluidSplash", VfxPresetCategory::WaterLiquids)
+    } else if lower.contains("sfera")
+        || lower.contains("sphere")
+        || lower.contains("caricament")
+        || lower.contains("charge")
+    {
+        (
+            "NS_Anime_EnergyCharge",
+            "EnergyChargeSphere",
+            VfxPresetCategory::AnimeEnergy,
+        )
+    } else if lower.contains("aura")
+        || lower.contains("trasformazion")
+        || lower.contains("ki")
+        || lower.contains("chakra")
+    {
+        (
+            "NS_Anime_Aura",
+            "CombatAura",
+            VfxPresetCategory::AnimeEnergy,
+        )
+    } else if lower.contains("scia")
+        || lower.contains("trail")
+        || lower.contains("spada")
+        || lower.contains("sword")
+        || lower.contains("fendente")
+        || lower.contains("slash")
+    {
+        (
+            "NS_Anime_SwordTrail",
+            "WeaponSlashTrail",
+            VfxPresetCategory::AnimeEnergy,
+        )
+    } else if lower.contains("raggio")
+        || lower.contains("beam")
+        || lower.contains("kame")
+        || lower.contains("laser")
+    {
+        (
+            "NS_Anime_EnergyBeam",
+            "ConcentratedEnergyBeam",
+            VfxPresetCategory::AnimeEnergy,
+        )
+    } else if lower.contains("cerchio magico")
+        || lower.contains("magic circle")
+        || lower.contains("sigil")
+        || lower.contains("runa")
+    {
+        (
+            "NS_Anime_MagicCircle",
+            "SdfMagicCircle",
+            VfxPresetCategory::AnimeEnergy,
+        )
+    } else if lower.contains("fulmin")
+        || lower.contains("lightning")
+        || lower.contains("elettric")
+        || lower.contains("scaric")
+    {
+        (
+            "NS_Elec_LightningStrike",
+            "HighVoltageLightning",
+            VfxPresetCategory::Electricity,
+        )
+    } else if lower.contains("acqua")
+        || lower.contains("water")
+        || lower.contains("pioggia")
+        || lower.contains("rain")
+        || lower.contains("splash")
+    {
+        (
+            "NS_Water_Splash",
+            "FluidSplash",
+            VfxPresetCategory::WaterLiquids,
+        )
     } else if lower.contains("fumo") && !lower.contains("fuoco") && !lower.contains("esplosion") {
-        ("NS_Smoke_Dense", "VolumetricSmoke", VfxPresetCategory::SmokeAtmosphere)
+        (
+            "NS_Smoke_Dense",
+            "VolumetricSmoke",
+            VfxPresetCategory::SmokeAtmosphere,
+        )
     } else {
-        ("NS_Fire_Campfire", "RealisticCombustionFire", VfxPresetCategory::FireCombustion)
+        (
+            "NS_Fire_Campfire",
+            "RealisticCombustionFire",
+            VfxPresetCategory::FireCombustion,
+        )
     };
 
     let mut sys = all_systems
         .into_iter()
         .find(|s| s.name == base_id)
-        .unwrap_or_else(|| NiagaraSystemAsset::default_library().into_iter().next().unwrap());
+        .unwrap_or_else(|| {
+            NiagaraSystemAsset::default_library()
+                .into_iter()
+                .next()
+                .unwrap()
+        });
 
     let slug: String = lower
         .chars()
@@ -135,14 +246,27 @@ pub fn generate_vfx_from_prompt(prompt: &str) -> GeneratedVfxBundle {
         .take(4)
         .collect::<Vec<_>>()
         .join("_");
-    sys.name = format!("NS_AI_{}", if slug.is_empty() { "CustomEffect" } else { &slug });
+    sys.name = format!(
+        "NS_AI_{}",
+        if slug.is_empty() {
+            "CustomEffect"
+        } else {
+            &slug
+        }
+    );
 
     // 2. Semantic modifiers from prompt (height/radius/duration/color/sparks/smoke/wind/lightning/debris)
     let mut controls = SimpleModeControls::default();
-    if let Some(meters) = parse_metric_number_after(&lower, &["metr", "meter", "alto", "tall", "height", "raggio", "radius"]) {
+    if let Some(meters) = parse_metric_number_after(
+        &lower,
+        &[
+            "metr", "meter", "alto", "tall", "height", "raggio", "radius",
+        ],
+    ) {
         controls.size = (meters / 1.5).clamp(0.25, 6.0);
     }
-    if let Some(secs) = parse_metric_number_after(&lower, &["second", "sec", "durata", "duration"]) {
+    if let Some(secs) = parse_metric_number_after(&lower, &["second", "sec", "durata", "duration"])
+    {
         controls.duration_s = secs.clamp(0.15, 30.0);
         sys.looping = lower.contains("continu") || lower.contains("loop");
     }
@@ -293,7 +417,11 @@ pub fn generate_vfx_from_prompt(prompt: &str) -> GeneratedVfxBundle {
                 "ThermalBuoyancy",
                 VfxNodeKind::ThermalBuoyancy {
                     ambient_kelvin: 295.0,
-                    buoyancy_coeff: if category == VfxPresetCategory::FireCombustion { 2.4 } else { 0.4 },
+                    buoyancy_coeff: if category == VfxPresetCategory::FireCombustion {
+                        2.4
+                    } else {
+                        0.4
+                    },
                     cooling_rate: 320.0,
                 },
                 VfxPortType::Vec3,
@@ -327,14 +455,39 @@ pub fn generate_vfx_from_prompt(prompt: &str) -> GeneratedVfxBundle {
                 },
                 VfxPortType::Vec3,
             ),
-            VfxNode::new(7, "SimulationOutput", VfxNodeKind::OutputUpdate, VfxPortType::Vec3),
+            VfxNode::new(
+                7,
+                "SimulationOutput",
+                VfxNodeKind::OutputUpdate,
+                VfxPortType::Vec3,
+            ),
         ],
         edges: vec![
-            VfxEdge { from_node: 2, to_node: 3, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 3, to_node: 4, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 4, to_node: 5, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 5, to_node: 6, port_type: VfxPortType::Vec3 },
-            VfxEdge { from_node: 6, to_node: 7, port_type: VfxPortType::Vec3 },
+            VfxEdge {
+                from_node: 2,
+                to_node: 3,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 3,
+                to_node: 4,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 4,
+                to_node: 5,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 5,
+                to_node: 6,
+                port_type: VfxPortType::Vec3,
+            },
+            VfxEdge {
+                from_node: 6,
+                to_node: 7,
+                port_type: VfxPortType::Vec3,
+            },
         ],
     };
 

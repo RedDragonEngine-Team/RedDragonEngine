@@ -57,7 +57,10 @@ impl Default for StaticMeshAssetSettings {
             ccd_enabled: false,
             nanite_enabled: true,
             keep_triangle_percent: 100.0,
-            sockets: vec![StaticMeshSocket { name: "Socket_Root".into(), relative_location: [0.0, 0.5, 0.0] }],
+            sockets: vec![StaticMeshSocket {
+                name: "Socket_Root".into(),
+                relative_location: [0.0, 0.5, 0.0],
+            }],
         }
     }
 }
@@ -120,10 +123,18 @@ impl EditorApp {
             if ui.button("➕ Spawn in Level").clicked() {
                 spawn_in_level = true;
             }
-            if ui.button("⚡ QEM LODs").on_hover_text("Run meshopt topology optimization + QEM Auto-LODs").clicked() {
+            if ui
+                .button("⚡ QEM LODs")
+                .on_hover_text("Run meshopt topology optimization + QEM Auto-LODs")
+                .clicked()
+            {
                 run_qem_lods = true;
             }
-            if ui.button("📦 Cook .emesh").on_hover_text("Compile to LZ4+Blake3 binary DDC (.emesh)").clicked() {
+            if ui
+                .button("📦 Cook .emesh")
+                .on_hover_text("Compile to LZ4+Blake3 binary DDC (.emesh)")
+                .clicked()
+            {
                 cook_emesh = true;
             }
             ui.menu_button("🏗 Recipes", |ui| {
@@ -160,10 +171,16 @@ impl EditorApp {
                     ui.close_menu();
                 }
                 ui.separator();
-                ui.checkbox(&mut self.sm_editor.show_simple_collision, "Show Simple Collision");
+                ui.checkbox(
+                    &mut self.sm_editor.show_simple_collision,
+                    "Show Simple Collision",
+                );
                 ui.checkbox(&mut self.sm_editor.show_sockets, "Show Sockets");
             });
-            ui.checkbox(&mut self.sm_editor.show_simple_collision, "Simple Collision");
+            ui.checkbox(
+                &mut self.sm_editor.show_simple_collision,
+                "Simple Collision",
+            );
             ui.checkbox(&mut self.sm_editor.show_wireframe, "Wireframe");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.small("Perspective · Lit · LOD Auto");
@@ -173,7 +190,14 @@ impl EditorApp {
 
         // Read mesh stats & vertices once from authoritative AssetRegistry (zero-copy Arc!)
         let mesh_opt = self.ctx.get_mesh_shared(mesh_name);
-        let mat_names: Vec<String> = self.ctx.materials.read().list().into_iter().map(|m| m.name.clone()).collect();
+        let mat_names: Vec<String> = self
+            .ctx
+            .materials
+            .read()
+            .list()
+            .into_iter()
+            .map(|m| m.name.clone())
+            .collect();
 
         // 2. MAIN SPLIT: Left 3D Preview Viewport (~70%) + Right Details/Socket Manager (~30%)
         let avail = ui.available_size();
@@ -207,47 +231,72 @@ impl EditorApp {
                         ui.set_min_height((h - 16.0).max(260.0));
 
                         ui.horizontal(|ui| {
-                            if ui.selectable_label(self.sm_editor.right_tab == SmRightTab::Details, "🔍 Details").clicked() {
+                            if ui
+                                .selectable_label(
+                                    self.sm_editor.right_tab == SmRightTab::Details,
+                                    "🔍 Details",
+                                )
+                                .clicked()
+                            {
                                 self.sm_editor.right_tab = SmRightTab::Details;
                             }
-                            if ui.selectable_label(self.sm_editor.right_tab == SmRightTab::SocketManager, "📌 Socket Manager").clicked() {
+                            if ui
+                                .selectable_label(
+                                    self.sm_editor.right_tab == SmRightTab::SocketManager,
+                                    "📌 Socket Manager",
+                                )
+                                .clicked()
+                            {
                                 self.sm_editor.right_tab = SmRightTab::SocketManager;
                             }
                         });
                         ui.separator();
 
-                        egui::ScrollArea::vertical().id_salt("sm_details_scroll").show(ui, |ui| {
-                            if let Some(m) = mesh_opt.as_deref() {
-                                let vrep = engine_world::parametric::validate_mesh(m);
-                                let qrep = engine_assets::mesh_opt::evaluate_quantization_quality(m);
-                                ui.horizontal_wrapped(|ui| {
-                                    let status = if vrep.has_hard_errors() {
-                                        egui::RichText::new("⚠ Topology Errors").color(Color32::from_rgb(245, 110, 90))
-                                    } else {
-                                        egui::RichText::new("✓ Clean Topology").color(Color32::from_rgb(95, 225, 130))
-                                    };
-                                    ui.label(status);
-                                    ui.small(format!(
+                        egui::ScrollArea::vertical()
+                            .id_salt("sm_details_scroll")
+                            .show(ui, |ui| {
+                                if let Some(m) = mesh_opt.as_deref() {
+                                    let vrep = engine_world::parametric::validate_mesh(m);
+                                    let qrep =
+                                        engine_assets::mesh_opt::evaluate_quantization_quality(m);
+                                    ui.horizontal_wrapped(|ui| {
+                                        let status = if vrep.has_hard_errors() {
+                                            egui::RichText::new("⚠ Topology Errors")
+                                                .color(Color32::from_rgb(245, 110, 90))
+                                        } else {
+                                            egui::RichText::new("✓ Clean Topology")
+                                                .color(Color32::from_rgb(95, 225, 130))
+                                        };
+                                        ui.label(status);
+                                        ui.small(format!(
                                         "| LODs: {} | IB: {} | CompactVB: {:.1} KB (err {:.3}°)",
                                         m.lod_meshes.len(),
                                         if qrep.uses_u16_indices { "u16 (-50%)" } else { "u32" },
                                         qrep.compact_vb_bytes as f32 / 1024.0,
                                         qrep.max_normal_error_deg
                                     ));
-                                });
-                                ui.separator();
-                            }
-                            match self.sm_editor.right_tab {
-                                SmRightTab::Details => draw_sm_details(ui, &mut cfg, &mat_names),
-                                SmRightTab::SocketManager => draw_sm_sockets(ui, &mut cfg, &mut self.sm_editor.new_socket_name),
-                            }
-                        });
+                                    });
+                                    ui.separator();
+                                }
+                                match self.sm_editor.right_tab {
+                                    SmRightTab::Details => {
+                                        draw_sm_details(ui, &mut cfg, &mat_names)
+                                    }
+                                    SmRightTab::SocketManager => draw_sm_sockets(
+                                        ui,
+                                        &mut cfg,
+                                        &mut self.sm_editor.new_socket_name,
+                                    ),
+                                }
+                            });
                     });
                 });
         });
 
         // Persist updated mesh settings back into EditorApp & sync any world actors using this mesh!
-        self.sm_editor.asset_settings.insert(mesh_name.to_string(), cfg.clone());
+        self.sm_editor
+            .asset_settings
+            .insert(mesh_name.to_string(), cfg.clone());
         if save_proj {
             self.apply_static_mesh_settings_to_world(mesh_name, &cfg);
             self.save_current_project();
@@ -257,9 +306,16 @@ impl EditorApp {
             self.ctx.with_mesh_mut(mesh_name, |m| {
                 let lod0 = m.triangle_count();
                 engine_assets::mesh_opt::optimize_mesh_topology(m);
-                engine_assets::mesh_opt::generate_qem_lods(m, &[(15.0, 0.50), (35.0, 0.22), (70.0, 0.10)]);
-                let counts: Vec<usize> = m.lod_meshes.iter().map(|(_, idx)| idx.len() / 3).collect();
-                report = Some(format!("⚡ QEM LODs '{}': LOD0={}t -> {:?}t", mesh_name, lod0, counts));
+                engine_assets::mesh_opt::generate_qem_lods(
+                    m,
+                    &[(15.0, 0.50), (35.0, 0.22), (70.0, 0.10)],
+                );
+                let counts: Vec<usize> =
+                    m.lod_meshes.iter().map(|(_, idx)| idx.len() / 3).collect();
+                report = Some(format!(
+                    "⚡ QEM LODs '{}': LOD0={}t -> {:?}t",
+                    mesh_name, lod0, counts
+                ));
             });
             if let Some(msg) = report {
                 if let Some(r) = self.renderer.as_mut() {
@@ -292,9 +348,14 @@ impl EditorApp {
                 "vehicle" => engine_core::recipe::ObjectRecipe::preset_modular_vehicle(),
                 _ => engine_core::recipe::ObjectRecipe::preset_modular_building(),
             };
-            if let Ok((mut mesh, rep)) = engine_world::recipe_builder::build_mesh_from_recipe(&recipe) {
+            if let Ok((mut mesh, rep)) =
+                engine_world::recipe_builder::build_mesh_from_recipe(&recipe)
+            {
                 engine_assets::mesh_opt::optimize_mesh_topology(&mut mesh);
-                engine_assets::mesh_opt::generate_qem_lods(&mut mesh, &[(18.0, 0.50), (45.0, 0.20)]);
+                engine_assets::mesh_opt::generate_qem_lods(
+                    &mut mesh,
+                    &[(18.0, 0.50), (45.0, 0.20)],
+                );
                 let mname = recipe.name.clone();
                 let sm_cfg = StaticMeshAssetSettings {
                     material_slot_0: recipe.default_material.clone(),
@@ -302,13 +363,19 @@ impl EditorApp {
                         .sockets
                         .sockets
                         .iter()
-                        .map(|s| StaticMeshSocket { name: s.name.clone(), relative_location: s.local_position })
+                        .map(|s| StaticMeshSocket {
+                            name: s.name.clone(),
+                            relative_location: s.local_position,
+                        })
                         .collect(),
                     ..Default::default()
                 };
                 self.sm_editor.asset_settings.insert(mname.clone(), sm_cfg);
-                self.ctx.register_mesh_authoritative(mname.clone(), mesh, false);
-                self.open_editor_tab(crate::app::editor_tabs::EditorTab::StaticMeshEditor(mname.clone()));
+                self.ctx
+                    .register_mesh_authoritative(mname.clone(), mesh, false);
+                self.open_editor_tab(crate::app::editor_tabs::EditorTab::StaticMeshEditor(
+                    mname.clone(),
+                ));
                 self.show_toast(format!(
                     "🏗 Built Recipe '{}' ({} tris, {} sockets, clean={})",
                     mname,
@@ -319,7 +386,13 @@ impl EditorApp {
             }
         }
         if spawn_in_level {
-            self.spawn_actor(mesh_name, mesh_name, &cfg.material_slot_0, Vec3::new(0.0, 1.5, 2.0), "StaticMeshActor");
+            self.spawn_actor(
+                mesh_name,
+                mesh_name,
+                &cfg.material_slot_0,
+                Vec3::new(0.0, 1.5, 2.0),
+                "StaticMeshActor",
+            );
             self.open_editor_tab(crate::app::editor_tabs::EditorTab::Level);
         }
     }
@@ -329,9 +402,18 @@ impl EditorApp {
         for ent in w.entities.values_mut() {
             if ent.mesh.as_deref() == Some(mesh_name) {
                 ent.material = Some(cfg.material_slot_0.clone());
-                ent.components.insert("collision_preset".into(), serde_json::json!(format!("{:?}", cfg.collision_preset)));
-                ent.components.insert("collision_complexity".into(), serde_json::json!(format!("{:?}", cfg.complexity)));
-                ent.components.insert("convex_hull_count".into(), serde_json::json!(cfg.auto_convex.hull_count));
+                ent.components.insert(
+                    "collision_preset".into(),
+                    serde_json::json!(format!("{:?}", cfg.collision_preset)),
+                );
+                ent.components.insert(
+                    "collision_complexity".into(),
+                    serde_json::json!(format!("{:?}", cfg.complexity)),
+                );
+                ent.components.insert(
+                    "convex_hull_count".into(),
+                    serde_json::json!(cfg.auto_convex.hull_count),
+                );
             }
         }
     }
@@ -383,13 +465,26 @@ fn draw_sm_details(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, mat_nam
             }
         });
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("+ Box").clicked() { cfg.colliders.push(SimpleColliderShape::Box); }
-        if ui.small_button("+ Sphere").clicked() { cfg.colliders.push(SimpleColliderShape::Sphere); }
-        if ui.small_button("+ Capsule").clicked() { cfg.colliders.push(SimpleColliderShape::Capsule); }
-        if ui.small_button("+ AutoConvex").clicked() { cfg.colliders.push(SimpleColliderShape::ConvexHull); }
-        if ui.small_button("✕ Clear").clicked() { cfg.colliders.clear(); }
+        if ui.small_button("+ Box").clicked() {
+            cfg.colliders.push(SimpleColliderShape::Box);
+        }
+        if ui.small_button("+ Sphere").clicked() {
+            cfg.colliders.push(SimpleColliderShape::Sphere);
+        }
+        if ui.small_button("+ Capsule").clicked() {
+            cfg.colliders.push(SimpleColliderShape::Capsule);
+        }
+        if ui.small_button("+ AutoConvex").clicked() {
+            cfg.colliders.push(SimpleColliderShape::ConvexHull);
+        }
+        if ui.small_button("✕ Clear").clicked() {
+            cfg.colliders.clear();
+        }
     });
-    ui.small(format!("Simple Collision Primitives: {}", cfg.colliders.len()));
+    ui.small(format!(
+        "Simple Collision Primitives: {}",
+        cfg.colliders.len()
+    ));
     ui.add(egui::Slider::new(&mut cfg.auto_convex.hull_count, 1..=24).text("Hull Count"));
     ui.add(egui::Slider::new(&mut cfg.auto_convex.max_hull_verts, 6..=32).text("Max Hull Verts"));
     ui.checkbox(&mut cfg.can_step_up, "Can Character Step Up On");
@@ -399,7 +494,11 @@ fn draw_sm_details(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, mat_nam
     ui.add_space(10.0);
     ui.strong("💎 Nanite Settings");
     ui.checkbox(&mut cfg.nanite_enabled, "Enable Nanite Support");
-    ui.add(egui::Slider::new(&mut cfg.keep_triangle_percent, 10.0..=100.0).suffix("%").text("Keep Triangles"));
+    ui.add(
+        egui::Slider::new(&mut cfg.keep_triangle_percent, 10.0..=100.0)
+            .suffix("%")
+            .text("Keep Triangles"),
+    );
 }
 
 fn draw_sm_sockets(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, new_name: &mut String) {
@@ -425,9 +524,21 @@ fn draw_sm_sockets(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, new_nam
             });
         });
         ui.horizontal(|ui| {
-            ui.add(egui::DragValue::new(&mut sock.relative_location[0]).speed(0.05).prefix("X:"));
-            ui.add(egui::DragValue::new(&mut sock.relative_location[1]).speed(0.05).prefix("Y:"));
-            ui.add(egui::DragValue::new(&mut sock.relative_location[2]).speed(0.05).prefix("Z:"));
+            ui.add(
+                egui::DragValue::new(&mut sock.relative_location[0])
+                    .speed(0.05)
+                    .prefix("X:"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut sock.relative_location[1])
+                    .speed(0.05)
+                    .prefix("Y:"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut sock.relative_location[2])
+                    .speed(0.05)
+                    .prefix("Z:"),
+            );
         });
         ui.separator();
     }
@@ -445,7 +556,8 @@ fn draw_mesh_preview_viewport(
     width: f32,
     height: f32,
 ) {
-    let (rect, resp) = ui.allocate_exact_size(EguiVec2::new(width, height), Sense::click_and_drag());
+    let (rect, resp) =
+        ui.allocate_exact_size(EguiVec2::new(width, height), Sense::click_and_drag());
     if resp.dragged() {
         let d = resp.drag_delta();
         st.yaw += d.x * 0.012;
@@ -461,7 +573,11 @@ fn draw_mesh_preview_viewport(
     let p = ui.painter_at(rect);
     p.rect_filled(rect, Rounding::same(3.0), Color32::from_rgb(28, 31, 36));
     let horizon = rect.top() + rect.height() * 0.56;
-    p.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), horizon), rect.max), Rounding::ZERO, Color32::from_rgb(44, 47, 52));
+    p.rect_filled(
+        Rect::from_min_max(Pos2::new(rect.left(), horizon), rect.max),
+        Rounding::ZERO,
+        Color32::from_rgb(44, 47, 52),
+    );
 
     // Compute mesh bounds & projection helper
     let (bmin, bmax, verts, tris) = if let Some(m) = mesh {
@@ -488,7 +604,10 @@ fn draw_mesh_preview_viewport(
     let project = |pt: Vec3| -> Pos2 {
         let v = rot.transform_point3(pt - center);
         let persp = 1.0 / (1.0 - v.z * 0.08 / max_dim).clamp(0.45, 2.5);
-        Pos2::new(rect.center().x + v.x * scale_px * persp, rect.center().y - v.y * scale_px * persp)
+        Pos2::new(
+            rect.center().x + v.x * scale_px * persp,
+            rect.center().y - v.y * scale_px * persp,
+        )
     };
 
     // Turntable floor grid
@@ -497,8 +616,20 @@ fn draw_mesh_preview_viewport(
     for i in -5..=5 {
         let off = (i as f32 / 5.0) * grid_r;
         let col = Color32::from_rgba_unmultiplied(120, 126, 138, 65);
-        p.line_segment([project(Vec3::new(center.x - grid_r, floor_y, center.z + off)), project(Vec3::new(center.x + grid_r, floor_y, center.z + off))], Stroke::new(1.0_f32, col));
-        p.line_segment([project(Vec3::new(center.x + off, floor_y, center.z - grid_r)), project(Vec3::new(center.x + off, floor_y, center.z + grid_r))], Stroke::new(1.0_f32, col));
+        p.line_segment(
+            [
+                project(Vec3::new(center.x - grid_r, floor_y, center.z + off)),
+                project(Vec3::new(center.x + grid_r, floor_y, center.z + off)),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
+        p.line_segment(
+            [
+                project(Vec3::new(center.x + off, floor_y, center.z - grid_r)),
+                project(Vec3::new(center.x + off, floor_y, center.z + grid_r)),
+            ],
+            Stroke::new(1.0_f32, col),
+        );
     }
 
     // Draw actual 3D mesh edges (subsampled cleanly for high-poly meshes so preview stays 120 FPS!)
@@ -532,14 +663,34 @@ fn draw_mesh_preview_viewport(
             match shape {
                 SimpleColliderShape::Box | SimpleColliderShape::ConvexHull => {
                     let c = [
-                        Vec3::new(bmin.x, bmin.y, bmin.z), Vec3::new(bmax.x, bmin.y, bmin.z),
-                        Vec3::new(bmax.x, bmax.y, bmin.z), Vec3::new(bmin.x, bmax.y, bmin.z),
-                        Vec3::new(bmin.x, bmin.y, bmax.z), Vec3::new(bmax.x, bmin.y, bmax.z),
-                        Vec3::new(bmax.x, bmax.y, bmax.z), Vec3::new(bmin.x, bmax.y, bmax.z),
+                        Vec3::new(bmin.x, bmin.y, bmin.z),
+                        Vec3::new(bmax.x, bmin.y, bmin.z),
+                        Vec3::new(bmax.x, bmax.y, bmin.z),
+                        Vec3::new(bmin.x, bmax.y, bmin.z),
+                        Vec3::new(bmin.x, bmin.y, bmax.z),
+                        Vec3::new(bmax.x, bmin.y, bmax.z),
+                        Vec3::new(bmax.x, bmax.y, bmax.z),
+                        Vec3::new(bmin.x, bmax.y, bmax.z),
                     ];
-                    let edges = [(0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4),(0,4),(1,5),(2,6),(3,7)];
+                    let edges = [
+                        (0, 1),
+                        (1, 2),
+                        (2, 3),
+                        (3, 0),
+                        (4, 5),
+                        (5, 6),
+                        (6, 7),
+                        (7, 4),
+                        (0, 4),
+                        (1, 5),
+                        (2, 6),
+                        (3, 7),
+                    ];
                     for (a, b) in edges {
-                        p.line_segment([project(c[a]), project(c[b])], Stroke::new(1.5_f32, col_green));
+                        p.line_segment(
+                            [project(c[a]), project(c[b])],
+                            Stroke::new(1.5_f32, col_green),
+                        );
                     }
                 }
                 SimpleColliderShape::Sphere | SimpleColliderShape::Capsule => {
@@ -555,13 +706,26 @@ fn draw_mesh_preview_viewport(
         for sock in &cfg.sockets {
             let sp = project(center + Vec3::from_array(sock.relative_location));
             p.circle_filled(sp, 4.5, Color32::from_rgb(255, 210, 60));
-            p.text(sp + EguiVec2::new(7.0, 0.0), Align2::LEFT_CENTER, &sock.name, FontId::proportional(10.5), Color32::from_rgb(255, 225, 110));
+            p.text(
+                sp + EguiVec2::new(7.0, 0.0),
+                Align2::LEFT_CENTER,
+                &sock.name,
+                FontId::proportional(10.5),
+                Color32::from_rgb(255, 225, 110),
+            );
         }
     }
 
     // Top-Left Authentic UE5 Static Mesh Stats HUD!
-    let hud_r = Rect::from_min_size(rect.min + EguiVec2::new(10.0, 10.0), EguiVec2::new(245.0, 134.0));
-    p.rect_filled(hud_r, Rounding::same(4.0), Color32::from_rgba_unmultiplied(12, 14, 18, 195));
+    let hud_r = Rect::from_min_size(
+        rect.min + EguiVec2::new(10.0, 10.0),
+        EguiVec2::new(245.0, 134.0),
+    );
+    p.rect_filled(
+        hud_r,
+        Rounding::same(4.0),
+        Color32::from_rgba_unmultiplied(12, 14, 18, 195),
+    );
     let stats = format!(
         "Static Mesh: {}\nNanite: {}\nTriangles: {}  |  Vertices: {}\nApprox Size: {:.2} x {:.2} x {:.2} m\nUV Channels: 1\nNum Collision Primitives: {}\nComplexity: {:?}\nPhysMat: {:?}",
         mesh_name,
@@ -573,12 +737,31 @@ fn draw_mesh_preview_viewport(
         cfg.complexity,
         cfg.physical_surface
     );
-    p.text(hud_r.min + EguiVec2::new(8.0, 8.0), Align2::LEFT_TOP, stats, FontId::proportional(11.0), Color32::from_gray(230));
+    p.text(
+        hud_r.min + EguiVec2::new(8.0, 8.0),
+        Align2::LEFT_TOP,
+        stats,
+        FontId::proportional(11.0),
+        Color32::from_gray(230),
+    );
 
     // Bottom-Left XYZ Gizmo
     let g = Pos2::new(rect.left() + 22.0, rect.bottom() - 20.0);
-    p.line_segment([g, g + EguiVec2::new(18.0, 0.0)], Stroke::new(1.5_f32, Color32::from_rgb(225, 65, 65)));
-    p.line_segment([g, g + EguiVec2::new(0.0, -18.0)], Stroke::new(1.5_f32, Color32::from_rgb(75, 150, 245)));
-    p.line_segment([g, g + EguiVec2::new(-11.0, -9.0)], Stroke::new(1.5_f32, Color32::from_rgb(80, 210, 95)));
-    p.rect_stroke(rect, Rounding::same(3.0), Stroke::new(1.0_f32, theme::UE5_BORDER));
+    p.line_segment(
+        [g, g + EguiVec2::new(18.0, 0.0)],
+        Stroke::new(1.5_f32, Color32::from_rgb(225, 65, 65)),
+    );
+    p.line_segment(
+        [g, g + EguiVec2::new(0.0, -18.0)],
+        Stroke::new(1.5_f32, Color32::from_rgb(75, 150, 245)),
+    );
+    p.line_segment(
+        [g, g + EguiVec2::new(-11.0, -9.0)],
+        Stroke::new(1.5_f32, Color32::from_rgb(80, 210, 95)),
+    );
+    p.rect_stroke(
+        rect,
+        Rounding::same(3.0),
+        Stroke::new(1.0_f32, theme::UE5_BORDER),
+    );
 }

@@ -71,7 +71,8 @@ pub fn draw_pick_parent_class_modal(
     ctx: &EngineContext,
     blueprints: &parking_lot::RwLock<BlueprintLibrary>,
 ) -> Option<CreatedClassResult> {
-    let (t, frame) = crate::ue5_panels::animate_window_open(ui_ctx, "pick_parent_class", state.open);
+    let (t, frame) =
+        crate::ue5_panels::animate_window_open(ui_ctx, "pick_parent_class", state.open);
     if !state.open {
         return None;
     }
@@ -108,8 +109,9 @@ pub fn draw_pick_parent_class_modal(
                 ui.small("Search:");
                 let resp = ui.add_sized(
                     [ui.available_width() - 70.0, 22.0],
-                    egui::TextEdit::singleline(&mut state.search_query)
-                        .hint_text("Search all classes (Actor, Character, Pawn, Controller, Custom...)"),
+                    egui::TextEdit::singleline(&mut state.search_query).hint_text(
+                        "Search all classes (Actor, Character, Pawn, Controller, Custom...)",
+                    ),
                 );
                 if resp.changed() && !state.search_query.is_empty() {
                     state.show_all_classes = true;
@@ -152,7 +154,8 @@ pub fn draw_pick_parent_class_modal(
                                     if clicked {
                                         let count = ctx.classes.read().classes.len();
                                         state.selected_parent = cdef.name.clone();
-                                        state.new_class_name = format!("BP_{}_{}", cdef.name, count + 1);
+                                        state.new_class_name =
+                                            format!("BP_{}_{}", cdef.name, count + 1);
                                         state.new_class_desc =
                                             format!("Custom subclass of {}", cdef.name);
                                         state.spawn_in_level = cdef.placeable;
@@ -226,10 +229,16 @@ pub fn draw_pick_parent_class_modal(
             // Inheritance preview bar
             let chain = ctx.classes.read().inheritance_chain(&state.selected_parent);
             let chain_str = chain.join(" -> ");
-            let comps = ctx.classes.read().resolved_components(&state.selected_parent);
+            let comps = ctx
+                .classes
+                .read()
+                .resolved_components(&state.selected_parent);
             ui.horizontal(|ui| {
                 ui.small("Parent:");
-                ui.colored_label(theme::UE5_ACCENT, egui::RichText::new(&state.selected_parent).strong());
+                ui.colored_label(
+                    theme::UE5_ACCENT,
+                    egui::RichText::new(&state.selected_parent).strong(),
+                );
                 ui.small(format!("({})", chain_str));
             });
             if !comps.is_empty() {
@@ -268,12 +277,21 @@ pub fn draw_pick_parent_class_modal(
             if state.confirm_cancel {
                 ui.colored_label(
                     Color32::from_rgb(245, 196, 112),
-                    format!("⚠ Vuoi annullare la creazione della Blueprint Class '{}'?", state.new_class_name),
+                    format!(
+                        "⚠ Vuoi annullare la creazione della Blueprint Class '{}'?",
+                        state.new_class_name
+                    ),
                 );
                 ui.small("Nessuna classe o Blueprint verrà creato.");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new("✓ Sì, annulla creazione")
+                                .fill(Color32::from_rgb(178, 52, 52)),
+                        )
+                        .clicked()
+                    {
                         state.confirm_cancel = false;
                         should_close = true;
                     }
@@ -284,7 +302,8 @@ pub fn draw_pick_parent_class_modal(
             } else {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let create_btn = egui::Button::new("  Create Class  ").fill(theme::UE5_ADD_GREEN);
+                        let create_btn =
+                            egui::Button::new("  Create Class  ").fill(theme::UE5_ADD_GREEN);
                         if ui.add(create_btn).clicked() {
                             create_now = true;
                         }
@@ -304,10 +323,13 @@ pub fn draw_pick_parent_class_modal(
         let cname = state.new_class_name.trim().to_string();
         let parent = state.selected_parent.clone();
         let desc = state.new_class_desc.clone();
-        let res = ctx
-            .classes
-            .write()
-            .create_subclass(&cname, &parent, &desc, "Blueprints", state.attach_blueprint);
+        let res = ctx.classes.write().create_subclass(
+            &cname,
+            &parent,
+            &desc,
+            "Blueprints",
+            state.attach_blueprint,
+        );
 
         match res {
             Ok(cdef) => {
@@ -325,7 +347,11 @@ pub fn draw_pick_parent_class_modal(
                     let count = ctx.world.read().entities.len();
                     let pos = Vec3::new((count as f32 % 4.0) * 1.6 - 2.0, 1.5, 2.0);
                     let inst_name = format!("{}_Inst", cname);
-                    if let Ok(ent) = ctx.classes.read().instantiate_entity(&cname, inst_name, pos) {
+                    if let Ok(ent) = ctx
+                        .classes
+                        .read()
+                        .instantiate_entity(&cname, inst_name, pos)
+                    {
                         ctx.undo.write().push_snapshot(&ctx.world.read());
                         let id = ctx.world.write().spawn(ent);
                         Some(id)
@@ -460,7 +486,12 @@ fn draw_class_tree_recursive(
                 ui.add_space(16.0);
                 let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 let accent = crate::ue5_panels::blueprint_class_accent(&child.name);
-                crate::ue5_panels::paint_blueprint_class_icon(ui.painter(), ir, &child.name, accent);
+                crate::ue5_panels::paint_blueprint_class_icon(
+                    ui.painter(),
+                    ir,
+                    &child.name,
+                    accent,
+                );
                 let resp = ui.selectable_label(is_selected, &child.name);
                 if resp.clicked() {
                     *selected_parent = child.name.clone();
@@ -481,7 +512,12 @@ fn draw_class_tree_recursive(
             .show_header(ui, |ui| {
                 let (ir, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
                 let accent = crate::ue5_panels::blueprint_class_accent(&child.name);
-                crate::ue5_panels::paint_blueprint_class_icon(ui.painter(), ir, &child.name, accent);
+                crate::ue5_panels::paint_blueprint_class_icon(
+                    ui.painter(),
+                    ir,
+                    &child.name,
+                    accent,
+                );
                 let resp = ui.selectable_label(is_selected, &child.name);
                 if resp.clicked() {
                     *selected_parent = child.name.clone();

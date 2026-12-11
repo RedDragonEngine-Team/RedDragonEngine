@@ -27,7 +27,8 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
     let veh_pid = PersistentId::from_seed_key("District_A", "PlayerVehicle");
     let mut veh = Entity::new("PlayerVehicle").with_persistent_id(veh_pid);
     veh.transform = Transform::from_xyz(5.0, 0.0, 5.0);
-    veh.components.insert("vehicle_damage".into(), json!({ "front_bumper": 1.0 }));
+    veh.components
+        .insert("vehicle_damage".into(), json!({ "front_bumper": 1.0 }));
     sub_world.spawn(veh);
 
     let item_pid = PersistentId::from_seed_key("District_A", "QuestPickup");
@@ -46,15 +47,28 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
         unload_radius_m: 120.0,
         ..Default::default()
     });
-    let count = streaming.load_sublevel(0, &content_dir, &mut world, true).map_err(|e| anyhow::anyhow!(e))?;
+    let count = streaming
+        .load_sublevel(0, &content_dir, &mut world, true)
+        .map_err(|e| anyhow::anyhow!(e))?;
     ensure!(count == 2);
 
     // Move & damage vehicle; collect item (despawn + tombstone)
-    if let Some(v_ent) = world.entities.values_mut().find(|e| e.persistent_id == Some(veh_pid)) {
+    if let Some(v_ent) = world
+        .entities
+        .values_mut()
+        .find(|e| e.persistent_id == Some(veh_pid))
+    {
         v_ent.transform.position = Vec3::new(42.0, 0.0, -18.0);
-        v_ent.components.insert("vehicle_damage".into(), json!({ "front_bumper": 0.35 }));
+        v_ent
+            .components
+            .insert("vehicle_damage".into(), json!({ "front_bumper": 0.35 }));
     }
-    if let Some(i_id) = world.entities.values().find(|e| e.persistent_id == Some(item_pid)).map(|e| e.id) {
+    if let Some(i_id) = world
+        .entities
+        .values()
+        .find(|e| e.persistent_id == Some(item_pid))
+        .map(|e| e.id)
+    {
         world.despawn(i_id);
         streaming.tombstones.insert(item_pid);
     }
@@ -62,11 +76,25 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
     // Unload region & reload region
     let unloaded = streaming.unload_sublevel(0, &mut world);
     ensure!(unloaded == 1);
-    let reloaded = streaming.load_sublevel(0, &content_dir, &mut world, true).map_err(|e| anyhow::anyhow!(e))?;
+    let reloaded = streaming
+        .load_sublevel(0, &content_dir, &mut world, true)
+        .map_err(|e| anyhow::anyhow!(e))?;
     ensure!(reloaded == 1, "Tombstoned item must not respawn on reload!");
-    let v_after = world.find_by_persistent_id(veh_pid).expect("Vehicle must exist after region reload");
-    ensure!((v_after.transform.position.x - 42.0).abs() < 1e-4, "Vehicle parked position lost across region reload!");
-    ensure!(v_after.components.get("vehicle_damage").and_then(|v| v.get("front_bumper")).and_then(|v| v.as_f64()) == Some(0.35));
+    let v_after = world
+        .find_by_persistent_id(veh_pid)
+        .expect("Vehicle must exist after region reload");
+    ensure!(
+        (v_after.transform.position.x - 42.0).abs() < 1e-4,
+        "Vehicle parked position lost across region reload!"
+    );
+    ensure!(
+        v_after
+            .components
+            .get("vehicle_damage")
+            .and_then(|v| v.get("front_bumper"))
+            .and_then(|v| v.as_f64())
+            == Some(0.35)
+    );
 
     // 3. Atomic Save, Checksummed Corruption Detection & Backup Recovery + v1->v2 Migration
     let save_path = sandbox.join("slot_01.sav");
@@ -86,14 +114,20 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
     // Corrupt primary .sav and verify automatic .sav.bak recovery!
     std::fs::write(&save_path, b"CORRUPTED_TRUNCATED_SAVE_BYTES")?;
     let recovered = WorldSavePackage::load_verified_with_recovery(&save_path)?;
-    ensure!(recovered.recovered_from_backup && (recovered.package.playtime_seconds - 125.5).abs() < 0.01);
+    ensure!(
+        recovered.recovered_from_backup
+            && (recovered.package.playtime_seconds - 125.5).abs() < 0.01
+    );
 
     // Test v1 -> v2 schema migration
     let mut v1_pkg = WorldSavePackage::default();
     v1_pkg.schema_version = 1;
     v1_pkg.checksum_blake3 = String::new();
     let v1_path = sandbox.join("legacy_v1.sav");
-    std::fs::write(&v1_path, ron::ser::to_string_pretty(&v1_pkg, ron::ser::PrettyConfig::default())?)?;
+    std::fs::write(
+        &v1_path,
+        ron::ser::to_string_pretty(&v1_pkg, ron::ser::PrettyConfig::default())?,
+    )?;
     let mig = WorldSavePackage::load_verified_with_recovery(&v1_path)?;
     ensure!(mig.migrated_from_version == Some(1) && mig.package.schema_version == 2);
 
@@ -115,7 +149,11 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
         reputation: 15.0,
         inventory: vec!["GuitarPick".into()],
         current_activity: "Sleep".into(),
-        routine: vec![NpcRoutineSlot { start_hour: 9, activity: "OpenShop".into(), destination: [3.0, 0.0, 4.0] }],
+        routine: vec![NpcRoutineSlot {
+            start_hour: 9,
+            activity: "OpenShop".into(),
+            destination: [3.0, 0.0, 4.0],
+        }],
     };
     npc.update_offscreen_routine(11);
     ensure!(npc.current_activity == "OpenShop");
@@ -131,7 +169,10 @@ pub fn run_world_sim_validation(out_path: Option<&Path>) -> Result<Value> {
         completed: false,
     });
     ensure!(events.try_trigger("BridgeCollapse", 10.0));
-    ensure!(!events.try_trigger("BridgeCollapse", 50.0), "Non-repeatable event repeated!");
+    ensure!(
+        !events.try_trigger("BridgeCollapse", 50.0),
+        "Non-repeatable event repeated!"
+    );
 
     let _ = std::fs::remove_dir_all(&sandbox);
 

@@ -8,7 +8,8 @@ pub mod graph;
 
 pub use data::{
     AdditiveWeights, AnimLayerSet, AnimProfileAsset, BlendSample2D, BlendSpace2D, CharacterStance,
-    ChildAnimOverrides, LocomotionData, ThreadSafeAnimVars, UpdateRateOptimization, WarpingSettings,
+    ChildAnimOverrides, LocomotionData, ThreadSafeAnimVars, UpdateRateOptimization,
+    WarpingSettings,
 };
 pub use graph::{
     AnimMontage, AnimNotifyStateWindow, AnimSlot, AnimationBlueprint, ControlRigIK, LocomotionState,
@@ -63,12 +64,14 @@ mod tests {
         let hit_end = Arc::new(AtomicUsize::new(0));
         let hb = Arc::clone(&hit_begin);
         let he = Arc::clone(&hit_end);
-        ctx.hooks.add_action("ans.melee_hit.begin", 10, "test_begin", move |_, _| {
-            hb.fetch_add(1, Ordering::SeqCst);
-        });
-        ctx.hooks.add_action("ans.melee_hit.end", 10, "test_end", move |_, _| {
-            he.fetch_add(1, Ordering::SeqCst);
-        });
+        ctx.hooks
+            .add_action("ans.melee_hit.begin", 10, "test_begin", move |_, _| {
+                hb.fetch_add(1, Ordering::SeqCst);
+            });
+        ctx.hooks
+            .add_action("ans.melee_hit.end", 10, "test_end", move |_, _| {
+                he.fetch_add(1, Ordering::SeqCst);
+            });
         abp.play_montage(
             AnimMontage {
                 name: "AM_PistolReload".into(),
@@ -92,8 +95,13 @@ mod tests {
         assert_eq!(hit_end.load(Ordering::SeqCst), 1);
 
         // 4. Child Anim Blueprint Asset Override Editor
-        let mut child_ov = ChildAnimOverrides { child_name: "ABP_Zombie_Child".into(), ..Default::default() };
-        child_ov.clip_overrides.insert("RE_Walk".into(), "ZombieWalk".into());
+        let mut child_ov = ChildAnimOverrides {
+            child_name: "ABP_Zombie_Child".into(),
+            ..Default::default()
+        };
+        child_ov
+            .clip_overrides
+            .insert("RE_Walk".into(), "ZombieWalk".into());
         assert_eq!(child_ov.resolve("RE_Walk"), "ZombieWalk");
         assert_eq!(child_ov.resolve("Idle"), "Idle");
 

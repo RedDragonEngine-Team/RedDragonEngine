@@ -18,7 +18,12 @@ pub struct RemakeInvTexCache {
 
 const TEX_CACHE_ID: &str = "re_remake_inv_tex_cache_v1";
 
-fn load_png_as_texture(ctx: &Context, key: &str, path: &Path, key_black_to_alpha: bool) -> Option<TextureHandle> {
+fn load_png_as_texture(
+    ctx: &Context,
+    key: &str,
+    path: &Path,
+    key_black_to_alpha: bool,
+) -> Option<TextureHandle> {
     if !path.is_file() {
         return None;
     }
@@ -62,7 +67,10 @@ pub fn item_texture_key(kind: RemakeItemKind) -> Option<&'static str> {
 
 /// Returns the cached texture pack for `content_dir/SurvivalHorror/UI/textures/`, loading once on demand.
 pub fn get_or_load_textures(ctx: &Context, content_dir: &Path) -> RemakeInvTexCache {
-    let tex_dir = content_dir.join("SurvivalHorror").join("UI").join("textures");
+    let tex_dir = content_dir
+        .join("SurvivalHorror")
+        .join("UI")
+        .join("textures");
     let id = egui::Id::new(TEX_CACHE_ID);
     let existing: Option<RemakeInvTexCache> = ctx.data(|d| d.get_temp(id));
     if let Some(cache) = existing {

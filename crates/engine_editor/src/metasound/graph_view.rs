@@ -1,4 +1,4 @@
-﻿//! Interactive Unreal Engine 5-Style MetaSound Audio Middleware Workstation (`metasound/graph_view.rs`).
+//! Interactive Unreal Engine 5-Style MetaSound Audio Middleware Workstation (`metasound/graph_view.rs`).
 //! Layout (UE5 MetaSound Editor):
 //! - Top UE5 Transport & Metering Toolbar (Audition, Stop, Save JSON, Export WAV, Auto-Layout, Bus, Duration, Live VU)
 //! - Left Column ("Members"): Exposed Parameters (+ Add / + Drop ParamInput), Searchable Patch Library, Submix Bus Rack
@@ -173,8 +173,10 @@ pub fn draw_metasound_graph_view(
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add(
-                        egui::Button::new(RichText::new("▶ Audition").strong().color(Color32::WHITE))
-                            .fill(Color32::from_rgb(36, 148, 76)),
+                        egui::Button::new(
+                            RichText::new("▶ Audition").strong().color(Color32::WHITE),
+                        )
+                        .fill(Color32::from_rgb(36, 148, 76)),
                     )
                     .on_hover_text("Sintetizza e riproduci via WASAPI (Space)")
                     .clicked()
@@ -247,7 +249,11 @@ pub fn draw_metasound_graph_view(
                 ui.separator();
 
                 ui.small(format!("Zoom: {:.0}%", state.zoom * 100.0));
-                if ui.small_button("1:1").on_hover_text("Reset Pan & Zoom").clicked() {
+                if ui
+                    .small_button("1:1")
+                    .on_hover_text("Reset Pan & Zoom")
+                    .clicked()
+                {
                     state.pan = Vec2::new(24.0, 24.0);
                     state.zoom = 1.0;
                 }
@@ -294,7 +300,9 @@ pub fn draw_metasound_graph_view(
             .map_err(|e| e.to_string())
             .and_then(|j| std::fs::write(&out_path, j).map_err(|e| e.to_string()))
         {
-            Ok(()) => state.status_msg = format!("✓ Saved MetaSound Patch -> {}", out_path.display()),
+            Ok(()) => {
+                state.status_msg = format!("✓ Saved MetaSound Patch -> {}", out_path.display())
+            }
             Err(e) => state.status_msg = format!("✗ Save failed: {}", e),
         }
     }

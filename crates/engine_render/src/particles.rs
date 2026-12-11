@@ -129,11 +129,17 @@ impl NiagaraSystem {
             }
         }
         // Auto-prune exhausted one-shot emitters (`!active && particles.is_empty()`)
-        self.emitters.retain(|(cfg, particles, _)| cfg.active || !particles.is_empty());
+        self.emitters
+            .retain(|(cfg, particles, _)| cfg.active || !particles.is_empty());
     }
 
     /// Builds separated `(alpha_mesh, additive_mesh)` for the dual Depth-Read-Only Vulkan VFX pipelines!
-    pub fn build_dual_vfx_meshes(&self, cam_pos: Vec3, cam_right: Vec3, cam_up: Vec3) -> (MeshData, MeshData) {
+    pub fn build_dual_vfx_meshes(
+        &self,
+        cam_pos: Vec3,
+        cam_right: Vec3,
+        cam_up: Vec3,
+    ) -> (MeshData, MeshData) {
         let est = self.total_particles();
         let mut alpha_v = Vec::with_capacity((est / 2 + 16) * 4);
         let mut alpha_i = Vec::with_capacity((est / 2 + 16) * 6);

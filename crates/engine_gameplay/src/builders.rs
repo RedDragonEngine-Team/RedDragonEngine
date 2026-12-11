@@ -46,7 +46,9 @@ impl Default for PresetLibrary {
 
 impl PresetLibrary {
     pub fn with_engine_defaults() -> Self {
-        let mut lib = Self { presets: BTreeMap::new() };
+        let mut lib = Self {
+            presets: BTreeMap::new(),
+        };
         let defaults = [
             EntityPreset {
                 id: "character.third_person".into(),
@@ -88,7 +90,9 @@ impl PresetLibrary {
                 material: "metal".into(),
                 scale: [0.7, 1.85, 0.6],
                 capabilities: CapabilitySet::new(
-                    CapabilitySet::DAMAGEABLE | CapabilitySet::OFFENSIVE | CapabilitySet::ANIMATABLE,
+                    CapabilitySet::DAMAGEABLE
+                        | CapabilitySet::OFFENSIVE
+                        | CapabilitySet::ANIMATABLE,
                 ),
                 tags: vec!["Character".into(), "Enemy".into()],
                 max_health: 120.0,
@@ -102,7 +106,10 @@ impl PresetLibrary {
                 material: "metal".into(),
                 scale: [1.9, 1.4, 4.4],
                 capabilities: CapabilitySet::new(
-                    CapabilitySet::DRIVABLE | CapabilitySet::INTERACTABLE | CapabilitySet::DAMAGEABLE | CapabilitySet::SAVEABLE,
+                    CapabilitySet::DRIVABLE
+                        | CapabilitySet::INTERACTABLE
+                        | CapabilitySet::DAMAGEABLE
+                        | CapabilitySet::SAVEABLE,
                 ),
                 tags: vec!["Vehicle".into()],
                 max_health: 500.0,
@@ -116,7 +123,9 @@ impl PresetLibrary {
                 material: "wood".into(),
                 scale: [1.0, 1.0, 1.0],
                 capabilities: CapabilitySet::new(
-                    CapabilitySet::DAMAGEABLE | CapabilitySet::DESTRUCTIBLE | CapabilitySet::CARRYABLE,
+                    CapabilitySet::DAMAGEABLE
+                        | CapabilitySet::DESTRUCTIBLE
+                        | CapabilitySet::CARRYABLE,
                 ),
                 tags: vec!["Prop".into(), "Destructible".into()],
                 max_health: 35.0,
@@ -129,7 +138,9 @@ impl PresetLibrary {
                 mesh: "cube".into(),
                 material: "glass".into(),
                 scale: [2.0, 2.2, 0.12],
-                capabilities: CapabilitySet::new(CapabilitySet::DAMAGEABLE | CapabilitySet::DESTRUCTIBLE),
+                capabilities: CapabilitySet::new(
+                    CapabilitySet::DAMAGEABLE | CapabilitySet::DESTRUCTIBLE,
+                ),
                 tags: vec!["Prop".into(), "Destructible".into()],
                 max_health: 10.0,
                 mass_kg: 15.0,
@@ -142,7 +153,10 @@ impl PresetLibrary {
                 material: "wood".into(),
                 scale: [1.1, 2.2, 0.14],
                 capabilities: CapabilitySet::new(
-                    CapabilitySet::INTERACTABLE | CapabilitySet::OPENABLE | CapabilitySet::LOCKABLE | CapabilitySet::SAVEABLE,
+                    CapabilitySet::INTERACTABLE
+                        | CapabilitySet::OPENABLE
+                        | CapabilitySet::LOCKABLE
+                        | CapabilitySet::SAVEABLE,
                 ),
                 tags: vec!["Interactable".into(), "Door".into()],
                 max_health: 200.0,
@@ -156,7 +170,10 @@ impl PresetLibrary {
                 material: "metal".into(),
                 scale: [0.15, 0.15, 1.1],
                 capabilities: CapabilitySet::new(
-                    CapabilitySet::EQUIPABLE | CapabilitySet::COLLECTIBLE | CapabilitySet::OFFENSIVE | CapabilitySet::INTERACTABLE,
+                    CapabilitySet::EQUIPABLE
+                        | CapabilitySet::COLLECTIBLE
+                        | CapabilitySet::OFFENSIVE
+                        | CapabilitySet::INTERACTABLE,
                 ),
                 tags: vec!["Item".into(), "Weapon".into()],
                 max_health: 100.0,
@@ -203,9 +220,12 @@ pub struct GameApp {
 impl GameApp {
     /// Steps the unified fixed-timestep gameplay + physics session cleanly at any render FPS.
     pub fn step(&mut self, input: &SessionInputState, render_dt: f32) -> u32 {
-        let steps = self.session.step_player_gameplay_fixed(&self.ctx, input, &self.obstacles, render_dt);
+        let steps =
+            self.session
+                .step_player_gameplay_fixed(&self.ctx, input, &self.obstacles, render_dt);
         if steps > 0 {
-            self.physics.step(&self.ctx, self.session.fixed_dt * steps as f32);
+            self.physics
+                .step(&self.ctx, self.session.fixed_dt * steps as f32);
         }
         steps
     }
@@ -274,7 +294,9 @@ impl GameAppBuilder {
                 Quat::IDENTITY,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: [100.0, 0.5, 100.0] },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: [100.0, 0.5, 100.0],
+                    },
                     ..Default::default()
                 },
             );
@@ -343,7 +365,11 @@ impl ObjectBuilder {
             tags: preset.tags.clone(),
             parent: None,
             health: Some(preset.max_health),
-            dynamic_mass_kg: if preset.dynamic_body { Some(preset.mass_kg) } else { None },
+            dynamic_mass_kg: if preset.dynamic_body {
+                Some(preset.mass_kg)
+            } else {
+                None
+            },
             static_collider: !preset.dynamic_body,
             extra_components: Vec::new(),
         }
@@ -413,7 +439,10 @@ impl ObjectBuilder {
             ent.tags.insert(t);
         }
         if let Some(hp) = self.health {
-            ent.components.insert("Health".into(), serde_json::json!({ "current": hp, "max": hp }));
+            ent.components.insert(
+                "Health".into(),
+                serde_json::json!({ "current": hp, "max": hp }),
+            );
         }
         for (k, v) in self.extra_components {
             ent.components.insert(k, v);
@@ -427,7 +456,9 @@ impl ObjectBuilder {
                 self.transform.rotation,
                 &RigidBodyDesc {
                     kind: BodyKind::Dynamic,
-                    shape: ColliderShapeDesc::Box { half_extents: half.to_array() },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: half.to_array(),
+                    },
                     mass,
                     ..Default::default()
                 },
@@ -439,7 +470,9 @@ impl ObjectBuilder {
                 self.transform.rotation,
                 &RigidBodyDesc {
                     kind: BodyKind::Static,
-                    shape: ColliderShapeDesc::Box { half_extents: half.to_array() },
+                    shape: ColliderShapeDesc::Box {
+                        half_extents: half.to_array(),
+                    },
                     ..Default::default()
                 },
             );
@@ -572,7 +605,10 @@ impl GameplayApi {
             .and_then(|v| v.as_f64())
             .unwrap_or(100.0) as f32;
         let rem = (cur - amount.max(0.0)).max(0.0);
-        ent.components.insert("Health".into(), serde_json::json!({ "current": rem, "max": max }));
+        ent.components.insert(
+            "Health".into(),
+            serde_json::json!({ "current": rem, "max": max }),
+        );
         if rem <= 0.0 && ent.has_capability(CapabilitySet::DESTRUCTIBLE) {
             ent.active = false;
         }
@@ -582,7 +618,9 @@ impl GameplayApi {
     /// Triggers contextual interaction on ANY entity possessing `CapabilitySet::INTERACTABLE`.
     pub fn interact(app: &mut GameApp, target: EntityId) -> bool {
         let mut w = app.ctx.world.write();
-        let Some(ent) = w.get_mut(target) else { return false; };
+        let Some(ent) = w.get_mut(target) else {
+            return false;
+        };
         if !ent.has_capability(CapabilitySet::INTERACTABLE) {
             return false;
         }
@@ -592,7 +630,8 @@ impl GameplayApi {
                 .get("OpenState")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            ent.components.insert("OpenState".into(), serde_json::json!(!open));
+            ent.components
+                .insert("OpenState".into(), serde_json::json!(!open));
         }
         true
     }
@@ -625,7 +664,8 @@ impl GameplayApi {
 
     /// Restores the authoritative World from JSON.
     pub fn load_world_json(app: &mut GameApp, json_str: &str) -> Result<usize, String> {
-        let restored: engine_core::world::World = serde_json::from_str(json_str).map_err(|e| e.to_string())?;
+        let restored: engine_core::world::World =
+            serde_json::from_str(json_str).map_err(|e| e.to_string())?;
         let count = restored.entities.len();
         *app.ctx.world.write() = restored;
         app.ctx.world.read().prepare_indexes();

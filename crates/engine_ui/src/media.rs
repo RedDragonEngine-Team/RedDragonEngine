@@ -51,7 +51,13 @@ pub struct MediaTimelineState {
 
 impl Default for MediaTimelineState {
     fn default() -> Self {
-        Self { position_s: 0.0, duration_s: 0.0, buffered_end_s: 0.0, loop_region: None, chapters: Vec::new() }
+        Self {
+            position_s: 0.0,
+            duration_s: 0.0,
+            buffered_end_s: 0.0,
+            loop_region: None,
+            chapters: Vec::new(),
+        }
     }
 }
 
@@ -61,7 +67,11 @@ impl MediaTimelineState {
     }
 
     pub fn progress_norm(&self) -> f32 {
-        if self.duration_s <= 1e-4 { 0.0 } else { (self.position_s / self.duration_s).clamp(0.0, 1.0) as f32 }
+        if self.duration_s <= 1e-4 {
+            0.0
+        } else {
+            (self.position_s / self.duration_s).clamp(0.0, 1.0) as f32
+        }
     }
 }
 
@@ -141,9 +151,14 @@ impl VideoPlayerController {
     }
 
     pub fn active_subtitle(&self) -> Option<&str> {
-        if !self.subtitles_enabled { return None; }
+        if !self.subtitles_enabled {
+            return None;
+        }
         let t = self.timeline.position_s;
-        self.subtitles.iter().find(|c| t >= c.start_s && t <= c.end_s).map(|c| c.text.as_str())
+        self.subtitles
+            .iter()
+            .find(|c| t >= c.start_s && t <= c.end_s)
+            .map(|c| c.text.as_str())
     }
 }
 
@@ -190,14 +205,18 @@ impl Default for MusicPlayerController {
 
 impl MusicPlayerController {
     pub fn next_track(&mut self) {
-        if self.playlist.is_empty() { return; }
+        if self.playlist.is_empty() {
+            return;
+        }
         self.current_index = (self.current_index + 1) % self.playlist.len();
         self.timeline.position_s = 0.0;
         self.timeline.duration_s = self.playlist[self.current_index].duration_s;
     }
 
     pub fn previous_track(&mut self) {
-        if self.playlist.is_empty() { return; }
+        if self.playlist.is_empty() {
+            return;
+        }
         self.current_index = (self.current_index + self.playlist.len() - 1) % self.playlist.len();
         self.timeline.position_s = 0.0;
         self.timeline.duration_s = self.playlist[self.current_index].duration_s;

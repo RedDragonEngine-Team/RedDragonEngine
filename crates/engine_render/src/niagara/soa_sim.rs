@@ -108,9 +108,21 @@ pub fn value_noise_3d(p: Vec3, seed: u32) -> f32 {
     let (ux, uy, uz) = (smooth(d.x), smooth(d.y), smooth(d.z));
     let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
     let c00 = lerp(hash3(ix, iy, iz, seed), hash3(ix + 1, iy, iz, seed), ux);
-    let c10 = lerp(hash3(ix, iy + 1, iz, seed), hash3(ix + 1, iy + 1, iz, seed), ux);
-    let c01 = lerp(hash3(ix, iy, iz + 1, seed), hash3(ix + 1, iy, iz + 1, seed), ux);
-    let c11 = lerp(hash3(ix, iy + 1, iz + 1, seed), hash3(ix + 1, iy + 1, iz + 1, seed), ux);
+    let c10 = lerp(
+        hash3(ix, iy + 1, iz, seed),
+        hash3(ix + 1, iy + 1, iz, seed),
+        ux,
+    );
+    let c01 = lerp(
+        hash3(ix, iy, iz + 1, seed),
+        hash3(ix + 1, iy, iz + 1, seed),
+        ux,
+    );
+    let c11 = lerp(
+        hash3(ix, iy + 1, iz + 1, seed),
+        hash3(ix + 1, iy + 1, iz + 1, seed),
+        ux,
+    );
     lerp(lerp(c00, c10, uy), lerp(c01, c11, uy), uz)
 }
 
@@ -215,7 +227,11 @@ impl FloatCurve {
         if self.keys.is_empty() {
             return 0.0;
         }
-        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if t <= self.keys[0].0 {
             return self.keys[0].1;
         }
@@ -276,7 +292,11 @@ impl ColorGradient {
         if self.stops.is_empty() {
             return [1.0; 4];
         }
-        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
+        let t = if t.is_finite() {
+            t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if t <= self.stops[0].0 {
             return self.stops[0].1;
         }
@@ -331,12 +351,29 @@ pub fn unpack_rgba8(packed: u32) -> [f32; 4] {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EmissionShape {
     Point,
-    Sphere { radius: f32, surface_only: bool },
-    Box { half_extents: Vec3 },
-    Cone { angle_rad: f32, radius: f32, length: f32 },
-    Cylinder { radius: f32, height: f32 },
-    Torus { major_radius: f32, minor_radius: f32 },
-    Ring { radius: f32 },
+    Sphere {
+        radius: f32,
+        surface_only: bool,
+    },
+    Box {
+        half_extents: Vec3,
+    },
+    Cone {
+        angle_rad: f32,
+        radius: f32,
+        length: f32,
+    },
+    Cylinder {
+        radius: f32,
+        height: f32,
+    },
+    Torus {
+        major_radius: f32,
+        minor_radius: f32,
+    },
+    Ring {
+        radius: f32,
+    },
 }
 
 impl Default for EmissionShape {
@@ -353,7 +390,10 @@ impl EmissionShape {
     pub fn sample(&self, rng: &mut FastRng) -> (Vec3, Vec3) {
         match *self {
             Self::Point => (Vec3::ZERO, Vec3::Y),
-            Self::Sphere { radius, surface_only } => {
+            Self::Sphere {
+                radius,
+                surface_only,
+            } => {
                 let dir = rng.unit_vec3();
                 let r = if surface_only {
                     radius
@@ -370,22 +410,36 @@ impl EmissionShape {
                 );
                 (p, p.normalize_or_zero())
             }
-            Self::Cone { angle_rad, radius, length } => {
+            Self::Cone {
+                angle_rad,
+                radius,
+                length,
+            } => {
                 let a = rng.range(0.0, std::f32::consts::TAU);
                 let u = rng.next_f32().sqrt();
                 let base_r = radius * u;
                 let tan_a = angle_rad.clamp(0.0, 1.45).tan();
-                let dir = Vec3::new(a.cos() * tan_a * u, 1.0, a.sin() * tan_a * u).normalize_or_zero();
+                let dir =
+                    Vec3::new(a.cos() * tan_a * u, 1.0, a.sin() * tan_a * u).normalize_or_zero();
                 let h = rng.range(0.0, length.max(0.0));
-                (Vec3::new(a.cos() * base_r, 0.0, a.sin() * base_r) + dir * h, dir)
+                (
+                    Vec3::new(a.cos() * base_r, 0.0, a.sin() * base_r) + dir * h,
+                    dir,
+                )
             }
             Self::Cylinder { radius, height } => {
                 let a = rng.range(0.0, std::f32::consts::TAU);
                 let r = radius * rng.next_f32().sqrt();
                 let y = rng.range(-height * 0.5, height * 0.5);
-                (Vec3::new(a.cos() * r, y, a.sin() * r), Vec3::new(a.cos(), 0.0, a.sin()))
+                (
+                    Vec3::new(a.cos() * r, y, a.sin() * r),
+                    Vec3::new(a.cos(), 0.0, a.sin()),
+                )
             }
-            Self::Torus { major_radius, minor_radius } => {
+            Self::Torus {
+                major_radius,
+                minor_radius,
+            } => {
                 let u = rng.range(0.0, std::f32::consts::TAU);
                 let v = rng.range(0.0, std::f32::consts::TAU);
                 let mr = minor_radius * rng.next_f32().sqrt();
@@ -677,7 +731,9 @@ impl SoaParticleBuffer {
         self.spawn_shaped(
             count,
             origin,
-            &EmissionShape::Box { half_extents: spread.abs() },
+            &EmissionShape::Box {
+                half_extents: spread.abs(),
+            },
             base_vel,
             Vec3::splat(1.5),
             lifetime,
@@ -733,7 +789,8 @@ impl SoaParticleBuffer {
             self.vel_y.push(v.y);
             self.vel_z.push(v.z);
             self.age.push(0.0);
-            self.lifetime.push((safe_lt * rng.range(0.78, 1.22)).max(0.02));
+            self.lifetime
+                .push((safe_lt * rng.range(0.78, 1.22)).max(0.02));
             self.size.push(safe_size * rng.range(0.85, 1.18));
             self.rotation.push(rng.range(0.0, std::f32::consts::TAU));
             self.temperature_k.push(initial_temp_k);
@@ -780,7 +837,13 @@ impl SoaParticleBuffer {
                 friction,
             } = *f
             {
-                self.resolve_plane_collision(plane_y, restitution, friction, max_collision_events, out_hits);
+                self.resolve_plane_collision(
+                    plane_y,
+                    restitution,
+                    friction,
+                    max_collision_events,
+                    out_hits,
+                );
             }
         }
         for col in collisions {
@@ -791,7 +854,13 @@ impl SoaParticleBuffer {
                     restitution,
                     friction,
                 } => {
-                    self.resolve_plane_collision(plane_y, restitution, friction, max_collision_events, out_hits);
+                    self.resolve_plane_collision(
+                        plane_y,
+                        restitution,
+                        friction,
+                        max_collision_events,
+                        out_hits,
+                    );
                 }
                 VfxCollisionStrategy::SdfSphere {
                     center,
@@ -840,7 +909,13 @@ impl SoaParticleBuffer {
                 } => {
                     for j in 0..self.len() {
                         let p = Vec3::new(self.pos_x[j], self.pos_y[j], self.pos_z[j]);
-                        if p.x > min.x && p.x < max.x && p.y > min.y && p.y < max.y && p.z > min.z && p.z < max.z {
+                        if p.x > min.x
+                            && p.x < max.x
+                            && p.y > min.y
+                            && p.y < max.y
+                            && p.z > min.z
+                            && p.z < max.z
+                        {
                             let c = (min + max) * 0.5;
                             let he = (max - min) * 0.5;
                             let rel = (p - c) / he.max(Vec3::splat(1e-4));
@@ -870,8 +945,12 @@ impl SoaParticleBuffer {
                         let inv_cs = 1.0 / cell_size.max(0.01);
                         let fric = (1.0 - friction).clamp(0.0, 1.0);
                         for j in 0..self.len() {
-                            let gx = (((self.pos_x[j] - origin_xz[0]) * inv_cs).floor() as isize).clamp(0, nx as isize - 1) as usize;
-                            let gz = (((self.pos_z[j] - origin_xz[1]) * inv_cs).floor() as isize).clamp(0, nz as isize - 1) as usize;
+                            let gx = (((self.pos_x[j] - origin_xz[0]) * inv_cs).floor() as isize)
+                                .clamp(0, nx as isize - 1)
+                                as usize;
+                            let gz = (((self.pos_z[j] - origin_xz[1]) * inv_cs).floor() as isize)
+                                .clamp(0, nz as isize - 1)
+                                as usize;
                             let hy = heights[gz * nx + gx];
                             if self.pos_y[j] < hy {
                                 self.pos_y[j] = hy;
@@ -884,7 +963,11 @@ impl SoaParticleBuffer {
                                         out_hits.push(ParticleCollisionHit {
                                             position: Vec3::new(self.pos_x[j], hy, self.pos_z[j]),
                                             normal: Vec3::Y,
-                                            velocity: Vec3::new(self.vel_x[j], self.vel_y[j], self.vel_z[j]),
+                                            velocity: Vec3::new(
+                                                self.vel_x[j],
+                                                self.vel_y[j],
+                                                self.vel_z[j],
+                                            ),
                                             speed: impact_spd,
                                         });
                                     }
@@ -953,7 +1036,11 @@ impl SoaParticleBuffer {
                         out_hits.push(ParticleCollisionHit {
                             position: Vec3::new(self.pos_x[j], plane_y, self.pos_z[j]),
                             normal: Vec3::Y,
-                            velocity: Vec3::new(self.vel_x[j] * fric, self.vel_y[j], self.vel_z[j] * fric),
+                            velocity: Vec3::new(
+                                self.vel_x[j] * fric,
+                                self.vel_y[j],
+                                self.vel_z[j] * fric,
+                            ),
                             speed: spd,
                         });
                     }
@@ -1045,7 +1132,12 @@ impl SoaParticleBuffer {
             let a = ((packed >> 24) & 0xFF) as f32 / 255.0;
             out.push(GpuRenderParticleInstance {
                 pos_size: [self.pos_x[i], self.pos_y[i], self.pos_z[i], self.size[i]],
-                vel_rot: [self.vel_x[i], self.vel_y[i], self.vel_z[i], self.rotation[i]],
+                vel_rot: [
+                    self.vel_x[i],
+                    self.vel_y[i],
+                    self.vel_z[i],
+                    self.rotation[i],
+                ],
                 color_emissive: [r, g, b, a],
             });
         }

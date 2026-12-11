@@ -61,13 +61,41 @@ const KEYWORDS: &[&str] = &[
 ];
 
 const BUILTINS: &[(&str, &str, &str)] = &[
-    ("bp_get", "bp_get(\"\")", "Legge una variabile dal Blueprint corrente"),
-    ("bp_set", "bp_set(\"\", )", "Imposta una variabile del Blueprint corrente"),
-    ("bp_inc", "bp_inc(\"\", 1)", "Incrementa una variabile numerica del Blueprint"),
-    ("bp_has", "bp_has(\"\")", "Restituisce true se la variabile esiste nel Blueprint"),
-    ("log", "log(\"\");", "Stampa un messaggio nella console dell'Engine"),
-    ("emit", "emit(\"\");", "Lancia un evento custom del Blueprint"),
-    ("spawn", "spawn(\"Actor\", 0, 1, 0);", "Spawna un Entity nella scena (richiede permessi Sandbox)"),
+    (
+        "bp_get",
+        "bp_get(\"\")",
+        "Legge una variabile dal Blueprint corrente",
+    ),
+    (
+        "bp_set",
+        "bp_set(\"\", )",
+        "Imposta una variabile del Blueprint corrente",
+    ),
+    (
+        "bp_inc",
+        "bp_inc(\"\", 1)",
+        "Incrementa una variabile numerica del Blueprint",
+    ),
+    (
+        "bp_has",
+        "bp_has(\"\")",
+        "Restituisce true se la variabile esiste nel Blueprint",
+    ),
+    (
+        "log",
+        "log(\"\");",
+        "Stampa un messaggio nella console dell'Engine",
+    ),
+    (
+        "emit",
+        "emit(\"\");",
+        "Lancia un evento custom del Blueprint",
+    ),
+    (
+        "spawn",
+        "spawn(\"Actor\", 0, 1, 0);",
+        "Spawna un Entity nella scena (richiede permessi Sandbox)",
+    ),
     ("abs", "abs()", "Valore assoluto"),
     ("sin", "sin()", "Seno (radianti)"),
     ("cos", "cos()", "Coseno (radianti)"),
@@ -205,7 +233,10 @@ fn highlight_dragonscript(src: &str, bp_vars: &[String], font_size: f32) -> Layo
 }
 
 /// Computes `(byte_start, prefix, in_bp_var_string, after_on_kw)` at the given char cursor index.
-fn extract_completion_context(src: &str, cursor_char_idx: usize) -> (usize, usize, String, bool, bool) {
+fn extract_completion_context(
+    src: &str,
+    cursor_char_idx: usize,
+) -> (usize, usize, String, bool, bool) {
     let byte_idx = src
         .char_indices()
         .nth(cursor_char_idx)
@@ -261,7 +292,8 @@ fn collect_completions(
             }
         }
         for k in graph.variables.keys() {
-            if !out.iter().any(|c| c.label == *k) && (q.is_empty() || k.to_lowercase().contains(&q)) {
+            if !out.iter().any(|c| c.label == *k) && (q.is_empty() || k.to_lowercase().contains(&q))
+            {
                 out.push(CompletionItem {
                     label: k.clone(),
                     insert: k.clone(),
@@ -361,13 +393,23 @@ pub(super) fn draw_dragonscript_tab(
     let logs_id = egui::Id::new("ds_ide_logs");
     let cursor_id = egui::Id::new("ds_ide_last_cursor");
 
-    let mut ac_force_open: bool = ui.ctx().data(|d| d.get_temp::<bool>(ac_open_id).unwrap_or(false));
-    let mut ac_sel_idx: usize = ui.ctx().data(|d| d.get_temp::<usize>(ac_sel_id).unwrap_or(0));
-    let mut exec_logs: Vec<String> = ui.ctx().data(|d| d.get_temp::<Vec<String>>(logs_id)).unwrap_or_default();
-    let mut last_cursor: usize = ui.ctx().data(|d| d.get_temp::<usize>(cursor_id).unwrap_or(0));
+    let mut ac_force_open: bool = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(ac_open_id).unwrap_or(false));
+    let mut ac_sel_idx: usize = ui
+        .ctx()
+        .data(|d| d.get_temp::<usize>(ac_sel_id).unwrap_or(0));
+    let mut exec_logs: Vec<String> = ui
+        .ctx()
+        .data(|d| d.get_temp::<Vec<String>>(logs_id))
+        .unwrap_or_default();
+    let mut last_cursor: usize = ui
+        .ctx()
+        .data(|d| d.get_temp::<usize>(cursor_id).unwrap_or(0));
 
     // Live syntax validation on current buffer
-    let live_diag: Option<ScriptDiagnostic> = DragonScriptProgram::compile(&state.dragonscript_code).err();
+    let live_diag: Option<ScriptDiagnostic> =
+        DragonScriptProgram::compile(&state.dragonscript_code).err();
     let err_line = live_diag.as_ref().map(|d| d.line);
 
     let bp_vars: Vec<String> = graph

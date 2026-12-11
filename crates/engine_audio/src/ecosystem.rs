@@ -105,7 +105,10 @@ impl SoundEventRegistry {
         }
         let active = self.active_counts.get(event_id).copied().unwrap_or(0);
         if def.max_concurrent > 0 && active >= def.max_concurrent {
-            return Err(format!("SoundEvent '{}' reached concurrency limit ({})", event_id, def.max_concurrent));
+            return Err(format!(
+                "SoundEvent '{}' reached concurrency limit ({})",
+                event_id, def.max_concurrent
+            ));
         }
 
         let prev_idx = self.last_index.get(event_id).copied();
@@ -276,7 +279,10 @@ impl MaterialAudioMatrix {
         world_pos: Vec3,
         now_sec: f32,
     ) -> Option<PhysicsAudioEvent> {
-        if !impulse.is_finite() || impulse < self.min_impulse_threshold || self.frame_events >= self.max_events_per_frame {
+        if !impulse.is_finite()
+            || impulse < self.min_impulse_threshold
+            || self.frame_events >= self.max_events_per_frame
+        {
             return None;
         }
         // Spatial cell clustering (0.5m grid) prevents collision storm voice saturation (§12)
@@ -305,7 +311,10 @@ impl MaterialAudioMatrix {
         };
 
         Some(PhysicsAudioEvent {
-            sound_event_id: format!("World.Physics.{:?}.{:?}_{:?}", interaction, surface_a, surface_b),
+            sound_event_id: format!(
+                "World.Physics.{:?}.{:?}_{:?}",
+                interaction, surface_a, surface_b
+            ),
             gain: intensity,
             pitch: (pitch_bias * (0.9 + 0.2 * intensity)).clamp(0.5, 2.0),
             low_pass_hz: base_cutoff * (0.4 + 0.6 * intensity),
@@ -328,7 +337,11 @@ pub struct VehicleAudioParams {
 }
 
 /// Renders deterministic procedural stereo PCM audio for engine harmonics, exhaust, and tire slip.
-pub fn render_vehicle_audio_block(params: &VehicleAudioParams, sample_rate: u32, frames: usize) -> Vec<[f32; 2]> {
+pub fn render_vehicle_audio_block(
+    params: &VehicleAudioParams,
+    sample_rate: u32,
+    frames: usize,
+) -> Vec<[f32; 2]> {
     let rpm = params.rpm.clamp(600.0, 9000.0);
     let throttle = params.throttle.clamp(0.0, 1.0);
     let slip = params.tire_slip.clamp(0.0, 1.0);
@@ -337,7 +350,8 @@ pub fn render_vehicle_audio_block(params: &VehicleAudioParams, sample_rate: u32,
     let mut out = Vec::with_capacity(frames);
     let mut lp_state = 0.0f32;
     let cutoff = 6500.0 * (1.0 - 0.78 * cabin); // Cabin muffles high frequencies
-    let alpha = (1.0 / sample_rate as f32) / ((1.0 / (TAU * cutoff.max(150.0))) + (1.0 / sample_rate as f32));
+    let alpha = (1.0 / sample_rate as f32)
+        / ((1.0 / (TAU * cutoff.max(150.0))) + (1.0 / sample_rate as f32));
     let mut rng: u32 = 0x9E37_79B9;
 
     for i in 0..frames {
@@ -468,7 +482,11 @@ pub fn virtualize_emitters(
 
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     let active_count = scored.len().min(max_active_voices);
-    let active_voice_ids: Vec<u64> = scored.iter().take(active_count).map(|(id, _)| *id).collect();
+    let active_voice_ids: Vec<u64> = scored
+        .iter()
+        .take(active_count)
+        .map(|(id, _)| *id)
+        .collect();
     let virtualized_count = emitters.len().saturating_sub(active_voice_ids.len());
     VoiceVirtualizationResult {
         active_voice_ids,
@@ -514,7 +532,9 @@ impl AudioDeviceController {
 mod tests {
     use super::*;
     use crate::acoustics::{AcousticEnvironmentPreset, AcousticPortal, AcousticRoom};
-    use crate::middleware::{InteractiveMusicDirector, MusicState, SnapshotBlender, SnapshotPreset};
+    use crate::middleware::{
+        InteractiveMusicDirector, MusicState, SnapshotBlender, SnapshotPreset,
+    };
     use crate::MetaSoundGraph;
     use std::time::Instant;
 
@@ -524,15 +544,24 @@ mod tests {
         let g = MetaSoundGraph::impact_for_surface(PhysicalSurfaceType::Metal);
         let samples = g.render_mono(48_000, &HashMap::new());
         assert!(!samples.is_empty());
-        assert!(samples.iter().all(|s| s.is_finite() && s.abs() <= 1.0), "DSP output must stay finite and unclipped");
+        assert!(
+            samples.iter().all(|s| s.is_finite() && s.abs() <= 1.0),
+            "DSP output must stay finite and unclipped"
+        );
 
         let mut reg = SoundEventRegistry::new(42);
         reg.register(SoundEventDef {
             event_id: "Gameplay.Skill.Cast".into(),
             bus: AudioBus::Sfx,
             entries: vec![
-                WeightedSoundEntry { asset_or_patch_id: "sfx_fire_cast_a".into(), weight: 1.0 },
-                WeightedSoundEntry { asset_or_patch_id: "sfx_fire_cast_b".into(), weight: 1.0 },
+                WeightedSoundEntry {
+                    asset_or_patch_id: "sfx_fire_cast_a".into(),
+                    weight: 1.0,
+                },
+                WeightedSoundEntry {
+                    asset_or_patch_id: "sfx_fire_cast_b".into(),
+                    weight: 1.0,
+                },
             ],
             volume: 0.9,
             pitch_min: 0.95,
@@ -544,14 +573,23 @@ mod tests {
             visual_subtitle: Some("[Fire Spell Cast]".into()),
         });
 
-        let access = AudioAccessibilityProfile { night_mode: true, ..Default::default() };
-        let d1 = reg.trigger("Gameplay.Skill.Cast", 1.0, Some(Vec3::ZERO), &access).unwrap();
+        let access = AudioAccessibilityProfile {
+            night_mode: true,
+            ..Default::default()
+        };
+        let d1 = reg
+            .trigger("Gameplay.Skill.Cast", 1.0, Some(Vec3::ZERO), &access)
+            .unwrap();
         assert!(d1.final_gain <= 0.65, "Night mode must cap loud transients");
         assert!(d1.visual_indicator.is_some());
         // Cooldown blocks immediate spam
-        assert!(reg.trigger("Gameplay.Skill.Cast", 1.01, None, &access).is_err());
+        assert!(reg
+            .trigger("Gameplay.Skill.Cast", 1.01, None, &access)
+            .is_err());
         // Anti-repetition chooses different variant after cooldown
-        let d2 = reg.trigger("Gameplay.Skill.Cast", 1.10, None, &access).unwrap();
+        let d2 = reg
+            .trigger("Gameplay.Skill.Cast", 1.10, None, &access)
+            .unwrap();
         assert_ne!(d1.chosen_asset, d2.chosen_asset);
     }
 
@@ -559,10 +597,18 @@ mod tests {
     #[test]
     fn test_demo_b_interactive_ui_audio_theme_inheritance() {
         let mut themes = HashMap::new();
-        let mut base = UiAudioTheme { name: "DefaultTheme".into(), ..Default::default() };
-        base.event_map.insert(UiAudioEventKind::HoverEnter, "UI.Mouse.Hover".into());
-        base.event_map.insert(UiAudioEventKind::FocusGainedGamepad, "UI.Gamepad.Focus".into());
-        base.event_map.insert(UiAudioEventKind::Click, "UI.Button.Click".into());
+        let mut base = UiAudioTheme {
+            name: "DefaultTheme".into(),
+            ..Default::default()
+        };
+        base.event_map
+            .insert(UiAudioEventKind::HoverEnter, "UI.Mouse.Hover".into());
+        base.event_map.insert(
+            UiAudioEventKind::FocusGainedGamepad,
+            "UI.Gamepad.Focus".into(),
+        );
+        base.event_map
+            .insert(UiAudioEventKind::Click, "UI.Button.Click".into());
         themes.insert(base.name.clone(), base);
 
         let mut inv = UiAudioTheme {
@@ -570,12 +616,39 @@ mod tests {
             parent_theme: Some("DefaultTheme".into()),
             ..Default::default()
         };
-        inv.widget_overrides.insert(("btn_equip".into(), UiAudioEventKind::Click), "UI.Inventory.Equip".into());
+        inv.widget_overrides.insert(
+            ("btn_equip".into(), UiAudioEventKind::Click),
+            "UI.Inventory.Equip".into(),
+        );
         themes.insert(inv.name.clone(), inv);
 
-        assert_eq!(resolve_ui_sound(&themes, "InventoryTheme", Some("btn_equip"), UiAudioEventKind::Click), Some("UI.Inventory.Equip"));
-        assert_eq!(resolve_ui_sound(&themes, "InventoryTheme", Some("btn_other"), UiAudioEventKind::Click), Some("UI.Button.Click"));
-        assert_eq!(resolve_ui_sound(&themes, "InventoryTheme", None, UiAudioEventKind::FocusGainedGamepad), Some("UI.Gamepad.Focus"));
+        assert_eq!(
+            resolve_ui_sound(
+                &themes,
+                "InventoryTheme",
+                Some("btn_equip"),
+                UiAudioEventKind::Click
+            ),
+            Some("UI.Inventory.Equip")
+        );
+        assert_eq!(
+            resolve_ui_sound(
+                &themes,
+                "InventoryTheme",
+                Some("btn_other"),
+                UiAudioEventKind::Click
+            ),
+            Some("UI.Button.Click")
+        );
+        assert_eq!(
+            resolve_ui_sound(
+                &themes,
+                "InventoryTheme",
+                None,
+                UiAudioEventKind::FocusGainedGamepad
+            ),
+            Some("UI.Gamepad.Focus")
+        );
     }
 
     /// Demo C (Acoustic Environment — Rooms, Portals, Indoor/Outdoor) & Demo D (Physics Material Matrix + Storm Throttling).
@@ -603,18 +676,53 @@ mod tests {
 
         let mut matrix = MaterialAudioMatrix::new();
         matrix.begin_frame();
-        let e_glass = matrix.evaluate_contact(PhysicalSurfaceType::Metal, PhysicalSurfaceType::Glass, PhysicsAudioInteraction::Impact, 20.0, Vec3::ZERO, 1.0).unwrap();
-        let e_wood = matrix.evaluate_contact(PhysicalSurfaceType::Metal, PhysicalSurfaceType::Wood, PhysicsAudioInteraction::Impact, 20.0, Vec3::new(5.0, 0.0, 0.0), 1.0).unwrap();
-        assert!(e_glass.low_pass_hz > e_wood.low_pass_hz, "Metal-on-Glass must be brighter than Metal-on-Wood");
+        let e_glass = matrix
+            .evaluate_contact(
+                PhysicalSurfaceType::Metal,
+                PhysicalSurfaceType::Glass,
+                PhysicsAudioInteraction::Impact,
+                20.0,
+                Vec3::ZERO,
+                1.0,
+            )
+            .unwrap();
+        let e_wood = matrix
+            .evaluate_contact(
+                PhysicalSurfaceType::Metal,
+                PhysicalSurfaceType::Wood,
+                PhysicsAudioInteraction::Impact,
+                20.0,
+                Vec3::new(5.0, 0.0, 0.0),
+                1.0,
+            )
+            .unwrap();
+        assert!(
+            e_glass.low_pass_hz > e_wood.low_pass_hz,
+            "Metal-on-Glass must be brighter than Metal-on-Wood"
+        );
 
         // Collision storm: 100 rapid hits at same cell must be throttled
         let mut accepted = 0;
         for i in 0..100 {
-            if matrix.evaluate_contact(PhysicalSurfaceType::Rock, PhysicalSurfaceType::Rock, PhysicsAudioInteraction::Impact, 15.0, Vec3::new(10.0, 0.0, 0.0), 1.0 + i as f32 * 0.001).is_some() {
+            if matrix
+                .evaluate_contact(
+                    PhysicalSurfaceType::Rock,
+                    PhysicalSurfaceType::Rock,
+                    PhysicsAudioInteraction::Impact,
+                    15.0,
+                    Vec3::new(10.0, 0.0, 0.0),
+                    1.0 + i as f32 * 0.001,
+                )
+                .is_some()
+            {
                 accepted += 1;
             }
         }
-        assert!(accepted <= 3, "Collision storm must be aggressively throttled (got {})", accepted);
+        assert!(
+            accepted <= 3,
+            "Collision storm must be aggressively throttled (got {})",
+            accepted
+        );
     }
 
     /// Demo F (Dynamic Music BPM/Beat Quantization + Snapshots), Demo G (Cinematic Device-Loss Safety), Demo H (Procedural Vehicle Audio).
@@ -645,8 +753,28 @@ mod tests {
         assert!(!dev.connected);
 
         // Demo H: Procedural Vehicle Synth (exterior vs muffled interior cabin)
-        let ext = render_vehicle_audio_block(&VehicleAudioParams { rpm: 5500.0, throttle: 0.9, gear: 3, tire_slip: 0.4, cabin_interior_blend: 0.0 }, 48_000, 512);
-        let int = render_vehicle_audio_block(&VehicleAudioParams { rpm: 5500.0, throttle: 0.9, gear: 3, tire_slip: 0.4, cabin_interior_blend: 1.0 }, 48_000, 512);
+        let ext = render_vehicle_audio_block(
+            &VehicleAudioParams {
+                rpm: 5500.0,
+                throttle: 0.9,
+                gear: 3,
+                tire_slip: 0.4,
+                cabin_interior_blend: 0.0,
+            },
+            48_000,
+            512,
+        );
+        let int = render_vehicle_audio_block(
+            &VehicleAudioParams {
+                rpm: 5500.0,
+                throttle: 0.9,
+                gear: 3,
+                tire_slip: 0.4,
+                cabin_interior_blend: 1.0,
+            },
+            48_000,
+            512,
+        );
         assert_eq!(ext.len(), 512);
         assert!(ext.iter().all(|s| s[0].is_finite() && s[1].is_finite()));
         assert!(int.iter().all(|s| s[0].is_finite() && s[1].is_finite()));
@@ -671,6 +799,10 @@ mod tests {
 
         assert_eq!(res.active_voice_ids.len(), 32);
         assert_eq!(res.virtualized_count, 10_000 - 32);
-        assert!(elapsed_ms < 25.0, "10k emitter virtualization exceeded 25ms: {:.2}ms", elapsed_ms);
+        assert!(
+            elapsed_ms < 25.0,
+            "10k emitter virtualization exceeded 25ms: {:.2}ms",
+            elapsed_ms
+        );
     }
 }

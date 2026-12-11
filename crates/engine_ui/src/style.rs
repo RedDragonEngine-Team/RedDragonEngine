@@ -14,15 +14,40 @@ pub struct EdgeInsets {
 }
 
 impl EdgeInsets {
-    pub const ZERO: Self = Self { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 };
-    pub const fn all(v: f32) -> Self { Self { top: v, right: v, bottom: v, left: v } }
-    pub const fn symmetric(v: f32, h: f32) -> Self { Self { top: v, right: h, bottom: v, left: h } }
-    pub const fn horizontal(self) -> f32 { self.left + self.right }
-    pub const fn vertical(self) -> f32 { self.top + self.bottom }
+    pub const ZERO: Self = Self {
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
+    pub const fn all(v: f32) -> Self {
+        Self {
+            top: v,
+            right: v,
+            bottom: v,
+            left: v,
+        }
+    }
+    pub const fn symmetric(v: f32, h: f32) -> Self {
+        Self {
+            top: v,
+            right: h,
+            bottom: v,
+            left: h,
+        }
+    }
+    pub const fn horizontal(self) -> f32 {
+        self.left + self.right
+    }
+    pub const fn vertical(self) -> f32 {
+        self.top + self.bottom
+    }
 }
 
 impl Default for EdgeInsets {
-    fn default() -> Self { Self::ZERO }
+    fn default() -> Self {
+        Self::ZERO
+    }
 }
 
 /// Independent corner radii (top-left, top-right, bottom-right, bottom-left).
@@ -35,12 +60,26 @@ pub struct CornerRadii {
 }
 
 impl CornerRadii {
-    pub const ZERO: Self = Self { tl: 0.0, tr: 0.0, br: 0.0, bl: 0.0 };
-    pub const fn all(r: f32) -> Self { Self { tl: r, tr: r, br: r, bl: r } }
+    pub const ZERO: Self = Self {
+        tl: 0.0,
+        tr: 0.0,
+        br: 0.0,
+        bl: 0.0,
+    };
+    pub const fn all(r: f32) -> Self {
+        Self {
+            tl: r,
+            tr: r,
+            br: r,
+            bl: r,
+        }
+    }
 }
 
 impl Default for CornerRadii {
-    fn default() -> Self { Self::all(6.0) }
+    fn default() -> Self {
+        Self::all(6.0)
+    }
 }
 
 /// Nine-slice texture margins in pixels so resizable panels/buttons preserve sharp corners & borders.
@@ -58,10 +97,25 @@ pub struct NineSlice {
 pub enum UiBackground {
     Transparent,
     Solid(UiColor),
-    LinearGradient { start: UiColor, end: UiColor, angle_deg: f32 },
-    RadialGradient { center: UiColor, edge: UiColor },
-    Texture { asset_path: String, tint: UiColor, fit: ImageFit },
-    NineSlice { asset_path: String, tint: UiColor, slice: NineSlice },
+    LinearGradient {
+        start: UiColor,
+        end: UiColor,
+        angle_deg: f32,
+    },
+    RadialGradient {
+        center: UiColor,
+        edge: UiColor,
+    },
+    Texture {
+        asset_path: String,
+        tint: UiColor,
+        fit: ImageFit,
+    },
+    NineSlice {
+        asset_path: String,
+        tint: UiColor,
+        slice: NineSlice,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -169,33 +223,69 @@ pub struct StyleClass {
 impl StyleClass {
     /// Deterministic state-precedence resolver when multiple states are active simultaneously
     /// (e.g., `CHECKED | HOVERED | FOCUSED`).
-    pub fn resolve(&self, base: ResolvedVisualStyle, state: WidgetStateFlags) -> ResolvedVisualStyle {
+    pub fn resolve(
+        &self,
+        base: ResolvedVisualStyle,
+        state: WidgetStateFlags,
+    ) -> ResolvedVisualStyle {
         let mut out = base;
-        if let Some(bg) = self.base_bg { out.background = bg; }
-        if let Some(bc) = self.base_border { out.border_color = bc; }
-        if let Some(tc) = self.base_text { out.text_color = tc; }
+        if let Some(bg) = self.base_bg {
+            out.background = bg;
+        }
+        if let Some(bc) = self.base_border {
+            out.border_color = bc;
+        }
+        if let Some(tc) = self.base_text {
+            out.text_color = tc;
+        }
 
         let apply = |dst: &mut ResolvedVisualStyle, ov: &Option<StateStyleOverride>| {
             if let Some(o) = ov {
-                if let Some(v) = o.background { dst.background = v; }
-                if let Some(v) = o.border_color { dst.border_color = v; }
-                if let Some(v) = o.text_color { dst.text_color = v; }
-                if let Some(v) = o.opacity { dst.opacity = v; }
-                if let Some(v) = o.scale { dst.scale = v; }
-                if let Some(v) = o.border_width { dst.border_width = v; }
+                if let Some(v) = o.background {
+                    dst.background = v;
+                }
+                if let Some(v) = o.border_color {
+                    dst.border_color = v;
+                }
+                if let Some(v) = o.text_color {
+                    dst.text_color = v;
+                }
+                if let Some(v) = o.opacity {
+                    dst.opacity = v;
+                }
+                if let Some(v) = o.scale {
+                    dst.scale = v;
+                }
+                if let Some(v) = o.border_width {
+                    dst.border_width = v;
+                }
             }
         };
 
         // Strict deterministic precedence (lowest -> highest)
-        if state.contains(WidgetStateFlags::SELECTED) { apply(&mut out, &self.selected); }
-        if state.contains(WidgetStateFlags::CHECKED) { apply(&mut out, &self.checked); }
-        if state.contains(WidgetStateFlags::ERROR) { apply(&mut out, &self.error); }
-        if state.contains(WidgetStateFlags::HOVERED) { apply(&mut out, &self.hovered); }
-        if state.contains(WidgetStateFlags::FOCUSED) || state.contains(WidgetStateFlags::FOCUS_VISIBLE) {
+        if state.contains(WidgetStateFlags::SELECTED) {
+            apply(&mut out, &self.selected);
+        }
+        if state.contains(WidgetStateFlags::CHECKED) {
+            apply(&mut out, &self.checked);
+        }
+        if state.contains(WidgetStateFlags::ERROR) {
+            apply(&mut out, &self.error);
+        }
+        if state.contains(WidgetStateFlags::HOVERED) {
+            apply(&mut out, &self.hovered);
+        }
+        if state.contains(WidgetStateFlags::FOCUSED)
+            || state.contains(WidgetStateFlags::FOCUS_VISIBLE)
+        {
             apply(&mut out, &self.focused);
         }
-        if state.contains(WidgetStateFlags::PRESSED) { apply(&mut out, &self.pressed); }
-        if state.contains(WidgetStateFlags::DISABLED) { apply(&mut out, &self.disabled); }
+        if state.contains(WidgetStateFlags::PRESSED) {
+            apply(&mut out, &self.pressed);
+        }
+        if state.contains(WidgetStateFlags::DISABLED) {
+            apply(&mut out, &self.disabled);
+        }
         out
     }
 }
@@ -423,9 +513,18 @@ impl DesignTokenStore {
             ("color.primary", DesignTokenValue::Color(theme.primary)),
             ("color.secondary", DesignTokenValue::Color(theme.secondary)),
             ("color.surface", DesignTokenValue::Color(theme.surface)),
-            ("color.background", DesignTokenValue::Color(theme.background)),
-            ("color.text.primary", DesignTokenValue::Color(theme.text_primary)),
-            ("color.text.secondary", DesignTokenValue::Color(theme.text_secondary)),
+            (
+                "color.background",
+                DesignTokenValue::Color(theme.background),
+            ),
+            (
+                "color.text.primary",
+                DesignTokenValue::Color(theme.text_primary),
+            ),
+            (
+                "color.text.secondary",
+                DesignTokenValue::Color(theme.text_secondary),
+            ),
             ("color.border", DesignTokenValue::Color(theme.border)),
             ("color.accent", DesignTokenValue::Color(theme.accent)),
             ("color.error", DesignTokenValue::Color(theme.error)),
@@ -453,7 +552,11 @@ impl DesignTokenStore {
     }
 
     /// Updates a single design token and returns ONLY the widgets subscribed to it.
-    pub fn set_token(&mut self, token_name: impl Into<String>, value: DesignTokenValue) -> Vec<crate::WidgetId> {
+    pub fn set_token(
+        &mut self,
+        token_name: impl Into<String>,
+        value: DesignTokenValue,
+    ) -> Vec<crate::WidgetId> {
         let key = token_name.into();
         if self.tokens.get(&key) == Some(&value) {
             return Vec::new();
@@ -507,7 +610,10 @@ impl ThemeRegistry {
         ] {
             themes.insert(t.name.clone(), t);
         }
-        Self { active_theme: "UE5 Dark".into(), themes }
+        Self {
+            active_theme: "UE5 Dark".into(),
+            themes,
+        }
     }
 
     pub fn register_theme(&mut self, theme: ThemeTokens) {
@@ -575,13 +681,25 @@ impl StyleSelector {
     /// Deterministic specificity score `(id/tag, class/variant/state, type)`.
     pub fn specificity(&self) -> u32 {
         let mut s = 0u32;
-        if self.semantic_tag.is_some() { s += 1000; }
-        if self.class_name.is_some() { s += 100; }
-        if self.variant.is_some() { s += 50; }
-        if self.size.is_some() { s += 25; }
-        if self.breakpoint.is_some() { s += 20; }
+        if self.semantic_tag.is_some() {
+            s += 1000;
+        }
+        if self.class_name.is_some() {
+            s += 100;
+        }
+        if self.variant.is_some() {
+            s += 50;
+        }
+        if self.size.is_some() {
+            s += 25;
+        }
+        if self.breakpoint.is_some() {
+            s += 20;
+        }
         s += self.required_states.bits().count_ones() * 10;
-        if self.widget_type.is_some() { s += 1; }
+        if self.widget_type.is_some() {
+            s += 1;
+        }
         s
     }
 
@@ -596,13 +714,19 @@ impl StyleSelector {
         breakpoint: Option<crate::responsive::BreakpointKind>,
     ) -> bool {
         if let Some(wt) = &self.widget_type {
-            if wt != widget_type { return false; }
+            if wt != widget_type {
+                return false;
+            }
         }
         if let Some(cn) = &self.class_name {
-            if class_name != Some(cn.as_str()) { return false; }
+            if class_name != Some(cn.as_str()) {
+                return false;
+            }
         }
         if let Some(tag) = &self.semantic_tag {
-            if semantic_tag != Some(tag.as_str()) { return false; }
+            if semantic_tag != Some(tag.as_str()) {
+                return false;
+            }
         }
         if !state.contains(self.required_states) {
             return false;
@@ -636,8 +760,13 @@ pub struct CompiledStyleSheet {
 impl CompiledStyleSheet {
     pub fn add_rule(&mut self, selector: StyleSelector, override_style: StateStyleOverride) {
         let order = self.rules.len() as u32;
-        self.rules.push(StyleRule { selector, override_style, order });
-        self.rules.sort_by_key(|r| (r.selector.specificity(), r.order));
+        self.rules.push(StyleRule {
+            selector,
+            override_style,
+            order,
+        });
+        self.rules
+            .sort_by_key(|r| (r.selector.specificity(), r.order));
     }
 
     /// Resolves all matching rules in ascending `(specificity, source_order)` so higher-specificity
@@ -654,14 +783,34 @@ impl CompiledStyleSheet {
         breakpoint: Option<crate::responsive::BreakpointKind>,
     ) -> ResolvedVisualStyle {
         for r in &self.rules {
-            if r.selector.matches(widget_type, class_name, semantic_tag, state, variant, size, breakpoint) {
+            if r.selector.matches(
+                widget_type,
+                class_name,
+                semantic_tag,
+                state,
+                variant,
+                size,
+                breakpoint,
+            ) {
                 let o = &r.override_style;
-                if let Some(v) = o.background { base.background = v; }
-                if let Some(v) = o.border_color { base.border_color = v; }
-                if let Some(v) = o.text_color { base.text_color = v; }
-                if let Some(v) = o.opacity { base.opacity = v; }
-                if let Some(v) = o.scale { base.scale = v; }
-                if let Some(v) = o.border_width { base.border_width = v; }
+                if let Some(v) = o.background {
+                    base.background = v;
+                }
+                if let Some(v) = o.border_color {
+                    base.border_color = v;
+                }
+                if let Some(v) = o.text_color {
+                    base.text_color = v;
+                }
+                if let Some(v) = o.opacity {
+                    base.opacity = v;
+                }
+                if let Some(v) = o.scale {
+                    base.scale = v;
+                }
+                if let Some(v) = o.border_width {
+                    base.border_width = v;
+                }
             }
         }
         base
@@ -692,7 +841,13 @@ impl UiColor {
     }
 
     pub fn to_linear(self) -> Self {
-        let f = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+        let f = |c: f32| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
         Self::rgba(f(self.r), f(self.g), f(self.b), self.a)
     }
 

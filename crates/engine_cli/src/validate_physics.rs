@@ -36,14 +36,23 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
         Vec3::new(-0.4, 0.2, -0.1),
     ];
     let shards = voronoi_fracture_box(Vec3::splat(1.0), &seeds, 2400.0);
-    ensure!(shards.len() == 6, "Expected 6 valid convex polyhedral shards");
+    ensure!(
+        shards.len() == 6,
+        "Expected 6 valid convex polyhedral shards"
+    );
     let total_vol: f32 = shards.iter().map(|s| s.volume_m3).sum();
-    ensure!((total_vol - 8.0).abs() < 0.25, "Voronoi shards volume conservation failed: {total_vol}");
+    ensure!(
+        (total_vol - 8.0).abs() < 0.25,
+        "Voronoi shards volume conservation failed: {total_vol}"
+    );
 
     // 2. Hierarchical Geometry Collection Cluster Detachment
     let mut gc = GeometryCollection::from_shards(shards, 150.0);
     let detached = gc.apply_impact(Vec3::new(0.4, 0.3, -0.2), 600.0, 1.2);
-    ensure!(!detached.is_empty(), "Expected cluster bonds to break and detach shards");
+    ensure!(
+        !detached.is_empty(),
+        "Expected cluster bonds to break and detach shards"
+    );
 
     // 3. NaN/Zero-Extent Resilience + Substepped High-Mass-Ratio Tower
     let ctx = EngineContext::new();
@@ -54,7 +63,9 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
         Quat::IDENTITY,
         &RigidBodyDesc {
             kind: BodyKind::Static,
-            shape: ColliderShapeDesc::Box { half_extents: [0.0, -1.0, 10.0] },
+            shape: ColliderShapeDesc::Box {
+                half_extents: [0.0, -1.0, 10.0],
+            },
             ..Default::default()
         },
     );
@@ -83,7 +94,10 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
         PhysicalSurfaceType::Sand,
         PhysicalSurfaceType::Snow,
     ] {
-        ensure!(resolver.rules.contains_key(&format!("{surf:?}")), "Missing rule for {surf:?}");
+        ensure!(
+            resolver.rules.contains_key(&format!("{surf:?}")),
+            "Missing rule for {surf:?}"
+        );
     }
     let _steel = PhysicalMaterial::preset(MaterialKind::Steel);
     let _glass = PhysicalMaterial::preset(MaterialKind::Glass);
@@ -108,11 +122,20 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
     ensure!(def.deformed_position(0).length() >= 0.0);
 
     // 6. XPBD Cloth, Rope & Soft Cube
-    let mut cloth = XpbdSystem::build_cloth_grid(Vec3::new(0.0, 4.0, 0.0), 8, 8, 0.2, 0.15, true, 0.001);
+    let mut cloth =
+        XpbdSystem::build_cloth_grid(Vec3::new(0.0, 4.0, 0.0), 8, 8, 0.2, 0.15, true, 0.001);
     cloth.step(1.0 / 60.0, Vec3::new(3.5, 0.0, 0.0), &[]);
     ensure!(cloth.particles.len() == 64);
 
-    let mut rope = XpbdSystem::build_rope(Vec3::new(0.0, 5.0, 0.0), Vec3::new(2.5, 5.0, 0.0), 10, 2.0, true, false, 0.001);
+    let mut rope = XpbdSystem::build_rope(
+        Vec3::new(0.0, 5.0, 0.0),
+        Vec3::new(2.5, 5.0, 0.0),
+        10,
+        2.0,
+        true,
+        false,
+        0.001,
+    );
     rope.step(1.0 / 60.0, Vec3::ZERO, &[]);
 
     let mut soft = XpbdSystem::build_soft_cube(Vec3::new(0.0, 2.0, 0.0), 0.5, 2.0, 0.02, 0.15);
@@ -126,7 +149,13 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
         Vec3::new(0.0, -0.8, -0.6),
         HairSimProfile::preset(HairSimStyle::AnimeStylized),
     );
-    hair.step(1.0 / 60.0, Vec3::new(0.1, 1.7, 0.0), Vec3::new(4.0, 0.0, 0.0), Vec3::new(0.0, 1.65, 0.0), 0.14);
+    hair.step(
+        1.0 / 60.0,
+        Vec3::new(0.1, 1.7, 0.0),
+        Vec3::new(4.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.65, 0.0),
+        0.14,
+    );
     ensure!(hair.nodes.iter().all(|n| n.pos.is_finite()));
 
     // 8. 15-Node Articulated Ragdoll
@@ -152,7 +181,10 @@ pub fn run_physics_validation(out_path: Option<&Path>) -> Result<Value> {
     for _ in 0..20 {
         fire.step(0.05, [0.0, 0.0], 0.9);
     }
-    ensure!(fire.active_fire_cells() == 0, "Heavy rain should extinguish fire");
+    ensure!(
+        fire.active_fire_cells() == 0,
+        "Heavy rain should extinguish fire"
+    );
 
     // 11. Shockwave & Vortex Force Fields
     let blast = ShockwaveForceField {

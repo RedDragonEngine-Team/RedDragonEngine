@@ -68,7 +68,11 @@ fn handle_http_request(
 
     match (method, path) {
         ("GET", "/") | ("GET", "/health") => {
-            let tools_count = server.tools_manifest().as_array().map(|a| a.len()).unwrap_or(0);
+            let tools_count = server
+                .tools_manifest()
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(0);
             let w = server.ctx.world.read();
             write_http_json(
                 &mut stream,
@@ -90,12 +94,22 @@ fn handle_http_request(
             );
         }
         ("GET", "/openai/tools") => {
-            write_http_json(&mut stream, "200 OK", &json!({ "tools": server.openai_tools_manifest() }));
+            write_http_json(
+                &mut stream,
+                "200 OK",
+                &json!({ "tools": server.openai_tools_manifest() }),
+            );
         }
-        ("GET", "/resources/scene") => match server.call_tool("engine.get_scene_snapshot", &json!({})) {
-            Ok(v) => write_http_json(&mut stream, "200 OK", &v),
-            Err(e) => write_http_json(&mut stream, "500 Internal Server Error", &json!({ "error": e.to_string() })),
-        },
+        ("GET", "/resources/scene") => {
+            match server.call_tool("engine.get_scene_snapshot", &json!({})) {
+                Ok(v) => write_http_json(&mut stream, "200 OK", &v),
+                Err(e) => write_http_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({ "error": e.to_string() }),
+                ),
+            }
+        }
         ("POST", "/mcp") => {
             let resp = server.handle_jsonrpc(&body_json);
             write_http_json(&mut stream, "200 OK", &resp);
@@ -109,32 +123,53 @@ fn handle_http_request(
                 }
             }
             match server.call_tool(tname, &args) {
-                Ok(v) => write_http_json(&mut stream, "200 OK", &json!({ "ok": true, "result": v })),
-                Err(e) => write_http_json(&mut stream, "400 Bad Request", &json!({ "ok": false, "error": e.to_string() })),
+                Ok(v) => {
+                    write_http_json(&mut stream, "200 OK", &json!({ "ok": true, "result": v }))
+                }
+                Err(e) => write_http_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({ "ok": false, "error": e.to_string() }),
+                ),
             }
         }
         ("POST", p) if p.starts_with("/tools/") => {
             let tname = &p["/tools/".len()..];
             match server.call_tool(tname, &body_json) {
-                Ok(v) => write_http_json(&mut stream, "200 OK", &json!({ "ok": true, "result": v })),
-                Err(e) => write_http_json(&mut stream, "400 Bad Request", &json!({ "ok": false, "error": e.to_string() })),
+                Ok(v) => {
+                    write_http_json(&mut stream, "200 OK", &json!({ "ok": true, "result": v }))
+                }
+                Err(e) => write_http_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({ "ok": false, "error": e.to_string() }),
+                ),
             }
         }
         _ => {
-            write_http_json(&mut stream, "404 Not Found", &json!({ "error": format!("Unknown endpoint {} {}", method, path) }));
+            write_http_json(
+                &mut stream,
+                "404 Not Found",
+                &json!({ "error": format!("Unknown endpoint {} {}", method, path) }),
+            );
         }
     }
 }
 
 pub fn handle_tcp_client(mut stream: TcpStream, server: Arc<McpServer>) {
-    let Ok(cloned) = stream.try_clone() else { return };
+    let Ok(cloned) = stream.try_clone() else {
+        return;
+    };
     let mut reader = BufReader::new(cloned);
     let mut first_line = String::new();
     if reader.read_line(&mut first_line).unwrap_or(0) == 0 {
         return;
     }
 
-    if first_line.starts_with("GET ") || first_line.starts_with("POST ") || first_line.starts_with("OPTIONS ") {
+    if first_line.starts_with("GET ")
+        || first_line.starts_with("POST ")
+        || first_line.starts_with("OPTIONS ")
+    {
         handle_http_request(stream, first_line, reader, server);
         return;
     }

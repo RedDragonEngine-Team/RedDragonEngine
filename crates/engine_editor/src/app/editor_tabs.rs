@@ -4,7 +4,9 @@
 //! occupying 100% of the workspace between the UE5 Tab Bar and the Bottom Status Bar — zero floating
 //! window overlap, 1-click tab switching, and individual `×` close buttons just like UE5!
 
-use crate::{blueprint_editor, material_editor, metasound, theme, ui_designer, DetachablePanel, EditorApp};
+use crate::{
+    blueprint_editor, material_editor, metasound, theme, ui_designer, DetachablePanel, EditorApp,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum EditorTab {
@@ -171,224 +173,288 @@ impl EditorApp {
                     );
                 }
                 match current_tab {
-                EditorTab::Level => {}
-                EditorTab::Blueprint(ref bp_name) => {
-                    if self.active_blueprint_name != *bp_name {
-                        self.active_blueprint_name = bp_name.clone();
-                        self.bp_state.clear_undo_history();
-                    }
-                    let bp_names: Vec<String> = self.blueprints.read().graphs.keys().cloned().collect();
-                    let mut pop_os = false;
-                    let mut switched_to: Option<String> = None;
-                    ui.horizontal(|ui| {
-                        ui.small("Blueprint:");
-                        egui::ComboBox::from_id_salt("tab_bp_switcher")
-                            .selected_text(&self.active_blueprint_name)
-                            .show_ui(ui, |ui| {
-                                for bn in &bp_names {
-                                    if ui.selectable_value(&mut self.active_blueprint_name, bn.clone(), bn).changed() {
-                                        switched_to = Some(bn.clone());
-                                    }
-                                }
-                            });
-                        if ui.add(egui::Button::new("+ New Blueprint Class").fill(theme::UE5_ADD_GREEN)).clicked() {
-                            let count = self.ctx.classes.read().classes.len();
-                            self.class_picker.open_with_parent("Actor", count);
+                    EditorTab::Level => {}
+                    EditorTab::Blueprint(ref bp_name) => {
+                        if self.active_blueprint_name != *bp_name {
+                            self.active_blueprint_name = bp_name.clone();
+                            self.bp_state.clear_undo_history();
                         }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Pop Out (OS)").on_hover_text("Move to separate OS window").clicked() {
-                                pop_os = true;
-                            }
-                        });
-                    });
-                    ui.separator();
-                    self.bp_state.project_content_dir = self.current_project.content_dir();
-                    self.bp_state.selected_scene_actor = self.selected_entity.and_then(|eid| {
-                        let w = self.ctx.world.read();
-                        w.get(eid).map(|e| (e.name.clone(), e.class_name.clone()))
-                    });
-                    let mut lib = self.blueprints.write();
-                    if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
-                        blueprint_editor::draw_blueprint_editor(ui, graph, &mut self.bp_state, &self.ctx);
-                    }
-                    drop(lib);
-                    if self.bp_state.save_requested {
-                        self.bp_state.save_requested = false;
-                        self.save_current_project();
-                        self.show_toast(format!("💾 Salvato Blueprint '{}'", self.active_blueprint_name));
-                    }
-                    if let Some(next_bp) = switched_to {
-                        self.open_editor_tab(EditorTab::Blueprint(next_bp));
-                    }
-                    if pop_os {
-                        self.pending_popouts.push(DetachablePanel::BlueprintEditor);
-                    }
-                }
-                EditorTab::WidgetBlueprint(ref w_name) => {
-                    if self.active_widget_name != *w_name {
-                        self.active_widget_name = w_name.clone();
-                        self.widget_bp_state.clear_undo_history();
-                    }
-                    let widget_names: Vec<String> = self.ui_widgets.keys().cloned().collect();
-                    let mut create_new_widget = false;
-                    let mut pop_os = false;
-                    let mut switched_to: Option<String> = None;
-                    ui.horizontal(|ui| {
-                        ui.small("Widget:");
-                        egui::ComboBox::from_id_salt("tab_widget_switcher")
-                            .selected_text(&self.active_widget_name)
-                            .show_ui(ui, |ui| {
-                                for wn in &widget_names {
-                                    if ui.selectable_value(&mut self.active_widget_name, wn.clone(), wn).changed() {
-                                        self.ui_designer_state.selected_widget = None;
-                                        switched_to = Some(wn.clone());
+                        let bp_names: Vec<String> =
+                            self.blueprints.read().graphs.keys().cloned().collect();
+                        let mut pop_os = false;
+                        let mut switched_to: Option<String> = None;
+                        ui.horizontal(|ui| {
+                            ui.small("Blueprint:");
+                            egui::ComboBox::from_id_salt("tab_bp_switcher")
+                                .selected_text(&self.active_blueprint_name)
+                                .show_ui(ui, |ui| {
+                                    for bn in &bp_names {
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.active_blueprint_name,
+                                                bn.clone(),
+                                                bn,
+                                            )
+                                            .changed()
+                                        {
+                                            switched_to = Some(bn.clone());
+                                        }
                                     }
-                                }
-                            });
-                        if ui.add(egui::Button::new("+ New Widget").fill(theme::UE5_ADD_GREEN)).clicked() {
-                            create_new_widget = true;
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Pop Out (OS)").on_hover_text("Move to separate OS window").clicked() {
-                                pop_os = true;
+                                });
+                            if ui
+                                .add(
+                                    egui::Button::new("+ New Blueprint Class")
+                                        .fill(theme::UE5_ADD_GREEN),
+                                )
+                                .clicked()
+                            {
+                                let count = self.ctx.classes.read().classes.len();
+                                self.class_picker.open_with_parent("Actor", count);
                             }
-                            ui.separator();
-                            let is_graph = self.ui_designer_state.mode == ui_designer::WidgetEditorMode::Graph;
-                            let graph_btn = egui::Button::new("  Graph  ")
-                                .fill(if is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER });
-                            if ui.add(graph_btn).clicked() {
-                                self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Graph;
-                            }
-                            let des_btn = egui::Button::new("  Designer  ")
-                                .fill(if !is_graph { theme::UE5_ACCENT } else { theme::UE5_HEADER });
-                            if ui.add(des_btn).clicked() {
-                                self.ui_designer_state.mode = ui_designer::WidgetEditorMode::Designer;
-                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .small_button("Pop Out (OS)")
+                                        .on_hover_text("Move to separate OS window")
+                                        .clicked()
+                                    {
+                                        pop_os = true;
+                                    }
+                                },
+                            );
                         });
-                    });
-                    ui.separator();
-                    match self.ui_designer_state.mode {
-                        ui_designer::WidgetEditorMode::Designer => {
-                            if let Some(tree) = self.ui_widgets.get_mut(&self.active_widget_name) {
-                                ui_designer::draw_ui_designer_window(
+                        ui.separator();
+                        self.bp_state.project_content_dir = self.current_project.content_dir();
+                        self.bp_state.selected_scene_actor = self.selected_entity.and_then(|eid| {
+                            let w = self.ctx.world.read();
+                            w.get(eid).map(|e| (e.name.clone(), e.class_name.clone()))
+                        });
+                        let mut lib = self.blueprints.write();
+                        if let Some(graph) = lib.graphs.get_mut(&self.active_blueprint_name) {
+                            blueprint_editor::draw_blueprint_editor(
+                                ui,
+                                graph,
+                                &mut self.bp_state,
+                                &self.ctx,
+                            );
+                        }
+                        drop(lib);
+                        if self.bp_state.save_requested {
+                            self.bp_state.save_requested = false;
+                            self.save_current_project();
+                            self.show_toast(format!(
+                                "💾 Salvato Blueprint '{}'",
+                                self.active_blueprint_name
+                            ));
+                        }
+                        if let Some(next_bp) = switched_to {
+                            self.open_editor_tab(EditorTab::Blueprint(next_bp));
+                        }
+                        if pop_os {
+                            self.pending_popouts.push(DetachablePanel::BlueprintEditor);
+                        }
+                    }
+                    EditorTab::WidgetBlueprint(ref w_name) => {
+                        if self.active_widget_name != *w_name {
+                            self.active_widget_name = w_name.clone();
+                            self.widget_bp_state.clear_undo_history();
+                        }
+                        let widget_names: Vec<String> = self.ui_widgets.keys().cloned().collect();
+                        let mut create_new_widget = false;
+                        let mut pop_os = false;
+                        let mut switched_to: Option<String> = None;
+                        ui.horizontal(|ui| {
+                            ui.small("Widget:");
+                            egui::ComboBox::from_id_salt("tab_widget_switcher")
+                                .selected_text(&self.active_widget_name)
+                                .show_ui(ui, |ui| {
+                                    for wn in &widget_names {
+                                        if ui
+                                            .selectable_value(
+                                                &mut self.active_widget_name,
+                                                wn.clone(),
+                                                wn,
+                                            )
+                                            .changed()
+                                        {
+                                            self.ui_designer_state.selected_widget = None;
+                                            switched_to = Some(wn.clone());
+                                        }
+                                    }
+                                });
+                            if ui
+                                .add(egui::Button::new("+ New Widget").fill(theme::UE5_ADD_GREEN))
+                                .clicked()
+                            {
+                                create_new_widget = true;
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .small_button("Pop Out (OS)")
+                                        .on_hover_text("Move to separate OS window")
+                                        .clicked()
+                                    {
+                                        pop_os = true;
+                                    }
+                                    ui.separator();
+                                    let is_graph = self.ui_designer_state.mode
+                                        == ui_designer::WidgetEditorMode::Graph;
+                                    let graph_btn =
+                                        egui::Button::new("  Graph  ").fill(if is_graph {
+                                            theme::UE5_ACCENT
+                                        } else {
+                                            theme::UE5_HEADER
+                                        });
+                                    if ui.add(graph_btn).clicked() {
+                                        self.ui_designer_state.mode =
+                                            ui_designer::WidgetEditorMode::Graph;
+                                    }
+                                    let des_btn =
+                                        egui::Button::new("  Designer  ").fill(if !is_graph {
+                                            theme::UE5_ACCENT
+                                        } else {
+                                            theme::UE5_HEADER
+                                        });
+                                    if ui.add(des_btn).clicked() {
+                                        self.ui_designer_state.mode =
+                                            ui_designer::WidgetEditorMode::Designer;
+                                    }
+                                },
+                            );
+                        });
+                        ui.separator();
+                        match self.ui_designer_state.mode {
+                            ui_designer::WidgetEditorMode::Designer => {
+                                if let Some(tree) =
+                                    self.ui_widgets.get_mut(&self.active_widget_name)
+                                {
+                                    ui_designer::draw_ui_designer_window(
+                                        ui,
+                                        tree,
+                                        &mut self.ui_designer_state,
+                                        &mut self.show_hud_overlay,
+                                        &self.ctx,
+                                    );
+                                }
+                            }
+                            ui_designer::WidgetEditorMode::Graph => {
+                                let wname = self.active_widget_name.clone();
+                                let wgraph = self
+                                    .widget_graphs
+                                    .entry(wname.clone())
+                                    .or_insert_with(|| Self::make_default_widget_graph(&wname));
+                                self.widget_bp_state.allow_viewport = false;
+                                self.widget_bp_state.project_content_dir =
+                                    self.current_project.content_dir();
+                                blueprint_editor::draw_blueprint_editor(
                                     ui,
-                                    tree,
-                                    &mut self.ui_designer_state,
-                                    &mut self.show_hud_overlay,
+                                    wgraph,
+                                    &mut self.widget_bp_state,
                                     &self.ctx,
                                 );
                             }
                         }
-                        ui_designer::WidgetEditorMode::Graph => {
-                            let wname = self.active_widget_name.clone();
-                            let wgraph = self
-                                .widget_graphs
-                                .entry(wname.clone())
-                                .or_insert_with(|| Self::make_default_widget_graph(&wname));
-                            self.widget_bp_state.allow_viewport = false;
-                            self.widget_bp_state.project_content_dir = self.current_project.content_dir();
-                            blueprint_editor::draw_blueprint_editor(
-                                ui,
-                                wgraph,
-                                &mut self.widget_bp_state,
-                                &self.ctx,
-                            );
+                        self.handle_pending_widget_graph_event();
+                        if let Some(next_w) = switched_to {
+                            self.open_editor_tab(EditorTab::WidgetBlueprint(next_w));
+                        }
+                        if create_new_widget {
+                            let new_name = self.create_and_open_widget();
+                            self.open_editor_tab(EditorTab::WidgetBlueprint(new_name));
+                        }
+                        if pop_os {
+                            self.pending_popouts.push(DetachablePanel::UiDesigner);
                         }
                     }
-                    self.handle_pending_widget_graph_event();
-                    if let Some(next_w) = switched_to {
-                        self.open_editor_tab(EditorTab::WidgetBlueprint(next_w));
+                    EditorTab::EngineSettings => {
+                        self.draw_engine_settings_body(ui);
                     }
-                    if create_new_widget {
-                        let new_name = self.create_and_open_widget();
-                        self.open_editor_tab(EditorTab::WidgetBlueprint(new_name));
-                    }
-                    if pop_os {
-                        self.pending_popouts.push(DetachablePanel::UiDesigner);
-                    }
-                }
-                EditorTab::EngineSettings => {
-                    self.draw_engine_settings_body(ui);
-                }
-                EditorTab::MaterialEditor => {
-                    let mut pop_os = false;
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                        if ui.small_button("Pop Out (OS)").clicked() {
-                            pop_os = true;
+                    EditorTab::MaterialEditor => {
+                        let mut pop_os = false;
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                            if ui.small_button("Pop Out (OS)").clicked() {
+                                pop_os = true;
+                            }
+                        });
+                        material_editor::draw_material_editor(
+                            ui,
+                            &mut self.mat_editor_state,
+                            self.selected_entity,
+                            &self.ctx,
+                        );
+                        if pop_os {
+                            self.pending_popouts.push(DetachablePanel::MaterialEditor);
                         }
-                    });
-                    material_editor::draw_material_editor(
-                        ui,
-                        &mut self.mat_editor_state,
-                        self.selected_entity,
-                        &self.ctx,
-                    );
-                    if pop_os {
-                        self.pending_popouts.push(DetachablePanel::MaterialEditor);
                     }
-                }
-                EditorTab::MetaSound => {
-                    // Auto-sync any imported .wav files in Content/Audio into `self.audio_samples`
-                    let audio_dir = self.current_project.content_dir().join("Audio");
-                    if let Ok(entries) = std::fs::read_dir(&audio_dir) {
-                        for entry in entries.flatten() {
-                            let p = entry.path();
-                            if p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("wav")).unwrap_or(false) {
-                                if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
-                                    if !self.audio_samples.contains_key(stem) {
-                                        let mut ae = engine_audio::AudioEngine::new();
-                                        if ae.load_wav(stem, &p).is_ok() {
-                                            if let Some(samples) = ae.samples.remove(stem) {
-                                                self.audio_samples.insert(stem.to_string(), samples);
+                    EditorTab::MetaSound => {
+                        // Auto-sync any imported .wav files in Content/Audio into `self.audio_samples`
+                        let audio_dir = self.current_project.content_dir().join("Audio");
+                        if let Ok(entries) = std::fs::read_dir(&audio_dir) {
+                            for entry in entries.flatten() {
+                                let p = entry.path();
+                                if p.extension()
+                                    .and_then(|e| e.to_str())
+                                    .map(|e| e.eq_ignore_ascii_case("wav"))
+                                    .unwrap_or(false)
+                                {
+                                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                                        if !self.audio_samples.contains_key(stem) {
+                                            let mut ae = engine_audio::AudioEngine::new();
+                                            if ae.load_wav(stem, &p).is_ok() {
+                                                if let Some(samples) = ae.samples.remove(stem) {
+                                                    self.audio_samples
+                                                        .insert(stem.to_string(), samples);
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                        metasound::draw_metasound_editor(
+                            ui,
+                            &mut self.metasound_state,
+                            &self.audio_mixer,
+                            &self.audio_samples,
+                        );
                     }
-                    metasound::draw_metasound_editor(
-                        ui,
-                        &mut self.metasound_state,
-                        &self.audio_mixer,
-                        &self.audio_samples,
-                    );
-                }
-                EditorTab::NiagaraVfx => {
-                    self.draw_niagara_editor_body(ui);
-                }
-                EditorTab::AnimBlueprint => {
-                    self.draw_abp_editor_body(ui);
-                }
-                EditorTab::StaticMeshEditor(ref mesh_name) => {
-                    self.draw_static_mesh_editor_body(ui, mesh_name);
-                }
-                EditorTab::BehaviorTree => {
-                    self.draw_behavior_tree_editor_body(ui);
-                }
-                EditorTab::InputActionEditor(ref action_name) => {
-                    let cdir = self.current_project.content_dir();
-                    if let Some(msg) = crate::enhanced_input_editor::draw_input_action_editor(
-                        ui,
-                        action_name,
-                        &self.ctx,
-                        &cdir,
-                    ) {
-                        self.show_toast(msg);
+                    EditorTab::NiagaraVfx => {
+                        self.draw_niagara_editor_body(ui);
+                    }
+                    EditorTab::AnimBlueprint => {
+                        self.draw_abp_editor_body(ui);
+                    }
+                    EditorTab::StaticMeshEditor(ref mesh_name) => {
+                        self.draw_static_mesh_editor_body(ui, mesh_name);
+                    }
+                    EditorTab::BehaviorTree => {
+                        self.draw_behavior_tree_editor_body(ui);
+                    }
+                    EditorTab::InputActionEditor(ref action_name) => {
+                        let cdir = self.current_project.content_dir();
+                        if let Some(msg) = crate::enhanced_input_editor::draw_input_action_editor(
+                            ui,
+                            action_name,
+                            &self.ctx,
+                            &cdir,
+                        ) {
+                            self.show_toast(msg);
+                        }
+                    }
+                    EditorTab::InputMappingContextEditor(ref ctx_name) => {
+                        let cdir = self.current_project.content_dir();
+                        if let Some(msg) =
+                            crate::enhanced_input_editor::draw_input_mapping_context_editor(
+                                ui, ctx_name, &self.ctx, &cdir,
+                            )
+                        {
+                            self.show_toast(msg);
+                        }
                     }
                 }
-                EditorTab::InputMappingContextEditor(ref ctx_name) => {
-                    let cdir = self.current_project.content_dir();
-                    if let Some(msg) = crate::enhanced_input_editor::draw_input_mapping_context_editor(
-                        ui,
-                        ctx_name,
-                        &self.ctx,
-                        &cdir,
-                    ) {
-                        self.show_toast(msg);
-                    }
-                }
-            }
             });
     }
 }

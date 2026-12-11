@@ -43,12 +43,30 @@ pub enum LightPresetKind {
 
 impl LightPresetKind {
     pub const ALL: [Self; 24] = [
-        Self::Candle, Self::Torch, Self::HouseholdBulb, Self::DeskLamp,
-        Self::LedCeilingPanel, Self::RectLedPanel, Self::FluorescentTube, Self::NeonTube,
-        Self::StreetLamp, Self::CarHeadlight, Self::StageSpotlight, Self::Projector,
-        Self::IndustrialHighBay, Self::EmergencyLight, Self::Moonlight, Self::MiddaySun,
-        Self::AfternoonSun, Self::SunsetSun, Self::Fire, Self::MagicOrb,
-        Self::AnimeEnergyBurst, Self::StudioSoftbox, Self::StudioFillLight, Self::StudioRimLight,
+        Self::Candle,
+        Self::Torch,
+        Self::HouseholdBulb,
+        Self::DeskLamp,
+        Self::LedCeilingPanel,
+        Self::RectLedPanel,
+        Self::FluorescentTube,
+        Self::NeonTube,
+        Self::StreetLamp,
+        Self::CarHeadlight,
+        Self::StageSpotlight,
+        Self::Projector,
+        Self::IndustrialHighBay,
+        Self::EmergencyLight,
+        Self::Moonlight,
+        Self::MiddaySun,
+        Self::AfternoonSun,
+        Self::SunsetSun,
+        Self::Fire,
+        Self::MagicOrb,
+        Self::AnimeEnergyBurst,
+        Self::StudioSoftbox,
+        Self::StudioFillLight,
+        Self::StudioRimLight,
     ];
 
     pub fn label(self) -> &'static str {
@@ -82,30 +100,87 @@ impl LightPresetKind {
 
     pub fn to_light_component(self) -> LightComponent {
         match self {
-            Self::Candle => LightComponent::point([1.0; 3], 12.0, 4.5).with_physical(LightPhotometricUnit::Lumen, 12.0).with_temperature(1900.0).with_source_radius(0.03),
-            Self::Torch => LightComponent::point([1.0; 3], 450.0, 9.0).with_physical(LightPhotometricUnit::Lumen, 450.0).with_temperature(2200.0).with_source_radius(0.08),
-            Self::HouseholdBulb => LightComponent::sphere([1.0; 3], 800.0, 12.0, 0.06).with_physical(LightPhotometricUnit::Lumen, 800.0).with_temperature(2700.0),
-            Self::DeskLamp => LightComponent::spot([1.0; 3], 550.0, 8.0, 22.0, 44.0).with_physical(LightPhotometricUnit::Lumen, 550.0).with_temperature(3000.0).with_source_radius(0.06),
-            Self::LedCeilingPanel => LightComponent::rect([1.0; 3], 3600.0, 16.0, 1.2, 1.2).with_physical(LightPhotometricUnit::Lumen, 3600.0).with_temperature(4000.0).with_source_radius(0.30),
-            Self::RectLedPanel => LightComponent::rect([1.0; 3], 4200.0, 18.0, 2.0, 0.8).with_physical(LightPhotometricUnit::Lumen, 4200.0).with_temperature(5000.0).with_source_radius(0.25),
-            Self::FluorescentTube => LightComponent::tube([1.0; 3], 2800.0, 14.0, 1.4, 0.04).with_physical(LightPhotometricUnit::Lumen, 2800.0).with_temperature(4200.0),
-            Self::NeonTube => LightComponent::tube([1.0, 0.18, 0.72], 1800.0, 12.0, 1.6, 0.04).with_physical(LightPhotometricUnit::Lumen, 1800.0),
-            Self::StreetLamp => LightComponent::point([1.0; 3], 3400.0, 16.0).with_physical(LightPhotometricUnit::Lumen, 3400.0).with_temperature(2800.0).with_source_radius(0.14),
-            Self::CarHeadlight => LightComponent::spot([1.0; 3], 3200.0, 38.0, 12.0, 28.0).with_physical(LightPhotometricUnit::Lumen, 3200.0).with_temperature(5800.0).with_source_radius(0.08),
-            Self::StageSpotlight => LightComponent::spot([1.0; 3], 14000.0, 32.0, 10.0, 22.0).with_physical(LightPhotometricUnit::Lumen, 14000.0).with_temperature(3400.0).with_source_radius(0.12),
-            Self::Projector => LightComponent::spot([1.0; 3], 8000.0, 28.0, 18.0, 24.0).with_physical(LightPhotometricUnit::Lumen, 8000.0).with_temperature(6500.0).with_source_radius(0.08),
-            Self::IndustrialHighBay => LightComponent::disk([1.0; 3], 16000.0, 28.0, 0.35).with_physical(LightPhotometricUnit::Lumen, 16000.0).with_temperature(5000.0),
-            Self::EmergencyLight => LightComponent::point([1.0, 0.08, 0.05], 900.0, 12.0).with_physical(LightPhotometricUnit::Lumen, 900.0).with_source_radius(0.07),
-            Self::Moonlight => LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 8500.0).with_temperature(8200.0),
-            Self::MiddaySun => LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 100_000.0).with_temperature(5600.0),
-            Self::AfternoonSun => LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 60_000.0).with_temperature(4900.0),
-            Self::SunsetSun => LightComponent::directional().with_physical(LightPhotometricUnit::Lux, 22_000.0).with_temperature(3000.0),
-            Self::Fire => LightComponent::sphere([1.0; 3], 1400.0, 12.0, 0.18).with_physical(LightPhotometricUnit::Lumen, 1400.0).with_temperature(1850.0),
-            Self::MagicOrb => LightComponent::sphere([0.45, 0.32, 1.0], 2400.0, 14.0, 0.20).with_physical(LightPhotometricUnit::Lumen, 2400.0),
-            Self::AnimeEnergyBurst => LightComponent::sphere([0.18, 0.78, 1.0], 4800.0, 18.0, 0.25).with_physical(LightPhotometricUnit::Lumen, 4800.0),
-            Self::StudioSoftbox => LightComponent::rect([1.0; 3], 4500.0, 18.0, 1.8, 1.2).with_physical(LightPhotometricUnit::Lumen, 4500.0).with_temperature(5500.0).with_source_radius(0.35),
-            Self::StudioFillLight => LightComponent::rect([1.0; 3], 1800.0, 16.0, 2.2, 1.4).with_physical(LightPhotometricUnit::Lumen, 1800.0).with_temperature(5600.0).with_source_radius(0.40),
-            Self::StudioRimLight => LightComponent::spot([1.0; 3], 3200.0, 16.0, 14.0, 30.0).with_physical(LightPhotometricUnit::Lumen, 3200.0).with_temperature(6800.0).with_source_radius(0.10),
+            Self::Candle => LightComponent::point([1.0; 3], 12.0, 4.5)
+                .with_physical(LightPhotometricUnit::Lumen, 12.0)
+                .with_temperature(1900.0)
+                .with_source_radius(0.03),
+            Self::Torch => LightComponent::point([1.0; 3], 450.0, 9.0)
+                .with_physical(LightPhotometricUnit::Lumen, 450.0)
+                .with_temperature(2200.0)
+                .with_source_radius(0.08),
+            Self::HouseholdBulb => LightComponent::sphere([1.0; 3], 800.0, 12.0, 0.06)
+                .with_physical(LightPhotometricUnit::Lumen, 800.0)
+                .with_temperature(2700.0),
+            Self::DeskLamp => LightComponent::spot([1.0; 3], 550.0, 8.0, 22.0, 44.0)
+                .with_physical(LightPhotometricUnit::Lumen, 550.0)
+                .with_temperature(3000.0)
+                .with_source_radius(0.06),
+            Self::LedCeilingPanel => LightComponent::rect([1.0; 3], 3600.0, 16.0, 1.2, 1.2)
+                .with_physical(LightPhotometricUnit::Lumen, 3600.0)
+                .with_temperature(4000.0)
+                .with_source_radius(0.30),
+            Self::RectLedPanel => LightComponent::rect([1.0; 3], 4200.0, 18.0, 2.0, 0.8)
+                .with_physical(LightPhotometricUnit::Lumen, 4200.0)
+                .with_temperature(5000.0)
+                .with_source_radius(0.25),
+            Self::FluorescentTube => LightComponent::tube([1.0; 3], 2800.0, 14.0, 1.4, 0.04)
+                .with_physical(LightPhotometricUnit::Lumen, 2800.0)
+                .with_temperature(4200.0),
+            Self::NeonTube => LightComponent::tube([1.0, 0.18, 0.72], 1800.0, 12.0, 1.6, 0.04)
+                .with_physical(LightPhotometricUnit::Lumen, 1800.0),
+            Self::StreetLamp => LightComponent::point([1.0; 3], 3400.0, 16.0)
+                .with_physical(LightPhotometricUnit::Lumen, 3400.0)
+                .with_temperature(2800.0)
+                .with_source_radius(0.14),
+            Self::CarHeadlight => LightComponent::spot([1.0; 3], 3200.0, 38.0, 12.0, 28.0)
+                .with_physical(LightPhotometricUnit::Lumen, 3200.0)
+                .with_temperature(5800.0)
+                .with_source_radius(0.08),
+            Self::StageSpotlight => LightComponent::spot([1.0; 3], 14000.0, 32.0, 10.0, 22.0)
+                .with_physical(LightPhotometricUnit::Lumen, 14000.0)
+                .with_temperature(3400.0)
+                .with_source_radius(0.12),
+            Self::Projector => LightComponent::spot([1.0; 3], 8000.0, 28.0, 18.0, 24.0)
+                .with_physical(LightPhotometricUnit::Lumen, 8000.0)
+                .with_temperature(6500.0)
+                .with_source_radius(0.08),
+            Self::IndustrialHighBay => LightComponent::disk([1.0; 3], 16000.0, 28.0, 0.35)
+                .with_physical(LightPhotometricUnit::Lumen, 16000.0)
+                .with_temperature(5000.0),
+            Self::EmergencyLight => LightComponent::point([1.0, 0.08, 0.05], 900.0, 12.0)
+                .with_physical(LightPhotometricUnit::Lumen, 900.0)
+                .with_source_radius(0.07),
+            Self::Moonlight => LightComponent::directional()
+                .with_physical(LightPhotometricUnit::Lux, 8500.0)
+                .with_temperature(8200.0),
+            Self::MiddaySun => LightComponent::directional()
+                .with_physical(LightPhotometricUnit::Lux, 100_000.0)
+                .with_temperature(5600.0),
+            Self::AfternoonSun => LightComponent::directional()
+                .with_physical(LightPhotometricUnit::Lux, 60_000.0)
+                .with_temperature(4900.0),
+            Self::SunsetSun => LightComponent::directional()
+                .with_physical(LightPhotometricUnit::Lux, 22_000.0)
+                .with_temperature(3000.0),
+            Self::Fire => LightComponent::sphere([1.0; 3], 1400.0, 12.0, 0.18)
+                .with_physical(LightPhotometricUnit::Lumen, 1400.0)
+                .with_temperature(1850.0),
+            Self::MagicOrb => LightComponent::sphere([0.45, 0.32, 1.0], 2400.0, 14.0, 0.20)
+                .with_physical(LightPhotometricUnit::Lumen, 2400.0),
+            Self::AnimeEnergyBurst => LightComponent::sphere([0.18, 0.78, 1.0], 4800.0, 18.0, 0.25)
+                .with_physical(LightPhotometricUnit::Lumen, 4800.0),
+            Self::StudioSoftbox => LightComponent::rect([1.0; 3], 4500.0, 18.0, 1.8, 1.2)
+                .with_physical(LightPhotometricUnit::Lumen, 4500.0)
+                .with_temperature(5500.0)
+                .with_source_radius(0.35),
+            Self::StudioFillLight => LightComponent::rect([1.0; 3], 1800.0, 16.0, 2.2, 1.4)
+                .with_physical(LightPhotometricUnit::Lumen, 1800.0)
+                .with_temperature(5600.0)
+                .with_source_radius(0.40),
+            Self::StudioRimLight => LightComponent::spot([1.0; 3], 3200.0, 16.0, 14.0, 30.0)
+                .with_physical(LightPhotometricUnit::Lumen, 3200.0)
+                .with_temperature(6800.0)
+                .with_source_radius(0.10),
         }
     }
 }
@@ -129,10 +204,18 @@ pub enum LightingEnvironmentPreset {
 
 impl LightingEnvironmentPreset {
     pub const ALL: [Self; 12] = [
-        Self::NeutralPbrStudio, Self::MediterraneanMidday, Self::MediterraneanAfternoon,
-        Self::MediterraneanGoldenHour, Self::CinematicAnimeDay, Self::CinematicAnimeSunset,
-        Self::OvercastSoftLighting, Self::RealisticNight, Self::Moonlight,
-        Self::RealisticInterior, Self::SurvivalHorrorInterior, Self::IndustrialCinematic,
+        Self::NeutralPbrStudio,
+        Self::MediterraneanMidday,
+        Self::MediterraneanAfternoon,
+        Self::MediterraneanGoldenHour,
+        Self::CinematicAnimeDay,
+        Self::CinematicAnimeSunset,
+        Self::OvercastSoftLighting,
+        Self::RealisticNight,
+        Self::Moonlight,
+        Self::RealisticInterior,
+        Self::SurvivalHorrorInterior,
+        Self::IndustrialCinematic,
     ];
 
     pub fn label(self) -> &'static str {
@@ -155,11 +238,17 @@ impl LightingEnvironmentPreset {
     pub fn hdri(self) -> HdriEnvironmentId {
         match self {
             Self::NeutralPbrStudio => HdriEnvironmentId::NeutralStudio,
-            Self::MediterraneanMidday | Self::MediterraneanAfternoon | Self::CinematicAnimeDay => HdriEnvironmentId::MediterraneanDaylight,
-            Self::MediterraneanGoldenHour | Self::CinematicAnimeSunset => HdriEnvironmentId::GoldenHour,
+            Self::MediterraneanMidday | Self::MediterraneanAfternoon | Self::CinematicAnimeDay => {
+                HdriEnvironmentId::MediterraneanDaylight
+            }
+            Self::MediterraneanGoldenHour | Self::CinematicAnimeSunset => {
+                HdriEnvironmentId::GoldenHour
+            }
             Self::OvercastSoftLighting => HdriEnvironmentId::Overcast,
             Self::RealisticNight | Self::Moonlight => HdriEnvironmentId::Night,
-            Self::RealisticInterior | Self::SurvivalHorrorInterior => HdriEnvironmentId::InteriorStudio,
+            Self::RealisticInterior | Self::SurvivalHorrorInterior => {
+                HdriEnvironmentId::InteriorStudio
+            }
             Self::IndustrialCinematic => HdriEnvironmentId::IndustrialInterior,
         }
     }
@@ -329,8 +418,14 @@ pub enum GenreLightingProfile {
 
 impl GenreLightingProfile {
     pub const ALL: [Self; 8] = [
-        Self::AnimeActionRpg, Self::Mmorpg, Self::SurvivalHorror, Self::Fantasy,
-        Self::RealisticOpenWorld, Self::Racing, Self::FightingGame, Self::CinematicScene,
+        Self::AnimeActionRpg,
+        Self::Mmorpg,
+        Self::SurvivalHorror,
+        Self::Fantasy,
+        Self::RealisticOpenWorld,
+        Self::Racing,
+        Self::FightingGame,
+        Self::CinematicScene,
     ];
 
     pub fn recommended_environment(self) -> LightingEnvironmentPreset {
@@ -376,9 +471,18 @@ impl LightingScenario {
 
     pub fn lerp(self, other: Self, t: f32) -> Self {
         let u = t.clamp(0.0, 1.0);
-        let l3 = |a: [f32; 3], b: [f32; 3]| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+        let l3 = |a: [f32; 3], b: [f32; 3]| {
+            [
+                a[0] + (b[0] - a[0]) * u,
+                a[1] + (b[1] - a[1]) * u,
+                a[2] + (b[2] - a[2]) * u,
+            ]
+        };
         Self {
-            sun_direction: self.sun_direction.lerp(other.sun_direction, u).normalize_or_zero(),
+            sun_direction: self
+                .sun_direction
+                .lerp(other.sun_direction, u)
+                .normalize_or_zero(),
             sun_color: l3(self.sun_color, other.sun_color),
             sun_intensity: self.sun_intensity + (other.sun_intensity - self.sun_intensity) * u,
             sky_color: l3(self.sky_color, other.sky_color),
@@ -422,7 +526,9 @@ pub fn cluster_vfx_particle_lights(
     let inv_cell = 1.0 / cell_size_m.max(0.5);
     let mut cells: HashMap<(i32, i32, i32), (Vec3, [f32; 3], f32, f32)> = HashMap::new();
     for s in samples {
-        if s.intensity <= 1e-4 { continue; }
+        if s.intensity <= 1e-4 {
+            continue;
+        }
         let key = (
             (s.position.x * inv_cell).floor() as i32,
             (s.position.y * inv_cell).floor() as i32,
@@ -455,16 +561,24 @@ pub fn cluster_vfx_particle_lights(
 
 /// DragonFluid fire emission & smoke optical absorption/scattering evaluation (§61).
 #[inline]
-pub fn evaluate_fluid_fire_smoke_lighting(temperature_k: f32, smoke_density: f32, thickness_m: f32) -> ([f32; 3], f32) {
+pub fn evaluate_fluid_fire_smoke_lighting(
+    temperature_k: f32,
+    smoke_density: f32,
+    thickness_m: f32,
+) -> ([f32; 3], f32) {
     let fire_t = ((temperature_k - 900.0) / 1400.0).clamp(0.0, 1.0);
     let fire_rgb = if fire_t > 0.01 {
-        let base = crate::physical_lighting::kelvin_to_linear_rgb(temperature_k.clamp(1500.0, 3200.0));
+        let base =
+            crate::physical_lighting::kelvin_to_linear_rgb(temperature_k.clamp(1500.0, 3200.0));
         let power = fire_t * fire_t * 6.0;
         [base[0] * power, base[1] * power, base[2] * power]
     } else {
         [0.0, 0.0, 0.0]
     };
-    let transmittance = crate::volumetric::beer_lambert_transmittance(smoke_density.max(0.0) * 1.4, thickness_m.max(0.0));
+    let transmittance = crate::volumetric::beer_lambert_transmittance(
+        smoke_density.max(0.0) * 1.4,
+        thickness_m.max(0.0),
+    );
     (fire_rgb, transmittance)
 }
 
@@ -482,7 +596,11 @@ mod tests {
             let lc = p.to_light_component();
             assert!(lc.physical_mode, "Preset {:?} must be physical", p);
             let ev = crate::physical_lighting::evaluate_light_component(&lc);
-            assert!(ev.intensity > 0.0 && ev.intensity.is_finite(), "Preset {:?} invalid intensity", p);
+            assert!(
+                ev.intensity > 0.0 && ev.intensity.is_finite(),
+                "Preset {:?} invalid intensity",
+                p
+            );
         }
 
         // Scenario interpolation Day -> Night

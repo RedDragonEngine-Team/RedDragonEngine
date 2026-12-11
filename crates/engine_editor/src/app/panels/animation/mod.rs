@@ -18,7 +18,8 @@ use blend_space_editor::{draw_blend_space_workspace, BlendSpaceAsset};
 use egui::{Color32, RichText};
 use montage_editor::{draw_montage_editor_workspace, AnimMontageAsset};
 use skeletal_mesh::{
-    discover_project_skeletal_meshes, draw_skeletal_mesh_editor, PreviewPoseParams, SkeletalMeshAsset,
+    discover_project_skeletal_meshes, draw_skeletal_mesh_editor, PreviewPoseParams,
+    SkeletalMeshAsset,
 };
 use std::path::{Path, PathBuf};
 
@@ -147,7 +148,10 @@ impl EditorApp {
         let dir = self.current_project.content_dir().join(folder);
         let (def_name, _) = next_unique_asset_path(&dir, "ABP_Character", ".abp.json");
         let sks = discover_project_skeletal_meshes(&self.current_project.content_dir());
-        let def_sk = sks.first().map(|s| s.name.clone()).unwrap_or_else(|| "SK_Mannequin_UE5".into());
+        let def_sk = sks
+            .first()
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| "SK_Mannequin_UE5".into());
         let st_id = egui::Id::new(ANIM_SUITE_STATE_ID);
         let mut st: AnimSuiteState = ui_ctx.data(|d| d.get_temp(st_id).unwrap_or_default());
         st.modal = AnimCreationModal::CreateAbp {
@@ -164,8 +168,15 @@ impl EditorApp {
         let dir = self.current_project.content_dir().join(folder);
         let (def_name, _) = next_unique_asset_path(&dir, "AM_Montage", ".montage.json");
         let sks = discover_project_skeletal_meshes(&self.current_project.content_dir());
-        let def_sk = sks.first().cloned().unwrap_or_else(SkeletalMeshAsset::preset_ue5_mannequin);
-        let def_anim = def_sk.animations.first().map(|a| a.name.clone()).unwrap_or_default();
+        let def_sk = sks
+            .first()
+            .cloned()
+            .unwrap_or_else(SkeletalMeshAsset::preset_ue5_mannequin);
+        let def_anim = def_sk
+            .animations
+            .first()
+            .map(|a| a.name.clone())
+            .unwrap_or_default();
         let st_id = egui::Id::new(ANIM_SUITE_STATE_ID);
         let mut st: AnimSuiteState = ui_ctx.data(|d| d.get_temp(st_id).unwrap_or_default());
         st.modal = AnimCreationModal::CreateMontage {
@@ -196,7 +207,10 @@ impl EditorApp {
     pub(crate) fn create_and_open_blend_space(&mut self, ui_ctx: &egui::Context, folder: &str) {
         let dir = self.current_project.content_dir().join(folder);
         let (name, path) = next_unique_asset_path(&dir, "BS_Locomotion", ".blendspace.json");
-        let bs = BlendSpaceAsset { name: name.clone(), ..Default::default() };
+        let bs = BlendSpaceAsset {
+            name: name.clone(),
+            ..Default::default()
+        };
         if let Ok(json) = serde_json::to_string_pretty(&bs) {
             let _ = std::fs::write(&path, json);
         }
@@ -209,7 +223,10 @@ impl EditorApp {
         st.selected_bs_sample = Some(0);
         ui_ctx.data_mut(|d| d.insert_temp(st_id, st));
         self.open_editor_tab(EditorTab::AnimBlueprint);
-        self.show_toast(format!("✓ Creato Blend Space '{}.blendspace.json' in Content/{}", name, folder));
+        self.show_toast(format!(
+            "✓ Creato Blend Space '{}.blendspace.json' in Content/{}",
+            name, folder
+        ));
     }
 
     pub(crate) fn open_anim_asset_from_file(&mut self, ui_ctx: &egui::Context, path: &Path) {
@@ -270,7 +287,12 @@ impl EditorApp {
         let mut toast_msg: Option<String> = None;
 
         match &mut st.modal {
-            AnimCreationModal::CreateAbp { folder, name, target_sk, parent_class } => {
+            AnimCreationModal::CreateAbp {
+                folder,
+                name,
+                target_sk,
+                parent_class,
+            } => {
                 egui::Window::new("🦴 Create Animation Blueprint")
                     .collapsible(false)
                     .resizable(false)
@@ -353,7 +375,13 @@ impl EditorApp {
                         }
                     });
             }
-            AnimCreationModal::CreateMontage { folder, name, target_sk, from_existing, selected_anim } => {
+            AnimCreationModal::CreateMontage {
+                folder,
+                name,
+                target_sk,
+                from_existing,
+                selected_anim,
+            } => {
                 egui::Window::new("🎞 Create Anim Montage")
                     .collapsible(false)
                     .resizable(false)
@@ -452,7 +480,11 @@ impl EditorApp {
                         }
                     });
             }
-            AnimCreationModal::CreateSkeletalMesh { folder, name, template_idx } => {
+            AnimCreationModal::CreateSkeletalMesh {
+                folder,
+                name,
+                template_idx,
+            } => {
                 egui::Window::new("🧍 Create Skeletal Mesh Asset")
                     .collapsible(false)
                     .resizable(false)
@@ -470,52 +502,84 @@ impl EditorApp {
                             "Victorian Survivor (Flashlight & Revolver Sockets)",
                             "Horror Stalker Monster (Tall Rig · Claw & Bite)",
                             "Tactical Guard (Rifle & Holster Sockets)",
-                        ].iter().enumerate() {
+                        ]
+                        .iter()
+                        .enumerate()
+                        {
                             ui.radio_value(template_idx, idx, *lbl);
                         }
                         ui.separator();
                         if st.modal_confirm_cancel {
-                            ui.colored_label(Color32::from_rgb(245, 196, 112), format!("⚠ Vuoi annullare la creazione della Skeletal Mesh '{}'?", name));
+                            ui.colored_label(
+                                Color32::from_rgb(245, 196, 112),
+                                format!(
+                                    "⚠ Vuoi annullare la creazione della Skeletal Mesh '{}'?",
+                                    name
+                                ),
+                            );
                             ui.horizontal(|ui| {
-                                if ui.add(egui::Button::new("✓ Sì, annulla creazione").fill(Color32::from_rgb(178, 52, 52))).clicked() {
+                                if ui
+                                    .add(
+                                        egui::Button::new("✓ Sì, annulla creazione")
+                                            .fill(Color32::from_rgb(178, 52, 52)),
+                                    )
+                                    .clicked()
+                                {
                                     st.modal_confirm_cancel = false;
                                     toast_msg = Some("✕ Creazione Skeletal Mesh annullata".into());
                                     close_modal = true;
                                 }
-                                if ui.button("← No, continua").clicked() { st.modal_confirm_cancel = false; }
+                                if ui.button("← No, continua").clicked() {
+                                    st.modal_confirm_cancel = false;
+                                }
                             });
                         } else {
-                        ui.horizontal(|ui| {
-                            if ui.add(egui::Button::new("✓ Create Skeletal Mesh").fill(theme::UE5_ACCENT)).clicked() {
-                                let clean = name.trim();
-                                let final_name = if clean.is_empty() { "SK_Character".to_string() } else { clean.to_string() };
-                                let mut sk = match *template_idx {
-                                    1 => SkeletalMeshAsset::preset_victorian_survivor(),
-                                    2 => SkeletalMeshAsset::preset_horror_stalker(),
-                                    3 => SkeletalMeshAsset::preset_tactical_guard(),
-                                    _ => SkeletalMeshAsset::preset_ue5_mannequin(),
-                                };
-                                sk.name = final_name.clone();
-                                sk.skeleton_name = format!("{}_Skeleton", final_name);
-                                let dir = self.current_project.content_dir().join(folder.as_str());
-                                let _ = std::fs::create_dir_all(&dir);
-                                let path = dir.join(format!("{}.skmesh.json", final_name));
-                                if let Ok(json) = serde_json::to_string_pretty(&sk) {
-                                    let _ = std::fs::write(&path, json);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(
+                                        egui::Button::new("✓ Create Skeletal Mesh")
+                                            .fill(theme::UE5_ACCENT),
+                                    )
+                                    .clicked()
+                                {
+                                    let clean = name.trim();
+                                    let final_name = if clean.is_empty() {
+                                        "SK_Character".to_string()
+                                    } else {
+                                        clean.to_string()
+                                    };
+                                    let mut sk = match *template_idx {
+                                        1 => SkeletalMeshAsset::preset_victorian_survivor(),
+                                        2 => SkeletalMeshAsset::preset_horror_stalker(),
+                                        3 => SkeletalMeshAsset::preset_tactical_guard(),
+                                        _ => SkeletalMeshAsset::preset_ue5_mannequin(),
+                                    };
+                                    sk.name = final_name.clone();
+                                    sk.skeleton_name = format!("{}_Skeleton", final_name);
+                                    let dir =
+                                        self.current_project.content_dir().join(folder.as_str());
+                                    let _ = std::fs::create_dir_all(&dir);
+                                    let path = dir.join(format!("{}.skmesh.json", final_name));
+                                    if let Ok(json) = serde_json::to_string_pretty(&sk) {
+                                        let _ = std::fs::write(&path, json);
+                                    }
+                                    st.active_sk = sk;
+                                    st.active_sk_path = Some(path);
+                                    st.mode = AnimEditorMode::SkeletalMesh;
+                                    self.selected_asset_name = Some(final_name.clone());
+                                    self.content_folders =
+                                        self.current_project.list_content_folders();
+                                    toast_msg = Some(format!(
+                                        "✓ Creata Skeletal Mesh '{}.skmesh.json'",
+                                        final_name
+                                    ));
+                                    close_modal = true;
+                                    open_tab = true;
                                 }
-                                st.active_sk = sk;
-                                st.active_sk_path = Some(path);
-                                st.mode = AnimEditorMode::SkeletalMesh;
-                                self.selected_asset_name = Some(final_name.clone());
-                                self.content_folders = self.current_project.list_content_folders();
-                                toast_msg = Some(format!("✓ Creata Skeletal Mesh '{}.skmesh.json'", final_name));
-                                close_modal = true;
-                                open_tab = true;
-                            }
-                            if ui.button("✕ Annulla").clicked() {
-                                st.modal_confirm_cancel = true;
-                            }
-                        });
+                                if ui.button("✕ Annulla").clicked() {
+                                    st.modal_confirm_cancel = true;
+                                }
+                            });
                         }
                     });
             }
@@ -547,13 +611,32 @@ impl EditorApp {
 
         // Top UE5 Mode Switcher & Quick Create Buttons
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut st.mode, AnimEditorMode::AnimBlueprint, format!("🦴 Animation Blueprint ({})", st.abp_asset.name));
-            ui.selectable_value(&mut st.mode, AnimEditorMode::AnimMontage, format!("🎞 Anim Montage ({})", st.montage.name));
-            ui.selectable_value(&mut st.mode, AnimEditorMode::BlendSpace, format!("🎯 Blend Space ({})", st.blend_space.name));
-            ui.selectable_value(&mut st.mode, AnimEditorMode::SkeletalMesh, format!("🧍 Skeletal Mesh ({})", st.active_sk.name));
+            ui.selectable_value(
+                &mut st.mode,
+                AnimEditorMode::AnimBlueprint,
+                format!("🦴 Animation Blueprint ({})", st.abp_asset.name),
+            );
+            ui.selectable_value(
+                &mut st.mode,
+                AnimEditorMode::AnimMontage,
+                format!("🎞 Anim Montage ({})", st.montage.name),
+            );
+            ui.selectable_value(
+                &mut st.mode,
+                AnimEditorMode::BlendSpace,
+                format!("🎯 Blend Space ({})", st.blend_space.name),
+            );
+            ui.selectable_value(
+                &mut st.mode,
+                AnimEditorMode::SkeletalMesh,
+                format!("🧍 Skeletal Mesh ({})", st.active_sk.name),
+            );
             ui.separator();
             if ui.small_button("+ New ABP").clicked() {
-                let def_sk = all_sks.first().map(|s| s.name.clone()).unwrap_or_else(|| "SK_Mannequin_UE5".into());
+                let def_sk = all_sks
+                    .first()
+                    .map(|s| s.name.clone())
+                    .unwrap_or_else(|| "SK_Mannequin_UE5".into());
                 st.modal = AnimCreationModal::CreateAbp {
                     folder: "Animations".into(),
                     name: "ABP_NewCharacter".into(),
@@ -568,7 +651,11 @@ impl EditorApp {
                     name: "AM_NewMontage".into(),
                     target_sk: def_sk.name.clone(),
                     from_existing: true,
-                    selected_anim: def_sk.animations.first().map(|a| a.name.clone()).unwrap_or_default(),
+                    selected_anim: def_sk
+                        .animations
+                        .first()
+                        .map(|a| a.name.clone())
+                        .unwrap_or_default(),
                 };
             }
             if ui.small_button("+ New Skeletal Mesh").clicked() {
@@ -597,13 +684,30 @@ impl EditorApp {
                             st.abp_path = Some(path);
                         }
                         self.save_current_project();
-                        toast = Some(format!("💾 Salvato Animation Blueprint '{}'", st.abp_asset.name));
+                        toast = Some(format!(
+                            "💾 Salvato Animation Blueprint '{}'",
+                            st.abp_asset.name
+                        ));
                     }
-                    if ui.add(egui::Button::new(RichText::new("✓ Compile").color(Color32::WHITE)).fill(theme::UE5_PLAY_GREEN)).clicked() {
-                        let n_count = st.abp_asset.anim_nodes.len() + st.abp_asset.event_nodes.len();
-                        let l_count = st.abp_asset.anim_links.len() + st.abp_asset.event_links.len();
-                        st.abp_ui.compile_status = format!("Compiled OK ({} nodes · {} links · Fast Path ✓)", n_count, l_count);
-                        toast = Some(format!("✓ Compilato '{}' per '{}'", st.abp_asset.name, st.abp_asset.target_skeletal_mesh));
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("✓ Compile").color(Color32::WHITE))
+                                .fill(theme::UE5_PLAY_GREEN),
+                        )
+                        .clicked()
+                    {
+                        let n_count =
+                            st.abp_asset.anim_nodes.len() + st.abp_asset.event_nodes.len();
+                        let l_count =
+                            st.abp_asset.anim_links.len() + st.abp_asset.event_links.len();
+                        st.abp_ui.compile_status = format!(
+                            "Compiled OK ({} nodes · {} links · Fast Path ✓)",
+                            n_count, l_count
+                        );
+                        toast = Some(format!(
+                            "✓ Compilato '{}' per '{}'",
+                            st.abp_asset.name, st.abp_asset.target_skeletal_mesh
+                        ));
                     }
                     ui.separator();
                     ui.colored_label(

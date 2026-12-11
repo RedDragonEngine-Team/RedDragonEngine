@@ -71,13 +71,20 @@ pub struct FlatGround {
 
 impl Default for FlatGround {
     fn default() -> Self {
-        Self { floor_y: 0.0, surface: PhysicalSurfaceType::Rock }
+        Self {
+            floor_y: 0.0,
+            surface: PhysicalSurfaceType::Rock,
+        }
     }
 }
 
 impl GroundQuery for FlatGround {
     fn sample_ground(&self, _world_xz: Vec3) -> GroundSample {
-        GroundSample { height_y: self.floor_y, normal: Vec3::Y, surface: self.surface }
+        GroundSample {
+            height_y: self.floor_y,
+            normal: Vec3::Y,
+            surface: self.surface,
+        }
     }
 }
 

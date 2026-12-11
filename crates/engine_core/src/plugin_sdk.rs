@@ -48,7 +48,11 @@ pub struct SemVer {
 
 impl SemVer {
     pub const fn new(major: u32, minor: u32, patch: u32) -> Self {
-        Self { major, minor, patch }
+        Self {
+            major,
+            minor,
+            patch,
+        }
     }
 
     pub fn parse(s: &str) -> Result<Self, String> {
@@ -56,10 +60,20 @@ impl SemVer {
         if parts.len() != 3 {
             return Err(format!("Invalid SemVer '{}'", s));
         }
-        let major = parts[0].parse::<u32>().map_err(|_| format!("Invalid major in '{}'", s))?;
-        let minor = parts[1].parse::<u32>().map_err(|_| format!("Invalid minor in '{}'", s))?;
-        let patch = parts[2].parse::<u32>().map_err(|_| format!("Invalid patch in '{}'", s))?;
-        Ok(Self { major, minor, patch })
+        let major = parts[0]
+            .parse::<u32>()
+            .map_err(|_| format!("Invalid major in '{}'", s))?;
+        let minor = parts[1]
+            .parse::<u32>()
+            .map_err(|_| format!("Invalid minor in '{}'", s))?;
+        let patch = parts[2]
+            .parse::<u32>()
+            .map_err(|_| format!("Invalid patch in '{}'", s))?;
+        Ok(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 
     /// Evaluates a simple constraint (`^major.minor.patch`, `>=major.minor.patch`, or exact).
@@ -109,7 +123,11 @@ pub struct PluginDescriptor {
 }
 
 impl PluginDescriptor {
-    pub fn minimal(id: impl Into<String>, name: impl Into<String>, category: PluginCategory) -> Self {
+    pub fn minimal(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        category: PluginCategory,
+    ) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
@@ -138,7 +156,11 @@ impl PluginDescriptor {
         if !engine_version.satisfies(&self.engine_version_req) {
             return Err(format!(
                 "Plugin '{}' requires engine {}, current is {}.{}.{}",
-                self.id, self.engine_version_req, engine_version.major, engine_version.minor, engine_version.patch
+                self.id,
+                self.engine_version_req,
+                engine_version.major,
+                engine_version.minor,
+                engine_version.patch
             ));
         }
         Ok(())
@@ -160,8 +182,16 @@ pub fn resolve_plugins(
     let mut by_id: HashMap<&str, &PluginDescriptor> = HashMap::new();
     for d in descriptors {
         d.validate(engine_version)?;
-        if !d.targets.is_empty() && !d.targets.iter().any(|t| t.eq_ignore_ascii_case(target_platform)) {
-            return Err(format!("Plugin '{}' does not support target '{}'", d.id, target_platform));
+        if !d.targets.is_empty()
+            && !d
+                .targets
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case(target_platform))
+        {
+            return Err(format!(
+                "Plugin '{}' does not support target '{}'",
+                d.id, target_platform
+            ));
         }
         if by_id.insert(d.id.as_str(), d).is_some() {
             return Err(format!("Duplicate plugin id '{}'", d.id));
@@ -172,7 +202,10 @@ pub fn resolve_plugins(
     for d in descriptors {
         for bad in &d.incompatible_with {
             if by_id.contains_key(bad.as_str()) {
-                return Err(format!("Conflict: plugin '{}' is incompatible with '{}'", d.id, bad));
+                return Err(format!(
+                    "Conflict: plugin '{}' is incompatible with '{}'",
+                    d.id, bad
+                ));
             }
         }
     }
@@ -187,13 +220,17 @@ pub fn resolve_plugins(
     for d in descriptors {
         for req_cap in &d.capabilities_required {
             if !all_caps.contains(req_cap) {
-                return Err(format!("Plugin '{}' requires missing capability '{}'", d.id, req_cap));
+                return Err(format!(
+                    "Plugin '{}' requires missing capability '{}'",
+                    d.id, req_cap
+                ));
             }
         }
     }
 
     // Build dependency graph + Kahn topological sort
-    let mut indegree: HashMap<&str, usize> = descriptors.iter().map(|d| (d.id.as_str(), 0)).collect();
+    let mut indegree: HashMap<&str, usize> =
+        descriptors.iter().map(|d| (d.id.as_str(), 0)).collect();
     let mut dependents: HashMap<&str, Vec<&str>> = HashMap::new();
 
     for d in descriptors {
@@ -203,15 +240,26 @@ pub fn resolve_plugins(
                     if !target.version.satisfies(&dep.version_req) {
                         return Err(format!(
                             "Plugin '{}' requires '{}' {}, found {}.{}.{}",
-                            d.id, dep.plugin_id, dep.version_req, target.version.major, target.version.minor, target.version.patch
+                            d.id,
+                            dep.plugin_id,
+                            dep.version_req,
+                            target.version.major,
+                            target.version.minor,
+                            target.version.patch
                         ));
                     }
                     *indegree.get_mut(d.id.as_str()).unwrap() += 1;
-                    dependents.entry(dep.plugin_id.as_str()).or_default().push(d.id.as_str());
+                    dependents
+                        .entry(dep.plugin_id.as_str())
+                        .or_default()
+                        .push(d.id.as_str());
                 }
                 None if dep.optional => {}
                 None => {
-                    return Err(format!("Plugin '{}' requires missing dependency '{}'", d.id, dep.plugin_id));
+                    return Err(format!(
+                        "Plugin '{}' requires missing dependency '{}'",
+                        d.id, dep.plugin_id
+                    ));
                 }
             }
         }
@@ -312,10 +360,17 @@ mod tests {
 
     #[test]
     fn test_plugin_resolver_topological_order_cycles_and_conflicts() {
-        let mut p_core_combat = PluginDescriptor::minimal("gameplay.health", "Health & Damage", PluginCategory::Gameplay);
-        p_core_combat.capabilities_provided.push("cap.damage".into());
+        let mut p_core_combat = PluginDescriptor::minimal(
+            "gameplay.health",
+            "Health & Damage",
+            PluginCategory::Gameplay,
+        );
+        p_core_combat
+            .capabilities_provided
+            .push("cap.damage".into());
 
-        let mut p_melee = PluginDescriptor::minimal("gameplay.melee", "Melee Combat", PluginCategory::Gameplay);
+        let mut p_melee =
+            PluginDescriptor::minimal("gameplay.melee", "Melee Combat", PluginCategory::Gameplay);
         p_melee.dependencies.push(PluginDependency {
             plugin_id: "gameplay.health".into(),
             version_req: ">=0.1.0".into(),
@@ -323,12 +378,26 @@ mod tests {
         });
         p_melee.capabilities_required.push("cap.damage".into());
 
-        let plan = resolve_plugins(&[p_melee.clone(), p_core_combat.clone()], SemVer::new(0, 1, 0), "windows").unwrap();
+        let plan = resolve_plugins(
+            &[p_melee.clone(), p_core_combat.clone()],
+            SemVer::new(0, 1, 0),
+            "windows",
+        )
+        .unwrap();
         assert_eq!(plan.load_order, vec!["gameplay.health", "gameplay.melee"]);
 
         // Conflict detection
-        let mut p_conflict = PluginDescriptor::minimal("gameplay.turnbased", "Turn-Based Combat", PluginCategory::Gameplay);
+        let mut p_conflict = PluginDescriptor::minimal(
+            "gameplay.turnbased",
+            "Turn-Based Combat",
+            PluginCategory::Gameplay,
+        );
         p_conflict.incompatible_with.push("gameplay.melee".into());
-        assert!(resolve_plugins(&[p_core_combat, p_melee, p_conflict], SemVer::new(0, 1, 0), "windows").is_err());
+        assert!(resolve_plugins(
+            &[p_core_combat, p_melee, p_conflict],
+            SemVer::new(0, 1, 0),
+            "windows"
+        )
+        .is_err());
     }
 }

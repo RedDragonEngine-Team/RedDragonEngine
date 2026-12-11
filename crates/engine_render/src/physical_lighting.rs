@@ -121,7 +121,11 @@ pub fn kelvin_to_linear_rgb(kelvin: f32) -> [f32; 3] {
     } else {
         ((138.5177312231 * (temp - 10.0).ln() - 305.0447927307) / 255.0).clamp(0.0, 1.0)
     };
-    [srgb_to_linear_f32(r), srgb_to_linear_f32(g), srgb_to_linear_f32(b)]
+    [
+        srgb_to_linear_f32(r),
+        srgb_to_linear_f32(g),
+        srgb_to_linear_f32(b),
+    ]
 }
 
 /// Mandato 22.01 Final §5: Kelvin + green-magenta Tint (`[-1..+1]`) with optional Rec.709 luminance normalization
@@ -204,12 +208,19 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
             lc.color_tint,
             lc.normalize_temperature_luminance,
         );
-        [base_lin[0] * kt[0], base_lin[1] * kt[1], base_lin[2] * kt[2]]
+        [
+            base_lin[0] * kt[0],
+            base_lin[1] * kt[1],
+            base_lin[2] * kt[2],
+        ]
     } else {
         base_lin
     };
     let srgb_color = if lc.use_temperature {
-        let peak = linear_color[0].max(linear_color[1]).max(linear_color[2]).max(1.0);
+        let peak = linear_color[0]
+            .max(linear_color[1])
+            .max(linear_color[2])
+            .max(1.0);
         [
             linear_to_srgb_f32(linear_color[0] / peak),
             linear_to_srgb_f32(linear_color[1] / peak),
@@ -236,7 +247,9 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
                     let cd = raw / (4.0 * std::f32::consts::PI);
                     (cd * CANDELA_TO_SCENE_SCALE, cd)
                 }
-                LightPhotometricUnit::Lux | LightPhotometricUnit::Nits => (raw * CANDELA_TO_SCENE_SCALE, raw),
+                LightPhotometricUnit::Lux | LightPhotometricUnit::Nits => {
+                    (raw * CANDELA_TO_SCENE_SCALE, raw)
+                }
             },
             LightKind::Spot => match lc.photometric_unit {
                 LightPhotometricUnit::Unitless => (raw, raw * SCENE_LUX_PER_UNIT),
@@ -245,7 +258,9 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
                     let cd = spot_lumen_to_candela(raw, lc.inner_cone_deg, lc.outer_cone_deg);
                     (cd * CANDELA_TO_SCENE_SCALE, cd)
                 }
-                LightPhotometricUnit::Lux | LightPhotometricUnit::Nits => (raw * CANDELA_TO_SCENE_SCALE, raw),
+                LightPhotometricUnit::Lux | LightPhotometricUnit::Nits => {
+                    (raw * CANDELA_TO_SCENE_SCALE, raw)
+                }
             },
             LightKind::Rect | LightKind::Disk => {
                 let side_factor = if lc.two_sided { 2.0 } else { 1.0 };
@@ -285,8 +300,16 @@ pub fn evaluate_light_component(lc: &LightComponent) -> EvaluatedLight {
     EvaluatedLight {
         linear_color,
         srgb_color,
-        intensity: if final_int.is_finite() { final_int } else { 0.0 },
-        physical_candela_or_lux: if physical_candela_or_lux.is_finite() { physical_candela_or_lux } else { 0.0 },
+        intensity: if final_int.is_finite() {
+            final_int
+        } else {
+            0.0
+        },
+        physical_candela_or_lux: if physical_candela_or_lux.is_finite() {
+            physical_candela_or_lux
+        } else {
+            0.0
+        },
         physical_mode: lc.physical_mode,
         source_radius: lc.source_radius.clamp(0.03, 5.0),
         direct_scale,
@@ -315,8 +338,15 @@ pub fn smooth_inverse_square_attenuation(distance: f32, radius: f32, source_radi
 
 /// Evaluates Spot light angular cone attenuation with smoothstep between outer and inner cone.
 #[inline]
-pub fn spot_cone_attenuation(light_to_frag_dir: Vec3, spot_forward: Vec3, inner_deg: f32, outer_deg: f32) -> f32 {
-    let cos_ang = light_to_frag_dir.normalize_or_zero().dot(spot_forward.normalize_or_zero());
+pub fn spot_cone_attenuation(
+    light_to_frag_dir: Vec3,
+    spot_forward: Vec3,
+    inner_deg: f32,
+    outer_deg: f32,
+) -> f32 {
+    let cos_ang = light_to_frag_dir
+        .normalize_or_zero()
+        .dot(spot_forward.normalize_or_zero());
     let cos_inner = inner_deg.clamp(1.0, 89.0).to_radians().cos();
     let cos_outer = outer_deg.clamp(inner_deg + 0.5, 89.5).to_radians().cos();
     let t = ((cos_ang - cos_outer) / (cos_inner - cos_outer).max(1e-4)).clamp(0.0, 1.0);
@@ -426,16 +456,28 @@ mod tests {
         let neutral_warm = kelvin_to_linear_rgb(4500.0);
         let d65 = kelvin_to_linear_rgb(6500.0);
         let cool = kelvin_to_linear_rgb(10000.0);
-        assert!(warm[0] > warm[2] * 2.0, "2800K must be warm amber: {warm:?}");
-        assert!(neutral_warm[0] > neutral_warm[2], "4500K must be slightly warm: {neutral_warm:?}");
-        assert!((d65[0] - d65[2]).abs() < 0.12, "6500K must be near neutral: {d65:?}");
+        assert!(
+            warm[0] > warm[2] * 2.0,
+            "2800K must be warm amber: {warm:?}"
+        );
+        assert!(
+            neutral_warm[0] > neutral_warm[2],
+            "4500K must be slightly warm: {neutral_warm:?}"
+        );
+        assert!(
+            (d65[0] - d65[2]).abs() < 0.12,
+            "6500K must be near neutral: {d65:?}"
+        );
         assert!(cool[2] > cool[0], "10000K must be cool blue: {cool:?}");
 
         // §5: Luminance-normalized Kelvin must keep Rec.709 luminance == 1.0 across full range!
         for &k in &[2000.0_f32, 2800.0, 4500.0, 6500.0, 10000.0, 14000.0] {
             let norm = kelvin_tint_to_linear_rgb(k, 0.0, true);
             let y = linear_luminance(norm);
-            assert!((y - 1.0).abs() < 1e-4, "Kelvin {k}K luminance must be 1.0, got {y}");
+            assert!(
+                (y - 1.0).abs() < 1e-4,
+                "Kelvin {k}K luminance must be 1.0, got {y}"
+            );
         }
 
         // Inverse-square law at 1, 2, 4, 8 meters (large radius R=200m so window ~1)
@@ -443,22 +485,46 @@ mod tests {
         let a2 = smooth_inverse_square_attenuation(2.0, 200.0, 0.05);
         let a4 = smooth_inverse_square_attenuation(4.0, 200.0, 0.05);
         let a8 = smooth_inverse_square_attenuation(8.0, 200.0, 0.05);
-        assert!((a1 / a2 - 4.0).abs() < 0.01, "1m/2m ratio must be ~4.0, got {}", a1 / a2);
-        assert!((a2 / a4 - 4.0).abs() < 0.01, "2m/4m ratio must be ~4.0, got {}", a2 / a4);
-        assert!((a4 / a8 - 4.0).abs() < 0.02, "4m/8m ratio must be ~4.0, got {}", a4 / a8);
+        assert!(
+            (a1 / a2 - 4.0).abs() < 0.01,
+            "1m/2m ratio must be ~4.0, got {}",
+            a1 / a2
+        );
+        assert!(
+            (a2 / a4 - 4.0).abs() < 0.01,
+            "2m/4m ratio must be ~4.0, got {}",
+            a2 / a4
+        );
+        assert!(
+            (a4 / a8 - 4.0).abs() < 0.02,
+            "4m/8m ratio must be ~4.0, got {}",
+            a4 / a8
+        );
 
         // Continuity at radius boundary & singularity safety at d=0
         let eps_before = smooth_inverse_square_attenuation(9.999, 10.0, 0.05);
         let at_rad = smooth_inverse_square_attenuation(10.0, 10.0, 0.05);
         let at_zero = smooth_inverse_square_attenuation(0.0, 10.0, 0.05);
-        assert!(eps_before < 1e-6 && at_rad == 0.0, "must be C1 continuous at radius: {eps_before}");
-        assert!(at_zero.is_finite() && at_zero > 0.0, "d=0 must be finite: {at_zero}");
+        assert!(
+            eps_before < 1e-6 && at_rad == 0.0,
+            "must be C1 continuous at radius: {eps_before}"
+        );
+        assert!(
+            at_zero.is_finite() && at_zero > 0.0,
+            "d=0 must be finite: {at_zero}"
+        );
     }
 
     #[test]
     fn test_spot_smoothstep_numerical_flux_integration_and_si_units() {
         // §4: Verify analytical `spot_effective_solid_angle` against 10,000-step numerical integration!
-        for &(inner_deg, outer_deg) in &[(5.0_f32, 20.0), (15.0, 35.0), (25.0, 60.0), (30.0, 30.5), (10.0, 80.0)] {
+        for &(inner_deg, outer_deg) in &[
+            (5.0_f32, 20.0),
+            (15.0, 35.0),
+            (25.0, 60.0),
+            (30.0, 30.5),
+            (10.0, 80.0),
+        ] {
             let analytical = spot_effective_solid_angle(inner_deg, outer_deg);
             let steps = 10_000usize;
             let theta_max = outer_deg.to_radians();
@@ -471,7 +537,10 @@ mod tests {
                 let c = th.cos();
                 let t = ((c - cos_o) / (cos_i - cos_o).max(1e-6)).clamp(0.0, 1.0);
                 let falloff = t * t * (3.0 - 2.0 * t);
-                numeric += (2.0 * std::f64::consts::PI) * (falloff as f64) * (th.sin() as f64) * (dtheta as f64);
+                numeric += (2.0 * std::f64::consts::PI)
+                    * (falloff as f64)
+                    * (th.sin() as f64)
+                    * (dtheta as f64);
             }
             let rel_err = ((analytical as f64 - numeric) / numeric.max(1e-9)).abs();
             assert!(
@@ -484,28 +553,46 @@ mod tests {
         let mut rect1 = LightComponent::rect([1.0; 3], 1000.0, 15.0, 2.0, 1.0)
             .with_physical(LightPhotometricUnit::Nits, 200.0);
         let ev1 = evaluate_light_component(&rect1);
-        assert!((ev1.physical_candela_or_lux - 400.0).abs() < 0.01, "200 nits * 2m^2 = 400 cd");
+        assert!(
+            (ev1.physical_candela_or_lux - 400.0).abs() < 0.01,
+            "200 nits * 2m^2 = 400 cd"
+        );
         rect1.photometric_unit = LightPhotometricUnit::Lumen;
         rect1.intensity = 1000.0;
         let cd_one = evaluate_light_component(&rect1).physical_candela_or_lux;
         rect1.two_sided = true;
         let cd_two = evaluate_light_component(&rect1).physical_candela_or_lux;
-        assert!((cd_one / cd_two - 2.0).abs() < 1e-4, "Two-sided must split luminous flux equally");
+        assert!(
+            (cd_one / cd_two - 2.0).abs() < 1e-4,
+            "Two-sided must split luminous flux equally"
+        );
     }
 
     #[test]
     fn test_spot_cone_and_light_component_persistence_and_migration() {
         let fwd = Vec3::NEG_Y;
         assert!((spot_cone_attenuation(Vec3::NEG_Y, fwd, 15.0, 35.0) - 1.0).abs() < 1e-5);
-        let mid_dir = Vec3::new(25.0_f32.to_radians().sin(), -25.0_f32.to_radians().cos(), 0.0);
+        let mid_dir = Vec3::new(
+            25.0_f32.to_radians().sin(),
+            -25.0_f32.to_radians().cos(),
+            0.0,
+        );
         let mid_att = spot_cone_attenuation(mid_dir, fwd, 15.0, 35.0);
-        assert!(mid_att > 0.1 && mid_att < 0.9, "mid-cone must smoothly fall off: {mid_att}");
-        let out_dir = Vec3::new(45.0_f32.to_radians().sin(), -45.0_f32.to_radians().cos(), 0.0);
+        assert!(
+            mid_att > 0.1 && mid_att < 0.9,
+            "mid-cone must smoothly fall off: {mid_att}"
+        );
+        let out_dir = Vec3::new(
+            45.0_f32.to_radians().sin(),
+            -45.0_f32.to_radians().cos(),
+            0.0,
+        );
         assert_eq!(spot_cone_attenuation(out_dir, fwd, 15.0, 35.0), 0.0);
 
         // Legacy JSON (without new fields) must deserialize safely with physical_mode == false
         let legacy_json = r#"{"kind":"Point","color":[1.0,0.8,0.6],"intensity":3.5,"radius":12.0,"inner_cone_deg":25.0,"outer_cone_deg":40.0,"rect_width":2.0,"rect_height":1.0,"cast_shadows":true}"#;
-        let legacy_lc: LightComponent = serde_json::from_str(legacy_json).expect("legacy json deserialize");
+        let legacy_lc: LightComponent =
+            serde_json::from_str(legacy_json).expect("legacy json deserialize");
         assert!(!legacy_lc.physical_mode);
         assert!(!legacy_lc.use_temperature);
         assert!(legacy_lc.normalize_temperature_luminance);
