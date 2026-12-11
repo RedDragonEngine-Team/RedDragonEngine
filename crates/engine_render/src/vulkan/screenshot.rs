@@ -266,6 +266,8 @@ impl Drop for VulkanRenderer {
                     }
                 }
             }
+            self.retired_compute_skins.clear();
+            self.compute_skinning.take();
             for (_, img) in self.managed_pbr_images.drain() {
                 self.mem_mgr.free_image_immediate(&self.device, img);
             }

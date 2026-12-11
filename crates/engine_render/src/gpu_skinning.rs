@@ -1,6 +1,5 @@
 //! GPU Skeletal Skinning Buffer (`GpuSkinningUniform` + `GpuSkinningSystem`).
-//! Contains a four-influence compute kernel and palette packing. Scene playback still
-//! uses CPU deformation until compute output is connected to the render passes.
+//! Four-influence compute LBS shared by the Vulkan viewport and numerical tests.
 
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
@@ -8,16 +7,13 @@ use glam::Mat4;
 pub const MAX_SKIN_BONES: usize = 64;
 
 /// GPU 4-bone Linear Blend Skinning (LBS) compute shader (Mandato 11B §8).
-/// Transforms positions and normals in the compute storage layout.
+/// The scalar arrays match `engine_core::mesh::Vertex` without WGSL vec3 padding.
 pub const GPU_SKINNING_COMPUTE_WGSL: &str = r#"
 struct Vertex {
-    pos: vec3<f32>,
-    _pad0: f32,
-    normal: vec3<f32>,
-    _pad1: f32,
-    uv: vec2<f32>,
-    color_rg: vec2<f32>,
-    color_ba: vec2<f32>,
+    pos: array<f32, 3>,
+    normal: array<f32, 3>,
+    uv: array<f32, 2>,
+    color: array<f32, 4>,
 };
 
 struct SkinWeight {
@@ -34,41 +30,55 @@ struct SkinUniform {
 @group(0) @binding(1) var<storage, read> rest_verts: array<Vertex>;
 @group(0) @binding(2) var<storage, read> weights: array<SkinWeight>;
 @group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
+@group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
+@group(0) @binding(5) var<storage, read_write> previous_verts: array<Vertex>;
 
-@compute @workgroup_size(64, 1, 1)
-fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let idx = gid.x;
-    if idx >= u_skin.flags.z {
-        return;
+fn skin_vertex(v: Vertex, sw: SkinWeight, history: bool) -> Vertex {
+    var flags = u_skin.flags;
+    if history {
+        flags = previous_skin.flags;
     }
-    let v = rest_verts[idx];
-    if u_skin.flags.x == 0u {
-        out_verts[idx] = v;
-        return;
+    if flags.x == 0u {
+        return v;
     }
-    let sw = weights[idx];
     var m = mat4x4<f32>();
-    let count = min(u_skin.flags.y, 64u);
+    let count = min(flags.y, 64u);
     for (var influence = 0u; influence < 4u; influence++) {
         let joint = sw.joints[influence];
         let weight = sw.weights[influence];
         if weight > 0.0 && joint < count {
-            m += u_skin.bones[joint] * weight;
+            if history {
+                m += previous_skin.bones[joint] * weight;
+            } else {
+                m += u_skin.bones[joint] * weight;
+            }
         }
     }
     var dst = v;
-    dst.pos = (m * vec4<f32>(v.pos, 1.0)).xyz;
-    let normal = (m * vec4<f32>(v.normal, 0.0)).xyz;
-    dst.normal = vec3<f32>(0.0);
+    let pos = m * vec4<f32>(v.pos[0], v.pos[1], v.pos[2], 1.0);
+    dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
+    var normal = (m * vec4<f32>(v.normal[0], v.normal[1], v.normal[2], 0.0)).xyz;
     if dot(normal, normal) > 0.0 {
-        dst.normal = normalize(normal);
+        normal = normalize(normal);
     }
-    out_verts[idx] = dst;
+    dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
+    return dst;
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x;
+    if idx < u_skin.flags.z {
+        let v = rest_verts[idx];
+        let sw = weights[idx];
+        out_verts[idx] = skin_vertex(v, sw, false);
+        previous_verts[idx] = skin_vertex(v, sw, true);
+    }
 }
 "#;
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct GpuSkinningUniform {
     pub bones: [[[f32; 4]; 4]; MAX_SKIN_BONES],
     /// `flags[0] = 1` when GPU skinning is active for the current draw call; `0` for static meshes.

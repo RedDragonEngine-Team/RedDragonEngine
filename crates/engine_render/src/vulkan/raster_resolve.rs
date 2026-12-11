@@ -81,6 +81,7 @@ pub(super) struct RasterResolve {
     resolve_pass: vk::RenderPass,
     outputs: Vec<vk::Framebuffer>,
     sets: Vec<vk::DescriptorSet>,
+    live_outputs: [Option<vk::ImageView>; 3],
     pool: vk::DescriptorPool,
     set_layout: vk::DescriptorSetLayout,
     layout: vk::PipelineLayout,
@@ -110,7 +111,15 @@ impl RasterResolve {
         ssr_view: Option<vk::ImageView>,
         hybrid_view: Option<vk::ImageView>,
         vfx_view: Option<vk::ImageView>,
-    ) {
+        frames: &[super::FrameContext],
+    ) -> Result<()> {
+        let outputs = [ssr_view, hybrid_view, vfx_view];
+        if self.live_outputs == outputs {
+            return Ok(());
+        }
+        // Both ping-pong descriptor sets can still be referenced by other frame slots.
+        let fences: Vec<_> = frames.iter().map(|frame| frame.in_flight).collect();
+        self.device.wait_for_fences(&fences, true, u64::MAX)?;
         let fallback = self.images[0].2;
         for side in 0..2 {
             for (binding, view) in [
@@ -131,6 +140,8 @@ impl RasterResolve {
                 );
             }
         }
+        self.live_outputs = outputs;
+        Ok(())
     }
 
     pub unsafe fn new(
@@ -179,6 +190,7 @@ impl RasterResolve {
             resolve_pass: vk::RenderPass::null(),
             outputs: Vec::new(),
             sets: Vec::new(),
+            live_outputs: [None; 3],
             pool: vk::DescriptorPool::null(),
             set_layout: vk::DescriptorSetLayout::null(),
             layout: vk::PipelineLayout::null(),

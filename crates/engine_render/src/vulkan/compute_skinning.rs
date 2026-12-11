@@ -1,0 +1,619 @@
+use super::*;
+use crate::gpu_skinning::{GpuSkinningUniform, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SkinningMode {
+    #[default]
+    Auto,
+    Cpu,
+    Gpu,
+}
+
+impl SkinningMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Cpu => "CPU",
+            Self::Gpu => "GPU (with fallback)",
+        }
+    }
+
+    pub(super) fn from_environment() -> Self {
+        match std::env::var("RDE_SKINNING").as_deref() {
+            Ok("cpu") => Self::Cpu,
+            Ok("gpu") => Self::Gpu,
+            _ => Self::Auto,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ComputeSkinningStats {
+    pub meshes: usize,
+    pub dispatches: usize,
+    pub vertices: usize,
+    pub palette_matrices: usize,
+    pub buffer_bytes: u64,
+    pub record_cpu_ms: f64,
+}
+
+const BINDINGS: [vk::DescriptorType; 6] = [
+    vk::DescriptorType::UNIFORM_BUFFER,
+    vk::DescriptorType::STORAGE_BUFFER,
+    vk::DescriptorType::STORAGE_BUFFER,
+    vk::DescriptorType::STORAGE_BUFFER,
+    vk::DescriptorType::UNIFORM_BUFFER,
+    vk::DescriptorType::STORAGE_BUFFER,
+];
+
+pub(super) struct ComputeSkinningPipeline {
+    device: ash::Device,
+    descriptors: vk::DescriptorSetLayout,
+    layout: vk::PipelineLayout,
+    pipeline: vk::Pipeline,
+}
+
+impl ComputeSkinningPipeline {
+    unsafe fn new(device: &ash::Device, cache: vk::PipelineCache) -> Result<Self> {
+        let bindings: Vec<_> = BINDINGS
+            .into_iter()
+            .enumerate()
+            .map(|(index, kind)| {
+                vk::DescriptorSetLayoutBinding::default()
+                    .binding(index as u32)
+                    .descriptor_count(1)
+                    .descriptor_type(kind)
+                    .stage_flags(vk::ShaderStageFlags::COMPUTE)
+            })
+            .collect();
+        let descriptors = device.create_descriptor_set_layout(
+            &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+            None,
+        )?;
+        match live_passes::create_compute_pipeline(
+            device,
+            GPU_SKINNING_COMPUTE_WGSL,
+            "cs_skin_mesh",
+            descriptors,
+            cache,
+        ) {
+            Ok((layout, pipeline)) => Ok(Self {
+                device: device.clone(),
+                descriptors,
+                layout,
+                pipeline,
+            }),
+            Err(error) => {
+                device.destroy_descriptor_set_layout(descriptors, None);
+                Err(error)
+            }
+        }
+    }
+}
+
+impl Drop for ComputeSkinningPipeline {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.destroy_pipeline(self.pipeline, None);
+            self.device.destroy_pipeline_layout(self.layout, None);
+            self.device
+                .destroy_descriptor_set_layout(self.descriptors, None);
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct StorageWeight {
+    joints: [u32; 4],
+    weights: [f32; 4],
+}
+
+fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<StorageWeight>)> {
+    if data.vertices.is_empty()
+        || data.skin_weights.len() != data.vertices.len()
+        || !data.morph_targets.is_empty()
+    {
+        return None;
+    }
+    let mut joints = Vec::new();
+    let mut weights = Vec::with_capacity(data.skin_weights.len());
+    for vertex in &data.skin_weights {
+        let mut packed = StorageWeight::zeroed();
+        let sum: f32 = vertex.weights.iter().sum();
+        if !sum.is_finite() || sum <= 0.0 || vertex.weights.iter().any(|&w| w < 0.0) {
+            return None;
+        }
+        for (index, (&joint, &weight)) in vertex.joints.iter().zip(&vertex.weights).enumerate() {
+            if weight == 0.0 {
+                continue;
+            }
+            let joint = usize::from(joint);
+            let slot = match joints.iter().position(|&other| other == joint) {
+                Some(slot) => slot,
+                None if joints.len() < MAX_SKIN_BONES => {
+                    joints.push(joint);
+                    joints.len() - 1
+                }
+                None => return None,
+            };
+            packed.joints[index] = slot as u32;
+            packed.weights[index] = weight / sum;
+        }
+        weights.push(packed);
+    }
+    Some((joints, weights))
+}
+
+pub(super) struct ComputeSkinMesh {
+    device: ash::Device,
+    pool: vk::DescriptorPool,
+    sets: Vec<vk::DescriptorSet>,
+    weights: Option<GpuBuffer>,
+    slots: [ComputeSlot; MAX_FRAMES_IN_FLIGHT],
+    joints: Vec<usize>,
+    latest: GpuSkinningUniform,
+    revision: u64,
+    submitted: Option<(u64, GpuSkinningUniform)>,
+    slot_poses: [Option<(u64, u64)>; MAX_FRAMES_IN_FLIGHT],
+}
+
+#[derive(Default)]
+struct ComputeSlot {
+    palette: Option<GpuBuffer>,
+    output: Option<GpuBuffer>,
+    previous_palette: Option<GpuBuffer>,
+    previous_output: Option<GpuBuffer>,
+}
+
+impl ComputeSlot {
+    fn buffers(&self) -> [&GpuBuffer; 4] {
+        [
+            self.palette.as_ref().unwrap(),
+            self.output.as_ref().unwrap(),
+            self.previous_palette.as_ref().unwrap(),
+            self.previous_output.as_ref().unwrap(),
+        ]
+    }
+}
+
+impl ComputeSkinMesh {
+    unsafe fn new(
+        renderer: &VulkanRenderer,
+        rest: &AllocatedBuffer,
+        joints: Vec<usize>,
+        weights: &[StorageWeight],
+    ) -> Result<Self> {
+        let device = &renderer.device;
+        let frames = MAX_FRAMES_IN_FLIGHT as u32;
+        let sizes = [
+            vk::DescriptorPoolSize::default()
+                .ty(vk::DescriptorType::UNIFORM_BUFFER)
+                .descriptor_count(2 * frames),
+            vk::DescriptorPoolSize::default()
+                .ty(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(4 * frames),
+        ];
+        let mut mesh = Self {
+            device: device.clone(),
+            pool: device.create_descriptor_pool(
+                &vk::DescriptorPoolCreateInfo::default()
+                    .pool_sizes(&sizes)
+                    .max_sets(frames),
+                None,
+            )?,
+            sets: Vec::new(),
+            weights: None,
+            slots: Default::default(),
+            joints,
+            latest: GpuSkinningUniform::identity(),
+            revision: 0,
+            submitted: None,
+            slot_poses: Default::default(),
+        };
+        let instance = &renderer.instance;
+        let pd = renderer.physical_device;
+        let bytes = bytemuck::cast_slice(weights);
+        let buffer = create_buffer(
+            instance,
+            pd,
+            device,
+            bytes.len() as u64,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+        )?;
+        mesh.weights = Some(buffer);
+        let weights = mesh.weights.as_ref().unwrap();
+        upload_to_buffer(device, weights, bytes)?;
+        let layout = renderer.compute_skinning.as_ref().unwrap().descriptors;
+        mesh.sets = device.allocate_descriptor_sets(
+            &vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(mesh.pool)
+                .set_layouts(&[layout; MAX_FRAMES_IN_FLIGHT]),
+        )?;
+        let palette_size = std::mem::size_of::<GpuSkinningUniform>() as u64;
+        let output_usage =
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::VERTEX_BUFFER;
+        for (slot, &set) in mesh.slots.iter_mut().zip(&mesh.sets) {
+            slot.palette = Some(create_buffer(
+                instance,
+                pd,
+                device,
+                palette_size,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?);
+            slot.previous_palette = Some(create_buffer(
+                instance,
+                pd,
+                device,
+                palette_size,
+                vk::BufferUsageFlags::UNIFORM_BUFFER,
+            )?);
+            slot.output = Some(create_buffer_with_memory(
+                instance,
+                pd,
+                device,
+                rest.size,
+                output_usage,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?);
+            slot.previous_output = Some(create_buffer_with_memory(
+                instance,
+                pd,
+                device,
+                rest.size,
+                output_usage,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?);
+            let [palette, output, previous_palette, previous_output] = slot.buffers();
+            let buffers = [
+                palette.buffer,
+                rest.buffer,
+                weights.buffer,
+                output.buffer,
+                previous_palette.buffer,
+                previous_output.buffer,
+            ];
+            let infos = buffers.map(|buffer| {
+                [vk::DescriptorBufferInfo::default()
+                    .buffer(buffer)
+                    .range(vk::WHOLE_SIZE)]
+            });
+            let writes: Vec<_> = BINDINGS
+                .into_iter()
+                .zip(&infos)
+                .enumerate()
+                .map(|(index, (kind, info))| {
+                    vk::WriteDescriptorSet::default()
+                        .dst_set(set)
+                        .dst_binding(index as u32)
+                        .descriptor_type(kind)
+                        .buffer_info(info)
+                })
+                .collect();
+            device.update_descriptor_sets(&writes, &[]);
+        }
+        Ok(mesh)
+    }
+
+    fn set_pose(&mut self, matrices: &[Mat4], count: u32) -> bool {
+        let mut palette = [Mat4::IDENTITY; MAX_SKIN_BONES];
+        for (&joint, target) in self.joints.iter().zip(&mut palette) {
+            let Some(&matrix) = matrices.get(joint).filter(|matrix| matrix.is_finite()) else {
+                return false;
+            };
+            *target = matrix;
+        }
+        let latest = GpuSkinningUniform::for_compute(&palette[..self.joints.len()], count)
+            .expect("compacted palette within compute limit");
+        if latest != self.latest {
+            self.latest = latest;
+            self.revision = self.revision.wrapping_add(1);
+        }
+        true
+    }
+
+    pub(super) fn buffer(&self, slot: usize, previous: bool) -> vk::Buffer {
+        let slot = &self.slots[slot];
+        if previous && self.has_previous_motion() {
+            &slot.previous_output
+        } else {
+            &slot.output
+        }
+        .as_ref()
+        .unwrap()
+        .buffer
+    }
+
+    fn pose_pair(&self) -> (u64, u64) {
+        (
+            self.revision,
+            self.submitted.map_or(self.revision, |pose| pose.0),
+        )
+    }
+
+    fn has_previous_motion(&self) -> bool {
+        self.submitted
+            .as_ref()
+            .is_some_and(|pose| pose.0 != self.revision)
+    }
+
+    unsafe fn record(
+        &self,
+        slot: usize,
+        cmd: vk::CommandBuffer,
+        layout: vk::PipelineLayout,
+    ) -> Result<()> {
+        let [palette, _, previous_palette, _] = self.slots[slot].buffers();
+        // First GPU frame (or a backend switch) uses the current pose in both streams.
+        let previous = self.submitted.as_ref().map_or(&self.latest, |pose| &pose.1);
+        upload_to_buffer(&self.device, palette, bytemuck::bytes_of(&self.latest))?;
+        upload_to_buffer(&self.device, previous_palette, bytemuck::bytes_of(previous))?;
+        self.device.cmd_bind_descriptor_sets(
+            cmd,
+            vk::PipelineBindPoint::COMPUTE,
+            layout,
+            0,
+            &[self.sets[slot]],
+            &[],
+        );
+        self.device
+            .cmd_dispatch(cmd, self.latest.flags[2].div_ceil(64), 1, 1);
+        Ok(())
+    }
+}
+
+impl Drop for ComputeSkinMesh {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.destroy_descriptor_pool(self.pool, None);
+            for slot in &mut self.slots {
+                for buffer in [
+                    slot.palette.take(),
+                    slot.previous_palette.take(),
+                    slot.output.take(),
+                    slot.previous_output.take(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    destroy_buffer(&self.device, buffer);
+                }
+            }
+            if let Some(buffer) = self.weights.take() {
+                destroy_buffer(&self.device, buffer);
+            }
+        }
+    }
+}
+
+impl VulkanRenderer {
+    pub fn compute_skinning_stats(&self) -> ComputeSkinningStats {
+        self.last_compute_skinning
+    }
+
+    /// The CPU fallback output, if the most recent pose was generated on the CPU.
+    pub fn queued_cpu_skin_vertices(&self, name: &str) -> Option<&[engine_core::mesh::Vertex]> {
+        let skin = self.mesh_cache.get(name)?.skin.as_ref()?;
+        (!skin.gpu_active && !skin.latest.is_empty()).then_some(skin.latest.as_slice())
+    }
+
+    /// Selects compute or the existing per-slot CPU upload for the same mesh.
+    pub fn queue_skin_pose(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
+        if self.try_queue_compute_skin(name, data, matrices) {
+            return true;
+        }
+        if let Some(output) = self.pending_skin_vertices(name, data.vertices.len()) {
+            engine_animation::skin_vertices_into(data, matrices, output);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn try_queue_compute_skin(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
+        if self.skinning_mode == SkinningMode::Cpu
+            || self.compute_skinning_unavailable
+            || self.settings.rtx_production_mode != rtx_production::RtxProductionMode::Raster
+        {
+            return false;
+        }
+        let Some(mesh) = self.mesh_cache.get(name) else {
+            return false;
+        };
+        let Some(skin) = mesh.skin.as_ref() else {
+            return false;
+        };
+        if skin.compute_unsupported
+            || data.vertices.len() != skin.vertex_count
+            || data.vertices.len() > self.max_compute_skin_vertices
+        {
+            return false;
+        }
+        if skin.compute.is_none() {
+            let Some((joints, weights)) = compact_weights(data) else {
+                self.mesh_cache
+                    .get_mut(name)
+                    .unwrap()
+                    .skin
+                    .as_mut()
+                    .unwrap()
+                    .compute_unsupported = true;
+                return false;
+            };
+            if self.compute_skinning.is_none() {
+                match unsafe { ComputeSkinningPipeline::new(&self.device, self.pipeline_cache) } {
+                    Ok(pipeline) => self.compute_skinning = Some(pipeline),
+                    Err(error) => {
+                        self.compute_skinning_unavailable = true;
+                        eprintln!("Vulkan compute skinning unavailable: {error:#}");
+                        return false;
+                    }
+                }
+            }
+            let result = unsafe { ComputeSkinMesh::new(self, &mesh.vb, joints, &weights) };
+            let skin = self
+                .mesh_cache
+                .get_mut(name)
+                .unwrap()
+                .skin
+                .as_mut()
+                .unwrap();
+            match result {
+                Ok(compute) => skin.compute = Some(Box::new(compute)),
+                Err(error) => {
+                    skin.compute_unsupported = true;
+                    eprintln!("Vulkan compute skinning fallback for {name}: {error:#}");
+                    return false;
+                }
+            }
+        }
+        let skin = self
+            .mesh_cache
+            .get_mut(name)
+            .unwrap()
+            .skin
+            .as_mut()
+            .unwrap();
+        let queued = skin
+            .compute
+            .as_mut()
+            .unwrap()
+            .set_pose(matrices, skin.vertex_count as u32);
+        if queued {
+            skin.gpu_active = true;
+        }
+        queued
+    }
+
+    pub(super) unsafe fn record_compute_skinning(
+        &mut self,
+        slot: usize,
+        cmd: vk::CommandBuffer,
+        query: u32,
+    ) -> Result<ComputeSkinningStats> {
+        let mut stats = ComputeSkinningStats::default();
+        let Some(pipeline) = &self.compute_skinning else {
+            return Ok(stats);
+        };
+        let mut changed = false;
+        let started = std::time::Instant::now();
+        for skin in self
+            .mesh_cache
+            .values()
+            .filter_map(|mesh| mesh.skin.as_ref())
+            .filter(|skin| skin.gpu_active)
+        {
+            let compute = skin.compute.as_ref().unwrap();
+            if compute.slot_poses[slot] != Some(compute.pose_pair()) {
+                if stats.dispatches == 0 {
+                    self.device.cmd_write_timestamp(
+                        cmd,
+                        vk::PipelineStageFlags::TOP_OF_PIPE,
+                        self.timestamp_query_pool,
+                        query,
+                    );
+                    self.device.cmd_bind_pipeline(
+                        cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        pipeline.pipeline,
+                    );
+                }
+                compute.record(slot, cmd, pipeline.layout)?;
+                stats.dispatches += 1;
+            }
+            changed |= compute.submitted.is_none() || compute.has_previous_motion();
+            stats.meshes += 1;
+            stats.vertices += skin.vertex_count;
+            stats.palette_matrices += compute.joints.len();
+            stats.buffer_bytes += compute.weights.as_ref().unwrap().size
+                + compute
+                    .slots
+                    .iter()
+                    .flat_map(ComputeSlot::buffers)
+                    .map(|buffer| buffer.size)
+                    .sum::<u64>();
+        }
+        if stats.dispatches != 0 {
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.timestamp_query_pool,
+                query + 1,
+            );
+            let barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ);
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::VERTEX_INPUT,
+                vk::DependencyFlags::empty(),
+                &[barrier],
+                &[],
+                &[],
+            );
+        }
+        if changed {
+            self.shadow_cache.invalidate_all();
+        }
+        if stats.meshes != 0 {
+            stats.record_cpu_ms = started.elapsed().as_secs_f64() * 1000.0;
+        }
+        Ok(stats)
+    }
+
+    pub(super) fn finish_compute_skinning(&mut self, slot: usize, stats: ComputeSkinningStats) {
+        self.last_compute_skinning = stats;
+        for skin in self
+            .mesh_cache
+            .values_mut()
+            .filter_map(|mesh| mesh.skin.as_mut())
+            .filter(|skin| skin.gpu_active)
+        {
+            let compute = skin.compute.as_mut().unwrap();
+            compute.slot_poses[slot] = Some(compute.pose_pair());
+            compute.submitted = Some((compute.revision, compute.latest));
+        }
+    }
+
+    pub(super) fn deactivate_compute_skinning(skin: &mut SkinVertexUpdates) {
+        if skin.gpu_active {
+            skin.gpu_active = false;
+            skin.compute.as_mut().unwrap().submitted = None;
+            skin.previous_pose.clear();
+            skin.latest.clear();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::mesh::SkinWeight;
+
+    #[test]
+    fn compact_palette_keeps_sparse_joint_indices_and_normalizes_weights() {
+        let mut mesh = MeshData::cube(1.0);
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [114, 42, 511, 0],
+                weights: [0.3, 0.2, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        let (joints, weights) = compact_weights(&mesh).unwrap();
+        assert_eq!(joints, [114, 42]);
+        assert_eq!(weights[0].joints, [0, 1, 0, 0]);
+        assert!((weights[0].weights[0] - 0.6).abs() < 1e-6);
+        assert!((weights[0].weights[1] - 0.4).abs() < 1e-6);
+        let source = mesh.vertices[0];
+        mesh.vertices.resize(65, source);
+        mesh.skin_weights = (0..65)
+            .map(|joint| SkinWeight {
+                joints: [joint, 0, 0, 0],
+                weights: [1.0, 0.0, 0.0, 0.0],
+            })
+            .collect();
+        assert!(compact_weights(&mesh).is_none());
+    }
+}

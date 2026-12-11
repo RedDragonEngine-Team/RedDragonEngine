@@ -56,6 +56,7 @@ impl EditorApp {
             &self.mannequin_skel,
             &self.mannequin_clips,
             &mut self.mannequin_sm,
+            self.renderer.as_mut(),
         );
         self.unified_graph.draw_window(ui_ctx);
         self.pro_editor.draw_keymap_window(ui_ctx);

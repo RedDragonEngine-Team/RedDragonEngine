@@ -1657,12 +1657,7 @@ impl ApplicationHandler for StandaloneGame {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
                                     let mut posed_parts = 0;
                                     for (name, mesh) in &self.remy_parts {
-                                        if let Some(output) =
-                                            r.pending_skin_vertices(name, mesh.vertices.len())
-                                        {
-                                            engine_animation::skin_vertices_into(
-                                                mesh, &skin_mats, output,
-                                            );
+                                        if r.queue_skin_pose(name, mesh, &skin_mats) {
                                             posed_parts += 1;
                                         }
                                     }
@@ -1697,13 +1692,7 @@ impl ApplicationHandler for StandaloneGame {
                                 let skin_mats = z.skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     for (mname, base_md) in &z.parts {
-                                        if let Some(output) =
-                                            r.pending_skin_vertices(mname, base_md.vertices.len())
-                                        {
-                                            engine_animation::skin_vertices_into(
-                                                base_md, &skin_mats, output,
-                                            );
-                                        }
+                                        r.queue_skin_pose(mname, base_md, &skin_mats);
                                     }
                                 }
                             }
@@ -1763,13 +1752,7 @@ impl ApplicationHandler for StandaloneGame {
                             let skin_mats = z.skel.compute_skin_matrices(&pose);
                             if let Some(r) = self.renderer.as_mut() {
                                 for (mname, base_md) in &z.parts {
-                                    if let Some(output) =
-                                        r.pending_skin_vertices(mname, base_md.vertices.len())
-                                    {
-                                        engine_animation::skin_vertices_into(
-                                            base_md, &skin_mats, output,
-                                        );
-                                    }
+                                    r.queue_skin_pose(mname, base_md, &skin_mats);
                                 }
                             }
                         }
@@ -2572,6 +2555,14 @@ fn main() -> anyhow::Result<()> {
                 "Standalone capture on {}: {} draw calls, {} triangles, {:.2} ms GPU",
                 renderer.gpu_name, frame.draw_calls, frame.triangles, frame.gpu_frame_ms
             );
+            let skin = renderer.compute_skinning_stats();
+            println!(
+                "Raster compute skinning: {} meshes, {} vertices, {} palette matrices, {} dispatches, {} buffer bytes",
+                skin.meshes, skin.vertices, skin.palette_matrices, skin.dispatches, skin.buffer_bytes
+            );
+            if let Some((errors, warnings, performance)) = renderer.validation_counts() {
+                println!("Vulkan validation: {errors} errors, {warnings} warnings, {performance} performance messages");
+            }
         }
         println!(
             "Animated player mesh parts: {}",

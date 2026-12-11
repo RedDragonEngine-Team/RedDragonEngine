@@ -36,6 +36,24 @@ pub(crate) unsafe fn create_buffer(
     size: vk::DeviceSize,
     usage: vk::BufferUsageFlags,
 ) -> Result<GpuBuffer> {
+    create_buffer_with_memory(
+        instance,
+        pd,
+        device,
+        size,
+        usage,
+        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+    )
+}
+
+pub(crate) unsafe fn create_buffer_with_memory(
+    instance: &ash::Instance,
+    pd: vk::PhysicalDevice,
+    device: &ash::Device,
+    size: vk::DeviceSize,
+    usage: vk::BufferUsageFlags,
+    memory_flags: vk::MemoryPropertyFlags,
+) -> Result<GpuBuffer> {
     let size = size.max(16);
     let buffer = device.create_buffer(
         &vk::BufferCreateInfo::default()
@@ -45,12 +63,7 @@ pub(crate) unsafe fn create_buffer(
         None,
     )?;
     let req = device.get_buffer_memory_requirements(buffer);
-    let mem_type = match find_memory_type(
-        instance,
-        pd,
-        req.memory_type_bits,
-        vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-    ) {
+    let mem_type = match find_memory_type(instance, pd, req.memory_type_bits, memory_flags) {
         Ok(index) => index,
         Err(error) => {
             device.destroy_buffer(buffer, None);
