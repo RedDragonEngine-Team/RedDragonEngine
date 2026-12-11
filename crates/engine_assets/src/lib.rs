@@ -2140,6 +2140,102 @@ mod tests {
     }
 
     #[test]
+    fn selected_real_fbx_clip_retargets_and_deforms_remy_mesh() {
+        let Ok(fbx_path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
+            return;
+        };
+        let remy_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/remy/Remy.glb");
+        let remy = import_gltf(&remy_path).expect("import Remy target character");
+        let body = remy
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+            .max_by_key(|mesh| mesh.vertices.len())
+            .expect("Remy contains a weighted mesh");
+        let target_index = *remy
+            .mesh_skeleton_bindings
+            .get(&body.name)
+            .expect("Remy body has a bound skeleton");
+        let target_skeleton = &remy.skeletons[target_index];
+
+        let fbx_path = Path::new(&fbx_path);
+        let source_hash = blake3::hash(&std::fs::read(fbx_path).expect("read FBX fixture"));
+        let (retargeted_skeleton, clip, report) =
+            fbx_binary_anim::import_binary_fbx_animation(fbx_path, None, Some(target_skeleton))
+                .expect("import and retarget source FBX clip onto Remy");
+        assert_eq!(retargeted_skeleton.bones.len(), target_skeleton.bones.len());
+        assert!(
+            clip.tracks.len() >= 20,
+            "too few retargeted tracks: output={}, mapped tracks={}, source tracks={}, source bones={}, target bones={}",
+            clip.tracks.len(),
+            report.retargeted_tracks,
+            report.animated_tracks,
+            report.bone_count,
+            target_skeleton.bones.len()
+        );
+        assert_eq!(clip.tracks.len(), report.retargeted_tracks);
+
+        let mut pose = Vec::new();
+        let mut max_deformation_m = 0.0_f32;
+        let mut max_extent_change_m = 0.0_f32;
+        let bind_bounds = body.aabb();
+        for sample in 0..=8 {
+            let time = clip.duration * sample as f32 / 8.0;
+            clip.sample_pose_into(time, target_skeleton, &mut pose);
+            let skin_matrices = target_skeleton.compute_skin_matrices(&pose);
+            let vertices = engine_animation::apply_cpu_skinning_vertices(body, &skin_matrices);
+            assert!(
+                vertices
+                    .iter()
+                    .all(|vertex| { vertex.position.iter().all(|value| value.is_finite()) }),
+                "retargeted Remy mesh contains non-finite vertices at {time:.3}s"
+            );
+            max_deformation_m = max_deformation_m.max(
+                vertices
+                    .iter()
+                    .zip(&body.vertices)
+                    .map(|(animated, bind)| {
+                        glam::Vec3::from_array(animated.position)
+                            .distance(glam::Vec3::from_array(bind.position))
+                    })
+                    .fold(0.0_f32, f32::max),
+            );
+            let (min, max) = vertices.iter().fold(
+                (
+                    glam::Vec3::splat(f32::INFINITY),
+                    glam::Vec3::splat(f32::NEG_INFINITY),
+                ),
+                |(min, max), vertex| {
+                    let position = glam::Vec3::from_array(vertex.position);
+                    (min.min(position), max.max(position))
+                },
+            );
+            let extent = max - min;
+            let bind_extent = bind_bounds.max - bind_bounds.min;
+            max_extent_change_m = max_extent_change_m.max((extent - bind_extent).length());
+        }
+        assert!(
+            max_deformation_m > 0.01,
+            "retargeted clip did not visibly deform Remy: max displacement={max_deformation_m:.5}m"
+        );
+        assert_eq!(
+            blake3::hash(&std::fs::read(fbx_path).expect("reread FBX fixture")),
+            source_hash,
+            "retargeting modified the source FBX"
+        );
+        println!(
+            "FBX-to-Remy CPU skinning: source bones={}, source tracks={}, mapped bones={}, retargeted tracks={}, duration={:.3}s, mesh={}, max vertex displacement={max_deformation_m:.5}m, max AABB extent delta={max_extent_change_m:.5}m, source hash preserved",
+            report.bone_count,
+            report.animated_tracks,
+            report.retargeted_tracks,
+            clip.tracks.len(),
+            clip.duration,
+            body.name
+        );
+    }
+
+    #[test]
     fn test_import_options_and_asset_classification() {
         assert_eq!(
             classify_asset_path(Path::new("hero.fbx")),

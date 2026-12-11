@@ -20,6 +20,7 @@ mod tests {
     use crate::{Bone, BoneTransform, Skeleton};
     use engine_core::mesh::{MeshData, SkinWeight};
     use glam::{Mat4, Quat, Vec2, Vec3};
+    use std::collections::HashSet;
 
     fn make_humanoid(name: &str, prefix: &str, hip_y: f32) -> Skeleton {
         let mk = |bn: &str, parent: Option<usize>, y: f32| Bone {
@@ -72,6 +73,58 @@ mod tests {
         let (re_skel, re_clip) = import_bvh(&bvh, "Reimported").expect("import BVH");
         assert_eq!(re_skel.bones.len(), mixamo.bones.len());
         assert!((re_clip.duration - walk.duration).abs() < 0.1);
+    }
+
+    #[test]
+    fn retarget_profile_preserves_named_spine_and_finger_bones_without_collisions() {
+        let make_rig = |name: &str, names: &[&str]| Skeleton {
+            name: name.into(),
+            bones: names
+                .iter()
+                .map(|bone_name| Bone {
+                    name: (*bone_name).into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                })
+                .collect(),
+            root_transform: Mat4::IDENTITY,
+        };
+        let source = make_rig(
+            "Mixamo",
+            &[
+                "mixamorig:Hips",
+                "mixamorig:Spine",
+                "mixamorig:Spine1",
+                "mixamorig:Spine2",
+                "mixamorig:LeftHand",
+                "mixamorig:LeftHandIndex1",
+                "mixamorig:LeftHandIndex2",
+            ],
+        );
+        let target = make_rig(
+            "Target",
+            &[
+                "Hips",
+                "Spine",
+                "Spine1",
+                "Spine2",
+                "LeftHand",
+                "LeftHandIndex1",
+                "LeftHandIndex2",
+            ],
+        );
+        let profile = RetargetProfile::build_auto(&source, &target);
+        let unique_targets: HashSet<_> = profile.bone_map.values().copied().collect();
+        assert_eq!(profile.bone_map.len(), source.bones.len());
+        assert_eq!(unique_targets.len(), profile.bone_map.len());
+        for index in 0..source.bones.len() {
+            assert_eq!(profile.bone_map.get(&index), Some(&index));
+        }
+        assert_eq!(
+            crate::retarget::classify_semantic_joint("mixamorig:LeftHandIndex1"),
+            None
+        );
     }
 
     #[test]

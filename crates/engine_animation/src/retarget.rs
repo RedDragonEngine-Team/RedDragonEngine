@@ -4,7 +4,7 @@ use crate::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
 use anyhow::{bail, Result};
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SemanticJoint {
@@ -31,6 +31,16 @@ pub enum SemanticJoint {
 /// Unity Humanoid, and Blender Rigify bone names!
 pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
     let n = bone_name.to_lowercase();
+    // Finger and thumb joints contain "hand" in Mixamo/Blender names, but must
+    // never collapse onto the wrist when semantic fallback is used.
+    if [
+        "thumb", "index", "middle", "ring", "pinky", "little", "finger",
+    ]
+    .iter()
+    .any(|part| n.contains(part))
+    {
+        return None;
+    }
     let is_left =
         n.contains("left") || n.ends_with("_l") || n.ends_with(".l") || n.starts_with("l_");
     let is_right =
@@ -111,34 +121,94 @@ pub struct RetargetProfile {
 
 impl RetargetProfile {
     pub fn build_auto(src: &Skeleton, dst: &Skeleton) -> Self {
-        let mut dst_sem: HashMap<SemanticJoint, usize> = HashMap::new();
+        let mut target_by_name: HashMap<String, Option<usize>> = HashMap::new();
         for (i, b) in dst.bones.iter().enumerate() {
-            if let Some(j) = classify_semantic_joint(&b.name) {
-                dst_sem.entry(j).or_insert(i);
-            }
+            let key = normalized_bone_key(&b.name);
+            target_by_name
+                .entry(key)
+                .and_modify(|index| *index = None)
+                .or_insert(Some(i));
+        }
+        let mut source_name_counts = HashMap::new();
+        for bone in &src.bones {
+            *source_name_counts
+                .entry(normalized_bone_key(&bone.name))
+                .or_insert(0usize) += 1;
         }
         let mut bone_map = HashMap::new();
+        let mut used_targets = HashSet::new();
         let mut src_hip_y = 1.0f32;
         let mut dst_hip_y = 1.0f32;
 
+        // Exact normalized names take precedence. This preserves distinct spine,
+        // hand, finger, and twist bones instead of collapsing them by category.
         for (si, sb) in src.bones.iter().enumerate() {
-            if let Some(j) = classify_semantic_joint(&sb.name) {
-                if let Some(&di) = dst_sem.get(&j) {
-                    bone_map.insert(si, di);
-                    if j == SemanticJoint::Hips {
+            let key = normalized_bone_key(&sb.name);
+            if source_name_counts.get(&key) == Some(&1) {
+                if let Some(Some(di)) = target_by_name.get(&key) {
+                    bone_map.insert(si, *di);
+                    used_targets.insert(*di);
+                    if classify_semantic_joint(&sb.name) == Some(SemanticJoint::Hips) {
                         src_hip_y = sb.local_bind_pose.translation.y.abs().max(0.1);
-                        dst_hip_y = dst.bones[di].local_bind_pose.translation.y.abs().max(0.1);
+                        dst_hip_y = dst.bones[*di].local_bind_pose.translation.y.abs().max(0.1);
                     }
                 }
-            } else if let Some(di) = dst.find_bone(&sb.name) {
-                bone_map.insert(si, di);
             }
         }
+
+        // Semantic fallback is only safe when a category has exactly one
+        // unmapped source and target. Ambiguous categories are left unmapped
+        // rather than silently overwriting one animated track with another.
+        let mut source_by_semantic: HashMap<SemanticJoint, Vec<usize>> = HashMap::new();
+        let mut target_by_semantic: HashMap<SemanticJoint, Vec<usize>> = HashMap::new();
+        for (si, bone) in src.bones.iter().enumerate() {
+            if bone_map.contains_key(&si) {
+                continue;
+            }
+            if let Some(joint) = classify_semantic_joint(&bone.name) {
+                source_by_semantic.entry(joint).or_default().push(si);
+            }
+        }
+        for (di, bone) in dst.bones.iter().enumerate() {
+            if used_targets.contains(&di) {
+                continue;
+            }
+            if let Some(joint) = classify_semantic_joint(&bone.name) {
+                target_by_semantic.entry(joint).or_default().push(di);
+            }
+        }
+        for (joint, sources) in source_by_semantic {
+            let Some(targets) = target_by_semantic.get(&joint) else {
+                continue;
+            };
+            if sources.len() != 1 || targets.len() != 1 {
+                continue;
+            }
+            let si = sources[0];
+            let di = targets[0];
+            bone_map.insert(si, di);
+            used_targets.insert(di);
+            if joint == SemanticJoint::Hips {
+                src_hip_y = src.bones[si].local_bind_pose.translation.y.abs().max(0.1);
+                dst_hip_y = dst.bones[di].local_bind_pose.translation.y.abs().max(0.1);
+            }
+        }
+
         Self {
             bone_map,
             root_height_scale: (dst_hip_y / src_hip_y).clamp(0.25, 4.0),
         }
     }
+}
+
+fn normalized_bone_key(name: &str) -> String {
+    name.rsplit([':', '|'])
+        .next()
+        .unwrap_or(name)
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Retargets `src_clip` onto `dst` skeleton preserving relative rotations & proportional root motion.
