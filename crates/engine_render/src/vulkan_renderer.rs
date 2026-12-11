@@ -174,6 +174,7 @@ struct GpuMesh {
     index_count: u32,
     lod_ranges: Vec<GpuLodRange>,
     clusters: Vec<mesh_clusters::MeshCluster>,
+    hierarchy: Option<engine_core::dragon_geometry::ClusterHierarchy>,
 }
 
 struct SkinVertexUpdates {
@@ -291,6 +292,8 @@ pub(crate) struct FrameContext {
 }
 
 pub struct VulkanRenderer {
+    pub last_dragon_geometry: engine_core::dragon_geometry::ClusterSelection,
+    dragon_geometry_enabled: bool,
     _entry: ash::Entry,
     instance: ash::Instance,
     debug_utils_loader: Option<ash::ext::debug_utils::Instance>,
@@ -1481,6 +1484,9 @@ impl VulkanRenderer {
                     && std::env::var_os("RDE_RTX_DYNAMIC_GEOMETRY")
                         .is_some_and(|value| value == "1"),
                 prod_rtx: None,
+                last_dragon_geometry: Default::default(),
+                dragon_geometry_enabled: std::env::var_os("RDE_DRAGON_GEOMETRY")
+                    .is_none_or(|v| v != "0"),
                 viewport_rtx_fallback: None,
                 device,
                 graphics_queue,

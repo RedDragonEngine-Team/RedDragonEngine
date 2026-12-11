@@ -1209,6 +1209,17 @@ impl VulkanRenderer {
                 || name.contains("_Part_")
                 || name.starts_with("SK_")
                 || name.contains("Skinned");
+            let hierarchy = if is_dynamic_skinned || !self.dragon_geometry_enabled {
+                None
+            } else {
+                data.dragon_geometry.and_then(|settings| {
+                    engine_core::dragon_geometry::ClusterHierarchy::build(
+                        settings,
+                        &data.vertices,
+                        &data.indices,
+                    )
+                })
+            };
             let (vb, ib) = if is_dynamic_skinned {
                 let vb = self.mem_mgr.create_host_buffer(
                     &self.device,
@@ -1286,11 +1297,12 @@ impl VulkanRenderer {
                     index_type,
                     index_count: data.indices.len() as u32,
                     lod_ranges,
-                    clusters: if is_dynamic_skinned {
+                    clusters: if is_dynamic_skinned || hierarchy.is_some() {
                         Vec::new()
                     } else {
                         super::mesh_clusters::build(&data.vertices, &data.indices)
                     },
+                    hierarchy,
                 },
             );
         }

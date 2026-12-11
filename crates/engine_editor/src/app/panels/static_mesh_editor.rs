@@ -38,8 +38,6 @@ pub(crate) struct StaticMeshAssetSettings {
     pub can_step_up: bool,
     pub generate_overlaps: bool,
     pub ccd_enabled: bool,
-    pub nanite_enabled: bool,
-    pub keep_triangle_percent: f32,
     pub sockets: Vec<StaticMeshSocket>,
 }
 
@@ -55,8 +53,6 @@ impl Default for StaticMeshAssetSettings {
             can_step_up: true,
             generate_overlaps: true,
             ccd_enabled: false,
-            nanite_enabled: true,
-            keep_triangle_percent: 100.0,
             sockets: vec![StaticMeshSocket {
                 name: "Socket_Root".into(),
                 relative_location: [0.0, 0.5, 0.0],
@@ -115,6 +111,7 @@ impl EditorApp {
         let mut save_proj = false;
         let mut run_qem_lods = false;
         let mut cook_emesh = false;
+        let mut geometry_choice = None;
         let mut build_recipe_preset: Option<&'static str> = None;
         ui.horizontal(|ui| {
             if ui.button("💾 Save").clicked() {
@@ -137,6 +134,18 @@ impl EditorApp {
             {
                 cook_emesh = true;
             }
+            ui.menu_button("DragonGeometry", |ui| {
+                for count in [32, 64, 128] {
+                    if ui.button(format!("{count} triangles per leaf")).clicked() {
+                        geometry_choice = Some(Some(count));
+                        ui.close_menu();
+                    }
+                }
+                if ui.button("Use traditional geometry").clicked() {
+                    geometry_choice = Some(None);
+                    ui.close_menu();
+                }
+            });
             ui.menu_button("🏗 Recipes", |ui| {
                 if ui.button("🏢 Build Modular Palazzo").clicked() {
                     build_recipe_preset = Some("building");
@@ -297,6 +306,31 @@ impl EditorApp {
         self.sm_editor
             .asset_settings
             .insert(mesh_name.to_string(), cfg.clone());
+        if let (Some(choice), Some(mesh)) = (geometry_choice, mesh_opt.as_ref()) {
+            let settings =
+                choice.map(
+                    |leaf_triangles| engine_core::dragon_geometry::GeometrySettings {
+                        leaf_triangles,
+                    },
+                );
+            let reason = settings.and_then(|settings| {
+                let materials = self.ctx.materials.read();
+                engine_assets::dragon_geometry::fallback_reason(
+                    mesh,
+                    materials.get(&mesh.material_name),
+                    settings,
+                )
+            });
+            if let Some(reason) = reason {
+                self.show_toast(format!("DragonGeometry unavailable: {reason}"));
+            } else {
+                self.ctx
+                    .with_mesh_mut(mesh_name, |mesh| mesh.dragon_geometry = settings);
+                if let Some(renderer) = self.renderer.as_mut() {
+                    renderer.invalidate_mesh(mesh_name);
+                }
+            }
+        }
         if save_proj {
             self.apply_static_mesh_settings_to_world(mesh_name, &cfg);
             self.save_current_project();
@@ -490,15 +524,6 @@ fn draw_sm_details(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, mat_nam
     ui.checkbox(&mut cfg.can_step_up, "Can Character Step Up On");
     ui.checkbox(&mut cfg.generate_overlaps, "Generate Overlap Events");
     ui.checkbox(&mut cfg.ccd_enabled, "Continuous Collision (CCD)");
-
-    ui.add_space(10.0);
-    ui.strong("💎 Nanite Settings");
-    ui.checkbox(&mut cfg.nanite_enabled, "Enable Nanite Support");
-    ui.add(
-        egui::Slider::new(&mut cfg.keep_triangle_percent, 10.0..=100.0)
-            .suffix("%")
-            .text("Keep Triangles"),
-    );
 }
 
 fn draw_sm_sockets(ui: &mut egui::Ui, cfg: &mut StaticMeshAssetSettings, new_name: &mut String) {
@@ -727,9 +752,10 @@ fn draw_mesh_preview_viewport(
         Color32::from_rgba_unmultiplied(12, 14, 18, 195),
     );
     let stats = format!(
-        "Static Mesh: {}\nNanite: {}\nTriangles: {}  |  Vertices: {}\nApprox Size: {:.2} x {:.2} x {:.2} m\nUV Channels: 1\nNum Collision Primitives: {}\nComplexity: {:?}\nPhysMat: {:?}",
+        "Static Mesh: {}\nDragonGeometry: {}\nTriangles: {}  |  Vertices: {}\nApprox Size: {:.2} x {:.2} x {:.2} m\nUV Channels: 1\nNum Collision Primitives: {}\nComplexity: {:?}\nPhysMat: {:?}",
         mesh_name,
-        if cfg.nanite_enabled { "Enabled" } else { "Disabled" },
+        mesh.and_then(|mesh| mesh.dragon_geometry)
+            .map_or_else(|| "Traditional".to_owned(), |cfg| format!("{} tri/leaf", cfg.leaf_triangles)),
         tris,
         verts,
         extent.x, extent.y, extent.z,
