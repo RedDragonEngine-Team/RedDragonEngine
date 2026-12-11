@@ -37,6 +37,10 @@ pub struct FbxAnimationImportReport {
     pub tracks_with_transform_change: usize,
     /// Maximum source key time. Unlike `duration_s`, this is not clamped to a minimum clip length.
     pub source_duration_s: f32,
+    /// Counts FBX Euler rotation orders on transform nodes (0–5 are the six Euler permutations).
+    pub rotation_order_counts: BTreeMap<u32, usize>,
+    /// Nodes using FBX SphericXYZ or an unknown rotation order, which currently fall back to XYZ.
+    pub unsupported_rotation_order_nodes: usize,
     pub total_keyframes: usize,
     pub duration_s: f32,
     pub estimated_fps: f32,
@@ -260,12 +264,19 @@ fn read_node(c: &mut Cursor<'_>, is_64: bool) -> Result<Option<FbxNode>> {
     }))
 }
 
-fn fbx_euler_deg_to_quat(deg: [f32; 3]) -> Quat {
-    let rx = deg[0].to_radians();
-    let ry = deg[1].to_radians();
-    let rz = deg[2].to_radians();
-    // FBX default RotationOrder = eEulerXYZ (intrinsic XYZ = extrinsic Z * Y * X)
-    Quat::from_euler(EulerRot::ZYX, rz, ry, rx)
+fn fbx_euler_deg_to_quat(deg: [f32; 3], rotation_order: u32) -> Quat {
+    let [x, y, z] = deg.map(f32::to_radians);
+    // FBX's intrinsic order is equivalent to the reversed extrinsic order. glam's
+    // EulerRot sequence is supplied with angles in that reversed axis order.
+    match rotation_order {
+        0 => Quat::from_euler(EulerRot::ZYX, z, y, x), // FBX XYZ
+        1 => Quat::from_euler(EulerRot::YZX, y, z, x), // FBX XZY
+        2 => Quat::from_euler(EulerRot::XZY, x, z, y), // FBX YZX
+        3 => Quat::from_euler(EulerRot::ZXY, z, x, y), // FBX YXZ
+        4 => Quat::from_euler(EulerRot::YXZ, y, x, z), // FBX ZXY
+        5 => Quat::from_euler(EulerRot::XYZ, x, y, z), // FBX ZYX
+        _ => Quat::from_euler(EulerRot::ZYX, z, y, x), // SphericXYZ/unknown fallback
+    }
 }
 
 fn transform_changes(a: BoneTransform, b: BoneTransform) -> bool {
@@ -290,6 +301,7 @@ struct FbxBoneInfo {
     id: i64,
     name: String,
     model_type: String,
+    rotation_order: u32,
     lcl_t: [f32; 3],
     lcl_r: [f32; 3],
     lcl_s: [f32; 3],
@@ -310,7 +322,7 @@ struct FbxCurveNodeInfo {
     default_xyz: [f32; 3],
 }
 
-/// Imports a Binary FBX (`v7400`/`v7500`/`v7700`) skeleton + animation clip, optionally retargeting
+/// Imports a Binary FBX (32-bit v7200/v7300/v7400 or 64-bit v7500/v7700) skeleton + animation clip, optionally retargeting
 /// directly onto `target_skel` (preserving target bone offsets & scaling Hips translation).
 pub fn import_binary_fbx_animation(
     path: &Path,
@@ -411,6 +423,16 @@ pub fn import_binary_fbx_animation(
                                     "Lcl Scaling" => info.lcl_s = xyz,
                                     "PreRotation" => info.pre_r = xyz,
                                     "PostRotation" => info.post_r = xyz,
+                                    "RotationOrder" => {
+                                        info.rotation_order = p
+                                            .props
+                                            .get(4)
+                                            .and_then(|v| v.as_f64())
+                                            .unwrap_or(0.0)
+                                            .round()
+                                            .clamp(0.0, u32::MAX as f64)
+                                            as u32;
+                                    }
                                     _ => {}
                                 }
                             }
@@ -518,9 +540,9 @@ pub fn import_binary_fbx_animation(
         let parent = parent_of
             .get(&bid)
             .and_then(|pid| id_to_idx.get(pid).copied());
-        let q_pre = fbx_euler_deg_to_quat(b.pre_r);
-        let q_lcl = fbx_euler_deg_to_quat(b.lcl_r);
-        let q_post = fbx_euler_deg_to_quat(b.post_r);
+        let q_pre = fbx_euler_deg_to_quat(b.pre_r, b.rotation_order);
+        let q_lcl = fbx_euler_deg_to_quat(b.lcl_r, b.rotation_order);
+        let q_post = fbx_euler_deg_to_quat(b.post_r, b.rotation_order);
         skel_bones.push(Bone {
             name: b.name.clone(),
             parent,
@@ -628,8 +650,8 @@ pub fn import_binary_fbx_animation(
         let dst_bind = target_skel
             .and_then(|d| d.bones.get(dst_idx))
             .map(|x| x.local_bind_pose);
-        let q_pre = fbx_euler_deg_to_quat(b.pre_r);
-        let q_post = fbx_euler_deg_to_quat(b.post_r);
+        let q_pre = fbx_euler_deg_to_quat(b.pre_r, b.rotation_order);
+        let q_post = fbx_euler_deg_to_quat(b.post_r, b.rotation_order);
 
         let t_axes = t_cn
             .and_then(|id| cnode_axes.get(&id).copied())
@@ -662,7 +684,8 @@ pub fn import_binary_fbx_animation(
                 sample_curve(s_axes[1], t, b.lcl_s[1]),
                 sample_curve(s_axes[2], t, b.lcl_s[2]),
             );
-            let q = (q_pre * fbx_euler_deg_to_quat(raw_r_deg) * q_post).normalize();
+            let q =
+                (q_pre * fbx_euler_deg_to_quat(raw_r_deg, b.rotation_order) * q_post).normalize();
             let final_t = if let Some(db) = dst_bind {
                 if is_hips {
                     let src_hip_y = (b.lcl_t[1] * unit_scale).abs().max(0.1);
@@ -742,6 +765,16 @@ pub fn import_binary_fbx_animation(
             })
             .count(),
         source_duration_s: max_time,
+        rotation_order_counts: bones_by_id
+            .values()
+            .fold(BTreeMap::new(), |mut counts, bone| {
+                *counts.entry(bone.rotation_order).or_insert(0) += 1;
+                counts
+            }),
+        unsupported_rotation_order_nodes: bones_by_id
+            .values()
+            .filter(|bone| bone.rotation_order > 5)
+            .count(),
         total_keyframes: total_kfs,
         duration_s: clip.duration,
         estimated_fps: est_fps,
@@ -784,6 +817,35 @@ mod tests {
     }
 
     #[test]
+    fn fbx_euler_rotation_orders_match_their_intrinsic_axis_sequences() {
+        let angles = [23.0, 41.0, -17.0];
+        let [x, y, z] = angles.map(f32::to_radians);
+        let qx = Quat::from_rotation_x(x);
+        let qy = Quat::from_rotation_y(y);
+        let qz = Quat::from_rotation_z(z);
+        let expected = [
+            qz * qy * qx, // XYZ
+            qy * qz * qx, // XZY
+            qx * qz * qy, // YZX
+            qz * qx * qy, // YXZ
+            qy * qx * qz, // ZXY
+            qx * qy * qz, // ZYX
+        ];
+        for (order, expected) in expected.into_iter().enumerate() {
+            let actual = fbx_euler_deg_to_quat(angles, order as u32);
+            assert!(
+                actual.dot(expected).abs() > 0.99999,
+                "FBX Euler order {order} produced {actual:?}, expected {expected:?}"
+            );
+        }
+        assert_eq!(
+            fbx_euler_deg_to_quat(angles, 6),
+            fbx_euler_deg_to_quat(angles, 0),
+            "SphericXYZ currently uses the documented XYZ fallback"
+        );
+    }
+
+    #[test]
     fn selected_binary_fbx_model_types_match_hierarchy_and_animation_tracks() {
         let Ok(path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
             return;
@@ -798,10 +860,16 @@ mod tests {
             report.keyed_model_type_counts.values().sum::<usize>(),
             clip.tracks.len()
         );
+        assert_eq!(
+            report.rotation_order_counts.values().sum::<usize>(),
+            skeleton.bones.len()
+        );
         println!(
-            "FBX model types: all={:?}; keyed={:?}; multi-sample tracks={}; moving tracks={}; source span={:.3}s",
+            "FBX model types: all={:?}; keyed={:?}; rotation orders={:?}; unsupported rotation order nodes={}; multi-sample tracks={}; moving tracks={}; source span={:.3}s",
             report.model_type_counts,
             report.keyed_model_type_counts,
+            report.rotation_order_counts,
+            report.unsupported_rotation_order_nodes,
             report.tracks_with_multiple_samples,
             report.tracks_with_transform_change,
             report.source_duration_s
