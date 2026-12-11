@@ -205,3 +205,48 @@ fn triplanar_blend_weights(world_normal: vec3<f32>, sharpness: f32) -> vec3<f32>
     let s = max(p.x + p.y + p.z, 1e-5);
     return p / s;
 }
+
+// Mandato 40 WS05: Jimenez et al. (SIGGRAPH 2016) Multi-Bounce GTAO recovering colored crevice bounce.
+fn gtao_multi_bounce(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let x = clamp(ao, 0.0, 1.0);
+    let a = 2.0404 * albedo - vec3<f32>(0.3324);
+    let b = -4.7951 * albedo + vec3<f32>(0.6417);
+    let c = 2.7552 * albedo + vec3<f32>(0.6903);
+    return clamp(x * ((x * a + b) * x + c), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+// Mandato 40 WS02: Lagarde windowed inverse-square attenuation (zero hard cutoff pop).
+fn smooth_distance_attenuation(dist_sq: f32, inv_radius_sq: f32) -> f32 {
+    let factor = dist_sq * max(inv_radius_sq, 1e-8);
+    let smooth_f = clamp(1.0 - factor * factor, 0.0, 1.0);
+    return (smooth_f * smooth_f) / max(dist_sq, 0.01);
+}
+
+// Mandato 40 WS02: Approximate Planckian blackbody color temperature (1500K..15000K) in linear RGB.
+fn kelvin_to_linear_rgb(kelvin: f32) -> vec3<f32> {
+    let t = clamp(kelvin, 1500.0, 15000.0) * 0.01;
+    var r: f32 = 1.0;
+    var g: f32 = 1.0;
+    var b: f32 = 1.0;
+    if (t > 66.0) {
+        r = clamp(1.292936 * pow(t - 60.0, -0.13320476), 0.0, 1.0);
+        g = clamp(1.129891 * pow(t - 60.0, -0.07551485), 0.0, 1.0);
+    } else {
+        g = clamp(0.39008158 * log(max(t, 1.0)) - 0.63184144, 0.0, 1.0);
+    }
+    if (t < 66.0) {
+        if (t <= 19.0) {
+            b = 0.0;
+        } else {
+            b = clamp(0.54320679 * log(t - 10.0) - 1.19625408, 0.0, 1.0);
+        }
+    }
+    return material_srgb_to_linear(vec3<f32>(r, g, b));
+}
+
+// Mandato 40 WS04: Fernando PCSS contact-hardening penumbra radius estimator.
+fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_radius: f32) -> f32 {
+    let d_rec = max(receiver_depth, 1e-4);
+    let d_blk = clamp(avg_blocker_depth, 1e-4, d_rec);
+    return max(((d_rec - d_blk) / d_blk) * max(light_radius, 0.0), 0.0);
+}

@@ -1790,3 +1790,77 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     );
     Ok(())
 }
+
+/// Mandato 40 Checkpoint 40-A (WS02/WS04/WS05): Real Vulkan GPU compute readback verification
+/// of Jimenez Multi-Bounce GTAO, Planckian Blackbody Kelvin->LinearRGB, Lagarde Windowed
+/// Inverse-Square Attenuation, and Fernando PCSS Contact-Hardening Penumbra on RTX 3060.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato40_lighting_pcss_gtao_blackbody_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct M40LightCase {
+        params: [f32; 4], // ao, kelvin, dist_sq, blocker_depth
+        out_gtao_atten: [f32; 4], // gtao.r, gtao.g, atten, penumbra
+        out_kelvin: [f32; 4],     // kelvin.r, kelvin.g, kelvin.b, 0
+    }
+
+    let mut cases = [
+        // Case 0: Crevice AO=0.35 on red wall, warm 2700K tungsten, near light, contact blocker (d_rec=10, d_blk=9.8)
+        M40LightCase {
+            params: [0.35, 2700.0, 4.0, 9.8],
+            out_gtao_atten: [f32::NAN; 4],
+            out_kelvin: [f32::NAN; 4],
+        },
+        // Case 1: Crevice AO=0.35, cool 10000K sky, far light at cutoff (dist_sq=100, inv_r2=0.01), distant blocker (d_blk=2.0)
+        M40LightCase {
+            params: [0.35, 10000.0, 100.0, 2.0],
+            out_gtao_atten: [f32::NAN; 4],
+            out_kelvin: [f32::NAN; 4],
+        },
+    ];
+
+    let brdf_src = include_str!("material_brdf.wgsl");
+    let wgsl = format!(
+        r#"
+const PI: f32 = 3.14159265359;
+{brdf_src}
+
+struct M40LightCase {{
+    params: vec4<f32>,
+    out_gtao_atten: vec4<f32>,
+    out_kelvin: vec4<f32>,
+}};
+@group(0) @binding(0) var<storage, read_write> items: array<M40LightCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let i = gid.x;
+    if (i >= arrayLength(&items)) {{ return; }}
+    let p = items[i].params;
+    let gtao = gtao_multi_bounce(p.x, vec3<f32>(0.85, 0.15, 0.12));
+    let atten = smooth_distance_attenuation(p.z, 0.01);
+    let penumbra = pcss_penumbra_radius(10.0, p.w, 0.5);
+    let bb = kelvin_to_linear_rgb(p.y);
+    items[i].out_gtao_atten = vec4<f32>(gtao.r, gtao.g, atten, penumbra);
+    items[i].out_kelvin = vec4<f32>(bb, 0.0);
+}}
+"#
+    );
+
+    run_storage_compute(&wgsl, &mut cases)?;
+    // 1. Multi-bounce GTAO recovers stronger red bounce than green on a red wall, and > raw AO 0.35
+    assert!(cases[0].out_gtao_atten[0] > cases[0].out_gtao_atten[1] && cases[0].out_gtao_atten[0] > 0.35);
+    // 2. Windowed attenuation is positive inside radius and strictly 0.0 at radius cutoff
+    assert!(cases[0].out_gtao_atten[2] > 0.2 && cases[1].out_gtao_atten[2] == 0.0);
+    // 3. PCSS contact hardening: near blocker (9.8 vs 10.0) produces razor-sharp penumbra << distant blocker (2.0)
+    assert!(cases[0].out_gtao_atten[3] < 0.02 && cases[1].out_gtao_atten[3] > 1.5);
+    // 4. Blackbody 2700K is warm (R > B), 10000K is cool (B > R)
+    assert!(cases[0].out_kelvin[0] > cases[0].out_kelvin[2]);
+    assert!(cases[1].out_kelvin[2] > cases[1].out_kelvin[0]);
+    println!(
+        "Mandato 40-A GTAO/PCSS/Blackbody GPU readback PASS on RTX 3060: warm={:?}, cool={:?}",
+        cases[0].out_gtao_atten, cases[1].out_kelvin
+    );
+    Ok(())
+}
