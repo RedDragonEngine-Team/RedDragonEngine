@@ -27,3 +27,13 @@ Evidence: [verified capture report](benchmarks/mandato36/AntiAliasing/baseline-2
 ## Scope and next work
 
 This baseline confirms that the live raster path can produce comparable mode captures and a temporal diagnostic sequence on the available GPU. It does not establish image-quality superiority, eliminate ghosting across varied scenes, or validate the renderer with Vulkan validation layers. The verified capture includes resolve counters and identical crops for all modes. Further work should add representative production scenes and motion-compensated temporal analysis.
+
+## Translucency reactive-mask follow-up
+
+The TAA resolve now writes a reactive marker for visible translucent draw items into the object-motion buffer. Translucent pixels use camera reprojection and reduce history feedback to 12% of the normal value. The pass is forced to run while translucent geometry is present, including when switching into TAA with an already-valid history. The calibration scene now includes a translucent glass panel.
+
+Run tag: `reactive-glass-20261211e`. On the same RTX 3060 at 1440x860, the capture report records one translucent item and one reactive draw in the TAA pass; all 24 motion captures report a reactive draw and the moving sphere produces an object-motion draw in 23/24. The 24-frame analyzer passed with mean inter-frame SSIM 0.990712, minimum 0.988523, mean MAE 0.8539/255, flicker fraction 0.003815, and zero blank/corrupt frames. These values use the glass-enhanced scene, so they cannot be compared as an isolated before/after quality test against the earlier scene.
+
+Evidence: [reactive-mask capture report](benchmarks/mandato36/AntiAliasing/reactive-glass-20261211e/anti_aliasing_capture_report.json), [Native/FXAA/TAA contact sheet](benchmarks/mandato36/AntiAliasing/reactive-glass-20261211e/native_fxaa_taa_contact_sheet.png), and [shared 4x edge crops](benchmarks/mandato36/AntiAliasing/reactive-glass-20261211e/native_fxaa_taa_edge_crop_4x_contact_sheet.png).
+
+Current limitation: the mask covers the projected geometry of a translucent draw item rather than sampling its per-pixel alpha texture. It is conservative for textured glass, hair cards, and particles. A material-aware alpha/reactive path and a dedicated reactive-mask debug view remain open.

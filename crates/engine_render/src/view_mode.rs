@@ -89,6 +89,8 @@ pub struct RasterResolveStats {
     pub history_used: bool,
     pub moving_draws: u32,
     pub skinned_draws: u32,
+    pub translucent_items: u32,
+    pub reactive_draws: u32,
 }
 
 /// Scene lighting, viewport visualization and independent video effects.

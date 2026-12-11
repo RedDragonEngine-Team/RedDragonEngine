@@ -26,3 +26,13 @@ fn fs_motion(in: Varyings) -> @location(0) vec4<f32> {
     let ndc = in.previous_clip.xyz/in.previous_clip.w;
     return vec4<f32>(ndc.xy-in.current_clip.xy/in.current_clip.w, 1.0-ndc.z, 1.0);
 }
+
+@fragment
+fn fs_reactive(in: Varyings) -> @location(0) vec4<f32> {
+    let z = textureLoad(depth, vec2<i32>(in.position.xy), 0);
+    if in.position.z > z + max(0.00002, (1.0-z)*0.001) {
+        discard;
+    }
+    // Alpha > 1 marks a visible translucent surface for reduced TAA history feedback.
+    return vec4<f32>(0.0, 0.0, 0.0, 2.0);
+}
