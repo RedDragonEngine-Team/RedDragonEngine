@@ -1668,3 +1668,63 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
     );
     Ok(())
 }
+
+/// Mandato 39 WS08: Real Vulkan GPU compute readback verification of Rayleigh + Mie
+/// aerial perspective inscatter & transmittance from `atmosphere_fog.wgsl`.
+#[test]
+#[ignore = "requires a Vulkan 1.1+ compute device"]
+fn mandato39_atmosphere_rayleigh_mie_on_vulkan() -> Result<()> {
+    #[repr(C)]
+    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+    struct AtmoCase {
+        params: [f32; 4], // optical_len, cos_theta, mie_g, density
+        out_inscatter_t: [f32; 4],
+    }
+
+    let mut cases = [
+        // Looking toward sun through 500m haze -> strong Mie forward scatter, lower transmittance
+        AtmoCase {
+            params: [500.0, 0.98, 0.80, 0.002],
+            out_inscatter_t: [f32::NAN; 4],
+        },
+        // Looking away from sun at 500m -> lower Mie scatter, identical transmittance
+        AtmoCase {
+            params: [500.0, -0.80, 0.80, 0.002],
+            out_inscatter_t: [f32::NAN; 4],
+        },
+    ];
+
+    let atmo_src = include_str!("atmosphere_fog.wgsl");
+    let wgsl = format!(
+        r#"
+{atmo_src}
+
+struct AtmoCase {{
+    params: vec4<f32>,
+    out_inscatter_t: vec4<f32>,
+}};
+@group(0) @binding(0) var<storage, read_write> items: array<AtmoCase>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let i = gid.x;
+    if (i >= arrayLength(&items)) {{ return; }}
+    let p = items[i].params;
+    items[i].out_inscatter_t = aerial_perspective_inscatter(
+        p.x, p.y, vec3<f32>(1.0, 0.7, 0.4), vec3<f32>(0.2, 0.4, 0.8), p.z, p.w
+    );
+}}
+"#
+    );
+
+    run_storage_compute(&wgsl, &mut cases)?;
+    // Transmittance at tau=1.0 is exp(-1) = 0.36788
+    assert!((cases[0].out_inscatter_t[3] - (-1.0f32).exp()).abs() < 1e-3);
+    // Forward-scattering toward sun must be brighter than looking away
+    assert!(cases[0].out_inscatter_t[0] > cases[1].out_inscatter_t[0] * 2.0);
+    println!(
+        "Mandato 39 Atmosphere Rayleigh+Mie GPU readback PASS on RTX 3060: sunward={:?}, antisolar={:?}",
+        cases[0].out_inscatter_t, cases[1].out_inscatter_t
+    );
+    Ok(())
+}
