@@ -1,0 +1,9 @@
+# DragonGeometry — Architettura del primo checkpoint
+
+1. L'importer glTF effettivo mantiene le primitive per materiale e, quando possibile, le istanze TRS senza duplicare i vertici.
+2. Il cooker seleziona le primitive statiche opache, ordina i triangoli per chiave Morton del centroide e preserva la tripla orientata di indici. La quantizzazione riguarda soltanto la chiave di ordinamento. Posizioni e attributi restano invariati.
+3. `ClusterHierarchy` usa foglie di 32, 64 o 128 triangoli e nodi binari su intervalli contigui. L'indice del nodo nella visita preordine è il suo identificatore per lo stesso input e preset. Il record contiene parent, fine del sottoalbero, intervallo e AABB conservativa. Un nodo interno copre esattamente le foglie, senza duplicazione geometrica e senza rappresentazione semplificata.
+4. Il renderer esclude un intero sottoalbero se la sua AABB è fuori dal frustum. Se la AABB è interamente dentro, emette l'intervallo del nodo una sola volta. I range contigui vengono coalesciati. Per trasformazioni non uniformi o riflesse le sei plane sono portate nello spazio locale con la trasposta della matrice world.
+5. Il caricamento corrente usa l'import/export cooked esistente: riassembla l'intero index stream, crea la gerarchia quando carica la mesh per Vulkan, e usa VB, IB e staging ring già presenti. Non è stato introdotto un pool duplicato.
+
+Il viewport sperimentale usa draw indicizzati CPU per i gruppi DragonGeometry. Il pass GPU-driven preesistente conserva il batching, il frustum, Hi-Z e le LOD intere per gli altri gruppi. Rimangono aperti il cut GPU e la sua compattazione, i proxy con errore limitato, i coni conservativi, i budget di pagina e l'eviction a fence. L'RTX continua a costruire BLAS dalle mesh complete registrate, indipendentemente dalla visibilità Raster; lo skinning mantiene il proprio percorso.
