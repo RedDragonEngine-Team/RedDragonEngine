@@ -27,6 +27,9 @@ pub struct FbxAnimationImportReport {
     pub stack_name: String,
     pub bone_count: usize,
     pub animated_tracks: usize,
+    /// Tracks successfully mapped onto the requested target skeleton (zero when no target is supplied).
+    #[serde(default)]
+    pub retargeted_tracks: usize,
     /// Counts all FBX Model node subtypes retained in the transform hierarchy.
     pub model_type_counts: BTreeMap<String, usize>,
     /// Model subtype counts for nodes with curve tracks, including static single-pose curves.
@@ -560,7 +563,7 @@ pub fn import_binary_fbx_animation(
         root_transform: glam::Mat4::IDENTITY,
     };
 
-    // 5. Build AnimationClip tracks (retargeted if `target_skel` is provided!)
+    // 5. Build AnimationClip tracks in source-skeleton index space.
     let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
     let mut max_time = 0.0_f32;
     let mut total_kfs = 0usize;
@@ -591,14 +594,6 @@ pub fn import_binary_fbx_animation(
         let alpha = ((t - t0) / (t1 - t0).max(1e-6)).clamp(0.0, 1.0);
         v0 + (v1 - v0) * alpha
     };
-
-    // Build target bone map if retargeting onto an existing rig (e.g. Remy)
-    let mut dst_by_norm: HashMap<String, usize> = HashMap::new();
-    if let Some(dst) = target_skel {
-        for (di, db) in dst.bones.iter().enumerate() {
-            dst_by_norm.insert(normalize_bone_name(&db.name), di);
-        }
-    }
 
     for (src_idx, &bid) in bone_order.iter().enumerate() {
         let b = &bones_by_id[&bid];
@@ -632,24 +627,10 @@ pub fn import_binary_fbx_animation(
         ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         ts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
 
-        let dst_idx = if let Some(dst) = target_skel {
-            if let Some(di) = dst
-                .find_bone(&b.name)
-                .or_else(|| dst_by_norm.get(&normalize_bone_name(&b.name)).copied())
-            {
-                di
-            } else {
-                continue;
-            }
-        } else {
-            src_idx
-        };
+        let dst_idx = src_idx;
 
         let is_hips = normalize_bone_name(&b.name).contains("hips")
             || normalize_bone_name(&b.name).contains("pelvis");
-        let dst_bind = target_skel
-            .and_then(|d| d.bones.get(dst_idx))
-            .map(|x| x.local_bind_pose);
         let q_pre = fbx_euler_deg_to_quat(b.pre_r, b.rotation_order);
         let q_post = fbx_euler_deg_to_quat(b.post_r, b.rotation_order);
 
@@ -686,17 +667,7 @@ pub fn import_binary_fbx_animation(
             );
             let q =
                 (q_pre * fbx_euler_deg_to_quat(raw_r_deg, b.rotation_order) * q_post).normalize();
-            let final_t = if let Some(db) = dst_bind {
-                if is_hips {
-                    let src_hip_y = (b.lcl_t[1] * unit_scale).abs().max(0.1);
-                    let ratio = (db.translation.y.abs() / src_hip_y).clamp(0.25, 4.0);
-                    raw_t * ratio
-                } else {
-                    db.translation
-                }
-            } else {
-                raw_t
-            };
+            let final_t = raw_t;
             if is_hips {
                 if let Some(f) = first_xz {
                     if (final_t.x - f[0]).hypot(final_t.z - f[1]) > 0.15 {
@@ -733,11 +704,12 @@ pub fn import_binary_fbx_animation(
         tracks,
         notifies: Vec::new(),
     };
-    let report = FbxAnimationImportReport {
+    let mut report = FbxAnimationImportReport {
         fbx_version: version,
         stack_name,
         bone_count: src_skel.bones.len(),
         animated_tracks: clip.tracks.len(),
+        retargeted_tracks: 0,
         model_type_counts: bones_by_id
             .values()
             .fold(BTreeMap::new(), |mut counts, bone| {
@@ -782,7 +754,15 @@ pub fn import_binary_fbx_animation(
         has_root_motion,
         raw_bytes: bytes.len(),
     };
-    Ok((src_skel, clip, report))
+    if let Some(target) = target_skel {
+        let profile = engine_animation::retarget::RetargetProfile::build_auto(&src_skel, target);
+        let retargeted =
+            engine_animation::retarget::retarget_clip(&clip, &src_skel, target, &profile);
+        report.retargeted_tracks = retargeted.tracks.len();
+        Ok((target.clone(), retargeted, report))
+    } else {
+        Ok((src_skel, clip, report))
+    }
 }
 
 #[cfg(test)]

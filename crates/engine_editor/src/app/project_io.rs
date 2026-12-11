@@ -982,11 +982,16 @@ impl EditorApp {
                                 }
                             }
                         }
+                        let imported_tracks = if rep.retargeted_tracks > 0 {
+                            rep.retargeted_tracks
+                        } else {
+                            rep.animated_tracks
+                        };
                         self.ctx.logger.info(
                             "FBX-Anim",
                             format!(
                                 "Imported '{}' (FBX v{}, {} tracks, {} kfs, {:.2}s @ {:.0} FPS) -> '{}'",
-                                fp.display(), rep.fbx_version, rep.animated_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
+                                fp.display(), rep.fbx_version, imported_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
                             ),
                         );
                         self.mannequin_clips.insert(clip_key.to_string(), clip);
