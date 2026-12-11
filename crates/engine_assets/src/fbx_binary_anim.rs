@@ -877,6 +877,77 @@ mod tests {
     }
 
     #[test]
+    fn selected_binary_fbx_clip_samples_through_runtime_pose_and_skinning() {
+        let Ok(path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
+            return;
+        };
+        let path = Path::new(&path);
+        let source_hash = blake3::hash(&std::fs::read(path).expect("read FBX fixture"));
+        let (skeleton, clip, report) = import_binary_fbx_animation(path, None, None).unwrap();
+        assert!(report.tracks_with_transform_change > 0);
+
+        let mut pose = Vec::new();
+        let mut first_pose: Option<Vec<BoneTransform>> = None;
+        let mut max_pose_delta = 0.0_f32;
+        let mut max_skin_matrix_translation = 0.0_f32;
+        for sample in 0..=8 {
+            let time = clip.duration * sample as f32 / 8.0;
+            clip.sample_pose_into(time, &skeleton, &mut pose);
+            assert_eq!(pose.len(), skeleton.bones.len());
+            assert!(
+                pose.iter().all(|bone| {
+                    bone.translation.is_finite()
+                        && bone.rotation.is_finite()
+                        && bone.scale.is_finite()
+                }),
+                "non-finite runtime pose at {time:.3}s"
+            );
+
+            if let Some(first) = &first_pose {
+                for (a, b) in first.iter().zip(&pose) {
+                    max_pose_delta = max_pose_delta.max(
+                        a.translation.distance(b.translation)
+                            + a.rotation.angle_between(b.rotation)
+                            + a.scale.distance(b.scale),
+                    );
+                }
+            } else {
+                first_pose = Some(pose.clone());
+            }
+
+            let matrices = skeleton.compute_skin_matrices(&pose);
+            assert!(
+                matrices
+                    .iter()
+                    .all(|matrix| { matrix.to_cols_array().iter().all(|value| value.is_finite()) }),
+                "non-finite skin matrix at {time:.3}s"
+            );
+            max_skin_matrix_translation = max_skin_matrix_translation.max(
+                matrices
+                    .iter()
+                    .map(|matrix| matrix.w_axis.truncate().length())
+                    .fold(0.0_f32, f32::max),
+            );
+        }
+        assert!(
+            max_pose_delta > 1e-3,
+            "clip sampling produced no pose change"
+        );
+        assert!(max_skin_matrix_translation.is_finite());
+        assert_eq!(
+            blake3::hash(&std::fs::read(path).expect("reread FBX fixture")),
+            source_hash,
+            "runtime sampling modified the source FBX"
+        );
+        println!(
+            "FBX runtime playback fixture: {} bones, {} tracks, {:.3}s; 9 samples, max pose delta={max_pose_delta:.5}, max skin-matrix translation={max_skin_matrix_translation:.5}m, source hash preserved",
+            skeleton.bones.len(),
+            clip.tracks.len(),
+            clip.duration
+        );
+    }
+
+    #[test]
     fn test_import_real_mixamo_7700_fbx_animations_if_present() {
         let projects_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
