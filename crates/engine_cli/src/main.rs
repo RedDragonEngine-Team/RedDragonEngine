@@ -432,6 +432,16 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Prepare an editable project and native standalone scene from one static glTF/GLB.
+    StageModel {
+        source: PathBuf,
+        /// New project directory. Existing directories are never overwritten.
+        #[arg(long)]
+        out: PathBuf,
+        /// Frame the scene from inside its bounds, for enclosed environments.
+        #[arg(long)]
+        interior: bool,
+    },
     /// Mandato 33 (WS03/WS25/WS29): Run multi-threaded incremental asset import & DDC verification on any folder.
     ImportAssets {
         /// Source folder containing 3D assets (read-only).
@@ -1156,6 +1166,13 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Showcase { env, list } => {
             showcase_cmd::run_showcase(env.as_deref(), list)?;
+        }
+        Commands::StageModel {
+            source,
+            out,
+            interior,
+        } => {
+            project_scaffold::stage_static_gltf(&source, &out, interior)?;
         }
         Commands::ScanAssets { dir, out } => {
             let inv = engine_assets::import_manager::scan_asset_directory(&dir)?;
