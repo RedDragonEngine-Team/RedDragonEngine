@@ -587,12 +587,8 @@ impl ZombieEnemyRig {
         self.anim_lod_cache.curr_pose = poses;
         let skin_mats = &self.anim_lod_cache.cached_skin_matrices;
         if let Some(r) = renderer.as_mut() {
-            // Mandato 11C §6: Multi-character CPU vertex fallback — disable global GPU skin UBO so vertices are NEVER double-skinned!
-            let _ = r.upload_skin_matrices(&[], false);
             for (mesh_key, base_mesh, _) in &self.parts {
-                if let Some(output) = r.pending_skin_vertices(mesh_key, base_mesh.vertices.len()) {
-                    engine_animation::skin_vertices_into(base_mesh, skin_mats, output);
-                }
+                r.queue_skin_pose(mesh_key, base_mesh, skin_mats);
             }
         } else {
             let mut reg = ctx.asset_registry.write();

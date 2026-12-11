@@ -769,6 +769,7 @@ impl CharacterDebugState {
         skel: &Skeleton,
         clips: &HashMap<String, AnimationClip>,
         sm: &mut AnimStateMachine,
+        renderer: Option<&mut engine_render::vulkan_renderer::VulkanRenderer>,
     ) {
         if !self.show_window {
             return;
@@ -779,6 +780,26 @@ impl CharacterDebugState {
             .default_size([560.0, 620.0])
             .resizable(true)
             .show(ctx, |ui| {
+                if let Some(renderer) = renderer {
+                    use engine_render::vulkan_renderer::SkinningMode;
+                    egui::ComboBox::from_id_salt("character_skinning_backend")
+                        .selected_text(renderer.skinning_mode.label())
+                        .show_ui(ui, |ui| {
+                            for mode in [SkinningMode::Auto, SkinningMode::Cpu, SkinningMode::Gpu] {
+                                ui.selectable_value(&mut renderer.skinning_mode, mode, mode.label());
+                            }
+                        });
+                    let stats = renderer.compute_skinning_stats();
+                    ui.label(format!(
+                        "{} rig bones · Last Raster submission: {} GPU meshes, {} vertices, {} matrices, {} dispatches · {:.2} MiB buffers · {:.3} ms CPU recording",
+                        skel.bones.len(), stats.meshes, stats.vertices, stats.palette_matrices, stats.dispatches,
+                        stats.buffer_bytes as f64 / (1024.0 * 1024.0), stats.record_cpu_ms,
+                    ));
+                    if let Some(ms) = renderer.last_compute_skinning_gpu_ms {
+                        ui.label(format!("Last completed compute dispatch group: {ms:.3} ms GPU"));
+                    }
+                    ui.weak("Backend applies on the next pose update. Unsupported palettes, morph meshes and RTX use CPU fallback.");
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.overlay_enabled, "3D Viewport Debug Gizmos");
                     ui.separator();

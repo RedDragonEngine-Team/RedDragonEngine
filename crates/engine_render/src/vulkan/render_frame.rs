@@ -747,6 +747,26 @@ impl VulkanRenderer {
             let mut completed_gpu_ms = None;
             self.last_raster_pass_ms = None;
             if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
+                self.last_compute_skinning_gpu_ms = None;
+                if self.frames[slot].compute_skinning_dispatched {
+                    let mut timestamps = [0u64; 2];
+                    if self
+                        .device
+                        .get_query_pool_results(
+                            self.timestamp_query_pool,
+                            query_base + super::COMPUTE_SKINNING_TIMESTAMP,
+                            &mut timestamps,
+                            vk::QueryResultFlags::TYPE_64,
+                        )
+                        .is_ok()
+                    {
+                        self.last_compute_skinning_gpu_ms = Some(
+                            timestamps[1].saturating_sub(timestamps[0]) as f64
+                                * self.timestamp_period_ns as f64
+                                / 1_000_000.0,
+                        );
+                    }
+                }
                 let mut ts = [0u64; 3];
                 if self
                     .device
@@ -797,6 +817,8 @@ impl VulkanRenderer {
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
             self.mem_mgr.drain_deferred(&self.device, completed_frame);
+            self.retired_compute_skins
+                .retain(|(retire, _)| completed_frame < *retire);
             self.upload_scheduler.poll_completions(self.frame_counter);
             self.staging_ring.poll_completed(&self.device);
             ctx.profiler
@@ -1376,6 +1398,11 @@ impl VulkanRenderer {
                 self.timestamp_query_pool,
                 query_base,
             );
+            let compute_skinning = self.record_compute_skinning(
+                slot,
+                cmd,
+                query_base + super::COMPUTE_SKINNING_TIMESTAMP,
+            )?;
 
             let frustum_planes = extract_frustum_planes(stable_view_proj);
             let frustum_planes_arr: [[f32; 4]; 6] =
@@ -2365,6 +2392,10 @@ impl VulkanRenderer {
                     .unwrap_or(true);
                 if need_new {
                     if let Some(old) = self.live_compute_passes.take() {
+                        resolve.bind_live_outputs(None, None, None, &self.frames)?;
+                        let fences: Vec<_> =
+                            self.frames.iter().map(|frame| frame.in_flight).collect();
+                        self.device.wait_for_fences(&fences, true, u64::MAX)?;
                         old.destroy();
                     }
                     if let Ok(lp) = super::live_passes::LiveFrameComputePasses::new(
@@ -2435,7 +2466,8 @@ impl VulkanRenderer {
                             } else {
                                 None
                             },
-                        );
+                            &self.frames,
+                        )?;
                     }
                 }
                 let current = super::raster_resolve::HistoryCamera {
@@ -2781,6 +2813,8 @@ impl VulkanRenderer {
             }
             self.frames[slot].screenshot = screenshot;
             self.frames[slot].submission_frame = self.frame_counter;
+            self.frames[slot].compute_skinning_dispatched = compute_skinning.dispatches > 0;
+            self.finish_compute_skinning(slot, compute_skinning);
             self.images_in_flight[img_idx] = in_flight_fence;
 
             let swapchains = [self.swapchain];

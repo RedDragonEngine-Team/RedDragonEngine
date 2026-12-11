@@ -468,6 +468,22 @@ fn skin_vertex(
     }
 }
 
+/// Evaluate ground-contact height without allocating or uploading a deformed mesh.
+pub fn min_skinned_vertex_height(mesh: &MeshData, matrices: &[Mat4]) -> f32 {
+    if mesh.skin_weights.len() != mesh.vertices.len() || matrices.is_empty() {
+        return mesh
+            .vertices
+            .iter()
+            .map(|point| point.position[1])
+            .fold(f32::INFINITY, f32::min);
+    }
+    mesh.vertices
+        .iter()
+        .zip(&mesh.skin_weights)
+        .map(|(vertex, weight)| skin_vertex(vertex, weight, matrices).position[1])
+        .fold(f32::INFINITY, f32::min)
+}
+
 /// Write one complete pose directly into the caller's existing vertex buffer.
 pub fn skin_vertices_into(
     base: &MeshData,

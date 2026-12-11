@@ -16,16 +16,6 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
 
     #[repr(C)]
     #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-    struct StorageVertex {
-        position: [f32; 4],
-        normal: [f32; 4],
-        uv: [f32; 2],
-        color: [f32; 4],
-        padding: [f32; 2],
-    }
-
-    #[repr(C)]
-    #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
     struct StorageWeight {
         joints: [u32; 4],
         weights: [f32; 4],
@@ -63,18 +53,11 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
             weights: w.weights,
         })
         .collect();
-    let mut rest = vec![
-        StorageVertex {
-            position: Vec3::from_array(vertex.position).extend(0.0).to_array(),
-            normal: Vec3::from_array(vertex.normal).extend(0.0).to_array(),
-            uv: vertex.uv,
-            color: vertex.color,
-            padding: [0.0; 2],
-        };
-        mesh.vertices.len()
-    ];
+    let mut rest = mesh.vertices.clone();
     let mut output = rest.clone();
+    let mut previous_output = rest.clone();
     let mut palette = [Mat4::IDENTITY; MAX_SKIN_BONES];
+    let mut previous_palette = palette;
     assert!(GpuSkinningUniform::for_compute(&[Mat4::IDENTITY; MAX_SKIN_BONES + 1], 65).is_err());
     let workgroups = (rest.len() as u32).div_ceil(64);
     let mut max_position_error = 0.0f32;
@@ -83,9 +66,16 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
         palette[1] = Mat4::from_scale(Vec3::new(1.2, 0.8, 0.5));
         palette[63] = Mat4::from_rotation_z(angle) * Mat4::from_translation(Vec3::Y * angle);
         let mut uniform = GpuSkinningUniform::for_compute(&palette, rest.len() as u32)?;
+        let mut previous_uniform =
+            GpuSkinningUniform::for_compute(&previous_palette, rest.len() as u32)?;
         let reference = engine_animation::apply_cpu_skinning_vertices(&mesh, &palette);
+        let previous_reference =
+            engine_animation::apply_cpu_skinning_vertices(&mesh, &previous_palette);
         for vertex in &mut output {
-            vertex.position = [f32::NAN; 4];
+            vertex.position = [f32::NAN; 3];
+        }
+        for vertex in &mut previous_output {
+            vertex.position = [f32::NAN; 3];
         }
         run_bound_compute(
             GPU_SKINNING_COMPUTE_WGSL,
@@ -107,10 +97,23 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
                     vk::DescriptorType::STORAGE_BUFFER,
                     bytemuck::cast_slice_mut(&mut output),
                 ),
+                (
+                    vk::DescriptorType::UNIFORM_BUFFER,
+                    bytemuck::bytes_of_mut(&mut previous_uniform),
+                ),
+                (
+                    vk::DescriptorType::STORAGE_BUFFER,
+                    bytemuck::cast_slice_mut(&mut previous_output),
+                ),
             ],
             workgroups,
         )?;
-        for (index, (gpu, cpu)) in output.iter().zip(&reference).enumerate() {
+        for (index, (gpu, cpu)) in output
+            .iter()
+            .chain(&previous_output)
+            .zip(reference.iter().chain(&previous_reference))
+            .enumerate()
+        {
             for (actual, expected, max_error) in [
                 (&gpu.position[..3], cpu.position, &mut max_position_error),
                 (&gpu.normal[..3], cpu.normal, &mut max_normal_error),
@@ -124,6 +127,7 @@ fn compute_skinning_matches_cpu_positions_and_normals_on_vulkan() -> Result<()> 
             assert_eq!(gpu.uv, cpu.uv);
             assert_eq!(gpu.color, cpu.color);
         }
+        previous_palette = palette;
     }
     println!(
         "compute skinning max component error: position={max_position_error:.3e} m, normal={max_normal_error:.3e}"

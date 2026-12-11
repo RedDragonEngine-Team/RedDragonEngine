@@ -4394,24 +4394,21 @@ impl EditorApp {
                 for (mesh_key, base_mesh, _) in &self.player_rig_parts {
                     let track_sole = mesh_key.to_lowercase().contains("shoe")
                         || self.player_rig_parts.len() == 1;
-                    let first_pose;
-                    let verts = if let Some(output) =
-                        r.pending_skin_vertices(mesh_key, base_mesh.vertices.len())
-                    {
-                        engine_animation::skin_vertices_into(base_mesh, &skin_mats, output);
-                        &*output
-                    } else if track_sole {
-                        // Foot placement also runs on the first frame, before the renderer uploads the mesh.
-                        first_pose =
-                            engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
-                        &first_pose
-                    } else {
-                        continue;
-                    };
+                    let queued = r.queue_skin_pose(mesh_key, base_mesh, &skin_mats);
                     if track_sole {
-                        for v in verts {
-                            min_skinned_y = min_skinned_y.min(v.position[1]);
-                        }
+                        // Sole alignment remains a CPU query; nothing is read back from Vulkan.
+                        let height = if let Some(vertices) = queued
+                            .then(|| r.queued_cpu_skin_vertices(mesh_key))
+                            .flatten()
+                        {
+                            vertices
+                                .iter()
+                                .map(|v| v.position[1])
+                                .fold(f32::INFINITY, f32::min)
+                        } else {
+                            engine_animation::min_skinned_vertex_height(base_mesh, &skin_mats)
+                        };
+                        min_skinned_y = min_skinned_y.min(height);
                     }
                 }
             }
