@@ -32,6 +32,8 @@ struct Frame {
     model: Vec3,
     visible: bool,
     scale: f32,
+    backend: SkinningMode,
+    frame_slots: u32,
     expect: Expect,
 }
 
@@ -241,6 +243,8 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         model: Vec3::ZERO,
         visible: true,
         scale: 1.0,
+        backend: SkinningMode::Gpu,
+        frame_slots: 2,
         expect: Expect::Clear,
     };
     let held = Frame {
@@ -316,6 +320,28 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         expect: Expect::GlobalCut,
         ..spawn.clone()
     };
+    let cpu = Frame {
+        name: "gpu_to_cpu",
+        backend: SkinningMode::Cpu,
+        expect: Expect::LocalCut,
+        ..resize.clone()
+    };
+    let gpu = Frame {
+        name: "cpu_to_gpu",
+        backend: SkinningMode::Gpu,
+        ..cpu.clone()
+    };
+    let three_slots = Frame {
+        name: "pacing_expand",
+        frame_slots: 3,
+        expect: Expect::Clear,
+        ..gpu.clone()
+    };
+    let two_slots = Frame {
+        name: "pacing_shrink",
+        frame_slots: 2,
+        ..three_slots.clone()
+    };
     let frames = [
         initial,
         held,
@@ -329,6 +355,10 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         despawn,
         spawn,
         resize,
+        cpu,
+        gpu,
+        three_slots,
+        two_slots,
     ];
 
     let (width, height) = renderer.swapchain_extent();
@@ -353,6 +383,13 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             }
         }
         renderer.settings.render_scale = frame.scale;
+        renderer.skinning_mode = frame.backend;
+        if renderer.active_frames_in_flight() != frame.frame_slots as usize {
+            renderer.set_frame_pacing(engine_core::perf_budget::FramePacingConfig {
+                frames_in_flight: frame.frame_slots,
+                ..Default::default()
+            })?;
+        }
         if step > 0 {
             let matrices = frame.bones.map(Mat4::from_translation);
             ensure!(
@@ -368,8 +405,9 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         if step > 0 {
             renderer.flush_frame_captures()?;
             ensure!(
-                renderer.compute_skinning_stats().meshes == 1,
-                "probe did not use GPU skinning"
+                renderer.compute_skinning_stats().meshes
+                    == usize::from(frame.backend == SkinningMode::Gpu),
+                "probe did not use the requested skinning backend"
             );
             if matches!(frame.expect, Expect::GlobalCut) {
                 ensure!(

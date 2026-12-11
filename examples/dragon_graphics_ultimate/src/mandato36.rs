@@ -34,7 +34,7 @@ pub(super) fn skin_benchmark() -> Result<Option<SkinBenchmark>> {
     let raw = raw.to_str().context("RDE_SKIN_BENCH must be UTF-8 JSON")?;
     let config: SkinBenchmark = serde_json::from_str(raw).context("parse RDE_SKIN_BENCH")?;
     anyhow::ensure!(
-        (1..=250).contains(&config.instances)
+        (1..=500).contains(&config.instances)
             && (60..=3600).contains(&config.frames)
             && (640..=3840).contains(&config.width)
             && (360..=2160).contains(&config.height),
@@ -580,6 +580,13 @@ pub fn run_skin_aa(
         "Asset has no supported animation clip for its skinned meshes"
     );
     let benchmark = skin_benchmark()?;
+    let rtx_probe = std::env::var("RDE_SKIN_PROBE_RTX").unwrap_or_default();
+    let use_rtx = matches!(rtx_probe.as_str(), "1" | "static" | "unlit" | "balanced");
+    let dynamic_rtx = use_rtx && rtx_probe != "static";
+    anyhow::ensure!(
+        !use_rtx || benchmark.is_none(),
+        "Use the Raster benchmark without RDE_SKIN_PROBE_RTX"
+    );
     let parts_per_instance = parts.len();
     let instances = benchmark.map_or(1, |config| config.instances);
     for instance in 1..instances {
@@ -610,7 +617,11 @@ pub fn run_skin_aa(
     {
         let mut materials = app.ctx.materials.write();
         for material in &bundle.materials {
-            materials.insert(material.clone());
+            let mut material = material.clone();
+            if rtx_probe == "unlit" {
+                material.shading_model = engine_core::material::MaterialShadingModel::Unlit;
+            }
+            materials.insert(material);
         }
         if parts
             .iter()
@@ -713,6 +724,20 @@ pub fn run_skin_aa(
     let mut max_compute_meshes = 0usize;
     let mut compute_frames = 0usize;
     renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    if use_rtx {
+        use engine_render::vulkan_renderer::rtx_production::{RayBudgetPreset, RtxProductionMode};
+        renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime;
+        renderer.settings.rtx_ray_budget = if rtx_probe == "balanced" {
+            RayBudgetPreset::Balanced
+        } else {
+            RayBudgetPreset::Performance1Spp
+        };
+        renderer.settings.rt_enabled = true;
+        anyhow::ensure!(
+            !dynamic_rtx || renderer.uses_rtx_dynamic_geometry(),
+            "RTX probe requires RDE_RTX_DYNAMIC_GEOMETRY=1 on a compatible device"
+        );
+    }
 
     if let Some(config) = benchmark {
         const WARMUP: usize = 48;
@@ -844,10 +869,16 @@ pub fn run_skin_aa(
             capture_translucent_items = capture_translucent_items.max(stats.translucent_items);
             capture_reactive_draws = capture_reactive_draws.max(stats.reactive_draws);
             let compute = renderer.compute_skinning_stats();
-            max_compute_meshes = max_compute_meshes.max(compute.meshes);
-            compute_frames += usize::from(compute.meshes > 0);
+            let rtx_metrics = renderer
+                .last_rtx_production_metrics()
+                .filter(|_| dynamic_rtx);
+            let used_compute = rtx_metrics.map_or(compute.meshes, |m| {
+                (m.dynamic_blas_builds + m.dynamic_blas_refits) as usize
+            });
+            max_compute_meshes = max_compute_meshes.max(used_compute);
+            compute_frames += usize::from(used_compute > 0);
             render_skin_stats.push(json!({
-                "gpu_meshes": compute.meshes,
+                "gpu_meshes": used_compute,
                 "gpu_vertices": compute.vertices,
                 "gpu_dispatches": compute.dispatches,
                 "gpu_palette_matrices": compute.palette_matrices,
@@ -855,6 +886,7 @@ pub fn run_skin_aa(
                 "compute_record_cpu_ms": compute.record_cpu_ms,
                 "completed_compute_gpu_ms": renderer.last_compute_skinning_gpu_ms,
                 "deformation_motion_draws": stats.skinned_draws,
+                "rtx": rtx_metrics,
             }));
             if path.is_file() {
                 break;
@@ -878,10 +910,12 @@ pub fn run_skin_aa(
         }));
     }
     anyhow::ensure!(
-        max_skinned_draws > 0,
+        use_rtx || max_skinned_draws > 0,
         "Raster resolve reported no skinned draws"
     );
-    if renderer.skinning_mode == engine_render::vulkan_renderer::SkinningMode::Gpu {
+    if rtx_probe != "static"
+        && renderer.skinning_mode == engine_render::vulkan_renderer::SkinningMode::Gpu
+    {
         anyhow::ensure!(
             max_compute_meshes == parts.len(),
             "GPU probe requested: only {max_compute_meshes}/{} parts used Vulkan compute",
@@ -898,7 +932,10 @@ pub fn run_skin_aa(
     );
     let report = json!({
         "mandato": "36",
-        "renderer": "live Vulkan raster TAA",
+        "renderer": if use_rtx { "live Vulkan Hybrid RTX" } else { "live Vulkan raster TAA" },
+        "swapchain_extent": renderer.swapchain_extent(),
+        "rtx_budget": use_rtx.then_some(renderer.settings.rtx_ray_budget),
+        "rtx_probe": rtx_probe,
         "asset": asset.to_string_lossy(),
         "external_fbx_animation": external_fbx_animation.map(|path| path.to_string_lossy()),
         "fbx_retargeting": fbx_retarget_diagnostics,
