@@ -1,7 +1,7 @@
 struct Resolve {
     clip_to_previous: mat4x4<f32>,
     viewport: vec4<f32>,
-    // History valid, sharpening, AA mode (1 FXAA, 2 temporal, 3 velocity, 4 rejection), SSR weight.
+    // History valid, sharpening, mode (1 FXAA, 2 temporal, 3 velocity, 4 rejection, 5 SSR diagnostic), SSR available.
     options: vec4<f32>,
     output_viewport: vec4<f32>,
     // internal.xy = internal size, internal.z = hybrid_blend_weight, internal.w = vfx_upsample_blend_weight
@@ -58,10 +58,6 @@ fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
         let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;
         composed = mix(composed, hybrid, clamp(params.internal.z, 0.0, 1.0));
     }
-    if params.options.w > 0.001 {
-        let ssr = textureLoad(ssr_tex, pixel, 0);
-        composed = mix(composed, ssr.rgb, clamp(ssr.a, 0.0, 1.0) * params.options.w);
-    }
     if params.internal.w > 0.001 {
         let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
         composed += vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
@@ -84,6 +80,11 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     var out: Resolved;
     out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     out.display = now;
+    if params.options.z == 5.0 {
+        let confidence = select(0.0, textureLoad(ssr_tex, pixel, 0).a, params.options.w > 0.0);
+        out.display = vec4<f32>(vec3<f32>(confidence), 1.0);
+        return out;
+    }
     if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) { return out; }
     if any(dimensions != output_dimensions) {
         now = vec4<f32>(fxaa_sample(sample_pos - 0.5, lo, hi), now.a);

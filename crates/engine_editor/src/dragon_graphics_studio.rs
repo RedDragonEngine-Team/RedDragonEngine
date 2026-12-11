@@ -30,7 +30,6 @@ use engine_render::character_shading::{
 use engine_render::color_grading::{
     ColorGradingLut3D, ColorGradingPreset, PhysicalCameraSettings, ToneMapperKind,
 };
-use engine_render::ddgi::CascadedDdgiHierarchy;
 use engine_render::decals::{DecalSurfacePreset, DragonDecalPool};
 use engine_render::lighting_presets::{
     CinematicMoodPreset, DynamicWeatherController, WeatherState,
@@ -233,7 +232,7 @@ impl StudioTab {
             Self::RtxProfilerMemory => "3. RTX Profiler & BLAS/TLAS",
             Self::VisualComparisonLab => "4. Visual Comparison Lab 2.0",
             Self::VfxStudioProfiler => "5. VFX Studio & Profiler",
-            Self::LightingDdgiStudio => "6. Lighting & DDGI",
+            Self::LightingDdgiStudio => "6. Lighting & GI",
             Self::AtmosphereWeatherFronts => "7. Atmosphere & Fronts",
             Self::WaterMultiCascadeStudio => "8. Water 3-Cascade",
             Self::TerrainBiomesWorld => "9. Terrain & Biomes",
@@ -290,10 +289,9 @@ pub struct DragonGraphicsStudioState {
     pub vfx_budget: DynamicVfxBudgetController,
     pub vfx_sim_gpu_ms: f32,
     pub vfx_temperature_k: f32,
-    // 3. Lighting & Cascaded DDGI Studio
-    pub cascaded_ddgi: CascadedDdgiHierarchy,
-    pub restir_enabled: bool,
-    pub vsm_enabled: bool,
+    // 3. Live indirect lighting controls
+    live_gi_enabled: bool,
+    live_gi_intensity: f32,
     // 4. Atmosphere, Weather & Moving Fronts
     pub weather: DynamicWeatherController,
     pub weather_front: DynamicWeatherFront,
@@ -471,9 +469,8 @@ impl Default for DragonGraphicsStudioState {
             vfx_budget: DynamicVfxBudgetController::default(),
             vfx_sim_gpu_ms: 1.45,
             vfx_temperature_k: 1200.0,
-            cascaded_ddgi: CascadedDdgiHierarchy::around_camera(Vec3::ZERO),
-            restir_enabled: true,
-            vsm_enabled: true,
+            live_gi_enabled: true,
+            live_gi_intensity: 0.95,
             weather: DynamicWeatherController::default(),
             weather_front: DynamicWeatherFront::default(),
             clouds: VolumetricCloudConfig::default(),
@@ -607,6 +604,8 @@ impl DragonGraphicsStudioState {
         }
         settings.rtx_production_mode = self.live_rtx_mode;
         settings.rtx_ray_budget = self.live_rtx_budget;
+        settings.gi_enabled = self.live_gi_enabled;
+        settings.gi_intensity = self.live_gi_intensity;
         settings.show_editor_floor_grid = if self.compare_scientific_mode {
             false
         } else {
@@ -638,6 +637,8 @@ impl DragonGraphicsStudioState {
         self.live_tone_mapper = s.tone_mapper;
         self.live_rtx_mode = s.rtx_production_mode;
         self.live_rtx_budget = s.rtx_ray_budget;
+        self.live_gi_enabled = s.gi_enabled;
+        self.live_gi_intensity = s.gi_intensity;
         self.show_editor_floor_grid = s.show_editor_floor_grid;
         self.photometric_calibration_mode = s.photometric_calibration_mode;
         self.live_saturation = s.saturation;
@@ -1234,27 +1235,18 @@ impl DragonGraphicsStudioState {
     }
 
     fn draw_lighting_ddgi_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading("DragonLighting Photorealistic GI — Cascaded DDGI, ReSTIR & VSM (WS03 / WS06)");
-        ui.checkbox(
-            &mut self.restir_enabled,
-            "ReSTIR DI + GI Reservoir Reuse con Visibility Validation (anti-light-leaking)",
-        );
-        ui.checkbox(&mut self.vsm_enabled, "Virtual Shadow Maps (VSM Multi-Light Atlas + Foliage/Hair Transmittance + Temporal Filter)");
-        ui.monospace(format!(
-            "Cascate DDGI Attive:\n  • Near: {:?} probes @ {:.1}m spacing (hysteresis {:.2})\n  • Mid:  {:?} probes @ {:.1}m spacing\n  • Far:  {:?} probes @ {:.1}m spacing",
-            self.cascaded_ddgi.near.dims, self.cascaded_ddgi.near.spacing.x, self.cascaded_ddgi.near.hysteresis,
-            self.cascaded_ddgi.mid.dims, self.cascaded_ddgi.mid.spacing.x,
-            self.cascaded_ddgi.far.dims, self.cascaded_ddgi.far.spacing.x,
-        ));
+        ui.heading("DragonLighting — Illuminazione indiretta");
+        ui.checkbox(&mut self.live_gi_enabled, "Illuminazione diffusa indiretta");
+        ui.add(egui::Slider::new(&mut self.live_gi_intensity, 0.0..=4.0).text("Intensità GI di fallback"))
+            .on_hover_text("Uno Skylight di scena può sovrascrivere questo valore. Il Raster può usare irradiance HDRI.");
+        ui.label("Raster: cubo di irradiance e riflessi ambientali. RTX: raggi secondari sul backend di produzione.");
         if ui
-            .button("⚡ Notifica Modifica Scena Dinamica (Invalidazione Reattiva GI)")
+            .button("Mostra confidenza SSR (diagnostica Raster)")
             .clicked()
         {
-            self.cascaded_ddgi.notify_dynamic_scene_change();
-            self.status_banner =
-                "✓ Cascaded DDGI impostato in modalità reattiva rapida (4 frame hysteresis=0.25)!"
-                    .into();
+            self.live_viewport_mode = ViewportMode::SsrConfidence;
         }
+        ui.weak("DDGI, ReSTIR e VSM a pagine non sono collegati al viewport. Il resolve SSR diagnostico non modifica il beauty.");
     }
 
     fn draw_atmosphere_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
@@ -1293,14 +1285,7 @@ impl DragonGraphicsStudioState {
                 .text("Silver-Lining HG g"),
         );
         ui.separator();
-        ui.checkbox(
-            &mut self.restir_enabled,
-            "Clustered Forward+ & ReSTIR DI/GI Reservoir Reuse (M <= 20)",
-        );
-        ui.checkbox(
-            &mut self.vsm_enabled,
-            "Virtual Shadow Maps (VSM 16k Virtual Clipmap + PCSS)",
-        );
+        ui.weak("Le ombre live usano l'atlante Raster o le query RTX del profilo. VSM a pagine e ReSTIR non sono attivi.");
 
         if ui
             .button("☀ Applica Atmosfera & Luce Solare alla Scena Live")

@@ -20,6 +20,8 @@ pub struct SsrUniformsPod {
     pub ray_params: [f32; 4],
     /// (stride_px, max_distance_m, temporal_weight, frame_index_f32)
     pub quality_params: [f32; 4],
+    /// Active view rectangle in framebuffer pixels.
+    pub viewport: [f32; 4],
 }
 
 impl Default for SsrUniformsPod {
@@ -31,16 +33,15 @@ impl Default for SsrUniformsPod {
             screen_size: [1920.0, 1080.0, 1.0 / 1920.0, 1.0 / 1080.0],
             ray_params: [48.0, 0.25, 0.55, 0.08],
             quality_params: [2.0, 64.0, 0.90, 0.0],
+            viewport: [0.0, 0.0, 1920.0, 1080.0],
         }
     }
 }
 
-/// Hierarchical Screen-Space Reflection (SSR) WGSL compute shader.
-///
-/// Traces roughness-gated reflected rays in view space against the scene depth buffer
-/// with adaptive stride, binary refinement on hit, smooth screen-edge fade, and
-/// confidence output (`a` channel) so the lighting pass blends cleanly into local
-/// Reflection Probes and Sky IBL when a ray misses or exits the frustum.
+/// Diagnostic screen-space reflection ray march against scene depth.
+/// Output carries hit UV, roughness fade and confidence; it is not radiance.
+/// The symbol retains its existing name; this viewport pass uses fixed steps
+/// and binary hit refinement, not a hierarchical depth traversal.
 pub const SSR_HIERARCHICAL_WGSL: &str = r#"
 struct SsrUniforms {
     view: mat4x4<f32>,
@@ -49,25 +50,40 @@ struct SsrUniforms {
     screen_size: vec4<f32>,
     ray_params: vec4<f32>,
     quality_params: vec4<f32>,
+    viewport: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: SsrUniforms;
-@group(0) @binding(1) var color_tex: texture_2d<f32>;
 @group(0) @binding(2) var normal_rough_tex: texture_2d<f32>;
-@group(0) @binding(3) var depth_tex: texture_2d<f32>;
+@group(0) @binding(3) var depth_tex: texture_depth_2d;
 @group(0) @binding(4) var ssr_out: texture_storage_2d<rgba16float, write>;
 
-fn reconstruct_view_pos(uv: vec2<f32>, depth: f32) -> vec3<f32> {
-    let ndc = vec4<f32>(uv.x * 2.0 - 1.0, (1.0 - uv.y) * 2.0 - 1.0, depth, 1.0);
+fn reconstruct_view_pos(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
+    // Vulkan projection already flips Y; viewport height is positive.
+    let local = (pixel - u.viewport.xy) / u.viewport.zw;
+    let ndc = vec4<f32>(local * 2.0 - vec2<f32>(1.0), depth, 1.0);
     let vp = u.inv_proj * ndc;
     return vp.xyz / max(abs(vp.w), 1e-6);
 }
 
-fn project_to_uv(view_pos: vec3<f32>) -> vec3<f32> {
+fn project_to_pixel(view_pos: vec3<f32>) -> vec2<f32> {
     let clip = u.proj * vec4<f32>(view_pos, 1.0);
     let inv_w = 1.0 / max(abs(clip.w), 1e-6);
     let ndc = clip.xyz * inv_w;
-    return vec3<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5, ndc.z);
+    return u.viewport.xy + (ndc.xy * 0.5 + vec2<f32>(0.5)) * u.viewport.zw;
+}
+
+fn in_view(pixel: vec2<f32>) -> bool {
+    return all(pixel >= u.viewport.xy) && all(pixel < u.viewport.xy + u.viewport.zw)
+        && all(pixel >= vec2<f32>(0.0)) && all(pixel < u.screen_size.xy);
+}
+
+fn decode_oct(encoded: vec2<f32>) -> vec3<f32> {
+    let xy = encoded * 2.0 - vec2<f32>(1.0);
+    let z = 1.0 - abs(xy.x) - abs(xy.y);
+    let signs = select(vec2<f32>(-1.0), vec2<f32>(1.0), xy >= vec2<f32>(0.0));
+    let reflected = (vec2<f32>(1.0) - abs(xy.yx)) * signs;
+    return normalize(vec3<f32>(select(xy, reflected, z < 0.0), z));
 }
 
 fn edge_fade(uv: vec2<f32>, margin: f32) -> f32 {
@@ -84,32 +100,26 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let pix = vec2<i32>(i32(gid.x), i32(gid.y));
-    let uv = (vec2<f32>(f32(gid.x) + 0.5, f32(gid.y) + 0.5)) * u.screen_size.zw;
-    let depth = textureLoad(depth_tex, pix, 0).x;
-    if (depth >= 0.9999 || depth <= 0.0001) {
+    let pixel = vec2<f32>(pix) + vec2<f32>(0.5);
+    let depth = textureLoad(depth_tex, pix, 0);
+    if (!in_view(pixel) || depth >= 1.0 || depth <= 0.0) {
         textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
         return;
     }
 
     let nr = textureLoad(normal_rough_tex, pix, 0);
-    let roughness = clamp(nr.a, 0.0, 1.0);
+    let roughness = clamp(nr.b, 0.0, 1.0);
     let max_rough = u.ray_params.z;
     if (roughness > max_rough) {
         textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
         return;
     }
 
-    let view_pos = reconstruct_view_pos(uv, depth);
-    let world_n = normalize(nr.xyz * 2.0 - vec3<f32>(1.0));
+    let view_pos = reconstruct_view_pos(pixel, depth);
+    let world_n = decode_oct(nr.rg);
     let view_n = normalize((u.view * vec4<f32>(world_n, 0.0)).xyz);
     let view_dir = normalize(view_pos);
     let refl_dir = reflect(view_dir, view_n);
-
-    // Reject rays pointing strongly back toward the camera (off-screen guaranteed).
-    if (refl_dir.z > 0.35) {
-        textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
-        return;
-    }
 
     let max_steps = u32(clamp(u.ray_params.x, 8.0, 96.0));
     let thickness = max(u.ray_params.y, 0.02);
@@ -117,46 +127,44 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let step_len = max_dist / f32(max_steps);
 
     var hit = false;
-    var hit_uv = vec2<f32>(0.0, 0.0);
-    var prev_pos = view_pos + view_n * 0.03;
+    var hit_pixel = vec2<f32>(0.0);
+    let start = view_pos + view_n * 0.03;
+    var prev_pos = start;
+    var was_in_front = false;
 
     for (var i = 1u; i <= max_steps; i = i + 1u) {
         let t = f32(i) * step_len;
-        let sample_pos = view_pos + refl_dir * t;
-        let proj_uvz = project_to_uv(sample_pos);
-        if (proj_uvz.x < 0.0 || proj_uvz.x > 1.0 || proj_uvz.y < 0.0 || proj_uvz.y > 1.0) {
+        let sample_pos = start + refl_dir * t;
+        if (sample_pos.z >= -0.001) { break; }
+        let projected = project_to_pixel(sample_pos);
+        if (!in_view(projected)) {
             break;
         }
-        let s_pix = vec2<i32>(
-            clamp(i32(proj_uvz.x * u.screen_size.x), 0, i32(w) - 1),
-            clamp(i32(proj_uvz.y * u.screen_size.y), 0, i32(h) - 1),
-        );
-        let scene_depth = textureLoad(depth_tex, s_pix, 0).x;
-        let scene_pos = reconstruct_view_pos(proj_uvz.xy, scene_depth);
+        let scene_depth = textureLoad(depth_tex, vec2<i32>(projected), 0);
+        let scene_pos = reconstruct_view_pos(projected, scene_depth);
         let delta_z = scene_pos.z - sample_pos.z;
-        if (delta_z >= 0.0 && delta_z <= thickness) {
-            // 3-step binary refinement between prev_pos and sample_pos
+        if (scene_depth < 1.0 && delta_z >= 0.0 && was_in_front) {
             var lo = prev_pos;
             var hi = sample_pos;
-            for (var r = 0u; r < 3u; r = r + 1u) {
+            var penetration = delta_z;
+            hit_pixel = projected;
+            for (var r = 0u; r < 5u; r = r + 1u) {
                 let mid = (lo + hi) * 0.5;
-                let m_uvz = project_to_uv(mid);
-                let m_pix = vec2<i32>(
-                    clamp(i32(m_uvz.x * u.screen_size.x), 0, i32(w) - 1),
-                    clamp(i32(m_uvz.y * u.screen_size.y), 0, i32(h) - 1),
-                );
-                let m_depth = textureLoad(depth_tex, m_pix, 0).x;
-                let m_scene = reconstruct_view_pos(m_uvz.xy, m_depth);
-                if (m_scene.z - mid.z >= 0.0) {
+                let m_pixel = project_to_pixel(mid);
+                let m_depth = textureLoad(depth_tex, vec2<i32>(m_pixel), 0);
+                let m_scene = reconstruct_view_pos(m_pixel, m_depth);
+                if (m_depth < 1.0 && m_scene.z - mid.z >= 0.0) {
                     hi = mid;
-                    hit_uv = m_uvz.xy;
+                    hit_pixel = m_pixel;
+                    penetration = m_scene.z - mid.z;
                 } else {
                     lo = mid;
                 }
             }
-            hit = true;
-            break;
+            hit = penetration <= thickness && distance(hit_pixel, pixel) >= 2.0;
+            if hit { break; }
         }
+        was_in_front = scene_depth >= 1.0 || delta_z < 0.0;
         prev_pos = sample_pos;
     }
 
@@ -165,15 +173,12 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
 
-    let hit_pix = vec2<i32>(
-        clamp(i32(hit_uv.x * u.screen_size.x), 0, i32(w) - 1),
-        clamp(i32(hit_uv.y * u.screen_size.y), 0, i32(h) - 1),
-    );
-    let refl_col = textureLoad(color_tex, hit_pix, 0).rgb;
+    let hit_uv = (hit_pixel - u.viewport.xy) / u.viewport.zw;
     let rough_fade = clamp(1.0 - (roughness / max(max_rough, 1e-4)), 0.0, 1.0);
     let screen_fade = edge_fade(hit_uv, u.ray_params.w);
     let confidence = rough_fade * screen_fade;
-    textureStore(ssr_out, pix, vec4<f32>(refl_col, confidence));
+    // Diagnostic only: hit UV + material fade + confidence, not reflected radiance.
+    textureStore(ssr_out, pix, vec4<f32>(hit_uv, rough_fade, confidence));
 }
 "#;
 

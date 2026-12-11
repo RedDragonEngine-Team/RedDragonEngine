@@ -51,6 +51,7 @@ mod mandato36;
 mod motion_validation;
 mod production_slices;
 mod rtx_dynamic_validation;
+mod ssr_validation;
 mod visual_fidelity;
 
 const ENVIRONMENTS: [&str; 20] = [
@@ -9159,6 +9160,7 @@ impl ApplicationHandler for ShowcaseApp {
             cmd.starts_with("mandato36:motion:")
                 || cmd.starts_with("mandato36:rtx-dynamic:")
                 || cmd.starts_with("mandato36:rtx-light-history:")
+                || cmd.starts_with("mandato36:ssr-confidence:")
                 || (cmd.starts_with("mandato36:skin-aa:")
                     && std::env::var("RDE_SKIN_PROBE_RTX")
                         .is_ok_and(|value| matches!(value.as_str(), "1" | "static" | "unlit")))
@@ -9218,6 +9220,8 @@ impl ApplicationHandler for ShowcaseApp {
                             rtx_dynamic_validation::run(self, tag)
                         } else if let Some(tag) = sub.strip_prefix("rtx-light-history:") {
                             rtx_dynamic_validation::run_static_light_history(self, tag)
+                        } else if let Some(tag) = sub.strip_prefix("ssr-confidence:") {
+                            ssr_validation::run(self, tag)
                         } else if let Some(tag) = sub.strip_prefix("motion:") {
                             motion_validation::run(self, tag)
                         } else if let Some(args) = sub.strip_prefix("skin-aa:") {
@@ -9759,13 +9763,17 @@ fn main() -> anyhow::Result<()> {
     let geometry_probe = args.iter().position(|arg| {
         matches!(
             arg.as_str(),
-            "--mandato36e-dynamic-rtx" | "--mandato36d-motion" | "--mandato38-rtx-light-history"
+            "--mandato36e-dynamic-rtx"
+                | "--mandato36d-motion"
+                | "--mandato38-rtx-light-history"
+                | "--mandato38-ssr-confidence"
         )
     });
     let mandato32_cmd = if let Some(index) = geometry_probe {
         let probe = match args[index].as_str() {
             "--mandato36e-dynamic-rtx" => "rtx-dynamic",
             "--mandato38-rtx-light-history" => "rtx-light-history",
+            "--mandato38-ssr-confidence" => "ssr-confidence",
             _ => "motion",
         };
         let tag = args

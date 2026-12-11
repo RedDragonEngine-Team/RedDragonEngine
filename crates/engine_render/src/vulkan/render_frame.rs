@@ -956,7 +956,10 @@ impl VulkanRenderer {
             }
 
             use crate::view_mode::{RasterAa, RasterTemporalDebug};
-            let requested_rtx = self.rt_hw_enabled
+            let ssr_diagnostic =
+                !self.prerendered_mode && self.settings.view_mode == ViewportMode::SsrConfidence;
+            let requested_rtx = !ssr_diagnostic
+                && self.rt_hw_enabled
                 && self.settings.rtx_production_mode
                     != super::rtx_production::RtxProductionMode::Raster;
             let dynamic_rtx = self.uses_rtx_dynamic_geometry();
@@ -999,7 +1002,7 @@ impl VulkanRenderer {
             }
             let render_rtx = requested_rtx && self.viewport_rtx_fallback.is_none();
             let raster_3d = !self.prerendered_mode && !render_rtx;
-            let aa = if raster_3d {
+            let aa = if raster_3d && !ssr_diagnostic {
                 if self.settings.raster_temporal_debug == RasterTemporalDebug::Off {
                     self.settings.raster_aa
                 } else {
@@ -1008,7 +1011,7 @@ impl VulkanRenderer {
             } else {
                 RasterAa::Native
             };
-            let scale = if raster_3d {
+            let scale = if raster_3d && !ssr_diagnostic {
                 self.raster_adaptation.resolution(
                     self.settings.render_scale,
                     self.settings.raster_target_fps,
@@ -1017,7 +1020,7 @@ impl VulkanRenderer {
             } else {
                 1.0
             };
-            let needs_resolve = aa != RasterAa::Native || scale < 1.0;
+            let needs_resolve = aa != RasterAa::Native || scale < 1.0 || ssr_diagnostic;
             if needs_resolve && self.raster_resolve.is_none() && self.raster_resolve_error.is_none()
             {
                 match super::raster_resolve::RasterResolve::new(
@@ -2359,7 +2362,7 @@ impl VulkanRenderer {
                 self.frames[slot].particle_vb.raw(),
                 self.frames[slot].particle_ib.raw(),
             ) {
-                if particle_index_count > 0 {
+                if particle_index_count > 0 && !ssr_diagnostic {
                     self.device.cmd_bind_pipeline(
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,
@@ -2392,7 +2395,7 @@ impl VulkanRenderer {
                 self.frames[slot].particle_add_vb.raw(),
                 self.frames[slot].particle_add_ib.raw(),
             ) {
-                if particle_add_index_count > 0 {
+                if particle_add_index_count > 0 && !ssr_diagnostic {
                     self.device.cmd_bind_pipeline(
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,
@@ -2489,11 +2492,9 @@ impl VulkanRenderer {
                             ],
                         })
                         .collect();
-                    // Only depth has an authoritative input here. The other
-                    // passes still bind scene color as a placeholder for
-                    // material and separated lighting / particle buffers.
-                    // Keep the forward IBL and particles already shaded; the
-                    // production ray query below is independent of this pass.
+                    // In the SSR diagnostic only, the material shader replaces
+                    // scene color with its authoritative normal/roughness guide.
+                    // Separated lighting and particle inputs remain unavailable.
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
@@ -2501,10 +2502,11 @@ impl VulkanRenderer {
                         stable_view_proj,
                         camera.view_matrix(),
                         camera.projection_matrix_vulkan(vp_w / vp_h.max(1.0)),
+                        [vp_x, vp_y, vp_w, vp_h],
                         camera.position,
                         (camera.target - camera.position).normalize_or_zero(),
                         &hiz_objs,
-                        false,
+                        ssr_diagnostic,
                         false,
                         false,
                         self.frame_counter as u32,
@@ -2550,7 +2552,7 @@ impl VulkanRenderer {
                         self.settings.fog_density,
                     ],
                 };
-                let ssr_weight = if live_ssr_ran { 0.35 } else { 0.0 };
+                let ssr_weight = if live_ssr_ran { 1.0 } else { 0.0 };
                 let hybrid_weight = if live_hybrid_compose_ran { 0.35 } else { 0.0 };
                 let vfx_weight = if live_half_res_vfx_ran { 0.65 } else { 0.0 };
                 resolve.record(
@@ -2568,6 +2570,7 @@ impl VulkanRenderer {
                     self.settings.vertex_snap_grid > 1.0,
                     output_viewport,
                     internal,
+                    ssr_diagnostic,
                     ssr_weight,
                     hybrid_weight,
                     vfx_weight,
@@ -2936,7 +2939,7 @@ impl VulkanRenderer {
                     main_lit_pass: true,
                     hiz_cull_pass: live_hiz_ran,
                     ssr_pass: live_ssr_ran,
-                    taa_resolve_pass: resolve_enabled,
+                    taa_resolve_pass: resolve_enabled && !ssr_diagnostic,
                     rt_rayquery_pass: rtx_frame.is_some(),
                     hybrid_compose_pass: live_hybrid_compose_ran,
                     half_res_vfx_pass: live_half_res_vfx_ran,
@@ -2978,7 +2981,8 @@ impl VulkanRenderer {
                 sig.record_pass("HiZOcclusionCullPass");
             }
             if sig.features.ssr_pass {
-                sig.record_pass("DragonReflectionsSsrPass");
+                sig.record_pass("SsrConfidenceDiagnostic");
+                sig.record_pass("SsrConfidenceResolve");
             }
             if sig.features.hybrid_compose_pass {
                 sig.record_pass("DragonRtxHybridComposePass");
