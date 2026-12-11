@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 pub const EMSH_MAGIC: [u8; 4] = *b"EMSH";
 pub const EPAK_MAGIC: [u8; 4] = *b"EPAK";
 pub const COOKED_FORMAT_VERSION: u32 = 1;
+const PAGED_MESH_VERSION: u32 = 2;
+/// Number of u32 indices in a page (4,096 triangles).
+pub const DRAGON_PAGE_INDICES: usize = 3 * 4096;
 const PACKAGED_MESH_MANIFEST_VERSION: u32 = 1;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -95,6 +98,7 @@ pub enum ChunkKind {
     Tangents = 7,
     Uv1 = 8,
     MorphTargets = 9,
+    DragonIndexPage = 10,
 }
 
 #[repr(C)]
@@ -134,6 +138,8 @@ struct MeshMetaChunk {
     material_name: String,
     lod_distances: Vec<f32>,
     lod_index_counts: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dragon_geometry: Option<engine_core::dragon_geometry::GeometrySettings>,
 }
 
 fn align16(n: usize) -> usize {
@@ -167,6 +173,7 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
             .iter()
             .map(|(_, idx)| idx.len() as u32)
             .collect(),
+        dragon_geometry: mesh.dragon_geometry,
     };
     let meta_bytes = serde_json::to_vec(&meta)?;
     let vert_bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
@@ -181,8 +188,22 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
     let mut raw_chunks: Vec<(ChunkKind, Vec<u8>, bool)> = vec![
         (ChunkKind::Metadata, meta_bytes, false),
         (ChunkKind::Vertices, vert_bytes.to_vec(), true),
-        (ChunkKind::Indices, idx_bytes.to_vec(), true),
     ];
+    if let Some(settings) = mesh.dragon_geometry {
+        anyhow::ensure!(
+            settings.is_supported() && !mesh.indices.is_empty() && mesh.indices.len() % 3 == 0,
+            "Invalid DragonGeometry settings or triangle stream"
+        );
+        for indices in mesh.indices.chunks(DRAGON_PAGE_INDICES) {
+            let raw: &[u8] = bytemuck::cast_slice(indices);
+            let mut page = Vec::with_capacity(32 + raw.len());
+            page.extend_from_slice(blake3::hash(raw).as_bytes());
+            page.extend_from_slice(raw);
+            raw_chunks.push((ChunkKind::DragonIndexPage, page, true));
+        }
+    } else {
+        raw_chunks.push((ChunkKind::Indices, idx_bytes.to_vec(), true));
+    }
     for (kind, skin) in [
         (ChunkKind::SkinWeights, &mesh.skin_weights),
         (
@@ -262,7 +283,11 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
 
     let header = CookedMeshHeader {
         magic: EMSH_MAGIC,
-        version: COOKED_FORMAT_VERSION,
+        version: if mesh.dragon_geometry.is_some() {
+            PAGED_MESH_VERSION
+        } else {
+            COOKED_FORMAT_VERSION
+        },
         chunk_count: entries.len() as u32,
         _reserved: 0,
         content_hash: *payload_hasher.finalize().as_bytes(),
@@ -290,7 +315,9 @@ pub fn read_cooked_mesh_bounds(bytes: &[u8]) -> Result<Aabb> {
         bail!("Cooked mesh buffer too small ({} bytes)", bytes.len());
     }
     let header: CookedMeshHeader = bytemuck::pod_read_unaligned(&bytes[..header_size]);
-    if header.magic != EMSH_MAGIC || header.version != COOKED_FORMAT_VERSION {
+    if header.magic != EMSH_MAGIC
+        || !matches!(header.version, COOKED_FORMAT_VERSION | PAGED_MESH_VERSION)
+    {
         bail!("Invalid or outdated .emesh header");
     }
     Ok(Aabb {
@@ -309,6 +336,74 @@ fn decode_pod_chunk<T: bytemuck::Pod>(raw: &[u8]) -> Result<Vec<T>> {
     Ok(values)
 }
 
+fn decode_chunk(entry: &ChunkEntry, stored: &[u8]) -> Result<Vec<u8>> {
+    match entry.compression {
+        COMP_NONE if stored.len() == entry.uncompressed_size as usize => Ok(stored.to_vec()),
+        COMP_LZ4 => Ok(lz4_flex::decompress(
+            stored,
+            entry.uncompressed_size as usize,
+        )?),
+        other => bail!("Invalid chunk length or compression {other}"),
+    }
+}
+
+fn decode_index_page(entry: &ChunkEntry, stored: &[u8]) -> Result<Vec<u32>> {
+    let size = entry.uncompressed_size as usize;
+    anyhow::ensure!(
+        (44..=32 + DRAGON_PAGE_INDICES * 4).contains(&size) && (size - 32) % 12 == 0,
+        "Invalid DragonGeometry page size"
+    );
+    let page = decode_chunk(entry, stored)?;
+    anyhow::ensure!(
+        page.len() == size && blake3::hash(&page[32..]).as_bytes() == &page[..32],
+        "DragonGeometry page checksum mismatch"
+    );
+    decode_pod_chunk(&page[32..])
+}
+
+/// Seek directly to a single lossless index page without reading the vertex or
+/// other page payloads. Page ordinals follow the original index order.
+pub fn read_dragon_index_page(
+    reader: &mut (impl std::io::Read + std::io::Seek),
+    ordinal: usize,
+) -> Result<Vec<u32>> {
+    use std::io::SeekFrom;
+    let length = reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(0))?;
+    let mut header = CookedMeshHeader::zeroed();
+    reader.read_exact(bytemuck::bytes_of_mut(&mut header))?;
+    anyhow::ensure!(
+        header.magic == EMSH_MAGIC && header.version == PAGED_MESH_VERSION,
+        "The mesh is not a paged DragonGeometry asset"
+    );
+    let table_end = std::mem::size_of::<CookedMeshHeader>() as u64
+        + u64::from(header.chunk_count) * std::mem::size_of::<ChunkEntry>() as u64;
+    anyhow::ensure!(table_end <= length, "Truncated mesh chunk table");
+    let mut page = 0;
+    for _ in 0..header.chunk_count {
+        let mut entry = ChunkEntry::zeroed();
+        reader.read_exact(bytemuck::bytes_of_mut(&mut entry))?;
+        if entry.kind != ChunkKind::DragonIndexPage as u32 {
+            continue;
+        }
+        if page == ordinal {
+            let size = entry.compressed_size as usize;
+            anyhow::ensure!(
+                entry.offset >= table_end
+                    && entry.offset.saturating_add(size as u64) <= length
+                    && size <= 32 + DRAGON_PAGE_INDICES * 4,
+                "Invalid DragonGeometry page range"
+            );
+            reader.seek(SeekFrom::Start(entry.offset))?;
+            let mut stored = vec![0; size];
+            reader.read_exact(&mut stored)?;
+            return decode_index_page(&entry, &stored);
+        }
+        page += 1;
+    }
+    bail!("DragonGeometry page {ordinal} does not exist")
+}
+
 /// Loads & validates a `.emesh` binary buffer back into `MeshData` (verifying `blake3` integrity).
 pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     let header_size = std::mem::size_of::<CookedMeshHeader>();
@@ -319,7 +414,7 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     if header.magic != EMSH_MAGIC {
         bail!("Bad .emesh magic");
     }
-    if header.version != COOKED_FORMAT_VERSION {
+    if !matches!(header.version, COOKED_FORMAT_VERSION | PAGED_MESH_VERSION) {
         bail!("Unsupported .emesh version {}", header.version);
     }
     let entry_size = std::mem::size_of::<ChunkEntry>();
@@ -347,16 +442,6 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
         bail!("Cooked .emesh blake3 integrity check failed (corrupted cache)");
     }
 
-    let decode_chunk = |e: &ChunkEntry| -> Result<Vec<u8>> {
-        let slice = &bytes[e.offset as usize..(e.offset as usize + e.compressed_size as usize)];
-        match e.compression {
-            COMP_NONE => Ok(slice.to_vec()),
-            COMP_LZ4 => lz4_flex::decompress(slice, e.uncompressed_size as usize)
-                .map_err(|err| anyhow::anyhow!("LZ4 decompress error: {}", err)),
-            other => bail!("Unknown chunk compression {}", other),
-        }
-    };
-
     let mut meta: Option<MeshMetaChunk> = None;
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -369,7 +454,20 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     let mut lod_flat: Vec<u32> = Vec::new();
 
     for e in &entries {
-        let raw = decode_chunk(e)?;
+        let stored = &bytes[e.offset as usize..(e.offset as usize + e.compressed_size as usize)];
+        if e.kind == ChunkKind::DragonIndexPage as u32 {
+            anyhow::ensure!(
+                header.version == PAGED_MESH_VERSION,
+                "Unexpected DragonGeometry page"
+            );
+            anyhow::ensure!(
+                indices.len() % DRAGON_PAGE_INDICES == 0,
+                "Short DragonGeometry page before end of stream"
+            );
+            indices.extend(decode_index_page(e, stored)?);
+            continue;
+        }
+        let raw = decode_chunk(e, stored)?;
         match e.kind {
             k if k == ChunkKind::Metadata as u32 => {
                 meta = Some(serde_json::from_slice(&raw)?);
@@ -378,6 +476,10 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
                 vertices = decode_pod_chunk(&raw)?;
             }
             k if k == ChunkKind::Indices as u32 => {
+                anyhow::ensure!(
+                    header.version == COOKED_FORMAT_VERSION,
+                    "Unexpected legacy index chunk"
+                );
                 indices = decode_pod_chunk(&raw)?;
             }
             k if k == ChunkKind::SkinWeights as u32
@@ -409,7 +511,21 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     }
 
     let meta = meta.ok_or_else(|| anyhow::anyhow!("Cooked .emesh missing metadata chunk"))?;
+    anyhow::ensure!(
+        (header.version == PAGED_MESH_VERSION)
+            == meta
+                .dragon_geometry
+                .is_some_and(|settings| settings.is_supported()),
+        "Inconsistent DragonGeometry metadata"
+    );
+    if header.version == PAGED_MESH_VERSION {
+        anyhow::ensure!(
+            !indices.is_empty() && indices.iter().all(|&i| (i as usize) < vertices.len()),
+            "Missing or invalid DragonGeometry triangle stream"
+        );
+    }
     let mut mesh = MeshData::new(meta.name, vertices, indices);
+    mesh.dragon_geometry = meta.dragon_geometry;
     mesh.material_name = meta.material_name;
     mesh.skin_weights = skin_weights;
     mesh.secondary_skin_weights = secondary_skin_weights;
@@ -696,5 +812,37 @@ mod tests {
         let last = bytes.len() - 1;
         bytes[last] ^= 0xFF;
         assert!(load_cooked_mesh_from_bytes(&bytes).is_err());
+    }
+
+    #[test]
+    fn paged_mesh_roundtrips_and_checks_only_the_requested_index_page() {
+        use std::io::Cursor;
+        let mut mesh = MeshData::cube(1.0);
+        mesh.indices = mesh
+            .indices
+            .repeat(DRAGON_PAGE_INDICES / mesh.indices.len() + 1);
+        mesh.dragon_geometry =
+            Some(engine_core::dragon_geometry::GeometrySettings { leaf_triangles: 64 });
+        let mut bytes = cook_mesh_to_bytes(&mesh).unwrap();
+        let loaded = load_cooked_mesh_from_bytes(&bytes).unwrap();
+        assert_eq!(loaded.indices, mesh.indices);
+        assert_eq!(loaded.dragon_geometry.unwrap().leaf_triangles, 64);
+        let mut reader = Cursor::new(&bytes);
+        assert_eq!(
+            read_dragon_index_page(&mut reader, 1).unwrap(),
+            mesh.indices[DRAGON_PAGE_INDICES..]
+        );
+        assert!(read_dragon_index_page(&mut reader, 2).is_err());
+        let header_size = std::mem::size_of::<CookedMeshHeader>();
+        let entry_size = std::mem::size_of::<ChunkEntry>();
+        let page: ChunkEntry = bytemuck::pod_read_unaligned(
+            &bytes[header_size + 2 * entry_size..header_size + 3 * entry_size],
+        );
+        bytes[page.offset as usize] ^= 0x80;
+        assert!(read_dragon_index_page(&mut Cursor::new(&bytes), 0).is_err());
+        assert_eq!(
+            read_dragon_index_page(&mut Cursor::new(&bytes), 1).unwrap(),
+            mesh.indices[DRAGON_PAGE_INDICES..]
+        );
     }
 }
