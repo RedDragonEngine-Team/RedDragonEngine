@@ -124,6 +124,9 @@ impl VulkanRenderer {
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
             if let Some(skin) = m.skin {
+                if let Some(compute) = skin.compute {
+                    self.retired_compute_skins.push((retire, compute));
+                }
                 for buffer in skin
                     .buffers
                     .into_iter()
@@ -183,6 +186,7 @@ impl VulkanRenderer {
         // meshes & BCn images return to gpu-allocator before the next scene uploads (no 2x VRAM spike).
         unsafe {
             self.mem_mgr.drain_deferred(&self.device, u64::MAX);
+            self.retired_compute_skins.clear();
         }
         self.reset_rtx_temporal_history();
         SceneReleaseReport {
@@ -273,6 +277,7 @@ impl VulkanRenderer {
         if count != skin.vertex_count {
             return None;
         }
+        Self::deactivate_compute_skinning(skin);
         if self.settings.raster_aa == crate::view_mode::RasterAa::Taa
             && skin.pose_frame != Some(self.frame_counter)
         {
@@ -721,8 +726,8 @@ impl VulkanRenderer {
                 }
             }
         }
-        // 2. Parallel multi-core DDC load or BCn compression (Saved/DDC/textures/<hash>.etex)
-        let ddc_tex_dir = PathBuf::from("Saved/DDC/textures");
+        // 2. Parallel multi-core DDC load or BCn compression.
+        let ddc_tex_dir = engine_core::storage::derived_data_cache_dir().join("textures");
         let _ = std::fs::create_dir_all(&ddc_tex_dir);
         let pbr_bc_formats = self.pbr_bc_formats;
         let load_vec: Vec<(PathBuf, u8, u8)> = to_load.into_iter().collect();
@@ -1200,6 +1205,7 @@ impl VulkanRenderer {
             };
 
             let is_dynamic_skinned = !data.skin_weights.is_empty()
+                || !data.morph_targets.is_empty()
                 || name.contains("_Part_")
                 || name.starts_with("SK_")
                 || name.contains("Skinned");
@@ -1208,7 +1214,7 @@ impl VulkanRenderer {
                     &self.device,
                     &format!("vb_dyn_{}", name),
                     vb_bytes,
-                    vk::BufferUsageFlags::VERTEX_BUFFER,
+                    vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::STORAGE_BUFFER,
                 )?;
                 let ib = self.mem_mgr.create_device_local_buffer(
                     &self.device,
@@ -1269,6 +1275,11 @@ impl VulkanRenderer {
                             previous_pose: Vec::new(),
                             pose_frame: None,
                             pending_slots: 0,
+                            compute: None,
+                            compute_unsupported: false,
+                            gpu_active: false,
+                            backend_history_cut: false,
+                            auto_frame: None,
                         })
                     }),
                     ib,

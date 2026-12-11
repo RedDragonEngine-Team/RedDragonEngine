@@ -1,70 +1,167 @@
 //! GPU Skeletal Skinning Buffer (`GpuSkinningUniform` + `GpuSkinningSystem`).
-//! Supports up to 64 bone matrices per skinned character uploaded directly to Vulkan UBO/SSBO
-//! so skeletal animation runs on the GPU without per-frame CPU vertex buffer re-uploads.
+//! Four-influence compute LBS shared by the Vulkan viewport and numerical tests.
 
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 
 pub const MAX_SKIN_BONES: usize = 64;
+pub const MAX_GPU_MORPH_TARGETS: usize = 4;
+pub(crate) const SKIN_POSITION_STRIDE: u32 = std::mem::size_of::<[f32; 3]>() as u32;
+
+/// Storage stride 20: four byte-sized indices into the compact palette and FP32 weights.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(crate) struct PackedSkinWeight {
+    pub joints: u32,
+    pub weights: [f32; 4],
+}
 
 /// GPU 4-bone Linear Blend Skinning (LBS) compute shader (Mandato 11B §8).
-/// Transforms rest-pose vertex positions and normals directly on the GPU into the target vertex buffer
-/// so shadows, PBR shading, outlines, and main passes consume skinned geometry without CPU deformation.
+/// The scalar arrays match `engine_core::mesh::Vertex` without WGSL vec3 padding.
 pub const GPU_SKINNING_COMPUTE_WGSL: &str = r#"
 struct Vertex {
-    pos: vec3<f32>,
-    _pad0: f32,
-    normal: vec3<f32>,
-    _pad1: f32,
-    uv: vec2<f32>,
-    color_rg: vec2<f32>,
-    color_ba: vec2<f32>,
+    pos: array<f32, 3>,
+    normal: array<f32, 3>,
+    uv: array<f32, 2>,
+    color: array<f32, 4>,
 };
 
 struct SkinWeight {
-    joints: vec4<u32>,
-    weights: vec4<f32>,
+    joints: u32,
+    weights: array<f32, 4>,
 };
 
 struct SkinUniform {
     bones: array<mat4x4<f32>, 64>,
-    flags: vec4<u32>, // x = enabled, y = bone_count, z = vertex_count
+    flags: vec4<u32>, // skin enabled, bone count, vertex count, morph count
+    morph_weights: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u_skin: SkinUniform;
 @group(0) @binding(1) var<storage, read> rest_verts: array<Vertex>;
-@group(0) @binding(2) var<storage, read> weights: array<SkinWeight>;
+// Five words per influence set (packed joint IDs + four FP32 weights), followed by
+// target-major six-word morph records (position and normal deltas).
+@group(0) @binding(2) var<storage, read> skin_data: array<u32>;
 @group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
+@group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
+@group(0) @binding(5) var<storage, read_write> previous_positions: array<array<f32, 3>>;
+
+fn skin_matrix(vertex: u32, history: bool) -> mat4x4<f32> {
+    var flags = u_skin.flags;
+    if history {
+        flags = previous_skin.flags;
+    }
+    if (flags.x & 1u) == 0u {
+        return mat4x4<f32>(
+            vec4<f32>(1.0, 0.0, 0.0, 0.0), vec4<f32>(0.0, 1.0, 0.0, 0.0),
+            vec4<f32>(0.0, 0.0, 1.0, 0.0), vec4<f32>(0.0, 0.0, 0.0, 1.0),
+        );
+    }
+    let count = min(flags.y, 64u);
+    let has_secondary = (flags.x & 2u) != 0u;
+    let base = vertex * select(5u, 10u, has_secondary);
+    let primary = skin_four(base, history, count);
+    if has_secondary {
+        return primary + skin_four(base + 5u, history, count);
+    }
+    return primary;
+}
+
+fn skin_four(base: u32, history: bool, count: u32) -> mat4x4<f32> {
+    let sw = SkinWeight(skin_data[base], array<f32, 4>(
+        bitcast<f32>(skin_data[base + 1u]), bitcast<f32>(skin_data[base + 2u]),
+        bitcast<f32>(skin_data[base + 3u]), bitcast<f32>(skin_data[base + 4u]),
+    ));
+    var m = mat4x4<f32>();
+    for (var influence = 0u; influence < 4u; influence++) {
+        let joint = (sw.joints >> (influence * 8u)) & 255u;
+        let weight = sw.weights[influence];
+        if weight > 0.0 && joint < count {
+            if history {
+                m += previous_skin.bones[joint] * weight;
+            } else {
+                m += u_skin.bones[joint] * weight;
+            }
+        }
+    }
+    return m;
+}
+
+fn delta_vec3(base: u32) -> vec3<f32> {
+    return vec3<f32>(bitcast<f32>(skin_data[base]),
+                     bitcast<f32>(skin_data[base + 1u]),
+                     bitcast<f32>(skin_data[base + 2u]));
+}
+
+// Cofactor columns give the inverse-transpose up to determinant magnitude.
+// Keep the sign for mirrored transforms, without dividing by a small value.
+fn skin_normal(m: mat4x4<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let x = m[0].xyz;
+    let y = m[1].xyz;
+    let z = m[2].xyz;
+    let cx = cross(y, z);
+    let cy = cross(z, x);
+    let cz = cross(x, y);
+    let determinant = dot(x, cx);
+    var result = mat3x3<f32>(cx, cy, cz) * normal;
+    if determinant < 0.0 {
+        result = -result;
+    }
+    if dot(result, result) == 0.0 {
+        result = (m * vec4<f32>(normal, 0.0)).xyz;
+    }
+    if dot(result, result) > 0.0 {
+        return normalize(result);
+    }
+    return vec3<f32>(0.0);
+}
+
+fn morphed(value: array<f32, 3>, vertex: u32, history: bool, channel: u32) -> vec3<f32> {
+    var flags = u_skin.flags;
+    var factors = u_skin.morph_weights;
+    if history {
+        flags = previous_skin.flags;
+        factors = previous_skin.morph_weights;
+    }
+    var result = vec3<f32>(value[0], value[1], value[2]);
+    for (var shape = 0u; shape < min(flags.w, 4u); shape++) {
+        let weight = factors[shape];
+        if weight != 0.0 {
+            let stride = select(5u, 10u, (flags.x & 2u) != 0u);
+            let base = stride * flags.z + 6u * (shape * flags.z + vertex);
+            result += weight * delta_vec3(base + channel);
+        }
+    }
+    return result;
+}
 
 @compute @workgroup_size(64, 1, 1)
 fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
-    if idx >= u_skin.flags.z {
-        return;
+    if idx < u_skin.flags.z {
+        let v = rest_verts[idx];
+        var dst = v;
+        if u_skin.flags.x != 0u || u_skin.flags.w != 0u {
+            let current = skin_matrix(idx, false);
+            let pos = current * vec4<f32>(morphed(v.pos, idx, false, 0u), 1.0);
+            dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
+            let normal = skin_normal(current, morphed(v.normal, idx, false, 3u));
+            dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
+        }
+        out_verts[idx] = dst;
+        let previous = skin_matrix(idx, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
+        previous_positions[idx] = array<f32, 3>(previous.x, previous.y, previous.z);
     }
-    let v = rest_verts[idx];
-    if u_skin.flags.x == 0u {
-        out_verts[idx] = v;
-        return;
-    }
-    let sw = weights[idx];
-    let m = u_skin.bones[min(sw.joints.x, 63u)] * sw.weights.x
-          + u_skin.bones[min(sw.joints.y, 63u)] * sw.weights.y
-          + u_skin.bones[min(sw.joints.z, 63u)] * sw.weights.z
-          + u_skin.bones[min(sw.joints.w, 63u)] * sw.weights.w;
-    var dst = v;
-    dst.pos = (m * vec4<f32>(v.pos, 1.0)).xyz;
-    dst.normal = normalize((m * vec4<f32>(v.normal, 0.0)).xyz + vec3<f32>(0.0, 0.00001, 0.0));
-    out_verts[idx] = dst;
 }
 "#;
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct GpuSkinningUniform {
     pub bones: [[[f32; 4]; 4]; MAX_SKIN_BONES],
-    /// `flags[0] = 1` when GPU skinning is active for the current draw call; `0` for static meshes.
+    /// Low bit of `flags[0]` enables skinning; bit 1 adds the secondary influence set.
     pub flags: [u32; 4],
+    pub morph_weights: [f32; MAX_GPU_MORPH_TARGETS],
 }
 
 impl Default for GpuSkinningUniform {
@@ -78,6 +175,7 @@ impl GpuSkinningUniform {
         Self {
             bones: [Mat4::IDENTITY.to_cols_array_2d(); MAX_SKIN_BONES],
             flags: [0, 0, 0, 0],
+            morph_weights: [0.0; MAX_GPU_MORPH_TARGETS],
         }
     }
 
@@ -91,6 +189,18 @@ impl GpuSkinningUniform {
         out.flags[0] = if enabled && count > 0 { 1 } else { 0 };
         out.flags[1] = count as u32;
         out
+    }
+
+    /// Pack a single compute dispatch. The caller must compact larger rigs or use CPU skinning.
+    pub fn for_compute(mats: &[Mat4], vertex_count: u32) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            mats.len() <= MAX_SKIN_BONES,
+            "skinning palette contains {} matrices; compute limit is {MAX_SKIN_BONES}",
+            mats.len()
+        );
+        let mut uniform = Self::from_matrices(mats, true);
+        uniform.flags[2] = vertex_count;
+        Ok(uniform)
     }
 }
 
@@ -138,7 +248,7 @@ mod tests {
         let u = GpuSkinningUniform::from_matrices(&mats, true);
         assert_eq!(u.flags[0], 1);
         assert_eq!(u.flags[1], 12);
-        assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 16);
+        assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 32);
     }
 
     #[test]

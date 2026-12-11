@@ -10,6 +10,7 @@ pub mod compression;
 pub mod horror_locomotion;
 pub mod ik_blend;
 pub mod lod_scheduler;
+pub mod morph;
 pub mod motion_ai;
 pub mod procedural_ik;
 pub mod retarget;
@@ -438,7 +439,15 @@ pub fn apply_cpu_skinning_sequential(
                 .vertices
                 .iter()
                 .zip(&base_mesh.skin_weights)
-                .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices)),
+                .enumerate()
+                .map(|(i, (vertex, weight))| {
+                    skin_vertex(
+                        vertex,
+                        weight,
+                        base_mesh.secondary_skin_weights.get(i),
+                        skin_matrices,
+                    )
+                }),
         );
     }
 }
@@ -446,26 +455,59 @@ pub fn apply_cpu_skinning_sequential(
 fn skin_vertex(
     vertex: &engine_core::mesh::Vertex,
     weight: &engine_core::mesh::SkinWeight,
+    secondary: Option<&engine_core::mesh::SkinWeight>,
     matrices: &[Mat4],
 ) -> engine_core::mesh::Vertex {
     let mut mat = Mat4::ZERO;
-    for (&joint, &w) in weight.joints.iter().zip(&weight.weights) {
-        if w > 0.0 {
-            if let Some(bone) = matrices.get(joint as usize) {
-                mat += *bone * w;
+    for set in std::iter::once(weight).chain(secondary) {
+        for (&joint, &w) in set.joints.iter().zip(&set.weights) {
+            if w > 0.0 {
+                if let Some(bone) = matrices.get(joint as usize) {
+                    mat += *bone * w;
+                }
             }
         }
+    }
+    let x = mat.x_axis.truncate();
+    let y = mat.y_axis.truncate();
+    let z = mat.z_axis.truncate();
+    let cx = y.cross(z);
+    let cy = z.cross(x);
+    let cz = x.cross(y);
+    let rest_normal = Vec3::from_array(vertex.normal);
+    let mut normal = cx * rest_normal.x + cy * rest_normal.y + cz * rest_normal.z;
+    if x.dot(cx) < 0.0 {
+        normal = -normal;
+    }
+    if normal.length_squared() == 0.0 {
+        normal = mat.transform_vector3(rest_normal);
     }
     engine_core::mesh::Vertex {
         position: mat
             .transform_point3(Vec3::from_array(vertex.position))
             .to_array(),
-        normal: mat
-            .transform_vector3(Vec3::from_array(vertex.normal))
-            .normalize_or_zero()
-            .to_array(),
+        normal: normal.normalize_or_zero().to_array(),
         ..*vertex
     }
+}
+
+/// Evaluate ground-contact height without allocating or uploading a deformed mesh.
+pub fn min_skinned_vertex_height(mesh: &MeshData, matrices: &[Mat4]) -> f32 {
+    if mesh.skin_weights.len() != mesh.vertices.len() || matrices.is_empty() {
+        return mesh
+            .vertices
+            .iter()
+            .map(|point| point.position[1])
+            .fold(f32::INFINITY, f32::min);
+    }
+    mesh.vertices
+        .iter()
+        .zip(&mesh.skin_weights)
+        .enumerate()
+        .map(|(i, (vertex, weight))| {
+            skin_vertex(vertex, weight, mesh.secondary_skin_weights.get(i), matrices).position[1]
+        })
+        .fold(f32::INFINITY, f32::min)
 }
 
 /// Write one complete pose directly into the caller's existing vertex buffer.
@@ -479,19 +521,68 @@ pub fn skin_vertices_into(
     if base.skin_weights.len() != base.vertices.len() || matrices.is_empty() {
         output.copy_from_slice(&base.vertices);
     } else if output.len() < 1_024 {
-        for ((out, vertex), weight) in output
+        for (i, ((out, vertex), weight)) in output
             .iter_mut()
             .zip(&base.vertices)
             .zip(&base.skin_weights)
+            .enumerate()
         {
-            *out = skin_vertex(vertex, weight, matrices);
+            *out = skin_vertex(vertex, weight, base.secondary_skin_weights.get(i), matrices);
         }
     } else {
         output
             .par_iter_mut()
             .zip(&base.vertices)
             .zip(&base.skin_weights)
-            .for_each(|((out, vertex), weight)| *out = skin_vertex(vertex, weight, matrices));
+            .enumerate()
+            .for_each(|(i, ((out, vertex), weight))| {
+                *out = skin_vertex(vertex, weight, base.secondary_skin_weights.get(i), matrices);
+            });
+    }
+}
+
+/// CPU fallback/reference for morphs in mesh space before linear blend skinning.
+pub fn skin_morphed_vertices_into(
+    base: &MeshData,
+    matrices: &[Mat4],
+    morph_weights: &[f32],
+    output: &mut [engine_core::mesh::Vertex],
+) {
+    assert_eq!(output.len(), base.vertices.len());
+    for (index, (&vertex, out)) in base.vertices.iter().zip(output).enumerate() {
+        let mut morphed = vertex;
+        let mut position = Vec3::from_array(vertex.position);
+        let mut normal = Vec3::from_array(vertex.normal);
+        for (target, &weight) in base
+            .morph_targets
+            .iter()
+            .zip(morph_weights)
+            .filter(|(_, weight)| **weight != 0.0)
+        {
+            if let Some(&delta) = target.position_deltas.get(index) {
+                position += weight * Vec3::from_array(delta);
+            }
+            if let Some(&delta) = target.normal_deltas.get(index) {
+                normal += weight * Vec3::from_array(delta);
+            }
+        }
+        morphed.position = position.to_array();
+        morphed.normal = normal.to_array();
+        if let Some(weight) = base
+            .skin_weights
+            .get(index)
+            .filter(|_| !matrices.is_empty())
+        {
+            *out = skin_vertex(
+                &morphed,
+                weight,
+                base.secondary_skin_weights.get(index),
+                matrices,
+            );
+        } else {
+            morphed.normal = normal.normalize_or_zero().to_array();
+            *out = morphed;
+        }
     }
 }
 
@@ -512,7 +603,15 @@ pub fn apply_cpu_skinning_vertices(
         .vertices
         .par_iter()
         .zip(&base_mesh.skin_weights)
-        .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices))
+        .enumerate()
+        .map(|(i, (vertex, weight))| {
+            skin_vertex(
+                vertex,
+                weight,
+                base_mesh.secondary_skin_weights.get(i),
+                skin_matrices,
+            )
+        })
         .collect()
 }
 

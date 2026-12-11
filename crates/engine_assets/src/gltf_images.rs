@@ -1,13 +1,11 @@
 use std::collections::HashMap;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
+use engine_core::storage::write_atomic;
 use gltf::image::{Data, Format};
 use image::ImageEncoder;
-
-static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Decoded source images, keyed by glTF image index so shared textures are
 /// written once per import. Content-addressed paths also survive reimports.
@@ -81,7 +79,7 @@ pub(crate) fn material_sampler(
     }
 }
 
-fn rgba8(data: &Data) -> image::RgbaImage {
+pub(super) fn rgba8(data: &Data) -> image::RgbaImage {
     let (channels, bytes_per_channel) = match data.format {
         Format::R8 => (1, 1),
         Format::R8G8 => (2, 1),
@@ -139,42 +137,20 @@ fn write_image(directory: &Path, image: &image::RgbaImage) -> Result<PathBuf> {
         return Ok(path);
     }
 
-    write_atomic(&path, |writer| {
-        image::codecs::png::PngEncoder::new(writer).write_image(
-            image.as_raw(),
-            w,
-            h,
-            image::ExtendedColorType::Rgba8,
-        )?;
-        Ok(())
-    })?;
+    encode_cached_image(&path, image)?;
     Ok(path)
 }
 
-pub(crate) fn write_atomic(
-    path: &Path,
-    write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<()>,
-) -> Result<()> {
-    let directory = path
-        .parent()
-        .context("Asset path has no parent directory")?;
-    std::fs::create_dir_all(directory)?;
-    let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
-    let temp = directory.join(format!(".gltf-{}-{id}.tmp", std::process::id()));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)?;
-    let result = (|| -> Result<()> {
-        let mut writer = BufWriter::new(file);
-        write(&mut writer)?;
-        writer.flush()?;
-        drop(writer);
-        std::fs::rename(&temp, path)?;
+pub(super) fn encode_cached_image(path: &Path, image: &image::RgbaImage) -> Result<()> {
+    write_atomic(path, |writer| {
+        image::codecs::png::PngEncoder::new(writer).write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        )?;
         Ok(())
-    })();
-    let _ = std::fs::remove_file(temp);
-    result
+    })
 }
 
 /// Make a project-local copy without retaining authored external URI paths.
@@ -256,6 +232,9 @@ mod tests {
         MaterialBlendMode, MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap,
     };
     use serde_json::json;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
     #[test]
     fn copied_gltf_and_glb_bind_local_pbr_images_and_masked_alpha() -> Result<()> {

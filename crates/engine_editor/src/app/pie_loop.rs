@@ -3755,9 +3755,11 @@ impl EditorApp {
                     .mannequin_clips
                     .get(&self.character_debug.preview_clip_name)
                 {
-                    self.character_debug.preview_time_s = (self.character_debug.preview_time_s
-                        + dt * self.character_debug.preview_speed)
-                        % pclip.duration.max(0.05);
+                    if self.character_debug.preview_speed > 0.0 {
+                        self.character_debug.preview_time_s = (self.character_debug.preview_time_s
+                            + dt * self.character_debug.preview_speed)
+                            % pclip.duration.max(0.05);
+                    }
                     let mut p = Vec::with_capacity(self.mannequin_skel.bones.len());
                     pclip.sample_pose_into(
                         self.character_debug.preview_time_s,
@@ -4394,24 +4396,40 @@ impl EditorApp {
                 for (mesh_key, base_mesh, _) in &self.player_rig_parts {
                     let track_sole = mesh_key.to_lowercase().contains("shoe")
                         || self.player_rig_parts.len() == 1;
-                    let first_pose;
-                    let verts = if let Some(output) =
-                        r.pending_skin_vertices(mesh_key, base_mesh.vertices.len())
-                    {
-                        engine_animation::skin_vertices_into(base_mesh, &skin_mats, output);
-                        &*output
-                    } else if track_sole {
-                        // Foot placement also runs on the first frame, before the renderer uploads the mesh.
-                        first_pose =
-                            engine_animation::apply_cpu_skinning_vertices(base_mesh, &skin_mats);
-                        &first_pose
-                    } else {
-                        continue;
-                    };
+                    let morphs = self
+                        .character_debug
+                        .preview_morph_weights
+                        .get(mesh_key)
+                        .filter(|weights| weights.len() == base_mesh.morph_targets.len())
+                        .map_or(base_mesh.default_morph_weights.as_slice(), Vec::as_slice);
+                    let queued =
+                        r.queue_skin_pose_with_morphs(mesh_key, base_mesh, &skin_mats, morphs);
                     if track_sole {
-                        for v in verts {
-                            min_skinned_y = min_skinned_y.min(v.position[1]);
-                        }
+                        // Sole alignment remains a CPU query; nothing is read back from Vulkan.
+                        let height = if let Some(vertices) = queued
+                            .then(|| r.queued_cpu_skin_vertices(mesh_key))
+                            .flatten()
+                        {
+                            vertices
+                                .iter()
+                                .map(|v| v.position[1])
+                                .fold(f32::INFINITY, f32::min)
+                        } else if morphs.iter().any(|&weight| weight != 0.0) {
+                            let mut vertices = base_mesh.vertices.clone();
+                            engine_animation::skin_morphed_vertices_into(
+                                base_mesh,
+                                &skin_mats,
+                                morphs,
+                                &mut vertices,
+                            );
+                            vertices
+                                .iter()
+                                .map(|v| v.position[1])
+                                .fold(f32::INFINITY, f32::min)
+                        } else {
+                            engine_animation::min_skinned_vertex_height(base_mesh, &skin_mats)
+                        };
+                        min_skinned_y = min_skinned_y.min(height);
                     }
                 }
             }

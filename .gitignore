@@ -20,6 +20,7 @@ docs/benchmarks/mandato34/*.log
 docs/benchmarks/mandato35/**/*.png
 docs/benchmarks/mandato35/**/*.zip
 docs/benchmarks/mandato35/*.log
+/docs/benchmarks/mandato36b/Baseline/
 /screenshots/
 *.log
 

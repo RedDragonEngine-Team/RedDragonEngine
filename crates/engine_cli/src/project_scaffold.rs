@@ -23,6 +23,140 @@ use std::path::Path;
 use std::time::Instant;
 use uuid::Uuid;
 
+/// Material check stage using the same native project, GLB importer, mesh bank
+/// and scene format used by the regular editor and standalone runtime.
+pub fn stage_static_gltf(source: &Path, out: &Path, interior: bool) -> Result<()> {
+    let extension = source
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    anyhow::ensure!(
+        source.is_file()
+            && ["gltf", "glb"]
+                .iter()
+                .any(|ext| extension.eq_ignore_ascii_case(ext)),
+        "stage-model requires a glTF or GLB file"
+    );
+    let name = out
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("invalid stage folder name")?;
+    std::fs::create_dir(out)
+        .with_context(|| format!("Stage output must be a new directory: {}", out.display()))?;
+    let root = out.canonicalize()?;
+    let mut manifest = ProjectManifest::new(name, "Blank").with_enabled_plugins(Vec::new());
+    manifest.custom_root_dir = Some(root.clone());
+    let models = manifest.content_dir().join("Models");
+    std::fs::create_dir_all(&models)?;
+    let model = models.join(source.file_name().context("missing model filename")?);
+    engine_assets::copy_gltf_with_dependencies(source, &model)?;
+    let textures = manifest.content_dir().join("Textures");
+    let bundle = engine_assets::import_gltf_with_texture_dir(&model, &textures)?;
+    anyhow::ensure!(
+        !bundle.meshes.is_empty()
+            && bundle
+                .meshes
+                .iter()
+                .all(|mesh| mesh.skin_weights.is_empty()),
+        "stage-model only supports geometry that imports without a skin"
+    );
+    let mut world = World::new(&manifest.level_name);
+    let mut meshes = std::collections::BTreeMap::new();
+    let mut bounds = engine_core::mesh::Aabb::empty();
+    for mesh in bundle.meshes {
+        world.spawn(Entity::new(&mesh.name).with_mesh(&mesh.name, &mesh.material_name));
+        let aabb = mesh.aabb();
+        bounds.expand(aabb.min);
+        bounds.expand(aabb.max);
+        meshes.insert(mesh.name.clone(), mesh);
+    }
+    anyhow::ensure!(
+        bounds.min.is_finite() && bounds.max.is_finite(),
+        "model bounds are not finite"
+    );
+    engine_assets::spawn_imported_gltf_lights(
+        &mut world,
+        &bundle.punctual_lights,
+        "stage_model",
+        glam::Mat4::IDENTITY,
+    );
+    let center = bounds.center();
+    let radius = bounds.extents().length().max(0.1);
+    if bundle.punctual_lights.is_empty() {
+        let (kind, position, intensity) = if interior {
+            (
+                engine_core::world::LightKind::Point,
+                center + Vec3::Y * bounds.extents().y * 0.25,
+                8.0,
+            )
+        } else {
+            (
+                engine_core::world::LightKind::Directional,
+                center + Vec3::Y * radius,
+                3.2,
+            )
+        };
+        let mut light = Entity::new("Stage key light").with_light(LightComponent {
+            kind,
+            intensity,
+            radius: radius * 4.0,
+            ..Default::default()
+        });
+        light.transform.position = position;
+        light.transform.rotation = Quat::from_rotation_y(-0.65) * Quat::from_rotation_x(-0.8);
+        world.spawn(light);
+    }
+    let material_dir = manifest.saved_dir().join("materials");
+    let materials: Vec<_> = bundle
+        .materials
+        .iter()
+        .map(|material| material.with_project_relative_textures(&root))
+        .collect();
+    for (index, material) in materials.iter().enumerate() {
+        write_stage_json(
+            &material_dir.join(format!("stage-{index}.mat.json")),
+            material,
+        )?;
+    }
+    write_stage_json(&root.join("game.materials.json"), &materials)?;
+    engine_assets::cooked::write_packaged_meshes(&root, &meshes)?;
+    world.save_to_file(&manifest.scene_path())?;
+    world.save_to_file(&root.join("game.scene.json"))?;
+    let (position, target) = if interior {
+        let size = bounds.extents();
+        (
+            center + size * Vec3::new(-0.28, 0.0, 0.28),
+            center + size * Vec3::new(0.15, -0.08, -0.15),
+        )
+    } else {
+        (center + radius * Vec3::new(1.55, 0.65, 2.2), center)
+    };
+    anyhow::ensure!(
+        position.distance_squared(target) > 1e-8,
+        "stage camera has no viewing direction"
+    );
+    write_stage_json(
+        &root.join("capture-view.json"),
+        &json!({"position": position, "target": target, "fov": 55.0}),
+    )?;
+    manifest.init_on_disk()?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({
+            "project": manifest.manifest_path(), "scene": root.join("game.scene.json"),
+            "source_triangles": meshes.values().map(|mesh| mesh.triangle_count()).sum::<usize>(),
+            "meshes": meshes.len(), "materials": materials.len(), "import_warnings": bundle.warnings,
+        }))?
+    );
+    Ok(())
+}
+
+fn write_stage_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
+    use std::io::Write;
+    let body = serde_json::to_vec_pretty(value)?;
+    engine_core::storage::write_atomic(path, |file| Ok(file.write_all(&body)?))
+}
+
 fn f32_arr3(v: Option<&Value>, def: [f32; 3]) -> [f32; 3] {
     v.and_then(|a| a.as_array())
         .filter(|a| a.len() >= 3)

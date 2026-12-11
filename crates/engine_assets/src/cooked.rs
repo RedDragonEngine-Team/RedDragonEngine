@@ -9,7 +9,7 @@
 use anyhow::{bail, Context, Result};
 use bytemuck::{Pod, Zeroable};
 use engine_core::material::Material;
-use engine_core::mesh::{Aabb, MeshData, SkinWeight, Vertex};
+use engine_core::mesh::{Aabb, MeshData, MorphTargetDelta, SkinWeight, Vertex};
 use glam::Vec3;
 use std::collections::BTreeMap;
 use std::fs;
@@ -91,6 +91,10 @@ pub enum ChunkKind {
     Indices = 3,
     SkinWeights = 4,
     LodTable = 5,
+    SecondarySkinWeights = 6,
+    Tangents = 7,
+    Uv1 = 8,
+    MorphTargets = 9,
 }
 
 #[repr(C)]
@@ -142,7 +146,7 @@ pub fn source_file_fingerprint(path: &Path, extra_salt: &str) -> Result<[u8; 32]
     let bytes =
         fs::read(path).with_context(|| format!("read source asset '{}'", path.display()))?;
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"DDC_SRC_V2");
+    hasher.update(b"DDC_SRC_V3");
     hasher.update(&COOKED_FORMAT_VERSION.to_le_bytes());
     hasher.update(extra_salt.as_bytes());
     hasher.update(&(bytes.len() as u64).to_le_bytes());
@@ -167,15 +171,6 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
     let meta_bytes = serde_json::to_vec(&meta)?;
     let vert_bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
     let idx_bytes: &[u8] = bytemuck::cast_slice(&mesh.indices);
-    let skin_pods: Vec<SkinWeightPod> = mesh
-        .skin_weights
-        .iter()
-        .map(|sw| SkinWeightPod {
-            joints: sw.joints,
-            weights: sw.weights,
-        })
-        .collect();
-    let skin_bytes: &[u8] = bytemuck::cast_slice(&skin_pods);
     let lod_flat: Vec<u32> = mesh
         .lod_meshes
         .iter()
@@ -188,11 +183,47 @@ pub fn cook_mesh_to_bytes(mesh: &MeshData) -> Result<Vec<u8>> {
         (ChunkKind::Vertices, vert_bytes.to_vec(), true),
         (ChunkKind::Indices, idx_bytes.to_vec(), true),
     ];
-    if !skin_bytes.is_empty() {
-        raw_chunks.push((ChunkKind::SkinWeights, skin_bytes.to_vec(), true));
+    for (kind, skin) in [
+        (ChunkKind::SkinWeights, &mesh.skin_weights),
+        (
+            ChunkKind::SecondarySkinWeights,
+            &mesh.secondary_skin_weights,
+        ),
+    ] {
+        if !skin.is_empty() {
+            let pods: Vec<_> = skin
+                .iter()
+                .map(|sw| SkinWeightPod {
+                    joints: sw.joints,
+                    weights: sw.weights,
+                })
+                .collect();
+            raw_chunks.push((kind, bytemuck::cast_slice(&pods).to_vec(), true));
+        }
     }
     if !lod_bytes.is_empty() {
         raw_chunks.push((ChunkKind::LodTable, lod_bytes.to_vec(), true));
+    }
+    if !mesh.tangents.is_empty() {
+        raw_chunks.push((
+            ChunkKind::Tangents,
+            bytemuck::cast_slice(&mesh.tangents).to_vec(),
+            true,
+        ));
+    }
+    if !mesh.uv1.is_empty() {
+        raw_chunks.push((
+            ChunkKind::Uv1,
+            bytemuck::cast_slice(&mesh.uv1).to_vec(),
+            true,
+        ));
+    }
+    if !mesh.morph_targets.is_empty() || !mesh.default_morph_weights.is_empty() {
+        raw_chunks.push((
+            ChunkKind::MorphTargets,
+            serde_json::to_vec(&(&mesh.default_morph_weights, &mesh.morph_targets))?,
+            true,
+        ));
     }
 
     let header_size = std::mem::size_of::<CookedMeshHeader>();
@@ -330,6 +361,11 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     let mut skin_weights: Vec<SkinWeight> = Vec::new();
+    let mut secondary_skin_weights = Vec::new();
+    let mut tangents = Vec::new();
+    let mut uv1 = Vec::new();
+    let mut default_morph_weights = Vec::<f32>::new();
+    let mut morph_targets = Vec::<MorphTargetDelta>::new();
     let mut lod_flat: Vec<u32> = Vec::new();
 
     for e in &entries {
@@ -344,17 +380,29 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
             k if k == ChunkKind::Indices as u32 => {
                 indices = decode_pod_chunk(&raw)?;
             }
-            k if k == ChunkKind::SkinWeights as u32 => {
-                skin_weights = decode_pod_chunk::<SkinWeightPod>(&raw)?
+            k if k == ChunkKind::SkinWeights as u32
+                || k == ChunkKind::SecondarySkinWeights as u32 =>
+            {
+                let weights = decode_pod_chunk::<SkinWeightPod>(&raw)?
                     .into_iter()
                     .map(|p| SkinWeight {
                         joints: p.joints,
                         weights: p.weights,
                     })
                     .collect();
+                if k == ChunkKind::SkinWeights as u32 {
+                    skin_weights = weights;
+                } else {
+                    secondary_skin_weights = weights;
+                }
             }
             k if k == ChunkKind::LodTable as u32 => {
                 lod_flat = decode_pod_chunk(&raw)?;
+            }
+            k if k == ChunkKind::Tangents as u32 => tangents = decode_pod_chunk(&raw)?,
+            k if k == ChunkKind::Uv1 as u32 => uv1 = decode_pod_chunk(&raw)?,
+            k if k == ChunkKind::MorphTargets as u32 => {
+                (default_morph_weights, morph_targets) = serde_json::from_slice(&raw)?;
             }
             _ => {}
         }
@@ -364,6 +412,11 @@ pub fn load_cooked_mesh_from_bytes(bytes: &[u8]) -> Result<MeshData> {
     let mut mesh = MeshData::new(meta.name, vertices, indices);
     mesh.material_name = meta.material_name;
     mesh.skin_weights = skin_weights;
+    mesh.secondary_skin_weights = secondary_skin_weights;
+    mesh.tangents = tangents;
+    mesh.uv1 = uv1;
+    mesh.default_morph_weights = default_morph_weights;
+    mesh.morph_targets = morph_targets;
     let mut lod_cursor = 0usize;
     for (dist, count) in meta.lod_distances.into_iter().zip(meta.lod_index_counts) {
         let c = count as usize;
@@ -388,9 +441,9 @@ impl DerivedDataCache {
         }
     }
 
-    /// Default workspace/runtime DDC path (`Saved/DDC`).
+    /// Shared runtime DDC path (`RDE_DDC_DIR` or `Saved/DDC`).
     pub fn default_local() -> Self {
-        Self::new(PathBuf::from("Saved").join("DDC"))
+        Self::new(engine_core::storage::derived_data_cache_dir())
     }
 
     pub fn bundle_path(&self, key_name: &str, source_hash: &[u8; 32]) -> PathBuf {
@@ -433,7 +486,10 @@ impl DerivedDataCache {
             out.extend_from_slice(&(cm.len() as u32).to_le_bytes());
             out.extend_from_slice(cm);
         }
-        fs::write(&path, out)?;
+        engine_core::storage::write_atomic(&path, |writer| {
+            std::io::Write::write_all(writer, &out)?;
+            Ok(())
+        })?;
         Ok(path)
     }
 
@@ -587,6 +643,30 @@ mod tests {
         mesh.material_name = "stone_pbr".into();
         mesh.lod_meshes
             .push((20.0, mesh.indices[..mesh.indices.len() / 2].to_vec()));
+        let count = mesh.vertices.len();
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [0; 4],
+                weights: [0.75, 0.0, 0.0, 0.0]
+            };
+            count
+        ];
+        mesh.secondary_skin_weights = vec![
+            SkinWeight {
+                joints: [270; 4],
+                weights: [0.25, 0.0, 0.0, 0.0]
+            };
+            count
+        ];
+        mesh.tangents = vec![[1.0, 0.0, 0.0, -1.0]; count];
+        mesh.uv1 = vec![[0.1, 0.2]; count];
+        mesh.default_morph_weights = vec![0.3];
+        mesh.morph_targets.push(MorphTargetDelta {
+            name: "Lift".into(),
+            position_deltas: vec![[0.0, 0.1, 0.0]; count],
+            tangent_deltas: vec![[0.0, 0.2, 0.0]; count],
+            ..Default::default()
+        });
 
         let bytes = cook_mesh_to_bytes(&mesh).expect("cook .emesh");
         let bounds = read_cooked_mesh_bounds(&bytes).expect("selective bounds read");
@@ -598,6 +678,15 @@ mod tests {
         assert_eq!(loaded.vertices.len(), mesh.vertices.len());
         assert_eq!(loaded.indices.len(), mesh.indices.len());
         assert_eq!(loaded.lod_meshes.len(), 1);
+        assert_eq!(loaded.secondary_skin_weights.len(), count);
+        assert_eq!(loaded.secondary_skin_weights[0].joints, [270; 4]);
+        assert_eq!(loaded.tangents, mesh.tangents);
+        assert_eq!(loaded.uv1, mesh.uv1);
+        assert_eq!(loaded.default_morph_weights, [0.3]);
+        assert_eq!(
+            loaded.morph_targets[0].tangent_deltas,
+            mesh.morph_targets[0].tangent_deltas
+        );
     }
 
     #[test]

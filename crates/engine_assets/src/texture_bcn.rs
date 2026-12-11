@@ -389,9 +389,6 @@ pub fn cook_rgba_to_bcn(
 
 /// Serializes a `CookedBcnTexture` into a compact LZ4-compressed `.etex` binary file.
 pub fn save_cooked_bcn_file(path: &Path, tex: &CookedBcnTexture) -> Result<()> {
-    if let Some(p) = path.parent() {
-        fs::create_dir_all(p)?;
-    }
     let mut payload = Vec::new();
     payload.extend_from_slice(&tex.width.to_le_bytes());
     payload.extend_from_slice(&tex.height.to_le_bytes());
@@ -408,8 +405,7 @@ pub fn save_cooked_bcn_file(path: &Path, tex: &CookedBcnTexture) -> Result<()> {
     out.extend_from_slice(&ETEX_VERSION.to_le_bytes());
     out.extend_from_slice(hash.as_bytes());
     out.extend_from_slice(&comp);
-    fs::write(path, out)?;
-    Ok(())
+    engine_core::storage::write_atomic(path, |writer| Ok(std::io::Write::write_all(writer, &out)?))
 }
 
 /// Loads & verifies a `.etex` binary file back into a `CookedBcnTexture`.

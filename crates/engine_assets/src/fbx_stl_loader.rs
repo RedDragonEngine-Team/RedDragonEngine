@@ -40,6 +40,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
             gltf_diagnostics: None,
             mesh_skeleton_bindings: Default::default(),
             animation_skeleton_bindings: Default::default(),
+            morph_animations: Default::default(),
             node_instances: Vec::new(),
             punctual_lights: Vec::new(),
         });
@@ -124,6 +125,7 @@ pub fn import_fbx(path: &Path) -> Result<ImportedAssetBundle> {
         gltf_diagnostics: None,
         mesh_skeleton_bindings: Default::default(),
         animation_skeleton_bindings: Default::default(),
+        morph_animations: Default::default(),
         node_instances: Vec::new(),
         punctual_lights: Vec::new(),
     })
@@ -148,7 +150,8 @@ fn import_binary_fbx_animation_only(path: &Path) -> Result<ImportedAssetBundle> 
         )],
         gltf_diagnostics: None,
         mesh_skeleton_bindings: Default::default(),
-        animation_skeleton_bindings: Default::default(),
+            animation_skeleton_bindings: Default::default(),
+            morph_animations: Default::default(),
         node_instances: Vec::new(),
         punctual_lights: Vec::new(),
     })
@@ -204,6 +207,7 @@ pub fn import_stl(path: &Path) -> Result<ImportedAssetBundle> {
         gltf_diagnostics: None,
         mesh_skeleton_bindings: Default::default(),
         animation_skeleton_bindings: Default::default(),
+        morph_animations: Default::default(),
         node_instances: Vec::new(),
         punctual_lights: Vec::new(),
     })
