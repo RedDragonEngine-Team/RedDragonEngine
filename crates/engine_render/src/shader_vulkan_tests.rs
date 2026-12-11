@@ -1576,5 +1576,14 @@ fn mandato31_dragonfx_bitonic_depth_sort_on_vulkan() -> Result<()> {
         "Mandato 31 DragonFX Bitonic GPU Depth Sort PASS: farthest={:.1}m -> nearest={:.1}m",
         pairs[0].depth, pairs[15].depth
     );
+    pairs.truncate(3);
+    pairs[0].depth = -2.0;
+    pairs[1].depth = -0.5;
+    pairs[2].depth = -3.0;
+    run_storage_compute(&wgsl, &mut pairs)?;
+    assert_eq!(
+        pairs.iter().map(|pair| pair.depth).collect::<Vec<_>>(),
+        [-0.5, -2.0, -3.0]
+    );
     Ok(())
 }
