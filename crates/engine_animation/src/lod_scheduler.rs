@@ -109,6 +109,48 @@ impl CharacterAnimLodCache {
         }
     }
 
+    /// Schedule presentation-only sampling. The caller owns animation time and
+    /// gameplay, so skipped samples never delay simulation or event processing.
+    /// Even the far tier refreshes: off-camera meshes may cast shadows or appear
+    /// in reflections.
+    pub fn begin_visual_frame(
+        &mut self,
+        config: &AnimLodConfig,
+        distance: f32,
+        strides: [u32; 4],
+        high_priority: bool,
+        discontinuity: bool,
+    ) -> bool {
+        let previous = self.tier;
+        let boundaries = [
+            config.lod1_distance_m,
+            config.lod2_distance_m,
+            config.cull_distance_m,
+        ];
+        let mut tier = previous as usize;
+        if high_priority {
+            tier = 0;
+        } else {
+            while tier < boundaries.len() && distance > boundaries[tier] * 1.1 {
+                tier += 1;
+            }
+            while tier > 0 && distance < boundaries[tier - 1] * 0.9 {
+                tier -= 1;
+            }
+        }
+        self.tier = [
+            AnimLodTier::Lod0Full60Hz,
+            AnimLodTier::Lod1Medium30Hz,
+            AnimLodTier::Lod2Reduced15Hz,
+            AnimLodTier::Lod3Culled,
+        ][tier];
+        self.frame_counter = self.frame_counter.wrapping_add(1);
+        self.evaluated_this_frame = discontinuity
+            || self.tier != previous
+            || self.frame_counter % strides[tier].max(1) == 0;
+        self.evaluated_this_frame
+    }
+
     /// Returns `Some(effective_dt)` when this character should evaluate its skeleton on this frame,
     /// or `None` when it should reuse/interpolate its cached pose!
     #[inline]
@@ -258,6 +300,32 @@ mod tests {
     use engine_core::mesh::SkinWeight;
     use glam::{Quat, Vec3};
     use std::collections::HashMap;
+
+    #[test]
+    fn presentation_lod_keeps_hysteresis_and_refreshes_far_secondary_casters() {
+        let skeleton = Skeleton {
+            name: "scheduler".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: Vec::new(),
+        };
+        let mut cache = CharacterAnimLodCache::new(&skeleton, 0);
+        let config = AnimLodConfig::default();
+        let strides = [1, 2, 4, 8];
+        assert!(cache.begin_visual_frame(&config, 14.8, strides, false, false));
+        assert_eq!(cache.tier, AnimLodTier::Lod0Full60Hz);
+        assert!(cache.begin_visual_frame(&config, 16.0, strides, false, false));
+        assert!(!cache.begin_visual_frame(&config, 13.5, strides, false, false));
+        assert_eq!(cache.tier, AnimLodTier::Lod1Medium30Hz);
+        assert!(cache.begin_visual_frame(&config, 80.0, strides, false, false));
+        assert_eq!(cache.tier, AnimLodTier::Lod3Culled);
+        let evaluations = (0..8)
+            .filter(|_| cache.begin_visual_frame(&config, 80.0, strides, false, false))
+            .count();
+        assert_eq!(evaluations, 1);
+        assert!(cache.begin_visual_frame(&config, 80.0, strides, false, true));
+        assert!(cache.begin_visual_frame(&config, 80.0, strides, true, false));
+        assert_eq!(cache.tier, AnimLodTier::Lod0Full60Hz);
+    }
 
     #[test]
     fn four_tier_lod_scheduler_culls_offscreen_and_skips_finger_bones_on_distant_crowds() {

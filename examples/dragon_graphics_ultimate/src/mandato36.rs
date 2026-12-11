@@ -25,6 +25,14 @@ pub(super) struct SkinBenchmark {
     pub frames: usize,
     pub width: u32,
     pub height: u32,
+    #[serde(default)]
+    pub soak_seconds: u64,
+    /// Optional visual update strides for the four Animation LOD tiers.
+    #[serde(default)]
+    pub lod_strides: Option<[u32; 4]>,
+    /// Identical meshes in a cohort use one current/previous deformation.
+    #[serde(default)]
+    pub phase_buckets: Option<usize>,
 }
 
 pub(super) fn skin_benchmark() -> Result<Option<SkinBenchmark>> {
@@ -34,10 +42,19 @@ pub(super) fn skin_benchmark() -> Result<Option<SkinBenchmark>> {
     let raw = raw.to_str().context("RDE_SKIN_BENCH must be UTF-8 JSON")?;
     let config: SkinBenchmark = serde_json::from_str(raw).context("parse RDE_SKIN_BENCH")?;
     anyhow::ensure!(
-        (1..=500).contains(&config.instances)
+        (1..=1000).contains(&config.instances)
             && (60..=3600).contains(&config.frames)
             && (640..=3840).contains(&config.width)
-            && (360..=2160).contains(&config.height),
+            && (360..=2160).contains(&config.height)
+            && config.soak_seconds <= 7200
+            && config
+                .lod_strides
+                .is_none_or(|strides| strides[0] == 1
+                    && strides.iter().all(|stride| (1..=32).contains(stride)))
+            && config
+                .phase_buckets
+                .is_none_or(|buckets| (1..=config.instances).contains(&buckets)
+                    && config.lod_strides.is_none()),
         "Invalid skin benchmark instances, frames or extent"
     );
     Ok(Some(config))
@@ -589,7 +606,9 @@ pub fn run_skin_aa(
     );
     let parts_per_instance = parts.len();
     let instances = benchmark.map_or(1, |config| config.instances);
-    for instance in 1..instances {
+    let phase_buckets = benchmark.and_then(|config| config.phase_buckets);
+    let deformation_groups = phase_buckets.unwrap_or(instances);
+    for instance in 1..deformation_groups {
         for i in 0..parts_per_instance {
             let (mesh, skeleton, clip, _) = parts[i];
             parts.push((
@@ -650,22 +669,27 @@ pub fn run_skin_aa(
     let spacing = (extent.x.max(extent.z) * 1.8).max(1.8);
     let grid_width = columns.saturating_sub(1) as f32 * spacing;
     let grid_depth = rows.saturating_sub(1) as f32 * spacing;
+    let placement_position = |index: usize| {
+        Vec3::new(
+            (index % columns) as f32 * spacing - grid_width * 0.5,
+            0.0,
+            (index / columns) as f32 * spacing - grid_depth * 0.5,
+        )
+    };
 
     let mut world = World::default();
-    for (index, (mesh, _, _, key)) in parts.iter().enumerate() {
+    for index in 0..instances * parts_per_instance {
+        let placement = index / parts_per_instance;
+        let group = placement % deformation_groups;
+        let (mesh, _, _, key) = &parts[group * parts_per_instance + index % parts_per_instance];
         let material_name = if imported_material_names.contains(&mesh.material_name) {
             mesh.material_name.as_str()
         } else {
             "m36_skin_probe_material"
         };
-        let placement = index / parts_per_instance;
         let mut entity = Entity::new(format!("M36_animated_character_part_{index}"))
             .with_mesh(key.clone(), material_name);
-        entity.transform.position = Vec3::new(
-            (placement % columns) as f32 * spacing - grid_width * 0.5,
-            0.0,
-            (placement / columns) as f32 * spacing - grid_depth * 0.5,
-        );
+        entity.transform.position = placement_position(placement);
         world.spawn(entity);
     }
     let mut floor_material = Material::preset("m36_character_floor", PhysicalSurfaceType::Custom);
@@ -740,19 +764,78 @@ pub fn run_skin_aa(
     }
 
     if let Some(config) = benchmark {
+        use engine_animation::lod_scheduler::{AnimLodConfig, CharacterAnimLodCache};
         const WARMUP: usize = 48;
         let host_before = crate::mandato34::host_snapshot();
         let mut samples = Vec::with_capacity(config.frames);
         let mut poses = vec![Vec::new(); bundle.skeletons.len()];
         let mut matrices = vec![Vec::new(); bundle.skeletons.len()];
         let mut final_stats = renderer.compute_skinning_stats();
-        for frame in 0..WARMUP + config.frames {
+        let mut frame = 0;
+        let mut measured_start = None;
+        let mut soak_log = (config.soak_seconds != 0)
+            .then(|| std::fs::File::create(output.join("soak.ndjson")))
+            .transpose()?;
+        let initial_backend = renderer.skinning_mode;
+        let mut last_interval = None;
+        let lod_config = AnimLodConfig::default();
+        let mut lod_caches = config.lod_strides.map(|strides| {
+            let caches = (0..instances)
+                .map(|index| {
+                    CharacterAnimLodCache::new(&bundle.skeletons[parts[0].1], index as u32)
+                })
+                .collect::<Vec<_>>();
+            (strides, caches)
+        });
+        loop {
+            if frame == WARMUP {
+                measured_start = Some(Instant::now());
+            }
+            let elapsed = measured_start.map_or(0.0, |start| start.elapsed().as_secs_f64());
+            if frame >= WARMUP + config.frames && elapsed >= config.soak_seconds as f64 {
+                break;
+            }
+            if soak_log.is_some() && frame >= WARMUP {
+                let interval = elapsed as u64 / 300;
+                if last_interval != Some(interval) {
+                    use engine_render::vulkan_renderer::SkinningMode;
+                    renderer.skinning_mode = if interval % 2 == 0 {
+                        initial_backend
+                    } else {
+                        SkinningMode::Cpu
+                    };
+                    renderer.set_frame_pacing(engine_core::perf_budget::FramePacingConfig {
+                        frames_in_flight: if interval % 2 == 0 { 2 } else { 3 },
+                        ..Default::default()
+                    })?;
+                    last_interval = Some(interval);
+                }
+            }
             let frame_start = Instant::now();
             let mut animation_ms = 0.0;
             let mut skin_queue_ms = 0.0;
+            let mut evaluated_characters = 0;
+            let mut lod_distribution = [0usize; 4];
             for (index, character) in parts.chunks(parts_per_instance).enumerate() {
+                if let Some((strides, caches)) = &mut lod_caches {
+                    let cache = &mut caches[index];
+                    let evaluate = cache.begin_visual_frame(
+                        &lod_config,
+                        camera.position.distance(placement_position(index)),
+                        *strides,
+                        false,
+                        frame == 0,
+                    );
+                    lod_distribution[cache.tier as usize] += 1;
+                    if !evaluate {
+                        continue;
+                    }
+                }
+                evaluated_characters += 1;
                 let started = Instant::now();
-                let progress = (frame as f32 / 24.0 + index as f32 * 0.13).fract();
+                let phase = phase_buckets
+                    .map_or(index as f32 * 0.13, |buckets| index as f32 / buckets as f32);
+                let progress = (frame as f32 / 24.0 + phase).fract();
                 for (skeleton_index, rig) in bundle.skeletons.iter().enumerate() {
                     let pose = &mut poses[skeleton_index];
                     if let Some(clip) = best_clip_per_skeleton[skeleton_index] {
@@ -776,7 +859,7 @@ pub fn run_skin_aa(
             }
             renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             final_stats = renderer.compute_skinning_stats();
-            if frame >= WARMUP {
+            if frame >= WARMUP && (soak_log.is_none() || (frame - WARMUP) % 120 == 0) {
                 samples.push(json!({
                     "frame_wall_ms": frame_start.elapsed().as_secs_f64() * 1000.0,
                     "animation_cpu_ms": animation_ms,
@@ -787,8 +870,24 @@ pub fn run_skin_aa(
                     "draw_calls": renderer.last_frame_signature.draw_calls,
                     "triangles": renderer.last_frame_signature.triangles,
                     "compute_dispatches": final_stats.dispatches,
+                    "evaluated_pose_groups": evaluated_characters,
+                    "lod_distribution": lod_distribution,
                 }));
+                if let Some(log) = &mut soak_log {
+                    use std::io::Write;
+                    let row = json!({
+                        "frame": frame, "elapsed_s": elapsed, "backend": renderer.skinning_mode.label(),
+                        "slots": renderer.active_frames_in_flight(), "metrics": samples.last(),
+                        "compute_bytes": final_stats.buffer_bytes,
+                        "device_local_mib": renderer.device_local_usage_mib(),
+                        "host": crate::mandato34::host_snapshot(),
+                        "validation": renderer.validation_counts(),
+                    });
+                    writeln!(log, "{row}")?;
+                    log.flush()?;
+                }
             }
+            frame += 1;
         }
         if renderer.skinning_mode == engine_render::vulkan_renderer::SkinningMode::Gpu {
             anyhow::ensure!(
@@ -803,7 +902,9 @@ pub fn run_skin_aa(
                 "gpu": renderer.gpu_name,
                 "instances": instances,
                 "parts": parts.len(),
-                "animated_vertices": parts.iter().map(|(mesh, _, _, _)| mesh.vertices.len()).sum::<usize>(),
+                "animated_vertices": parts[..parts_per_instance].iter().map(|(mesh, _, _, _)| mesh.vertices.len()).sum::<usize>() * instances,
+                "deformation_groups": deformation_groups,
+                "phase_buckets": phase_buckets,
                 "skeleton_bones_per_character": bundle.skeletons.iter().map(|rig| rig.bones.len()).sum::<usize>(),
                 "active_gpu_meshes": final_stats.meshes,
                 "compute_buffer_bytes": final_stats.buffer_bytes,
@@ -818,6 +919,9 @@ pub fn run_skin_aa(
                 "host_before": host_before,
                 "host_after": crate::mandato34::host_snapshot(),
                 "warmup": WARMUP,
+                "lod_strides": config.lod_strides,
+                "measured_frames": frame - WARMUP,
+                "measured_elapsed_s": measured_start.map(|start| start.elapsed().as_secs_f64()),
                 "samples": samples,
             }))?,
         )?;
@@ -826,8 +930,10 @@ pub fn run_skin_aa(
 
     let frame_count = 24usize;
     let mut captures = Vec::with_capacity(frame_count);
+    let mut morph_weights = Vec::new();
     for frame in 0..frame_count {
         let progress = frame as f32 / frame_count as f32;
+        let mut sampled_morphs = std::collections::BTreeMap::new();
         for (part_index, (mesh, skeleton_index, clip_index, key)) in parts.iter().enumerate() {
             let skeleton = &bundle.skeletons[*skeleton_index];
             let mut pose: Vec<_> = skeleton
@@ -835,13 +941,36 @@ pub fn run_skin_aa(
                 .iter()
                 .map(|bone| bone.local_bind_pose)
                 .collect();
+            morph_weights.clear();
             if let Some(clip_index) = clip_index {
                 let clip = &bundle.animations[*clip_index];
-                clip.sample_pose_into(clip.duration * progress, skeleton, &mut pose);
+                let time = clip.duration * progress;
+                clip.sample_pose_into(time, skeleton, &mut pose);
                 clip_names.insert(clip.name.clone());
+                let tracks = bundle.morph_animations.get(&clip.name).or_else(|| {
+                    let suffix = format!("@{}", skeleton.name);
+                    bundle
+                        .morph_animations
+                        .get(clip.name.strip_suffix(&suffix)?)
+                });
+                if let Some(track) = tracks.and_then(|tracks| tracks.get(&mesh.name)) {
+                    track.sample_into(time, &mut morph_weights);
+                    sampled_morphs.insert(mesh.name.as_str(), morph_weights.clone());
+                }
             }
             let matrices = skeleton.compute_skin_matrices(&pose);
-            let vertices = apply_cpu_skinning_vertices(mesh, &matrices);
+            let vertices = if morph_weights.is_empty() {
+                apply_cpu_skinning_vertices(mesh, &matrices)
+            } else {
+                let mut vertices = mesh.vertices.clone();
+                engine_animation::skin_morphed_vertices_into(
+                    mesh,
+                    &matrices,
+                    &morph_weights,
+                    &mut vertices,
+                );
+                vertices
+            };
             for (bind, animated) in mesh.vertices.iter().zip(&vertices) {
                 max_displacement_by_part[part_index] = max_displacement_by_part[part_index].max(
                     (Vec3::from_array(bind.position) - Vec3::from_array(animated.position))
@@ -849,7 +978,7 @@ pub fn run_skin_aa(
                 );
             }
             anyhow::ensure!(
-                renderer.queue_skin_pose(key, mesh, &matrices),
+                renderer.queue_skin_pose_with_morphs(key, mesh, &matrices, &morph_weights),
                 "could not queue {key}"
             );
         }
@@ -902,6 +1031,7 @@ pub fn run_skin_aa(
             "frame": frame,
             "clip_time_s": t,
             "rendered_frames": rendered,
+            "morph_weights": sampled_morphs,
             "path": path.to_string_lossy().replace('\\', "/"),
             "max_skinned_draws_during_capture": capture_skinned_draws,
             "max_translucent_items_during_capture": capture_translucent_items,
