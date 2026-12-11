@@ -29,7 +29,7 @@ use engine_core::mesh::{MeshData, SkinWeight, Vertex};
 use engine_core::EngineContext;
 use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -863,10 +863,27 @@ pub fn import_gltf_with_options(
     // (vehicles, furniture, helmets) bake exact scene-graph world transforms (`WS03` / `WS04`).
     let mut node_parent: HashMap<usize, usize> = HashMap::new();
     let mut node_local_mat: HashMap<usize, Mat4> = HashMap::new();
+    let mut node_local_pose: HashMap<usize, BoneTransform> = HashMap::new();
+    let mut node_names: HashMap<usize, String> = HashMap::new();
     for node in doc.nodes() {
         node_local_mat.insert(
             node.index(),
             Mat4::from_cols_array_2d(&node.transform().matrix()),
+        );
+        let (translation, rotation, scale) = node.transform().decomposed();
+        node_local_pose.insert(
+            node.index(),
+            BoneTransform {
+                translation: Vec3::from_array(translation),
+                rotation: Quat::from_xyzw(rotation[0], rotation[1], rotation[2], rotation[3]),
+                scale: Vec3::from_array(scale),
+            },
+        );
+        node_names.insert(
+            node.index(),
+            node.name()
+                .map(String::from)
+                .unwrap_or_else(|| format!("Bone_{}", node.index())),
         );
         for child in node.children() {
             node_parent.insert(child.index(), node.index());
@@ -1290,44 +1307,65 @@ pub fn import_gltf_with_options(
             .unwrap_or_default();
 
         let joint_nodes: Vec<gltf::Node<'_>> = skin.joints().collect();
-        let mut local_map: HashMap<usize, usize> = HashMap::new();
-        for (bi, node) in joint_nodes.iter().enumerate() {
-            local_map.insert(node.index(), bi);
+        // Keep palette joints first so JOINTS_n indices stay unchanged. Add missing ancestors
+        // afterward so partial skins retain animated transforms between weighted joints and root.
+        let mut bone_node_indices: Vec<usize> =
+            joint_nodes.iter().map(|node| node.index()).collect();
+        let mut included_nodes: HashSet<usize> = bone_node_indices.iter().copied().collect();
+        let mut pending_ancestors = bone_node_indices.clone();
+        while let Some(node_index) = pending_ancestors.pop() {
+            if let Some(&parent_index) = node_parent.get(&node_index) {
+                if included_nodes.insert(parent_index) {
+                    bone_node_indices.push(parent_index);
+                    pending_ancestors.push(parent_index);
+                }
+            }
         }
-
-        let bones: Vec<Bone> = joint_nodes
+        let local_map: HashMap<usize, usize> = bone_node_indices
             .iter()
             .enumerate()
-            .map(|(bi, node)| {
-                let (t, r, s) = node.transform().decomposed();
-                let parent_bone = node_parent
-                    .get(&node.index())
-                    .and_then(|p_node| local_map.get(p_node).copied());
-                Bone {
-                    name: node
-                        .name()
-                        .map(String::from)
-                        .unwrap_or_else(|| format!("Bone_{}", bi)),
-                    parent: parent_bone,
-                    local_bind_pose: BoneTransform {
-                        translation: Vec3::from_array(t),
-                        rotation: Quat::from_xyzw(r[0], r[1], r[2], r[3]),
-                        scale: Vec3::from_array(s),
-                    },
-                    inverse_bind_matrix: *ibms.get(bi).unwrap_or(&Mat4::IDENTITY),
-                }
+            .map(|(bone_index, &node_index)| (node_index, bone_index))
+            .collect();
+        let inverse_bind_by_node: HashMap<usize, Mat4> = joint_nodes
+            .iter()
+            .enumerate()
+            .map(|(joint_index, node)| {
+                (
+                    node.index(),
+                    *ibms.get(joint_index).unwrap_or(&Mat4::IDENTITY),
+                )
+            })
+            .collect();
+        let bones: Vec<Bone> = bone_node_indices
+            .iter()
+            .map(|&node_index| Bone {
+                name: node_names
+                    .get(&node_index)
+                    .cloned()
+                    .unwrap_or_else(|| format!("Bone_{node_index}")),
+                parent: node_parent
+                    .get(&node_index)
+                    .and_then(|parent| local_map.get(parent).copied()),
+                local_bind_pose: node_local_pose
+                    .get(&node_index)
+                    .copied()
+                    .unwrap_or_default(),
+                inverse_bind_matrix: inverse_bind_by_node
+                    .get(&node_index)
+                    .copied()
+                    .unwrap_or(Mat4::IDENTITY),
             })
             .collect();
         // Compute the Armature/parent world transform above the root joint (crucial for Mixamo 0.01 scale + 90° X!)
-        let root_transform = joint_nodes
+        let root_transform = bone_node_indices
             .iter()
-            .find(|n| {
+            .find(|&&node_index| {
                 node_parent
-                    .get(&n.index())
+                    .get(&node_index)
                     .and_then(|p| local_map.get(p))
                     .is_none()
             })
-            .and_then(|root_joint| node_parent.get(&root_joint.index()).copied())
+            .and_then(|&root_node| node_parent.get(&root_node).copied())
             .map(&world_mat_of)
             .unwrap_or(Mat4::IDENTITY);
 
@@ -2136,6 +2174,79 @@ mod tests {
             let skeleton = bundle.skeletons.get(skeleton_index).unwrap_or_else(|| {
                 panic!("{} references absent skeleton {skeleton_index}", mesh.name)
             });
+            let bounds = mesh.aabb();
+            let clip_index = bundle
+                .animation_skeleton_bindings
+                .iter()
+                .enumerate()
+                .filter(|(_, &index)| index == skeleton_index)
+                .max_by_key(|(index, _)| bundle.animations[*index].tracks.len())
+                .map(|(index, _)| index);
+            let bind_pose: Vec<_> = skeleton
+                .bones
+                .iter()
+                .map(|bone| bone.local_bind_pose)
+                .collect();
+            let bind_matrices = skeleton.compute_skin_matrices(&bind_pose);
+            let rest_vertices = engine_animation::apply_cpu_skinning_vertices(mesh, &bind_matrices);
+            let mut rest_pose_offset = 0.0f32;
+            let mut mesh_max_displacement = 0.0f32;
+            if let Some(clip_index) = clip_index {
+                let clip = &bundle.animations[clip_index];
+                for sample in 0..=12 {
+                    let mut pose = Vec::new();
+                    clip.sample_pose_into(
+                        clip.duration * sample as f32 / 12.0,
+                        skeleton,
+                        &mut pose,
+                    );
+                    let matrices = skeleton.compute_skin_matrices(&pose);
+                    let animated_vertices =
+                        engine_animation::apply_cpu_skinning_vertices(mesh, &matrices);
+                    for ((bind, rest), animated) in mesh
+                        .vertices
+                        .iter()
+                        .zip(&rest_vertices)
+                        .zip(animated_vertices)
+                    {
+                        mesh_max_displacement = mesh_max_displacement.max(
+                            (Vec3::from_array(bind.position) - Vec3::from_array(animated.position))
+                                .length(),
+                        );
+                        rest_pose_offset = rest_pose_offset.max(
+                            (Vec3::from_array(rest.position) - Vec3::from_array(bind.position))
+                                .length(),
+                        );
+                    }
+                }
+            }
+            println!(
+                "  M36 part={} skeleton={} ({} bones) clip={} vertices={} bind_bounds=({:?}..{:?}) rest_pose_offset={rest_pose_offset:.4}m sampled_displacement={mesh_max_displacement:.4}m",
+                mesh.name,
+                skeleton.name,
+                skeleton.bones.len(),
+                clip_index.map(|index| bundle.animations[index].name.as_str()).unwrap_or("bind-pose"),
+                mesh.vertices.len(),
+                bounds.min,
+                bounds.max,
+            );
+            if mesh.name == "Object_15_p0" {
+                let shoulder = skeleton
+                    .bones
+                    .iter()
+                    .position(|bone| bone.name == "mixamorig:LeftShoulder_26")
+                    .expect("partial skin includes its weighted left shoulder joint");
+                let spine2 = skeleton
+                    .bones
+                    .iter()
+                    .position(|bone| bone.name == "mixamorig:Spine2_51")
+                    .expect("partial skin hierarchy includes the omitted Spine2 ancestor");
+                assert_eq!(skeleton.bones[shoulder].parent, Some(spine2));
+                assert!(
+                    rest_pose_offset < 0.05,
+                    "Object_15 bind-pose offset {rest_pose_offset:.4}m indicates a missing ancestor transform"
+                );
+            }
             for weight in &mesh.skin_weights {
                 for (&joint, &weight) in weight.joints.iter().zip(&weight.weights) {
                     assert!(
