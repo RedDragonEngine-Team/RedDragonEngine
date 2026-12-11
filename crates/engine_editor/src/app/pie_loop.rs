@@ -3755,9 +3755,11 @@ impl EditorApp {
                     .mannequin_clips
                     .get(&self.character_debug.preview_clip_name)
                 {
-                    self.character_debug.preview_time_s = (self.character_debug.preview_time_s
-                        + dt * self.character_debug.preview_speed)
-                        % pclip.duration.max(0.05);
+                    if self.character_debug.preview_speed > 0.0 {
+                        self.character_debug.preview_time_s = (self.character_debug.preview_time_s
+                            + dt * self.character_debug.preview_speed)
+                            % pclip.duration.max(0.05);
+                    }
                     let mut p = Vec::with_capacity(self.mannequin_skel.bones.len());
                     pclip.sample_pose_into(
                         self.character_debug.preview_time_s,

@@ -25,7 +25,7 @@ def write(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def generate(output, capacity, active):
+def generate(output, capacity, active, optimized):
     scene = json.loads((TEMPLATE / "Saved/main.scene.json").read_text(encoding="utf-8"))
     scene["level_name"] = LEVEL
     entities = scene["entities"]
@@ -119,6 +119,7 @@ def generate(output, capacity, active):
     write(saved / "game.config.json", {
         "game_title": LEVEL, "project_template": "SurvivalHorror", "show_fps_overlay": True,
         "crowd_density_steps": [density for density in DENSITIES if density <= capacity],
+        "animation_lod_strides": [1, 2, 4, 8] if optimized else None,
         "engine_settings": {"camera_mode": "ThirdPerson"},
     })
     write(output / "capture-view.json", {
@@ -132,7 +133,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--capacity", type=int, default=50, choices=DENSITIES)
     parser.add_argument("--active", type=int, default=10, choices=DENSITIES)
+    parser.add_argument("--optimized", action="store_true", help="Enable runtime visual Animation LOD")
     args = parser.parse_args()
     if args.active > args.capacity:
         parser.error("--active exceeds --capacity")
-    generate(args.output, args.capacity, args.active)
+    generate(args.output, args.capacity, args.active, args.optimized)

@@ -548,6 +548,71 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         frames.len() + 2,
         new_swapchain.0 as f32 / new_swapchain.1 as f32,
     )?);
+    renderer.settings.render_scale = 1.0;
+    renderer.settings.raster_temporal_debug = RasterTemporalDebug::MotionVectors;
+    renderer.render_frame(&app.ctx, &resized.camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+    let camera_shift = Vec3::new(0.065, 0.025, 0.0);
+    let camera_move = Frame {
+        name: "camera_only_resolve",
+        camera: Camera {
+            position: resized.camera.position + camera_shift,
+            target: resized.camera.target + camera_shift,
+            ..resized.camera.clone()
+        },
+        scale: 1.0,
+        ..resized.clone()
+    };
+    let camera_motion_path = output.join("camera-only-resolve.png");
+    renderer.request_screenshot_png(&app.ctx, &camera_motion_path)?;
+    renderer.render_frame(
+        &app.ctx,
+        &camera_move.camera,
+        None,
+        None,
+        &[],
+        1.0,
+        1.0 / 60.0,
+    )?;
+    renderer.flush_frame_captures()?;
+    ensure!(
+        renderer.raster_resolve_stats().history_used,
+        "Camera-only resolve has no previous frame"
+    );
+    let image = image::open(camera_motion_path)?.to_rgb8();
+    let extent = [image.width(), image.height()];
+    let aspect = extent[0] as f32 / extent[1] as f32;
+    // A physical swapchain rebuild restarts the resolve sequence. The resized
+    // frame was sample 0; the native warm frame and camera move use 1 and 2.
+    let step = 2;
+    let clips = clip_triangle(&camera_move, step, extent, aspect);
+    let old_clips = clip_triangle(&resized, step - 1, extent, aspect);
+    let ndc = clips.map(|clip| clip.truncate().truncate() / clip.w);
+    let area = (ndc[1] - ndc[0]).perp_dot(ndc[2] - ndc[0]);
+    let extent = Vec2::new(extent[0] as f32, extent[1] as f32);
+    let mut interior = 0;
+    let mut max_velocity_error = 0.0f32;
+    let mut max_velocity = 0.0f32;
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let current = 2.0 * Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / extent - Vec2::ONE;
+        let b = (current - ndc[0]).perp_dot(ndc[2] - ndc[0]) / area;
+        let c = (ndc[1] - ndc[0]).perp_dot(current - ndc[0]) / area;
+        let a = 1.0 - b - c;
+        if a.min(b).min(c) < 0.15 {
+            continue;
+        }
+        let old = old_clips[0] * (a / clips[0].w)
+            + old_clips[1] * (b / clips[1].w)
+            + old_clips[2] * (c / clips[2].w);
+        let expected = (old.truncate().truncate() / old.w - current) * 0.5 * extent;
+        let measured =
+            (Vec2::new(f32::from(pixel[0]), f32::from(pixel[1])) / 255.0 - Vec2::splat(0.5)) * 32.0;
+        max_velocity_error = max_velocity_error.max((expected - measured).abs().max_element());
+        max_velocity = max_velocity.max(expected.abs().max_element());
+        interior += 1;
+    }
+    ensure!(interior > 100 && max_velocity > 1.0 && max_velocity_error < 0.45,
+        "Camera reprojection disagrees with CPU geometry: {interior} pixels, velocity {max_velocity:.3}px, max error {max_velocity_error:.3}px");
+    observations.push(json!({"case": camera_move.name, "interior_samples": interior, "max_pixel_error": max_velocity_error}));
     for (mode, name, shift) in [
         (
             RasterTemporalDebug::MotionVectors,
@@ -586,7 +651,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     println!(
         "Verified {}/{} live motion cases in {}",
         observations.len(),
-        frames.len() + 2,
+        frames.len() + 3,
         output.display()
     );
     Ok(())
