@@ -881,8 +881,14 @@ impl VulkanRenderer {
             let images_in_flight = vec![vk::Fence::null(); swapchain_images.len()];
             let active_frames_in_flight = frame_pacing.clamped_frames_in_flight();
 
-            // Persistent VkPipelineCache (Saved/DDC/vk_pipeline_cache.bin) loaded BEFORE creating any pipelines!
-            let cache_bytes = std::fs::read("Saved/DDC/vk_pipeline_cache.bin").unwrap_or_default();
+            // Load the persistent Vulkan pipeline cache before creating pipelines.
+            let pd_props = instance.get_physical_device_properties(physical_device);
+            let cache_path =
+                engine_core::storage::derived_data_cache_dir().join("vk_pipeline_cache.bin");
+            let cache_bytes = std::fs::read(cache_path)
+                .ok()
+                .filter(|bytes| pipeline_cache_header_matches(bytes, &pd_props))
+                .unwrap_or_default();
             let pipeline_cache = device.create_pipeline_cache(
                 &vk::PipelineCacheCreateInfo::default().initial_data(&cache_bytes),
                 None,
@@ -955,7 +961,6 @@ impl VulkanRenderer {
                 1,
                 &[255, 255, 255, 255],
             )?;
-            let pd_props = instance.get_physical_device_properties(physical_device);
             let min_ubo_align = pd_props.limits.min_uniform_buffer_offset_alignment.max(16);
             let scene_ubo_stride =
                 align_up_u64(std::mem::size_of::<SceneUniforms>() as u64, min_ubo_align) as u32;
@@ -3210,6 +3215,17 @@ pub struct OffscreenRasterBenchmarkMetrics {
     pub vram_allocated_mb: f64,
 }
 
+fn pipeline_cache_header_matches(bytes: &[u8], properties: &vk::PhysicalDeviceProperties) -> bool {
+    // VkPipelineCacheHeaderVersionOne: all integers are 32-bit and little-endian.
+    const HEADER_SIZE: usize = 16 + vk::UUID_SIZE;
+    bytes.len() >= HEADER_SIZE
+        && bytes[0..4] == (HEADER_SIZE as u32).to_le_bytes()
+        && bytes[4..8] == vk::PipelineCacheHeaderVersion::ONE.as_raw().to_le_bytes()
+        && bytes[8..12] == properties.vendor_id.to_le_bytes()
+        && bytes[12..16] == properties.device_id.to_le_bytes()
+        && bytes[16..HEADER_SIZE] == properties.pipeline_cache_uuid
+}
+
 #[cfg(test)]
 mod m34_vram_tier_tests {
     use super::*;
@@ -3240,6 +3256,34 @@ mod m34_vram_tier_tests {
                 p.texture_pool_mib + p.geometry_pool_mib + p.rtx_accel_pool_mib
                     <= p.engine_ceiling_mib
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod pipeline_cache_tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_cache_header_filters_truncation_and_foreign_devices() {
+        let props = vk::PhysicalDeviceProperties {
+            vendor_id: 0x10de,
+            device_id: 0x2d04,
+            pipeline_cache_uuid: [0xa7; vk::UUID_SIZE],
+            ..Default::default()
+        };
+        let mut cache = vec![0; 32];
+        cache[..4].copy_from_slice(&32u32.to_le_bytes());
+        cache[4..8].copy_from_slice(&1u32.to_le_bytes());
+        cache[8..12].copy_from_slice(&props.vendor_id.to_le_bytes());
+        cache[12..16].copy_from_slice(&props.device_id.to_le_bytes());
+        cache[16..].copy_from_slice(&props.pipeline_cache_uuid);
+        assert!(pipeline_cache_header_matches(&cache, &props));
+        assert!(!pipeline_cache_header_matches(&cache[..31], &props));
+        for offset in [0, 4, 8, 12, 16] {
+            cache[offset] ^= 1;
+            assert!(!pipeline_cache_header_matches(&cache, &props));
+            cache[offset] ^= 1;
         }
     }
 }

@@ -873,7 +873,7 @@ fn read_ddc(path: &Path) -> Result<(HdriImage, u32, u32)> {
 
 /// Default DDC directory for HDRI derived data.
 pub fn default_ddc_dir() -> PathBuf {
-    PathBuf::from("Saved/DDC/hdri")
+    engine_core::storage::derived_data_cache_dir().join("hdri")
 }
 
 /// Loads an HDRI downsampled (energy-preserving) to at most `max_w × max_w/2`, using / filling the

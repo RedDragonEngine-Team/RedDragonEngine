@@ -1,13 +1,11 @@
 use std::collections::HashMap;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
+use engine_core::storage::write_atomic;
 use gltf::image::{Data, Format};
 use image::ImageEncoder;
-
-static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Decoded source images, keyed by glTF image index so shared textures are
 /// written once per import. Content-addressed paths also survive reimports.
@@ -151,32 +149,6 @@ fn write_image(directory: &Path, image: &image::RgbaImage) -> Result<PathBuf> {
     Ok(path)
 }
 
-pub(crate) fn write_atomic(
-    path: &Path,
-    write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<()>,
-) -> Result<()> {
-    let directory = path
-        .parent()
-        .context("Asset path has no parent directory")?;
-    std::fs::create_dir_all(directory)?;
-    let id = TEMP_ID.fetch_add(1, Ordering::Relaxed);
-    let temp = directory.join(format!(".gltf-{}-{id}.tmp", std::process::id()));
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)?;
-    let result = (|| -> Result<()> {
-        let mut writer = BufWriter::new(file);
-        write(&mut writer)?;
-        writer.flush()?;
-        drop(writer);
-        std::fs::rename(&temp, path)?;
-        Ok(())
-    })();
-    let _ = std::fs::remove_file(temp);
-    result
-}
-
 /// Make a project-local copy without retaining authored external URI paths.
 pub fn copy_gltf_with_dependencies(source: &Path, target: &Path) -> Result<()> {
     let bytes = std::fs::read(source)?;
@@ -256,6 +228,9 @@ mod tests {
         MaterialBlendMode, MaterialSampler, TextureFilter, TextureMipFilter, TextureWrap,
     };
     use serde_json::json;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
     #[test]
     fn copied_gltf_and_glb_bind_local_pbr_images_and_masked_alpha() -> Result<()> {

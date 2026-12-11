@@ -347,8 +347,11 @@ impl Drop for VulkanRenderer {
             }
             if let Ok(cache_data) = self.device.get_pipeline_cache_data(self.pipeline_cache) {
                 if !cache_data.is_empty() {
-                    let _ = std::fs::create_dir_all("Saved/DDC");
-                    let _ = std::fs::write("Saved/DDC/vk_pipeline_cache.bin", &cache_data);
+                    let path = engine_core::storage::derived_data_cache_dir()
+                        .join("vk_pipeline_cache.bin");
+                    let _ = engine_core::storage::write_atomic(&path, |writer| {
+                        Ok(std::io::Write::write_all(writer, &cache_data)?)
+                    });
                 }
             }
             self.device

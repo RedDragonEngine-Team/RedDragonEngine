@@ -388,9 +388,9 @@ impl DerivedDataCache {
         }
     }
 
-    /// Default workspace/runtime DDC path (`Saved/DDC`).
+    /// Shared runtime DDC path (`RDE_DDC_DIR` or `Saved/DDC`).
     pub fn default_local() -> Self {
-        Self::new(PathBuf::from("Saved").join("DDC"))
+        Self::new(engine_core::storage::derived_data_cache_dir())
     }
 
     pub fn bundle_path(&self, key_name: &str, source_hash: &[u8; 32]) -> PathBuf {
@@ -433,7 +433,10 @@ impl DerivedDataCache {
             out.extend_from_slice(&(cm.len() as u32).to_le_bytes());
             out.extend_from_slice(cm);
         }
-        fs::write(&path, out)?;
+        engine_core::storage::write_atomic(&path, |writer| {
+            std::io::Write::write_all(writer, &out)?;
+            Ok(())
+        })?;
         Ok(path)
     }
 
