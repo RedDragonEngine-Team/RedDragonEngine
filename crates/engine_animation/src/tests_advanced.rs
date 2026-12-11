@@ -17,7 +17,7 @@ mod tests {
         apply_dual_quaternion_skinning_vertices, apply_morph_targets, normalize_skin_weights,
         validate_skeleton, MorphTarget,
     };
-    use crate::{Bone, BoneTransform, Skeleton};
+    use crate::{AnimationClip, Bone, BoneTransform, Keyframe, Skeleton};
     use engine_core::mesh::{MeshData, SkinWeight};
     use glam::{Mat4, Quat, Vec2, Vec3};
     use std::collections::HashSet;
@@ -175,6 +175,71 @@ mod tests {
                 .len(),
             4
         );
+    }
+
+    #[test]
+    fn retargeting_does_not_bake_leg_ik_when_clip_has_no_planted_phase() {
+        let make_leg_rig = |name: &str, thigh_name: &str, shin_name: &str| Skeleton {
+            name: name.into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: thigh_name.into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: shin_name.into(),
+                    parent: Some(1),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftFoot".into(),
+                    parent: Some(2),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+        let source = make_leg_rig("Source", "LeftLeg", "LeftShin");
+        let target = make_leg_rig("Target", "LeftUpLeg", "LeftLeg");
+        let profile = RetargetProfile::build_auto(&source, &target);
+        let mut raised_foot = BoneTransform::default();
+        raised_foot.translation.y = 0.2;
+        let clip = AnimationClip {
+            name: "FootSwing".into(),
+            duration: 1.0,
+            looping: false,
+            tracks: [(
+                3,
+                vec![
+                    Keyframe {
+                        time: 0.0,
+                        transform: raised_foot,
+                    },
+                    Keyframe {
+                        time: 1.0,
+                        transform: raised_foot,
+                    },
+                ],
+            )]
+            .into_iter()
+            .collect(),
+            notifies: Vec::new(),
+        };
+
+        let retargeted = retarget_clip(&clip, &source, &target, &profile);
+        assert!(retargeted.tracks.contains_key(&3));
+        assert!(!retargeted.tracks.contains_key(&1));
+        assert!(!retargeted.tracks.contains_key(&2));
     }
 
     #[test]
