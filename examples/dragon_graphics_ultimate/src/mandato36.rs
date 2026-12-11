@@ -2,8 +2,10 @@
 
 use crate::ShowcaseApp;
 use anyhow::{bail, Context, Result};
+use engine_animation::apply_cpu_skinning_vertices;
+use engine_assets::{import_gltf_with_options, GltfImportOptions};
 use engine_core::material::{Material, MaterialBlendMode, PhysicalSurfaceType};
-use engine_core::world::{Entity, World};
+use engine_core::world::{Entity, LightComponent, LightKind, World};
 use engine_core::EngineContext;
 use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
 use engine_render::view_mode::RasterAa;
@@ -144,7 +146,10 @@ fn unique_output_dir(tag: &str) -> Result<PathBuf> {
         })
         .collect();
     anyhow::ensure!(!clean.is_empty(), "Run tag must contain a safe character");
-    let output = PathBuf::from(OUT_ROOT).join(clean);
+    let output_root = std::env::var_os("RED_DRAGON_M36_OUTPUT_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(OUT_ROOT));
+    let output = output_root.join(clean);
     anyhow::ensure!(
         !output.exists(),
         "Refusing to overwrite existing AA evidence directory {}",
@@ -435,5 +440,167 @@ pub fn run_aa(app: &mut ShowcaseApp, tag: Option<&str>) -> Result<()> {
     let report_path = output.join("anti_aliasing_capture_report.json");
     std::fs::write(&report_path, serde_json::to_vec_pretty(&report)?)?;
     println!("Mandato 36 live AA evidence: {}", report_path.display());
+    Ok(())
+}
+
+/// Runs a real imported skinned mesh through CPU pose evaluation and the live Vulkan TAA path.
+pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()> {
+    anyhow::ensure!(
+        asset.is_file(),
+        "glTF/GLB asset does not exist: {}",
+        asset.display()
+    );
+    let output = unique_output_dir(tag)?;
+    let texture_cache = std::env::var_os("RED_DRAGON_M36_TEXTURE_CACHE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("RedDragonEngine-M36-gltf-images"));
+    let bundle = import_gltf_with_options(asset, &texture_cache, GltfImportOptions::default())
+        .with_context(|| format!("Importing real character asset {}", asset.display()))?;
+    let clip = bundle
+        .animations
+        .first()
+        .filter(|clip| !clip.tracks.is_empty())
+        .context("Asset has no supported animation clip")?;
+    let skeleton_index = 0;
+    let (mesh, _) = bundle
+        .meshes
+        .iter()
+        .filter_map(|mesh| {
+            let bound_skeleton = bundle.mesh_skeleton_bindings.get(&mesh.name).copied()?;
+            (bound_skeleton == skeleton_index && !mesh.skin_weights.is_empty())
+                .then_some((mesh, bound_skeleton))
+        })
+        .max_by_key(|(mesh, _)| mesh.vertices.len())
+        .context("No retained skinned mesh is bound to the first animation skeleton")?;
+    let skeleton = bundle
+        .skeletons
+        .get(skeleton_index)
+        .context("Animation references a missing skeleton")?;
+    let mesh_key = format!("m36_skin_probe_{}", std::process::id());
+    let mut render_mesh = mesh.clone();
+    render_mesh.name = mesh_key.clone();
+    app.ctx
+        .asset_registry
+        .write()
+        .register_mesh(mesh_key.clone(), render_mesh, false);
+
+    let mut material = Material::preset("m36_skin_probe_material", PhysicalSurfaceType::Custom);
+    material.base_color = [0.72, 0.38, 0.24, 1.0];
+    material.metallic = 0.0;
+    material.roughness = 0.62;
+    app.ctx.materials.write().insert(material);
+
+    let mut world = World::default();
+    world.spawn(
+        Entity::new("M36_animated_character_mesh")
+            .with_mesh(mesh_key.clone(), "m36_skin_probe_material"),
+    );
+    let mut sun = LightComponent::default();
+    sun.kind = LightKind::Directional;
+    sun.color = [1.0, 0.93, 0.82];
+    sun.intensity = 4.0;
+    let mut light_entity = Entity::new("M36_character_key_light").with_light(sun);
+    light_entity.transform.rotation = Quat::from_rotation_x(-0.75) * Quat::from_rotation_y(0.55);
+    world.spawn(light_entity);
+    *app.ctx.world.write() = world;
+
+    let bounds = mesh.aabb();
+    let center = (bounds.min + bounds.max) * 0.5;
+    let extent = bounds.max - bounds.min;
+    let radius = extent.length().max(0.25) * 0.65;
+    let mut camera = engine_core::camera::Camera::default();
+    camera.name = "M36_Real_Skinned_Character".into();
+    camera.target = center;
+    camera.position = center + Vec3::new(radius * 1.7, radius * 0.62, radius * 2.8);
+    camera.fov_degrees = 42.0;
+    camera.near = 0.02;
+    camera.far = radius * 30.0;
+
+    let renderer = app
+        .renderer
+        .as_mut()
+        .context("Vulkan renderer is not initialized")?;
+    renderer.settings.view_mode = engine_render::view_mode::ViewportMode::Lit;
+    renderer.settings.tone_mapper = engine_render::color_grading::ToneMapperKind::AgX;
+    renderer.settings.exposure = 1.0;
+    renderer.settings.show_editor_floor_grid = false;
+    set_mode(renderer, RasterAa::Taa);
+    let mut pose = Vec::new();
+    clip.sample_pose_into(0.0, skeleton, &mut pose);
+    let bind_pose = skeleton.compute_skin_matrices(&pose);
+    let vertices = apply_cpu_skinning_vertices(mesh, &bind_pose);
+    renderer.update_mesh_vertices_in_place(&mesh_key, &vertices);
+    renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+
+    let frame_count = 24usize;
+    let mut captures = Vec::with_capacity(frame_count);
+    let mut max_skinned_draws = 0u32;
+    let mut max_vertex_displacement_m = 0.0f32;
+    for frame in 0..frame_count {
+        let t = clip.duration * frame as f32 / frame_count as f32;
+        clip.sample_pose_into(t, skeleton, &mut pose);
+        let matrices = skeleton.compute_skin_matrices(&pose);
+        let vertices = apply_cpu_skinning_vertices(mesh, &matrices);
+        for (bind, animated) in mesh.vertices.iter().zip(&vertices) {
+            max_vertex_displacement_m = max_vertex_displacement_m.max(
+                (Vec3::from_array(bind.position) - Vec3::from_array(animated.position)).length(),
+            );
+        }
+        renderer.update_mesh_vertices_in_place(&mesh_key, &vertices);
+        let path = output.join(format!("taa_skin_motion_{frame:02}.png"));
+        renderer.request_screenshot_png(&app.ctx, &path)?;
+        let mut rendered = 0;
+        let mut capture_skinned_draws = 0u32;
+        for _ in 0..60 {
+            renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+            rendered += 1;
+            capture_skinned_draws =
+                capture_skinned_draws.max(renderer.raster_resolve_stats().skinned_draws);
+            if path.is_file() {
+                break;
+            }
+        }
+        anyhow::ensure!(
+            path.is_file(),
+            "Vulkan capture did not complete: {}",
+            path.display()
+        );
+        max_skinned_draws = max_skinned_draws.max(capture_skinned_draws);
+        captures.push(json!({
+            "frame": frame,
+            "clip_time_s": t,
+            "rendered_frames": rendered,
+            "path": path.to_string_lossy().replace('\\', "/"),
+            "max_skinned_draws_during_capture": capture_skinned_draws,
+        }));
+    }
+    anyhow::ensure!(
+        max_skinned_draws > 0,
+        "Raster resolve reported no skinned draws"
+    );
+    anyhow::ensure!(
+        max_vertex_displacement_m > 0.001,
+        "Selected animation produced no measurable vertex deformation"
+    );
+    let report = json!({
+        "mandato": "36",
+        "renderer": "live Vulkan raster TAA",
+        "asset": asset.to_string_lossy(),
+        "mesh": mesh.name,
+        "mesh_vertices": mesh.vertices.len(),
+        "skeleton": skeleton.name,
+        "skeleton_bones": skeleton.bones.len(),
+        "animation": clip.name,
+        "animation_duration_s": clip.duration,
+        "max_vertex_displacement_m": max_vertex_displacement_m,
+        "max_skinned_draws": max_skinned_draws,
+        "captures": captures,
+        "interpretation_limit": "Validates one imported mesh bound to the first animation skeleton, CPU sampled deformation upload, previous-pose raster velocity participation, and live captures; it is not a complete assembled-character quality or GPU skinning benchmark.",
+    });
+    std::fs::write(
+        output.join("skin_aa_report.json"),
+        serde_json::to_vec_pretty(&report)?,
+    )?;
+    println!("Mandato 36 real skinned TAA evidence: {}", output.display());
     Ok(())
 }

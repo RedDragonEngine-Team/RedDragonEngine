@@ -1,0 +1,184 @@
+{
+  "animation": "Animation",
+  "animation_duration_s": 7.733333110809326,
+  "asset": "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb",
+  "captures": [
+    {
+      "clip_time_s": 0.0,
+      "frame": 0,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_00.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 0.32222220301628113,
+      "frame": 1,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_01.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 0.6444444060325623,
+      "frame": 2,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_02.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 0.9666666388511658,
+      "frame": 3,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_03.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 1.2888888120651245,
+      "frame": 4,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_04.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 1.611111044883728,
+      "frame": 5,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_05.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 1.9333332777023315,
+      "frame": 6,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_06.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 2.2555553913116455,
+      "frame": 7,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_07.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 2.577777624130249,
+      "frame": 8,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_08.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 2.8999998569488525,
+      "frame": 9,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_09.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 3.222222089767456,
+      "frame": 10,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_10.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 3.5444443225860596,
+      "frame": 11,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_11.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 3.866666555404663,
+      "frame": 12,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_12.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 4.188889026641846,
+      "frame": 13,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_13.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 4.511110782623291,
+      "frame": 14,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_14.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 4.833333492279053,
+      "frame": 15,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_15.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 5.155555248260498,
+      "frame": 16,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_16.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 5.477777481079102,
+      "frame": 17,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_17.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 5.799999713897705,
+      "frame": 18,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_18.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 6.122222423553467,
+      "frame": 19,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_19.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 6.444444179534912,
+      "frame": 20,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_20.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 6.766666412353516,
+      "frame": 21,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_21.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 7.088888645172119,
+      "frame": 22,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_22.png",
+      "rendered_frames": 3
+    },
+    {
+      "clip_time_s": 7.411111354827881,
+      "frame": 23,
+      "max_skinned_draws_during_capture": 1,
+      "path": "E:/RedDragonEngine-M36-evidence/skin-fsb0b-20261211/taa_skin_motion_23.png",
+      "rendered_frames": 3
+    }
+  ],
+  "interpretation_limit": "Validates one imported mesh bound to the first animation skeleton, CPU sampled deformation upload, previous-pose raster velocity participation, and live captures; it is not a complete assembled-character quality or GPU skinning benchmark.",
+  "mandato": "36",
+  "max_skinned_draws": 1,
+  "max_vertex_displacement_m": 0.20841433107852936,
+  "mesh": "Object_0_p0",
+  "mesh_vertices": 2685,
+  "renderer": "live Vulkan raster TAA",
+  "skeleton": "Skeleton_0",
+  "skeleton_bones": 3
+}
