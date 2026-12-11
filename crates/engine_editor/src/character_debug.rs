@@ -769,6 +769,7 @@ impl CharacterDebugState {
         skel: &Skeleton,
         clips: &HashMap<String, AnimationClip>,
         sm: &mut AnimStateMachine,
+        rig_parts: &[(String, engine_core::mesh::MeshData, String)],
         renderer: Option<&mut engine_render::vulkan_renderer::VulkanRenderer>,
     ) {
         if !self.show_window {
@@ -799,6 +800,42 @@ impl CharacterDebugState {
                         ui.label(format!("Last completed compute dispatch group: {ms:.3} ms GPU"));
                     }
                     ui.weak("Backend applies on the next pose update. Unsupported palettes, morph meshes and RTX use CPU fallback.");
+                }
+                if !rig_parts.is_empty() {
+                    ui.collapsing("Authored joint weights", |ui| {
+                        let part_id = ui.id().with("weighted_part");
+                        let vertex_id = ui.id().with("weighted_vertex");
+                        let (mut part, mut vertex) = ui.data(|data| {
+                            (data.get_temp::<usize>(part_id).unwrap_or(0).min(rig_parts.len() - 1),
+                             data.get_temp::<usize>(vertex_id).unwrap_or(0))
+                        });
+                        egui::ComboBox::from_id_salt(part_id)
+                            .selected_text(&rig_parts[part].0)
+                            .show_ui(ui, |ui| {
+                                for (index, (name, _, _)) in rig_parts.iter().enumerate() {
+                                    ui.selectable_value(&mut part, index, name);
+                                }
+                            });
+                        let weights = &rig_parts[part].1.skin_weights;
+                        if !weights.is_empty() {
+                            vertex = vertex.min(weights.len() - 1);
+                            ui.add(egui::DragValue::new(&mut vertex).range(0..=weights.len()-1).prefix("Vertex "));
+                            let sample = &weights[vertex];
+                            for (&joint, &weight) in sample.joints.iter().zip(&sample.weights) {
+                                if weight > 0.0 {
+                                    let name = skel.bones.get(joint as usize).map_or("unknown", |bone| bone.name.as_str());
+                                    ui.label(format!("{joint}: {name} · {weight:.4}"));
+                                }
+                            }
+                            ui.label(format!("Weight sum: {:.4}", sample.weights.iter().sum::<f32>()));
+                        } else {
+                            ui.weak("This mesh has no retained vertex weights.");
+                        }
+                        ui.data_mut(|data| {
+                            data.insert_temp(part_id, part);
+                            data.insert_temp(vertex_id, vertex);
+                        });
+                    });
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.overlay_enabled, "3D Viewport Debug Gizmos");

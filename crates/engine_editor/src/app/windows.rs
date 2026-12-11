@@ -56,6 +56,7 @@ impl EditorApp {
             &self.mannequin_skel,
             &self.mannequin_clips,
             &mut self.mannequin_sm,
+            &self.player_rig_parts,
             self.renderer.as_mut(),
         );
         self.unified_graph.draw_window(ui_ctx);

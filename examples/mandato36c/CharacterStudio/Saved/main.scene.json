@@ -1,0 +1,113 @@
+{
+  "level_name": "36-C Character Studio",
+  "entities": {
+    "36c00000-0000-4000-8000-000000000001": {
+      "id": "36c00000-0000-4000-8000-000000000001",
+      "name": "Remy_Player",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": null,
+      "material": null,
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000002": {
+      "id": "36c00000-0000-4000-8000-000000000002",
+      "name": "Part_Body_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Body_p0",
+      "material": "Bodymat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000003": {
+      "id": "36c00000-0000-4000-8000-000000000003",
+      "name": "Part_Bottoms_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Bottoms_p0",
+      "material": "Bottommat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000004": {
+      "id": "36c00000-0000-4000-8000-000000000004",
+      "name": "Part_Eyelashes_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Eyelashes_p0",
+      "material": "Eyelashmat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000005": {
+      "id": "36c00000-0000-4000-8000-000000000005",
+      "name": "Part_Eyes_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Eyes_p0",
+      "material": "Bodymat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000006": {
+      "id": "36c00000-0000-4000-8000-000000000006",
+      "name": "Part_Hair_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Hair_p0",
+      "material": "Hairmat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000007": {
+      "id": "36c00000-0000-4000-8000-000000000007",
+      "name": "Part_Shoes_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Shoes_p0",
+      "material": "Shoesmat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000008": {
+      "id": "36c00000-0000-4000-8000-000000000008",
+      "name": "Part_Tops_p0",
+      "active": true,
+      "persistent": true,
+      "parent": "36c00000-0000-4000-8000-000000000001",
+      "tags": [],
+      "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1] },
+      "mesh": "Remy_Tops_p0",
+      "material": "Topmat",
+      "components": {}
+    },
+    "36c00000-0000-4000-8000-000000000009": {
+      "id": "36c00000-0000-4000-8000-000000000009",
+      "name": "Floor_Terrain",
+      "active": true,
+      "persistent": true,
+      "parent": null,
+      "tags": [],
+      "transform": { "position": [0, -0.12, 0], "rotation": [0, 0, 0, 1], "scale": [6, 0.24, 6] },
+      "mesh": "cube",
+      "material": "concrete",
+      "components": {}
+    }
+  }
+}
