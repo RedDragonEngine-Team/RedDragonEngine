@@ -14,7 +14,7 @@ Remy/Fast Run, Raster TAA nativo 1080p, 48 frame di warm-up e 180 misurati, 3 ri
 
 La coppia storica 76,11 vs 73,20 FPS si riduce a **0,38 FPS** fra le mediane delle repliche. A 250 le mediane CPU passano da `0,657 → 0,687 ms` per l'animazione, `0,715 → 0,738 ms` per la coda posa e `2,245 → 2,253 ms` per la registrazione compute. Nel terzo run a 250, 36-E peggiora soprattutto nella coda posa CPU (1,190 ms) e nella registrazione compute CPU (2,878 ms); la deformazione GPU rimane a circa 5,23 ms. La differenza mediana `GPU frame − skin GPU` è circa `4,063 → 4,073 ms` e copre anche le altre operazioni GPU: non è in sé un timestamp del Raster. Le variazioni e il ridotto numero di campioni non consentono di attribuire causalmente il divario storico al morph.
 
-RTX Balanced 1080p su 24 frame Remy, primi 3 esclusi, tre ripetizioni per modalità: refit `0,1651 / 0,1677 / 0,1654 ms`, rebuild `0,9264 / 0,9813 / 0,9694 ms` per deformazione e AS insieme. Le mediane replicano la conclusione di 36-E, pur con variabilità fra i run.
+RTX Balanced 1080p su 24 acquisizioni Remy, prime 3 escluse, tre ripetizioni per modalità: refit `0,1651 / 0,1677 / 0,1654 ms`, rebuild `0,9264 / 0,9813 / 0,9694 ms` per deformazione e AS insieme. Le mediane replicano la conclusione di 36-E, pur con variabilità fra i run.
 
 ## WS01–WS02 — Normali, tangenti e morph
 
@@ -30,7 +30,9 @@ Le pose CPU passano a Raster, preservando la deformazione anche quando RTX era r
 
 Verifica live di specchio, ombra e GI: la mesh animata è intorno a `x=6 m`, oltre il frustum al suo centro (`x≈4,3 m` a quella profondità). Camera e trasformazioni world restano ferme fra le pose. Nei cinque pixel, per il riflesso, la media delle differenze massime per canale è `0,40459` fra A/B e `0` fra A/A ripetuti; per l'ombra è `4,97188` e `0,40156`. Nella prova GI isolata (riflessi, luce diretta e contact shadows esclusi), la dominante rossa media su 60 campioni per posa passa `1,665 → −0,136 → 2,006`. Evidenze PNG A/B/A e dati lineari in `captures/rtx-final/`. Sono fixture isolate dal resto della scena, passate attraverso il renderer live.
 
-Telemetria F8: timestamp GPU di skin/morph (un dispatch), gather, BLAS dinamiche, TLAS e ray query. Run 36-F con validation, Remy Balanced 1080p, medie su ultimi 21 frame: `0,0030`, `0,0213`, `0,1835`, `0,0143`, `0,9077 ms`. I valori includono le dipendenze fra i gruppi; non sono un benchmark assoluto. BLAS build/refit distinguibili via contatori e run controllati; manca il timing separato per un frame misto. Il TLAS conserva gli intervalli scratch disgiunti. Non è integrata una politica adattiva di rebuild basata sulla qualità di traversal.
+Telemetria F8: timestamp GPU di skin/morph (un dispatch per mesh), gather, BLAS dinamiche, TLAS e ray query. Run 36-F con validation, Remy Balanced 1080p, medie sulle ultime 21 acquisizioni: `0,0030`, `0,0213`, `0,1835`, `0,0143`, `0,9077 ms`. I valori includono le dipendenze fra i gruppi; non sono un benchmark assoluto. BLAS build/refit distinguibili via contatori e run controllati; manca il timing separato per un frame misto. Il TLAS conserva gli intervalli scratch disgiunti. Non è integrata una politica adattiva di rebuild basata sulla qualità di traversal.
+
+Tre repliche finali per modalità, validation disattivata, stesso Remy 1080p Balanced, 63 frame sulle ultime 21 acquisizioni per run: mediana delle medie GPU **0,2265 / 1,3662 ms** per l'intero gruppo deformazione/AS e **0,1869 / 1,3261 ms** per le sole BLAS dinamiche (refit/rebuild). Ray query quasi invariata (`0,918 / 0,919 ms`); GPU totale **1,462 / 2,601 ms**. Il kernel e le barriere fra gruppi sono cambiati rispetto al binario 36-E: il confronto appaiato più diretto è refit/rebuild entro lo stesso binario.
 
 ## WS04 — Rendering temporale
 
@@ -52,9 +54,36 @@ Il debugger personaggi mostra motivi del fallback RTX, timestamp, dispatch e riu
 
 `tools/mandato36f/crowd_sandbox.py` genera un progetto ordinario a partire da Character Studio e dai Remy/Zombie già distribuiti nel repository: scena persistente, archetipi nemici, collisione pavimento, coperture, materiali PBR e illuminazione, configurazione runtime Survival Horror. Non copia asset privati. Il runtime usa la simulazione e l'arma preesistenti, con F6 per i numeri di NPC configurati. Standalone verificato con 10 e 50 NPC attivi; a 50, 107 mesh compute in Raster, 107 refit RTX e zero errori Vulkan. Il frame Raster campionato valuta 40/50 NPC, tier `[30,20,0,0]`. Restano la verifica interattiva dei controlli, editor/PIE, gli ambienti locali e gli effetti DragonVault dedicati.
 
+Il progetto ottimizzato è stato aperto ed esportato dall'editor. Il pacchetto conserva densità `[10, 50]` e stride `[1, 2, 4, 8]`. Il suo eseguibile, lanciato dalla directory dell'export, carica 10/50 NPC attivi, sette parti del giocatore e zero errori Vulkan. Questa è una prova di packaging e startup, non di authoring, salvataggio interattivo o gameplay completo.
+
 ## WS11–WS15 — Qualifica e stato
 
 Workspace seriale: **746** passati, zero falliti, 26 ignorati; **26** opt-in renderer passati con Core/Sync, e **13** DragonVault passati eseguendo il binario da una CWD esterna. L'inventario finale conferma **15 hash SHA-256 invariati**. Il probe GPU-assisted ha zero errori e sei warning del callback della layer (opzioni non disponibili e costo della strumentazione shader); i log non sono filtrati. Il round-trip `.emesh` verifica la conservazione di default morph, delta tangent, tangenti, UV1 e secondo set di pesi; i pacchetti precedenti restano leggibili e il fingerprint DDC cambia per rigenerare i dati derivati mancanti.
+
+### Benchmark crowd
+
+Raster TAA 1080p, Remy/Fast Run, 48 warm-up e 180 campioni, tre repliche, layer disattivate. FPS e p95 sono mediane delle statistiche per run. Le coorti di benchmark usano fasi diverse della **stessa** clip e dello stesso rig; lo scenario sincronizzato condivide una sola fase. Il carico è quello del viewport di laboratorio, non del sandbox.
+
+| Istanza / variante | FPS | p95 wall | Dispatch/frame | Byte logici compute |
+|---|---:|---:|---:|---:|
+| 100 CPU full quality | 21,53 | 48,678 ms | 0 | 0 |
+| 100 GPU full quality | 170,39 | 6,294 ms | 700 | 311.984.400 |
+| 250 GPU full quality | 65,87 | 16,117 ms | 1.750 | 779.961.000 |
+| 250 GPU full quality, input immutabili condivisi | 89,32 | 12,059 ms | 1.750 | 673.095.180 |
+| 500 GPU full quality | 31,79 | 33,141 ms | 3.500 | 1.559.922.000 |
+| 500 GPU full quality, input immutabili condivisi | 43,73 | 24,186 ms | 3.500 | 1.345.761.180 |
+| 500 GPU + stride visuale 1/2/4/8 | 62,14 | 17,493 ms | 1.312,38 | 1.559.922.000 |
+| 500 GPU, 12 coorti | 125,10 | 8,469 ms | 84 | 37.438.128 |
+| 500 GPU, una coorte sincronizzata | 133,71 | 7,871 ms | 7 | 3.119.844 |
+| 1.000 GPU, 12 coorti | 68,66 | 15,778 ms | 84 | 37.438.128 |
+
+Senza il riuso degli input, il full quality regredisce rispetto alla replica 36-E sia a 250 (**74,17 → 65,87 FPS**, skin GPU **5,229 → 6,917 ms**) sia a 500 (**36,94 → 31,79 FPS**, skin GPU **10,601 → 13,878 ms**). Il confronto fra binari non isola il costo delle normali affini da quello delle modifiche al kernel per il secondo set.
+
+Con riuso degli input immutabili, i tre run misurano mediane **89,32 / 43,73 FPS** a 250/500. A pari triangoli, draw, dispatch e vertici elaborati, lo skinning medio mediano diventa **3,544 / 7,031 ms**. I byte logici scendono del **13,7%** su entrambi i carichi; device-local **1.715,55 / 2.935,73 MiB**, senza un calo equivalente nella metrica heap. Il riuso è opt-in; la misura non implica un miglioramento di default né un risparmio di residency dello stesso ordine.
+
+Con la camera panoramica a 500, tutti i personaggi entrano nel tier lontano (stride 8, circa 62,5 pose ricampionate/frame e 4,02 milioni di vertici dispatchati in media). Il caso non prova la qualità di un mix di livelli. Le coorti da 12 deformano 257.508 vertici per frame e permettono anche di raggruppare i draw: da 3.501 a 85 a 500, con gli stessi 17.598.012 triangoli inviati. Device-local **2.935,73 → 614,30 MiB** a 500; **622,73 MiB** a 1.000 con coorti. Il guadagno wall combina riuso compute e batching. Oltre 60 FPS qui non prova il target con stati eterogenei, combinazione LOD+sharing o gioco reale.
+
+La matrice include anche 1, 10 e 50 full quality a 1080p e 12 coorti a 1440p/250 (199,81 FPS) e 4K/100 (287,25 FPS); entrambi i test ad alta risoluzione verificano la risoluzione interna nativa. Nessun run a 2.000, nessun benchmark interattivo del sandbox.
 
 ### Soak Raster
 
@@ -73,7 +102,7 @@ Il primo tentativo conservava 50 Remy in Raster TAA 1080p con Core/Sync e altern
 | 08 | `PARTIAL` | Resta il workflow precedente; mancano replay completo dell'editor e preset nuovi. |
 | 09 | `PARTIAL` | Progetto aperto in editor e standalone 10/50 NPC; piena vertical slice e prova interattiva aperte. |
 | 10 | `PARTIAL` | Telemetria RTX/fallback reali, slider e pausa/step di preview collegati; authoring timeline e controlli LOD/budget non completati. |
-| 11 | `PARTIAL` | Baseline riprodotta; matrice di carico limitata ai profili verificati. |
+| 11 | `PARTIAL` | 45 ripetizioni Raster 36-F e sei run finali RTX; mancano 2.000, RTX Ultra comparativo e workload di gioco. |
 | 12 | `PARTIAL` | Primo soak Raster troncato a 28:55; retry avviato; manca soak RTX con alternanze. |
 | 13 | `PARTIAL` | Workspace, renderer opt-in, DragonVault, Vulkan, asset hash e probe live; nessuna qualifica multi-GPU. |
 | 14 | `PARTIAL` | Criteri di chiusura complessivi non raggiunti. |
