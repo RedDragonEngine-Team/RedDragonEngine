@@ -9153,6 +9153,18 @@ impl ApplicationHandler for ShowcaseApp {
         if let Some(run) = &self.visual_fidelity {
             attrs = attrs.with_inner_size(run.size);
         }
+        if self
+            .mandato32_command
+            .as_deref()
+            .is_some_and(|cmd| cmd.starts_with("mandato36:skin-aa:"))
+        {
+            if let Ok(Some(benchmark)) = mandato36::skin_benchmark() {
+                attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(
+                    benchmark.width,
+                    benchmark.height,
+                ));
+            }
+        }
         let win = Arc::new(event_loop.create_window(attrs).expect("create window"));
         let sz = win.inner_size();
         let r =

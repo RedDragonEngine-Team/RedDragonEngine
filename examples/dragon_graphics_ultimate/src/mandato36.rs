@@ -19,6 +19,30 @@ const OUT_ROOT: &str = "docs/benchmarks/mandato36/AntiAliasing";
 const TEMPORAL_FRAMES: usize = 24;
 const STATIC_WARMUP_FRAMES: usize = 12;
 
+#[derive(Clone, Copy, serde::Deserialize)]
+pub(super) struct SkinBenchmark {
+    pub instances: usize,
+    pub frames: usize,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub(super) fn skin_benchmark() -> Result<Option<SkinBenchmark>> {
+    let Some(raw) = std::env::var_os("RDE_SKIN_BENCH") else {
+        return Ok(None);
+    };
+    let raw = raw.to_str().context("RDE_SKIN_BENCH must be UTF-8 JSON")?;
+    let config: SkinBenchmark = serde_json::from_str(raw).context("parse RDE_SKIN_BENCH")?;
+    anyhow::ensure!(
+        (1..=250).contains(&config.instances)
+            && (60..=3600).contains(&config.frames)
+            && (640..=3840).contains(&config.width)
+            && (360..=2160).contains(&config.height),
+        "Invalid skin benchmark instances, frames or extent"
+    );
+    Ok(Some(config))
+}
+
 fn scene_box(world: &mut World, name: &str, position: Vec3, scale: Vec3, material: &str) {
     let mut entity = Entity::new(name).with_mesh("cube", material);
     entity.transform.position = position;
@@ -555,6 +579,20 @@ pub fn run_skin_aa(
         parts.iter().any(|(_, _, clip, _)| clip.is_some()),
         "Asset has no supported animation clip for its skinned meshes"
     );
+    let benchmark = skin_benchmark()?;
+    let parts_per_instance = parts.len();
+    let instances = benchmark.map_or(1, |config| config.instances);
+    for instance in 1..instances {
+        for i in 0..parts_per_instance {
+            let (mesh, skeleton, clip, _) = parts[i];
+            parts.push((
+                mesh,
+                skeleton,
+                clip,
+                format!("m36_skin_instance_{instance}_{i}"),
+            ));
+        }
+    }
     {
         let mut registry = app.ctx.asset_registry.write();
         for (mesh, _, _, key) in &parts {
@@ -596,6 +634,11 @@ pub fn run_skin_aa(
     }
     let center = (min + max) * 0.5;
     let extent = max - min;
+    let columns = (instances as f32).sqrt().ceil() as usize;
+    let rows = instances.div_ceil(columns);
+    let spacing = (extent.x.max(extent.z) * 1.8).max(1.8);
+    let grid_width = columns.saturating_sub(1) as f32 * spacing;
+    let grid_depth = rows.saturating_sub(1) as f32 * spacing;
 
     let mut world = World::default();
     for (index, (mesh, _, _, key)) in parts.iter().enumerate() {
@@ -604,10 +647,15 @@ pub fn run_skin_aa(
         } else {
             "m36_skin_probe_material"
         };
-        world.spawn(
-            Entity::new(format!("M36_animated_character_part_{index}"))
-                .with_mesh(key.clone(), material_name),
+        let placement = index / parts_per_instance;
+        let mut entity = Entity::new(format!("M36_animated_character_part_{index}"))
+            .with_mesh(key.clone(), material_name);
+        entity.transform.position = Vec3::new(
+            (placement % columns) as f32 * spacing - grid_width * 0.5,
+            0.0,
+            (placement / columns) as f32 * spacing - grid_depth * 0.5,
         );
+        world.spawn(entity);
     }
     let mut floor_material = Material::preset("m36_character_floor", PhysicalSurfaceType::Custom);
     floor_material.base_color = [0.24, 0.27, 0.31, 1.0];
@@ -619,9 +667,9 @@ pub fn run_skin_aa(
         Entity::new("M36_character_contact_floor").with_mesh("cube", "m36_character_floor");
     floor.transform.position = Vec3::new(center.x, min.y - floor_thickness * 0.5, center.z);
     floor.transform.scale = Vec3::new(
-        (extent.x * 2.2).max(4.0),
+        (extent.x * 2.2 + grid_width).max(4.0),
         floor_thickness,
-        (extent.z * 2.2).max(4.0),
+        (extent.z * 2.2 + grid_depth).max(4.0),
     );
     world.spawn(floor);
     let mut sun = LightComponent::default();
@@ -633,7 +681,10 @@ pub fn run_skin_aa(
     world.spawn(light_entity);
     *app.ctx.world.write() = world;
 
-    let radius = extent.length().max(0.25) * 0.65;
+    let radius = (extent + Vec3::new(grid_width, 0.0, grid_depth))
+        .length()
+        .max(0.25)
+        * 0.65;
     let mut camera = engine_core::camera::Camera::default();
     camera.name = "M36_Real_Skinned_Character".into();
     camera.target = center;
@@ -659,7 +710,91 @@ pub fn run_skin_aa(
     let mut max_displacement_by_part = vec![0.0f32; parts.len()];
     let mut clip_names = std::collections::BTreeSet::new();
     let mut max_skinned_draws = 0u32;
+    let mut max_compute_meshes = 0usize;
+    let mut compute_frames = 0usize;
     renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+
+    if let Some(config) = benchmark {
+        const WARMUP: usize = 48;
+        let host_before = crate::mandato34::host_snapshot();
+        let mut samples = Vec::with_capacity(config.frames);
+        let mut poses = vec![Vec::new(); bundle.skeletons.len()];
+        let mut matrices = vec![Vec::new(); bundle.skeletons.len()];
+        let mut final_stats = renderer.compute_skinning_stats();
+        for frame in 0..WARMUP + config.frames {
+            let frame_start = Instant::now();
+            let mut animation_ms = 0.0;
+            let mut skin_queue_ms = 0.0;
+            for (index, character) in parts.chunks(parts_per_instance).enumerate() {
+                let started = Instant::now();
+                let progress = (frame as f32 / 24.0 + index as f32 * 0.13).fract();
+                for (skeleton_index, rig) in bundle.skeletons.iter().enumerate() {
+                    let pose = &mut poses[skeleton_index];
+                    if let Some(clip) = best_clip_per_skeleton[skeleton_index] {
+                        let clip = &bundle.animations[clip];
+                        clip.sample_pose_into(clip.duration * progress, rig, pose);
+                    } else {
+                        pose.clear();
+                        pose.extend(rig.bones.iter().map(|bone| bone.local_bind_pose));
+                    }
+                    matrices[skeleton_index] = rig.compute_skin_matrices(pose);
+                }
+                animation_ms += started.elapsed().as_secs_f64() * 1000.0;
+                let started = Instant::now();
+                for (mesh, rig, _, key) in character {
+                    anyhow::ensure!(
+                        renderer.queue_skin_pose(key, mesh, &matrices[*rig]),
+                        "missing benchmark mesh {key}"
+                    );
+                }
+                skin_queue_ms += started.elapsed().as_secs_f64() * 1000.0;
+            }
+            renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+            final_stats = renderer.compute_skinning_stats();
+            if frame >= WARMUP {
+                samples.push(json!({
+                    "frame_wall_ms": frame_start.elapsed().as_secs_f64() * 1000.0,
+                    "animation_cpu_ms": animation_ms,
+                    "queue_skin_cpu_ms": skin_queue_ms,
+                    "compute_record_cpu_ms": final_stats.record_cpu_ms,
+                    "completed_frame_gpu_ms": renderer.last_gpu_frame_ms,
+                    "completed_skin_gpu_ms": renderer.last_compute_skinning_gpu_ms,
+                    "draw_calls": renderer.last_frame_signature.draw_calls,
+                    "triangles": renderer.last_frame_signature.triangles,
+                    "compute_dispatches": final_stats.dispatches,
+                }));
+            }
+        }
+        if renderer.skinning_mode == engine_render::vulkan_renderer::SkinningMode::Gpu {
+            anyhow::ensure!(
+                final_stats.meshes == parts.len(),
+                "GPU benchmark fell back on some meshes"
+            );
+        }
+        std::fs::write(
+            output.join("skin_benchmark.json"),
+            serde_json::to_vec_pretty(&json!({
+                "backend": renderer.skinning_mode.label(),
+                "gpu": renderer.gpu_name,
+                "instances": instances,
+                "parts": parts.len(),
+                "animated_vertices": parts.iter().map(|(mesh, _, _, _)| mesh.vertices.len()).sum::<usize>(),
+                "skeleton_bones_per_character": bundle.skeletons.iter().map(|rig| rig.bones.len()).sum::<usize>(),
+                "active_gpu_meshes": final_stats.meshes,
+                "compute_buffer_bytes": final_stats.buffer_bytes,
+                "extent": renderer.swapchain_extent(),
+                "internal_extent": renderer.last_frame_signature.internal_render_extent,
+                "profile": renderer.last_frame_signature.profile_label,
+                "memory_budget": renderer.query_memory_budget(),
+                "device_local_usage_mib": renderer.device_local_usage_mib(),
+                "host_before": host_before,
+                "host_after": crate::mandato34::host_snapshot(),
+                "warmup": WARMUP,
+                "samples": samples,
+            }))?,
+        )?;
+        return Ok(());
+    }
 
     let frame_count = 24usize;
     let mut captures = Vec::with_capacity(frame_count);
@@ -685,7 +820,10 @@ pub fn run_skin_aa(
                         .length(),
                 );
             }
-            renderer.update_mesh_vertices_in_place(key, &vertices);
+            anyhow::ensure!(
+                renderer.queue_skin_pose(key, mesh, &matrices),
+                "could not queue {key}"
+            );
         }
         let t = max_clip_duration * progress;
         let path = output.join(format!("taa_skin_motion_{frame:02}.png"));
@@ -694,6 +832,7 @@ pub fn run_skin_aa(
         let mut capture_skinned_draws = 0u32;
         let mut capture_translucent_items = 0u32;
         let mut capture_reactive_draws = 0u32;
+        let mut render_skin_stats = Vec::new();
         for _ in 0..60 {
             renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             rendered += 1;
@@ -701,6 +840,19 @@ pub fn run_skin_aa(
             capture_skinned_draws = capture_skinned_draws.max(stats.skinned_draws);
             capture_translucent_items = capture_translucent_items.max(stats.translucent_items);
             capture_reactive_draws = capture_reactive_draws.max(stats.reactive_draws);
+            let compute = renderer.compute_skinning_stats();
+            max_compute_meshes = max_compute_meshes.max(compute.meshes);
+            compute_frames += usize::from(compute.meshes > 0);
+            render_skin_stats.push(json!({
+                "gpu_meshes": compute.meshes,
+                "gpu_vertices": compute.vertices,
+                "gpu_dispatches": compute.dispatches,
+                "gpu_palette_matrices": compute.palette_matrices,
+                "compute_buffer_bytes": compute.buffer_bytes,
+                "compute_record_cpu_ms": compute.record_cpu_ms,
+                "completed_compute_gpu_ms": renderer.last_compute_skinning_gpu_ms,
+                "deformation_motion_draws": stats.skinned_draws,
+            }));
             if path.is_file() {
                 break;
             }
@@ -719,12 +871,20 @@ pub fn run_skin_aa(
             "max_skinned_draws_during_capture": capture_skinned_draws,
             "max_translucent_items_during_capture": capture_translucent_items,
             "max_reactive_draws_during_capture": capture_reactive_draws,
+            "render_skin_stats": render_skin_stats,
         }));
     }
     anyhow::ensure!(
         max_skinned_draws > 0,
         "Raster resolve reported no skinned draws"
     );
+    if renderer.skinning_mode == engine_render::vulkan_renderer::SkinningMode::Gpu {
+        anyhow::ensure!(
+            max_compute_meshes == parts.len(),
+            "GPU probe requested: only {max_compute_meshes}/{} parts used Vulkan compute",
+            parts.len()
+        );
+    }
     let max_vertex_displacement_m = max_displacement_by_part
         .iter()
         .copied()
@@ -759,8 +919,11 @@ pub fn run_skin_aa(
             .unwrap_or_default(),
         "max_vertex_displacement_m": max_vertex_displacement_m,
         "max_skinned_draws": max_skinned_draws,
+        "requested_skinning": renderer.skinning_mode.label(),
+        "max_compute_meshes": max_compute_meshes,
+        "submitted_frames_with_compute_skinning": compute_frames,
         "captures": captures,
-        "interpretation_limit": "Validates all retained weighted mesh parts with per-skeleton CPU pose sampling, per-frame vertex uploads, previous-pose raster velocity participation, and live captures. It does not certify deformation quality, perform GPU skinning, or establish production character quality.",
+        "interpretation_limit": "Displacement is measured from the CPU reference. GPU counters record the live compute path; raster motion counters report draw participation, not per-pixel velocity error.",
     });
     std::fs::write(
         output.join("skin_aa_report.json"),
