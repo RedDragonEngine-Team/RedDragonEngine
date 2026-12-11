@@ -2202,6 +2202,21 @@ mod tests {
             planted_foot_pairs.len() >= 2,
             "FBX fixture needs both mapped feet"
         );
+        for &(source_foot, target_foot) in &planted_foot_pairs {
+            let source_shin = source_skeleton.bones[source_foot].parent;
+            let source_thigh = source_shin.and_then(|shin| source_skeleton.bones[shin].parent);
+            let target_shin = source_shin.and_then(|shin| retarget_profile.bone_map.get(&shin));
+            let target_thigh = source_thigh.and_then(|thigh| retarget_profile.bone_map.get(&thigh));
+            println!(
+                "  IK chain source={:?} <- {:?} <- {:?}; target={:?} <- {:?} <- {:?}",
+                source_skeleton.bones[source_foot].name,
+                source_shin.map(|i| source_skeleton.bones[i].name.as_str()),
+                source_thigh.map(|i| source_skeleton.bones[i].name.as_str()),
+                target_skeleton.bones[target_foot].name,
+                target_shin.map(|&i| target_skeleton.bones[i].name.as_str()),
+                target_thigh.map(|&i| target_skeleton.bones[i].name.as_str()),
+            );
+        }
 
         let mut pose = Vec::new();
         let mut max_deformation_m = 0.0_f32;
@@ -2347,6 +2362,52 @@ mod tests {
                 "  sample={sample}/8 time={time:.3}s max_vertex_delta={sample_max_delta:.5}m vertex={farthest_index} extent=({:.3},{:.3},{:.3})m max_local_rotation_delta={max_local_rotation_delta:.3}rad pelvis={pelvis_position:?} feet={foot_positions:?} source_feet={source_feet:?}",
                 extent.x, extent.y, extent.z,
             );
+        }
+        // The leg IK is baked at 30 Hz; measure contact at every baked time as
+        // well as the coarser deformation samples above to catch interpolation
+        // drift between the nine report points.
+        let dense_samples = (clip.duration * 30.0).ceil() as usize;
+        let mut dense_target_pose = Vec::new();
+        let mut dense_source_pose = Vec::new();
+        let mut dense_previous_pose = Vec::new();
+        let mut dense_next_pose = Vec::new();
+        for frame in 0..=dense_samples {
+            let time = (frame as f32 / 30.0).min(clip.duration);
+            clip.sample_pose_into(time, target_skeleton, &mut dense_target_pose);
+            source_clip.sample_pose_into(time, &source_skeleton, &mut dense_source_pose);
+            source_clip.sample_pose_into(
+                (time - 0.05).max(0.0),
+                &source_skeleton,
+                &mut dense_previous_pose,
+            );
+            source_clip.sample_pose_into(
+                (time + 0.05).min(source_clip.duration),
+                &source_skeleton,
+                &mut dense_next_pose,
+            );
+            let dense_target_globals =
+                target_skeleton.compute_global_bone_matrices(&dense_target_pose);
+            let dense_source_globals =
+                source_skeleton.compute_global_bone_matrices(&dense_source_pose);
+            let dense_previous_globals =
+                source_skeleton.compute_global_bone_matrices(&dense_previous_pose);
+            let dense_next_globals = source_skeleton.compute_global_bone_matrices(&dense_next_pose);
+            for &(source_foot, target_foot) in &planted_foot_pairs {
+                let source_current = dense_source_globals[source_foot].w_axis.truncate();
+                let source_bind = source_bind_globals[source_foot].w_axis.truncate();
+                let source_previous = dense_previous_globals[source_foot].w_axis.truncate();
+                let source_next = dense_next_globals[source_foot].w_axis.truncate();
+                let sample_span =
+                    ((time + 0.05).min(source_clip.duration) - (time - 0.05).max(0.0)).max(1e-4);
+                let source_speed = source_previous.distance(source_next) / sample_span;
+                if (source_current.y - source_bind.y).abs() <= 0.08 && source_speed <= 0.20 {
+                    let desired = target_bind_globals[target_foot].w_axis.truncate()
+                        + (source_current - source_bind) * retarget_profile.root_height_scale;
+                    max_planted_contact_error_m = max_planted_contact_error_m.max(
+                        (dense_target_globals[target_foot].w_axis.truncate() - desired).length(),
+                    );
+                }
+            }
         }
         assert!(
             max_deformation_m > 0.01,

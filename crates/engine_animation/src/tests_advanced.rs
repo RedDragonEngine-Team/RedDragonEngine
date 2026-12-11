@@ -128,6 +128,56 @@ mod tests {
     }
 
     #[test]
+    fn retarget_profile_uses_leg_hierarchy_when_leg_names_are_ambiguous() {
+        let make_leg_rig = |name: &str, thigh_name: &str, shin_name: &str| Skeleton {
+            name: name.into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: thigh_name.into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: shin_name.into(),
+                    parent: Some(1),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftFoot".into(),
+                    parent: Some(2),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+        let source = make_leg_rig("Source", "LeftLeg", "LeftShin");
+        let target = make_leg_rig("Target", "LeftUpLeg", "LeftLeg");
+        let profile = RetargetProfile::build_auto(&source, &target);
+
+        assert_eq!(profile.bone_map.get(&1), Some(&1), "thigh maps to thigh");
+        assert_eq!(profile.bone_map.get(&2), Some(&2), "shin maps to shin");
+        assert_eq!(profile.bone_map.get(&3), Some(&3), "foot maps to foot");
+        assert_eq!(
+            profile
+                .bone_map
+                .values()
+                .copied()
+                .collect::<HashSet<_>>()
+                .len(),
+            4
+        );
+    }
+
+    #[test]
     fn test_e_and_i_layered_blending_look_at_and_facial_lip_sync() {
         let skel = make_humanoid("Actor", "", 1.0);
         let base_pose: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();

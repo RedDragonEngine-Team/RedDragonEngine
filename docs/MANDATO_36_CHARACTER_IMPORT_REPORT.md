@@ -45,3 +45,13 @@ This verifies the imported glTF animation channels against all 27 skeleton palet
 - Evidence: `benchmarks/mandato36/Character/real-skinned-taa-20261211/skin_aa_report.json` and representative `taa_skin_motion_08.png`, refreshed from the repaired live capture. The full 24-frame sequence and extracted texture cache remain on the configured `E:` evidence/cache directories. The detached part is no longer visible. The prior bind-pose diagnostic measured p95 displacements from 0.0254 m to 0.4353 m (maximum 0.4574 m); the in-memory palette repair reduces all 27 rest-pose offsets below 0.0001 m. Material/deformation quality and production sign-off remain open.
 
 This is a live CPU-skinning upload and raster velocity-path integration check for all retained weighted parts in this fixture. It does not benchmark GPU skinning or certify deformation quality, temporal image quality, or production-ready character presentation.
+
+## Live FBX retargeted Remy capture (2026-12-11)
+
+- Fixture: repository character `assets/characters/remy/Remy.glb` plus read-only user animation `D:\materiale-per-engine\Animazioni fab\Animations\bow_greeting.fbx`.
+- Command: `cargo run --offline -p dragon_graphics_ultimate -- --mandato36-skin-aa --asset assets/characters/remy/Remy.glb --animation "D:\materiale-per-engine\Animazioni fab\Animations\bow_greeting.fbx" --tag <unique-tag>`.
+- The 24-frame live Vulkan TAA sequence rendered five skinned draws per frame. At the bow peak (1.242 s), both feet remain within 3.7 cm of the retargeted source contact target; the shoes visibly contact the floor in the capture. The actor root remains unshifted.
+- The Remy body mesh reached 1.6467 m maximum sampled CPU-skinned vertex displacement; across all live skinned parts, the capture report records 1.7443 m maximum displacement. The bow pose deforms the torso substantially, so this is not a quality sign-off.
+- Capture report and PNGs are on the evidence volume at `E:\RedDragonEngine-M36-evidence\remy-bow-ik-20261211a`; they are not checked into the repository. The FBX remains unchanged.
+
+This verifies the external animation path through real import, hierarchy-aware retargeting, baked leg IK, CPU skin upload, and live TAA rasterization for one character and one clip. It does not establish support across other naming conventions or certify production character quality.
