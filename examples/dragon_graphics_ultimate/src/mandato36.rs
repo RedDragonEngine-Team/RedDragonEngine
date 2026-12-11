@@ -509,17 +509,39 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         }
     }
 
-    let mut material = Material::preset("m36_skin_probe_material", PhysicalSurfaceType::Custom);
-    material.base_color = [0.72, 0.38, 0.24, 1.0];
-    material.metallic = 0.0;
-    material.roughness = 0.62;
-    app.ctx.materials.write().insert(material);
+    let imported_material_names: std::collections::HashSet<_> = bundle
+        .materials
+        .iter()
+        .map(|material| material.name.clone())
+        .collect();
+    {
+        let mut materials = app.ctx.materials.write();
+        for material in &bundle.materials {
+            materials.insert(material.clone());
+        }
+        if parts
+            .iter()
+            .any(|(mesh, _, _, _)| !imported_material_names.contains(&mesh.material_name))
+        {
+            let mut fallback =
+                Material::preset("m36_skin_probe_material", PhysicalSurfaceType::Custom);
+            fallback.base_color = [0.72, 0.38, 0.24, 1.0];
+            fallback.metallic = 0.0;
+            fallback.roughness = 0.62;
+            materials.insert(fallback);
+        }
+    }
 
     let mut world = World::default();
-    for (index, (_, _, _, key)) in parts.iter().enumerate() {
+    for (index, (mesh, _, _, key)) in parts.iter().enumerate() {
+        let material_name = if imported_material_names.contains(&mesh.material_name) {
+            mesh.material_name.as_str()
+        } else {
+            "m36_skin_probe_material"
+        };
         world.spawn(
             Entity::new(format!("M36_animated_character_part_{index}"))
-                .with_mesh(key.clone(), "m36_skin_probe_material"),
+                .with_mesh(key.clone(), material_name),
         );
     }
     let mut sun = LightComponent::default();
@@ -600,11 +622,15 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
         renderer.request_screenshot_png(&app.ctx, &path)?;
         let mut rendered = 0;
         let mut capture_skinned_draws = 0u32;
+        let mut capture_translucent_items = 0u32;
+        let mut capture_reactive_draws = 0u32;
         for _ in 0..60 {
             renderer.render_frame(&app.ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             rendered += 1;
-            capture_skinned_draws =
-                capture_skinned_draws.max(renderer.raster_resolve_stats().skinned_draws);
+            let stats = renderer.raster_resolve_stats();
+            capture_skinned_draws = capture_skinned_draws.max(stats.skinned_draws);
+            capture_translucent_items = capture_translucent_items.max(stats.translucent_items);
+            capture_reactive_draws = capture_reactive_draws.max(stats.reactive_draws);
             if path.is_file() {
                 break;
             }
@@ -621,6 +647,8 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
             "rendered_frames": rendered,
             "path": path.to_string_lossy().replace('\\', "/"),
             "max_skinned_draws_during_capture": capture_skinned_draws,
+            "max_translucent_items_during_capture": capture_translucent_items,
+            "max_reactive_draws_during_capture": capture_reactive_draws,
         }));
     }
     anyhow::ensure!(
@@ -644,6 +672,11 @@ pub fn run_skin_aa(app: &mut ShowcaseApp, asset: &Path, tag: &str) -> Result<()>
             "vertices": mesh.vertices.len(),
             "skeleton": bundle.skeletons[*skeleton_index].name,
             "skeleton_bones": bundle.skeletons[*skeleton_index].bones.len(),
+            "material": mesh.material_name,
+            "material_blend_mode": bundle.materials.iter()
+                .find(|material| material.name == mesh.material_name)
+                .map(|material| format!("{:?}", material.blend_mode))
+                .unwrap_or_else(|| "Fallback".into()),
             "clip": clip_index.map(|index| bundle.animations[index].name.as_str()),
             "max_vertex_displacement_m": max_displacement_by_part[index],
         })).collect::<Vec<_>>(),
