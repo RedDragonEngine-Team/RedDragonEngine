@@ -15,3 +15,7 @@ Il runtime usa trasformazione world per le luci Raster e un solo guadagno dirett
 ## Checkpoint temporale (parziale)
 
 La history RTX statica riparte quando cambia la luce o il budget. Il [probe live](DRAGON_LIGHTING_TEMPORAL_REPORT.md) conserva PNG, dati HDR di una regione 8×8 e indice history. Non abilita la history deformata. Continuità verificata con motion Raster e geometria RTX dinamica della serie 36.
+
+## Riferimento qualità (parziale)
+
+Lo studio 35 è stato riprodotto fino a 1.024 SPP, conservando report di convergenza, heatmap e confronti con Raster e RTX in `path-reference/`. Vedi [rapporto qualità e comando](DRAGON_LIGHTING_QUALITY_REPORT.md).

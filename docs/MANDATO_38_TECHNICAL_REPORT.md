@@ -12,3 +12,5 @@ Checkpoint parziale su `main`, da `8625d00`. Ryzen 9 9900X, RTX 5060 Ti con driv
 - **`VERIFIED_LIVE`**, invalidazione history RTX statica per variazioni di luce. Radiance isolata nella [prova temporale](DRAGON_LIGHTING_TEMPORAL_REPORT.md); non riattiva la history deformata.
 
 Le cause, le osservazioni visive e i valori di calibrazione sono in [DRAGON_LIGHTING_VISUAL_ROOT_CAUSE.md](DRAGON_LIGHTING_VISUAL_ROOT_CAUSE.md).
+
+Il [rapporto qualità](DRAGON_LIGHTING_QUALITY_REPORT.md) documenta la convergenza del path tracer esistente da 64 a 1.024 SPP e la divergenza osservata fra Raster, RTX e reference. Qualifica limitata alla fixture di calibrazione.
