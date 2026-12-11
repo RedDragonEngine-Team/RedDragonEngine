@@ -15,6 +15,7 @@ pub mod gis_fusion;
 pub mod lab_scenes;
 pub mod landscape;
 pub mod landscape_demos;
+pub mod nav_agent_tiled;
 pub mod navmesh;
 mod noce_square;
 pub mod optimization;
