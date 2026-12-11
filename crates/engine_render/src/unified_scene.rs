@@ -399,7 +399,7 @@ pub fn extract_canonical_lights(world: &World) -> Vec<CanonicalPunctualLight> {
             position: pos,
             emission_dir: emit_dir,
             linear_color: Vec3::from_array(ev.linear_color),
-            scene_intensity: ev.intensity * ev.direct_scale,
+            scene_intensity: ev.intensity,
             physical_mode: ev.physical_mode,
             range: lc.radius.max(0.25),
             source_radius: ev.source_radius,

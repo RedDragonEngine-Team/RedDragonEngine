@@ -16,3 +16,10 @@
 | Interno scuro e blu nella baseline Raster | Il package non contiene una calibrazione di luce naturale; il Raster applica irradiance approssimata a cubo, più fattori altezza/normale/materiale. La cattura evidenzia il problema ma non isola quale fattore domina. | Divergenze di AO, irradiance e grading da isolare; nessuna correzione artistica spacciata per fisica. |
 
 Non ci sono prove per affermare che DDGI, ReSTIR-Lite e una Virtual Shadow Map con residency siano responsabili dell'immagine dell'interno. Il percorso effettivo e gli stati sono nel [rapporto](MANDATO_38_TECHNICAL_REPORT.md).
+
+## Conferme prima/dopo (38-B/C)
+
+- Stesso cartoncino grigio, esposizione 1, luce puntiforme fisica e GI/sole a zero: nel Raster il centro passa da **0 a 84** quando la luce figlia usa la posa world. Il riferimento non figliato resta a 84. Le due immagini Raster passano da 149.791 a 10 pixel RGB diversi; RTX aveva già la posizione corretta.
+- RTX a guadagni `0,5 / 1 / 2`: **35 / 88 / 152 → 59 / 88 / 120**, valori RGB del pixel centrale a valle di tone mapping. Non sono rapporti lineari di radiance; la correzione lineare si trova nel payload luce, e il valore a 1× è invariato.
+- Direzionale con occlusore decentrato: ombre off/on identiche prima; dopo il collegamento di `cast_shadows` cambiano **20.749 pixel** su 640×480. Le catture sono nella pipeline RTX di produzione.
+- La correzione del cubo Raster da sola non risolve l'interno scuro. La variante `daylight-art` usa invece una sorgente rettangolare che simula la finestra e un fill caldo, distinta dal confronto tecnico. Legno, pelle e tessuto sono più leggibili; le zone in ombra restano scure, e rimangono artefatti sul soffitto e sui riflessi RTX.

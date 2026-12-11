@@ -850,7 +850,7 @@ fn eval_direct(
     let ndl = max(dot(n, sun_dir), 0.0);
     if (sun_int > 0.005 && ndl > 0.0005) {
         var sun_vis = vec3<f32>(1.0);
-        if (enable_shadows) {
+        if (enable_shadows && (params.dims_flags.w & 64u) == 0u) {
             let sun_onb = build_onb(sun_dir);
             let ang_rad = max(params.sun_col_rad.w, 0.02);
             var vis_acc = vec3<f32>(0.0);
@@ -4079,6 +4079,7 @@ impl PersistentRtxEngine {
         let mut has_skylight = false;
         let mut gpu_lights = [RtxLightGpu::zeroed(); MAX_RTX_LIGHTS];
         let mut light_count = 0usize;
+        let mut sun_cast_shadows = true;
         {
             let w = ctx.world.read();
             for ent in w.entities.values() {
@@ -4090,10 +4091,15 @@ impl PersistentRtxEngine {
                 }
                 let ev = crate::physical_lighting::evaluate_light_component(l);
                 let lc = ev.linear_color;
-                let eff_int = ev.intensity * ev.direct_scale;
+                let eff_int = ev.intensity;
                 let model = w.world_matrix(ent.id);
                 let wpos = model.w_axis.truncate();
-                let mut emit_dir = model.transform_vector3(-Vec3::Z).normalize_or_zero();
+                let local_axis = if l.kind == LightKind::Tube {
+                    Vec3::X
+                } else {
+                    -Vec3::Z
+                };
+                let mut emit_dir = model.transform_vector3(local_axis).normalize_or_zero();
                 if emit_dir.length_squared() < 1e-6 {
                     emit_dir = ent.transform.forward();
                 }
@@ -4106,6 +4112,7 @@ impl PersistentRtxEngine {
                         }
                         sun_lin_col_world = Some(lc);
                         sun_int_world = Some(eff_int);
+                        sun_cast_shadows = l.cast_shadows;
                     }
                     LightKind::SkyLight => sky_world = Some((ev.srgb_color, ev.intensity)),
                     LightKind::Point
@@ -4121,14 +4128,24 @@ impl PersistentRtxEngine {
                             let (kind_code, p_x, p_y) = match l.kind {
                                 LightKind::Point => (1.0f32, 0.0, 0.0),
                                 LightKind::Spot => {
-                                    let ci = l.inner_cone_deg.clamp(0.5, 88.0).to_radians().cos();
-                                    let co = l
-                                        .outer_cone_deg
-                                        .max(l.inner_cone_deg + 0.5)
-                                        .clamp(1.0, 89.5)
-                                        .to_radians()
-                                        .cos();
-                                    (2.0f32, ci, co)
+                                    if ev.physical_mode {
+                                        let [ci, co] =
+                                            crate::physical_lighting::physical_spot_cosines(
+                                                l.inner_cone_deg,
+                                                l.outer_cone_deg,
+                                            );
+                                        (2.0f32, ci, co)
+                                    } else {
+                                        let ci =
+                                            l.inner_cone_deg.clamp(0.5, 88.0).to_radians().cos();
+                                        let co = l
+                                            .outer_cone_deg
+                                            .max(l.inner_cone_deg + 0.5)
+                                            .clamp(1.0, 89.5)
+                                            .to_radians()
+                                            .cos();
+                                        (2.0f32, ci, co)
+                                    }
                                 }
                                 LightKind::Rect => (
                                     3.0f32,
@@ -4191,6 +4208,9 @@ impl PersistentRtxEngine {
             },
         ));
         let mut flags = 4u32;
+        if !sun_cast_shadows {
+            flags |= 64;
+        }
         if gi_intensity > 0.001 || self.hdri_image.is_some() {
             flags |= 32;
         }

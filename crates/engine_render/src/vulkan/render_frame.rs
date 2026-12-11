@@ -259,7 +259,9 @@ impl VulkanRenderer {
                             continue;
                         }
                         if let Some(ref lc) = ent.light {
-                            let fwd = ent.transform.forward().normalize_or_zero();
+                            let model = world.world_matrix(ent.id);
+                            let position = model.w_axis.truncate();
+                            let fwd = model.transform_vector3(-glam::Vec3::Z).normalize_or_zero();
                             let ev = crate::physical_lighting::evaluate_light_component(lc);
                             let phys_offset = if ev.physical_mode { 10.0 } else { 0.0 };
                             let gpu_col = if ev.physical_mode {
@@ -285,14 +287,14 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Point => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity,
+                                        intensity: ev.indirect_intensity,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -305,22 +307,29 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Spot => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity * 0.7,
+                                        intensity: ev.indirect_intensity * 0.7,
                                         radius: lc.radius,
                                     });
-                                    let inner_c =
-                                        lc.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos();
-                                    let outer_c = lc
-                                        .outer_cone_deg
-                                        .max(lc.inner_cone_deg + 1.0)
-                                        .clamp(2.0, 89.0)
-                                        .to_radians()
-                                        .cos();
+                                    let [inner_c, outer_c] = if ev.physical_mode {
+                                        crate::physical_lighting::physical_spot_cosines(
+                                            lc.inner_cone_deg,
+                                            lc.outer_cone_deg,
+                                        )
+                                    } else {
+                                        [
+                                            lc.inner_cone_deg.clamp(1.0, 85.0).to_radians().cos(),
+                                            lc.outer_cone_deg
+                                                .max(lc.inner_cone_deg + 1.0)
+                                                .clamp(2.0, 89.0)
+                                                .to_radians()
+                                                .cos(),
+                                        ]
+                                    };
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -338,14 +347,14 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Rect => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity * 0.8 * ev.indirect_scale,
+                                        intensity: ev.indirect_intensity * 0.8,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -363,14 +372,14 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Disk => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity * 0.8 * ev.indirect_scale,
+                                        intensity: ev.indirect_intensity * 0.8,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -388,14 +397,14 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Sphere => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity * ev.indirect_scale,
+                                        intensity: ev.indirect_intensity,
                                         radius: lc.radius,
                                     });
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -413,16 +422,16 @@ impl VulkanRenderer {
                                 }
                                 engine_core::world::LightKind::Tube => {
                                     lights.gi_points.push(crate::gi::PointLight {
-                                        position: ent.transform.position,
+                                        position,
                                         color: ev.srgb_color,
-                                        intensity: ev.intensity * ev.indirect_scale,
+                                        intensity: ev.indirect_intensity,
                                         radius: lc.radius,
                                     });
-                                    let right = (ent.transform.rotation * glam::Vec3::X)
-                                        .normalize_or_zero();
+                                    let right =
+                                        model.transform_vector3(glam::Vec3::X).normalize_or_zero();
                                     lights.local_lights.push(
                                         super::scene_cache::PersistentLightEntry {
-                                            pos: ent.transform.position,
+                                            pos: position,
                                             radius: lc.radius,
                                             color: gpu_col,
                                             intensity: ev.intensity,
@@ -2480,12 +2489,11 @@ impl VulkanRenderer {
                             ],
                         })
                         .collect();
-                    let run_ssr =
-                        self.settings.ssr_enabled && self.settings.raster_detail.reflections;
-                    let run_vfx = (particle_index_count + particle_add_index_count) > 0;
-                    let run_hybrid = self.settings.rt_enabled
-                        && self.rt_hw_enabled
-                        && self.viewport_rtx_fallback.is_none();
+                    // Only depth has an authoritative input here. The other
+                    // passes still bind scene color as a placeholder for
+                    // material and separated lighting / particle buffers.
+                    // Keep the forward IBL and particles already shaded; the
+                    // production ray query below is independent of this pass.
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
@@ -2496,9 +2504,9 @@ impl VulkanRenderer {
                         camera.position,
                         (camera.target - camera.position).normalize_or_zero(),
                         &hiz_objs,
-                        run_ssr,
-                        run_vfx,
-                        run_hybrid,
+                        false,
+                        false,
+                        false,
                         self.frame_counter as u32,
                     ) {
                         live_hiz_ran = h_ok;
@@ -2651,6 +2659,7 @@ impl VulkanRenderer {
             self.device.cmd_end_render_pass(cmd);
             // Mandato 21 Part VII P0 #1 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
             // Always active even when UI/HUD/Gizmos are present (never gated on `ui_scratch_draws.is_empty()`!).
+            let mut rtx_frame = None;
             if render_rtx {
                 let budget = match self.settings.rtx_production_mode {
                     super::rtx_production::RtxProductionMode::FullRtReference => {
@@ -2670,17 +2679,21 @@ impl VulkanRenderer {
                     None,
                     Some(slot),
                 );
-                let rtx_succeeded = match rtx_result {
-                    Ok(_) => true,
+                let rtx_metrics = match rtx_result {
+                    Ok(metrics) => Some(metrics),
                     // Never fall through to vertex buffers that were not written.
                     Err(error) if self.uses_rtx_dynamic_geometry() => return Err(error),
-                    Err(_) => false,
+                    Err(_) => None,
                 };
-                if rtx_succeeded {
+                if let Some(metrics) = rtx_metrics {
                     if let Some((src_buf, bw, bh)) =
                         self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer())
                     {
                         if bw == rw && bh == rh {
+                            rtx_frame = Some((
+                                metrics.gpu_actual_rays_traced,
+                                metrics.profiler.active_local_lights,
+                            ));
                             let sc_img = self.swapchain_images[img_idx];
                             let to_dst = [vk::ImageMemoryBarrier::default()
                                 .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
@@ -2913,8 +2926,9 @@ impl VulkanRenderer {
                 draw_calls,
                 triangles,
                 visible_objects: self.scene_cache.gpu_visible_index_slots as u32,
-                active_lights: self.scene_cache.last_shadow_draw_calls.min(1) + 1,
-                rays_traced: 0,
+                active_lights: rtx_frame.map_or(pl_count as u32, |(_, lights)| lights)
+                    + u32::from(environment.sun_intensity > 0.0),
+                rays_traced: rtx_frame.map_or(0, |(rays, _)| rays),
                 particles_rendered: (particle_index_count + particle_add_index_count) / 6,
                 gpu_frame_ms: self.last_gpu_frame_ms,
                 features: crate::render_graph::ExecutedFeatureFlags {
@@ -2923,7 +2937,7 @@ impl VulkanRenderer {
                     hiz_cull_pass: live_hiz_ran,
                     ssr_pass: live_ssr_ran,
                     taa_resolve_pass: resolve_enabled,
-                    rt_rayquery_pass: false,
+                    rt_rayquery_pass: rtx_frame.is_some(),
                     hybrid_compose_pass: live_hybrid_compose_ran,
                     half_res_vfx_pass: live_half_res_vfx_ran,
                 },
@@ -2974,6 +2988,12 @@ impl VulkanRenderer {
             }
             if sig.features.half_res_vfx_pass {
                 sig.record_pass("DragonFxHalfResBilateralPass");
+            }
+            if sig.features.rt_rayquery_pass {
+                sig.record_pass("ProductionRayQuery");
+                sig.record_pass("RtxViewportComposite");
+                sig.resources_written.push("rtx_bgra".into());
+                sig.resources_consumed.push("rtx_bgra".into());
             }
             if sig.features.taa_resolve_pass {
                 sig.record_pass("DragonTemporal2ResolvePass");
