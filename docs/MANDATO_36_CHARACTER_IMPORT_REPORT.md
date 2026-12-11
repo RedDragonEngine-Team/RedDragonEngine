@@ -32,3 +32,12 @@ The native fallback intentionally does not import FBX mesh geometry, materials, 
 - Verification: the Remy test passed; all 55 `engine_assets` tests were also run from the `E:` working directory, with 52 passing and three existing DragonVault tests failing due to environment/data expectations (standalone `content/official` folder missing, local curated asset count 1,278 vs. expected 1,500, and an O(1) lookup assertion). The real GLB fixture test passed in that same run.
 
 This verifies the first glTF skin binding path and one animated skeleton on a real asset. It does not yet verify all animation channels against all 27 skeletons, runtime GPU skinning, or visible character quality.
+
+## Live Vulkan skinned TAA capture (2026-12-11)
+
+- Added `--mandato36-skin-aa --asset <path> [--tag <tag>]` to render a real imported, retained skinned mesh with a sampled clip through the live Vulkan TAA path. The probe selects the largest mesh bound to the first animation skeleton, uploads CPU-skinned vertices each frame, and requires nonzero measured deformation plus raster `skinned_draws`.
+- Real fixture: `fsb_operator.glb`; mesh `Object_0_p0` (2,685 vertices), skeleton `Skeleton_0` (3 bones), clip `Animation` (7.733 s). Across 24 samples, maximum vertex displacement was 0.2084 m. Each of the 24 live captures observed one skinned raster draw.
+- Repro command: `cargo run --offline -p dragon_graphics_ultimate -- --mandato36-skin-aa --asset "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb" --tag <unique-tag>`; optional `RED_DRAGON_M36_TEXTURE_CACHE` and `RED_DRAGON_M36_OUTPUT_ROOT` redirect generated files when needed.
+- Committed evidence: `benchmarks/mandato36/Character/real-skinned-taa-20261211/skin_aa_report.json` and a representative `taa_skin_motion_08.png`. The full 24-frame sequence and extracted texture cache remain on the configured `E:` evidence/cache directories.
+
+This is a live CPU-skinning upload and raster velocity-path integration check for one mesh. It does not assemble the complete character, prove quality across the asset's other 26 skeletons, benchmark GPU skinning, or certify temporal image quality.

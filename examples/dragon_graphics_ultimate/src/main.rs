@@ -33,7 +33,7 @@ use engine_render::vulkan_renderer::rtx_production::{RayBudgetPreset, RtxProduct
 use engine_render::vulkan_renderer::{material_pbr_batch, VulkanRenderer};
 use glam::{Quat, Vec3};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -9186,11 +9186,14 @@ impl ApplicationHandler for ShowcaseApp {
                         self.run_mandato35(&sub)
                     }
                     _ if cmd.starts_with("mandato36:") => {
-                        let tag = cmd
-                            .strip_prefix("mandato36:")
-                            .unwrap_or("")
-                            .strip_prefix("aa:");
-                        mandato36::run_aa(self, tag)
+                        let sub = cmd.strip_prefix("mandato36:").unwrap_or("");
+                        if let Some(args) = sub.strip_prefix("skin-aa:") {
+                            let (tag, asset) = args.split_once(':').unwrap_or(("", ""));
+                            mandato36::run_skin_aa(self, Path::new(asset), tag)
+                        } else {
+                            let tag = sub.strip_prefix("aa:");
+                            mandato36::run_aa(self, tag)
+                        }
                     }
                     _ if cmd.starts_with("mandato34:") => {
                         let sub = cmd.strip_prefix("mandato34:").unwrap_or("").to_string();
@@ -9722,6 +9725,21 @@ fn main() -> anyhow::Result<()> {
             .cloned()
             .unwrap_or_else(|| "".to_string());
         Some(format!("mandato36:aa:{tag}"))
+    } else if args.iter().any(|a| a == "--mandato36-skin-aa") {
+        // --mandato36-skin-aa --asset <path> [--tag T] -> live real-asset TAA/deformation capture.
+        let asset = args
+            .iter()
+            .position(|a| a == "--asset")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_default();
+        let tag = args
+            .iter()
+            .position(|a| a == "--tag")
+            .and_then(|p| args.get(p + 1))
+            .cloned()
+            .unwrap_or_else(|| "skin-aa".to_string());
+        Some(format!("mandato36:skin-aa:{tag}:{asset}"))
     } else if let Some(pos) = args.iter().position(|a| a == "--mandato35") {
         // --mandato35 <cmd> [--tag T] [--minutes N]  ->  "mandato35:<cmd>:<tag>[:<minutes>]"
         let sub = args
