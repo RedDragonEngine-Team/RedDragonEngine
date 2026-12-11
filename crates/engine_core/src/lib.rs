@@ -13,6 +13,7 @@ pub mod enhanced_input;
 pub mod events;
 pub mod frameworks;
 pub mod game_instance;
+pub mod gameplay_infra;
 pub mod hooks;
 pub mod impact_pipeline;
 pub mod input;
