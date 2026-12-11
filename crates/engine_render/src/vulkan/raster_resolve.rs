@@ -71,6 +71,7 @@ pub(super) struct RasterResolve {
     pub scene_fb: vk::Framebuffer,
     motion_pass: vk::RenderPass,
     motion_fb: vk::Framebuffer,
+    motion_dump_supported: bool,
     motion_layout: vk::PipelineLayout,
     motion_pipeline: vk::Pipeline,
     packed_motion_layout: vk::PipelineLayout,
@@ -109,8 +110,8 @@ impl RasterResolve {
         self.extent
     }
 
-    pub(super) fn motion_image(&self) -> vk::Image {
-        self.images[4].0
+    pub(super) fn motion_image(&self) -> Option<vk::Image> {
+        self.motion_dump_supported.then(|| self.images[4].0)
     }
 
     pub unsafe fn bind_live_outputs(
@@ -187,6 +188,10 @@ impl RasterResolve {
             scene_fb: vk::Framebuffer::null(),
             motion_pass: vk::RenderPass::null(),
             motion_fb: vk::Framebuffer::null(),
+            motion_dump_supported: instance
+                .get_physical_device_format_properties(pd, HISTORY_FORMAT)
+                .optimal_tiling_features
+                .contains(vk::FormatFeatureFlags::TRANSFER_SRC),
             motion_layout: vk::PipelineLayout::null(),
             motion_pipeline: vk::Pipeline::null(),
             packed_motion_layout: vk::PipelineLayout::null(),
@@ -212,6 +217,11 @@ impl RasterResolve {
             stats: Default::default(),
         };
         let color_usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        let motion_usage = if r.motion_dump_supported {
+            color_usage | vk::ImageUsageFlags::TRANSFER_SRC
+        } else {
+            color_usage
+        };
         for (fmt, usage, aspect) in [
             (format, color_usage, vk::ImageAspectFlags::COLOR),
             (
@@ -221,11 +231,7 @@ impl RasterResolve {
             ),
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
-            (
-                HISTORY_FORMAT,
-                color_usage | vk::ImageUsageFlags::TRANSFER_SRC,
-                vk::ImageAspectFlags::COLOR,
-            ),
+            (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
         ] {
             r.images.push(create_attachment(
                 instance, pd, device, extent, fmt, usage, aspect,

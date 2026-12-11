@@ -334,12 +334,23 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     let (width, height) = renderer.swapchain_extent();
     let aspect = width as f32 / height as f32;
     let mut observations = Vec::new();
+    let mut removed = None;
     for (step, frame) in frames.iter().enumerate() {
         {
             let mut world = app.ctx.world.write();
-            let entity = world.get_mut(id).unwrap();
-            entity.transform.position = frame.model;
-            entity.active = frame.visible;
+            if frame.visible {
+                if let Some(entity) = removed.take() {
+                    world.spawn(entity);
+                }
+                world
+                    .get_mut(id)
+                    .context("probe entity missing")?
+                    .transform
+                    .position = frame.model;
+            } else {
+                removed = world.despawn(id);
+                ensure!(removed.is_some(), "probe despawn did not remove an entity");
+            }
         }
         renderer.settings.render_scale = frame.scale;
         if step > 0 {
