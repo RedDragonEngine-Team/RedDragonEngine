@@ -3,7 +3,7 @@
 use super::ShowcaseApp;
 use anyhow::{ensure, Context, Result};
 use engine_core::camera::Camera;
-use engine_core::mesh::{MeshData, SkinWeight, Vertex};
+use engine_core::mesh::{MeshData, MorphTargetDelta, SkinWeight, Vertex};
 use engine_core::world::{Entity, World};
 use engine_render::view_mode::{RasterAa, RasterTemporalDebug, ViewportMode};
 use engine_render::vulkan_renderer::SkinningMode;
@@ -14,6 +14,11 @@ const POINTS: [Vec3; 3] = [
     Vec3::new(-1.5, -0.9, 0.1),
     Vec3::new(1.5, -0.85, -0.4),
     Vec3::new(0.0, 1.55, 0.6),
+];
+const MORPH_DELTA: [Vec3; 3] = [
+    Vec3::new(0.13, 0.0, 0.04),
+    Vec3::new(0.0, -0.05, -0.08),
+    Vec3::new(0.27, 0.12, 0.09),
 ];
 
 #[derive(Clone, Copy)]
@@ -34,6 +39,7 @@ struct Frame {
     scale: f32,
     backend: SkinningMode,
     frame_slots: u32,
+    morph: f32,
     expect: Expect,
 }
 
@@ -56,7 +62,8 @@ fn clip_triangle(frame: &Frame, step: usize, extent: [u32; 2], aspect: f32) -> [
     );
     let projection = frame.camera.projection_matrix_vulkan(aspect) * frame.camera.view_matrix();
     std::array::from_fn(|i| {
-        let mut clip = projection * (POINTS[i] + frame.bones[i] + frame.model).extend(1.0);
+        let mut clip = projection
+            * (POINTS[i] + MORPH_DELTA[i] * frame.morph + frame.bones[i] + frame.model).extend(1.0);
         clip.x += jitter.x * clip.w;
         clip.y += jitter.y * clip.w;
         clip
@@ -212,6 +219,11 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             weights: [1.0, 0.0, 0.0, 0.0],
         })
         .collect();
+    mesh.morph_targets.push(MorphTargetDelta {
+        name: "motion shape".into(),
+        position_deltas: MORPH_DELTA.map(|delta| delta.to_array()).to_vec(),
+        normal_deltas: Vec::new(),
+    });
     app.ctx
         .asset_registry
         .write()
@@ -245,6 +257,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         scale: 1.0,
         backend: SkinningMode::Gpu,
         frame_slots: 2,
+        morph: 0.0,
         expect: Expect::Clear,
     };
     let held = Frame {
@@ -320,11 +333,17 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         expect: Expect::GlobalCut,
         ..spawn.clone()
     };
+    let morph = Frame {
+        name: "morph",
+        morph: 0.65,
+        expect: Expect::Velocity,
+        ..resize.clone()
+    };
     let cpu = Frame {
         name: "gpu_to_cpu",
         backend: SkinningMode::Cpu,
         expect: Expect::LocalCut,
-        ..resize.clone()
+        ..morph.clone()
     };
     let gpu = Frame {
         name: "cpu_to_gpu",
@@ -355,6 +374,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         despawn,
         spawn,
         resize,
+        morph,
         cpu,
         gpu,
         three_slots,
@@ -393,7 +413,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         if step > 0 {
             let matrices = frame.bones.map(Mat4::from_translation);
             ensure!(
-                renderer.queue_skin_pose(&mesh.name, &mesh, &matrices),
+                renderer.queue_skin_pose_with_morphs(&mesh.name, &mesh, &matrices, &[frame.morph]),
                 "probe mesh missing from Vulkan cache"
             );
             renderer.request_raster_motion_dump(

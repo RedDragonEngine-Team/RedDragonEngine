@@ -5,6 +5,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 
 pub const MAX_SKIN_BONES: usize = 64;
+pub const MAX_GPU_MORPH_TARGETS: usize = 4;
 pub(crate) const SKIN_POSITION_STRIDE: u32 = std::mem::size_of::<[f32; 3]>() as u32;
 
 /// Storage stride 20: four byte-sized indices into the compact palette and FP32 weights.
@@ -32,12 +33,15 @@ struct SkinWeight {
 
 struct SkinUniform {
     bones: array<mat4x4<f32>, 64>,
-    flags: vec4<u32>, // x = enabled, y = bone_count, z = vertex_count
+    flags: vec4<u32>, // skin enabled, bone count, vertex count, morph count
+    morph_weights: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u_skin: SkinUniform;
 @group(0) @binding(1) var<storage, read> rest_verts: array<Vertex>;
-@group(0) @binding(2) var<storage, read> weights: array<SkinWeight>;
+// Five words per vertex (packed joint IDs + four FP32 weights), followed by
+// target-major six-word morph records (position and normal deltas).
+@group(0) @binding(2) var<storage, read> skin_data: array<u32>;
 @group(0) @binding(3) var<storage, read_write> out_verts: array<Vertex>;
 @group(0) @binding(4) var<uniform> previous_skin: SkinUniform;
 @group(0) @binding(5) var<storage, read_write> previous_positions: array<array<f32, 3>>;
@@ -69,26 +73,53 @@ fn skin_matrix(sw: SkinWeight, history: bool) -> mat4x4<f32> {
     return m;
 }
 
+fn delta_vec3(base: u32) -> vec3<f32> {
+    return vec3<f32>(bitcast<f32>(skin_data[base]),
+                     bitcast<f32>(skin_data[base + 1u]),
+                     bitcast<f32>(skin_data[base + 2u]));
+}
+
+fn morphed(value: array<f32, 3>, vertex: u32, history: bool, channel: u32) -> vec3<f32> {
+    var flags = u_skin.flags;
+    var factors = u_skin.morph_weights;
+    if history {
+        flags = previous_skin.flags;
+        factors = previous_skin.morph_weights;
+    }
+    var result = vec3<f32>(value[0], value[1], value[2]);
+    for (var shape = 0u; shape < min(flags.w, 4u); shape++) {
+        let weight = factors[shape];
+        if weight != 0.0 {
+            let base = 5u * flags.z + 6u * (shape * flags.z + vertex);
+            result += weight * delta_vec3(base + channel);
+        }
+    }
+    return result;
+}
+
 @compute @workgroup_size(64, 1, 1)
 fn cs_skin_mesh(@builtin(global_invocation_id) gid: vec3<u32>) {
     let idx = gid.x;
     if idx < u_skin.flags.z {
         let v = rest_verts[idx];
-        let sw = weights[idx];
-        let position = vec4<f32>(v.pos[0], v.pos[1], v.pos[2], 1.0);
+        let b = idx * 5u;
+        let sw = SkinWeight(skin_data[b], array<f32, 4>(
+            bitcast<f32>(skin_data[b + 1u]), bitcast<f32>(skin_data[b + 2u]),
+            bitcast<f32>(skin_data[b + 3u]), bitcast<f32>(skin_data[b + 4u]),
+        ));
         var dst = v;
-        if u_skin.flags.x != 0u {
+        if u_skin.flags.x != 0u || u_skin.flags.w != 0u {
             let current = skin_matrix(sw, false);
-            let pos = current * position;
+            let pos = current * vec4<f32>(morphed(v.pos, idx, false, 0u), 1.0);
             dst.pos = array<f32, 3>(pos.x, pos.y, pos.z);
-            var normal = (current * vec4<f32>(v.normal[0], v.normal[1], v.normal[2], 0.0)).xyz;
+            var normal = (current * vec4<f32>(morphed(v.normal, idx, false, 3u), 0.0)).xyz;
             if dot(normal, normal) > 0.0 {
                 normal = normalize(normal);
             }
             dst.normal = array<f32, 3>(normal.x, normal.y, normal.z);
         }
         out_verts[idx] = dst;
-        let previous = skin_matrix(sw, true) * position;
+        let previous = skin_matrix(sw, true) * vec4<f32>(morphed(v.pos, idx, true, 0u), 1.0);
         previous_positions[idx] = array<f32, 3>(previous.x, previous.y, previous.z);
     }
 }
@@ -100,6 +131,7 @@ pub struct GpuSkinningUniform {
     pub bones: [[[f32; 4]; 4]; MAX_SKIN_BONES],
     /// `flags[0] = 1` when GPU skinning is active for the current draw call; `0` for static meshes.
     pub flags: [u32; 4],
+    pub morph_weights: [f32; MAX_GPU_MORPH_TARGETS],
 }
 
 impl Default for GpuSkinningUniform {
@@ -113,6 +145,7 @@ impl GpuSkinningUniform {
         Self {
             bones: [Mat4::IDENTITY.to_cols_array_2d(); MAX_SKIN_BONES],
             flags: [0, 0, 0, 0],
+            morph_weights: [0.0; MAX_GPU_MORPH_TARGETS],
         }
     }
 
@@ -185,7 +218,7 @@ mod tests {
         let u = GpuSkinningUniform::from_matrices(&mats, true);
         assert_eq!(u.flags[0], 1);
         assert_eq!(u.flags[1], 12);
-        assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 16);
+        assert_eq!(std::mem::size_of::<GpuSkinningUniform>(), 64 * 64 + 32);
     }
 
     #[test]

@@ -3,7 +3,7 @@ use super::ShowcaseApp;
 use anyhow::{ensure, Context, Result};
 use engine_core::camera::Camera;
 use engine_core::material::{Material, MaterialShadingModel, PhysicalSurfaceType};
-use engine_core::mesh::{MeshData, SkinWeight, Vertex};
+use engine_core::mesh::{MeshData, MorphTargetDelta, SkinWeight, Vertex};
 use engine_core::world::{Entity, World};
 use engine_render::vulkan_renderer::{rtx_production::RtxProductionMode, SkinningMode};
 use glam::{Mat4, Vec3};
@@ -19,13 +19,12 @@ const COLORS: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 
 fn reference(
     vertices: &[Vertex],
-    pose: &[Mat4; 3],
     translation: Vec3,
     origin: Vec3,
     direction: Vec3,
 ) -> (Vec3, Vec3, Vec3) {
     let positions =
-        std::array::from_fn::<_, 3, _>(|i| pose[i].transform_point3(POSITIONS[i]) + translation);
+        std::array::from_fn::<_, 3, _>(|i| Vec3::from_array(vertices[i].position) + translation);
     let e1 = positions[1] - positions[0];
     let e2 = positions[2] - positions[0];
     // Ray/triangle barycentrics, independent of the renderer's intersection data.
@@ -41,11 +40,7 @@ fn reference(
         a.min(b).min(c) > 0.03,
         "validation pixel outside triangle interior"
     );
-    let normals = std::array::from_fn::<_, 3, _>(|i| {
-        pose[i]
-            .transform_vector3(Vec3::from_array(vertices[i].normal))
-            .normalize()
-    });
+    let normals = std::array::from_fn::<_, 3, _>(|i| Vec3::from_array(vertices[i].normal));
     let normal = (a * normals[0] + b * normals[1] + c * normals[2]).normalize();
     (hit, normal, a * COLORS[0] + b * COLORS[1] + c * COLORS[2])
 }
@@ -79,6 +74,18 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             weights: [1.0, 0.0, 0.0, 0.0],
         })
         .collect();
+    mesh.morph_targets = vec![
+        MorphTargetDelta {
+            name: "spread".into(),
+            position_deltas: vec![[-0.16, 0.02, 0.05], [0.11, -0.08, -0.12], [0.02, 0.15, 0.2]],
+            normal_deltas: vec![[0.05, 0.07, 0.0]; 3],
+        },
+        MorphTargetDelta {
+            name: "curl".into(),
+            position_deltas: vec![[0.08, 0.1, 0.11], [0.0, -0.06, 0.1], [0.12, -0.08, 0.0]],
+            normal_deltas: vec![[-0.11, -0.08, 0.0]; 3],
+        },
+    ];
     app.ctx
         .asset_registry
         .write()
@@ -119,6 +126,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
     .normalize();
     let mut samples = Vec::new();
     let mut pose = [Mat4::IDENTITY; 3];
+    let mut reference_vertices = mesh.vertices.clone();
     for step in 0..5 {
         if step >= 3 {
             renderer.set_frame_pacing(engine_core::perf_budget::FramePacingConfig {
@@ -132,6 +140,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             Vec3::ZERO
         };
         let angle = 0.23 + step.min(2) as f32 * 0.33;
+        let morphs = [0.35 + step.min(2) as f32 * 0.2, -0.3];
         pose[0] =
             Mat4::from_translation(Vec3::new(0.08, 0.08, angle)) * Mat4::from_rotation_y(angle);
         pose[1] = Mat4::from_rotation_x(-angle * 0.55);
@@ -144,7 +153,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             .transform
             .position = translation;
         ensure!(
-            renderer.queue_skin_pose(&mesh.name, &mesh, &pose),
+            renderer.queue_skin_pose_with_morphs(&mesh.name, &mesh, &pose, &morphs),
             "Could not queue RTX pose"
         );
         let capture = output.join(format!("pose-{step}.png"));
@@ -163,13 +172,14 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
         let hit = renderer
             .readback_rtx_hit(x, y)?
             .context("Ray missed the deformed triangle")?;
-        let (position, normal, barycentrics) = reference(
-            &mesh.vertices,
+        engine_animation::skin_morphed_vertices_into(
+            &mesh,
             &pose,
-            translation,
-            camera.position,
-            direction,
+            &morphs,
+            &mut reference_vertices,
         );
+        let (position, normal, barycentrics) =
+            reference(&reference_vertices, translation, camera.position, direction);
         let error = [
             (Vec3::from_array(hit.position) - position)
                 .abs()
@@ -184,7 +194,7 @@ pub(super) fn run(app: &mut ShowcaseApp, tag: &str) -> Result<()> {
             "Unmatched RTX hit/shading at pose {step}: {error:?}, sample {hit:?}"
         );
         samples.push(json!({
-            "pose": step, "frame_slots": renderer.active_frames_in_flight(), "metrics": metrics, "hit": hit,
+            "pose": step, "morph_weights": morphs, "frame_slots": renderer.active_frames_in_flight(), "metrics": metrics, "hit": hit,
             "max_component_error": {"hit_m": error[0], "normal": error[1], "unlit_barycentric_color": error[2]}
         }));
     }

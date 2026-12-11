@@ -1,7 +1,7 @@
 use super::*;
 use crate::gpu_skinning::{
-    GpuSkinningUniform, PackedSkinWeight, GPU_SKINNING_COMPUTE_WGSL, MAX_SKIN_BONES,
-    SKIN_POSITION_STRIDE,
+    GpuSkinningUniform, PackedSkinWeight, GPU_SKINNING_COMPUTE_WGSL, MAX_GPU_MORPH_TARGETS,
+    MAX_SKIN_BONES, SKIN_POSITION_STRIDE,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -147,10 +147,16 @@ impl Drop for ComputeSkinningPipeline {
 }
 
 fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<PackedSkinWeight>)> {
-    if data.vertices.is_empty()
-        || data.skin_weights.len() != data.vertices.len()
-        || !data.morph_targets.is_empty()
-    {
+    if data.vertices.is_empty() || data.morph_targets.len() > MAX_GPU_MORPH_TARGETS {
+        return None;
+    }
+    if data.skin_weights.is_empty() && !data.morph_targets.is_empty() {
+        return Some((
+            Vec::new(),
+            vec![PackedSkinWeight::zeroed(); data.vertices.len()],
+        ));
+    }
+    if data.skin_weights.len() != data.vertices.len() {
         return None;
     }
     let mut joints = Vec::new();
@@ -190,6 +196,7 @@ pub(super) struct ComputeSkinMesh {
     slots: [ComputeSlot; MAX_FRAMES_IN_FLIGHT],
     previous_position_bytes: u64,
     ray_vertex_input: bool,
+    morph_count: usize,
     joints: Vec<usize>,
     latest: GpuSkinningUniform,
     revision: u64,
@@ -249,6 +256,7 @@ impl ComputeSkinMesh {
         rest: &AllocatedBuffer,
         joints: Vec<usize>,
         weights: &[PackedSkinWeight],
+        morphs: &[engine_core::mesh::MorphTargetDelta],
     ) -> Result<Self> {
         let device = &renderer.device;
         let frames = MAX_FRAMES_IN_FLIGHT as u32;
@@ -273,6 +281,7 @@ impl ComputeSkinMesh {
             slots: Default::default(),
             previous_position_bytes: weights.len() as u64 * u64::from(SKIN_POSITION_STRIDE),
             ray_vertex_input: renderer.rtx_dynamic_geometry,
+            morph_count: morphs.len(),
             joints,
             latest: GpuSkinningUniform::identity(),
             revision: 0,
@@ -281,7 +290,31 @@ impl ComputeSkinMesh {
         };
         let instance = &renderer.instance;
         let pd = renderer.physical_device;
-        let bytes = bytemuck::cast_slice(weights);
+        let mut with_morphs = Vec::new();
+        let mut bytes = bytemuck::cast_slice(weights);
+        if !morphs.is_empty() {
+            with_morphs.extend_from_slice(bytes);
+            for morph in morphs {
+                for deltas in [&morph.position_deltas, &morph.normal_deltas] {
+                    anyhow::ensure!(
+                        (deltas.is_empty() || deltas.len() == weights.len())
+                            && deltas.iter().flatten().all(|value| value.is_finite()),
+                        "Invalid GPU morph delta stream"
+                    );
+                }
+                for index in 0..weights.len() {
+                    let position = morph
+                        .position_deltas
+                        .get(index)
+                        .copied()
+                        .unwrap_or([0.0; 3]);
+                    let normal = morph.normal_deltas.get(index).copied().unwrap_or([0.0; 3]);
+                    with_morphs.extend_from_slice(bytemuck::bytes_of(&position));
+                    with_morphs.extend_from_slice(bytemuck::bytes_of(&normal));
+                }
+            }
+            bytes = &with_morphs;
+        }
         let buffer = create_buffer(
             instance,
             pd,
@@ -401,7 +434,7 @@ impl ComputeSkinMesh {
         }
     }
 
-    fn set_pose(&mut self, matrices: &[Mat4], count: u32) -> bool {
+    fn set_pose(&mut self, matrices: &[Mat4], count: u32, morph_weights: &[f32]) -> bool {
         let mut palette = [Mat4::IDENTITY; MAX_SKIN_BONES];
         for (&joint, target) in self.joints.iter().zip(&mut palette) {
             let Some(&matrix) = matrices.get(joint).filter(|matrix| matrix.is_finite()) else {
@@ -409,8 +442,10 @@ impl ComputeSkinMesh {
             };
             *target = matrix;
         }
-        let latest = GpuSkinningUniform::for_compute(&palette[..self.joints.len()], count)
+        let mut latest = GpuSkinningUniform::for_compute(&palette[..self.joints.len()], count)
             .expect("compacted palette within compute limit");
+        latest.flags[3] = self.morph_count as u32;
+        latest.morph_weights[..morph_weights.len()].copy_from_slice(morph_weights);
         if latest != self.latest {
             self.latest = latest;
             self.revision = self.revision.wrapping_add(1);
@@ -534,6 +569,23 @@ impl VulkanRenderer {
 
     /// Selects compute or the existing per-slot CPU upload for the same mesh.
     pub fn queue_skin_pose(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
+        self.queue_skin_pose_with_morphs(name, data, matrices, &[])
+    }
+
+    /// Queue morph weights in mesh target order (empty means neutral morphs).
+    /// Morphs affect both the current and previously submitted GPU pose.
+    pub fn queue_skin_pose_with_morphs(
+        &mut self,
+        name: &str,
+        data: &MeshData,
+        matrices: &[Mat4],
+        morph_weights: &[f32],
+    ) -> bool {
+        if (!morph_weights.is_empty() && morph_weights.len() != data.morph_targets.len())
+            || !morph_weights.iter().all(|value| value.is_finite())
+        {
+            return false;
+        }
         if self.skinning_mode == SkinningMode::Auto
             && !self.compute_skinning_unavailable
             && self.settings.rtx_production_mode == rtx_production::RtxProductionMode::Raster
@@ -544,7 +596,7 @@ impl VulkanRenderer {
                 .and_then(|mesh| mesh.skin.as_mut())
             {
                 if !skin.compute_unsupported
-                    && data.morph_targets.is_empty()
+                    && data.morph_targets.len() <= MAX_GPU_MORPH_TARGETS
                     && data.vertices.len() <= self.max_compute_skin_vertices
                     && skin.auto_frame != Some(self.frame_counter)
                 {
@@ -560,18 +612,28 @@ impl VulkanRenderer {
             SkinningMode::Cpu => false,
             SkinningMode::Gpu => true,
         };
-        if wants_gpu && self.try_queue_compute_skin(name, data, matrices) {
+        if wants_gpu && self.try_queue_compute_skin(name, data, matrices, morph_weights) {
             return true;
         }
         if let Some(output) = self.pending_skin_vertices(name, data.vertices.len()) {
-            engine_animation::skin_vertices_into(data, matrices, output);
+            if morph_weights.is_empty() {
+                engine_animation::skin_vertices_into(data, matrices, output);
+            } else {
+                engine_animation::skin_morphed_vertices_into(data, matrices, morph_weights, output);
+            }
             true
         } else {
             false
         }
     }
 
-    fn try_queue_compute_skin(&mut self, name: &str, data: &MeshData, matrices: &[Mat4]) -> bool {
+    fn try_queue_compute_skin(
+        &mut self,
+        name: &str,
+        data: &MeshData,
+        matrices: &[Mat4],
+        morph_weights: &[f32],
+    ) -> bool {
         if self.skinning_mode == SkinningMode::Cpu
             || self.compute_skinning_unavailable
             || (self.settings.rtx_production_mode != rtx_production::RtxProductionMode::Raster
@@ -586,8 +648,11 @@ impl VulkanRenderer {
             return false;
         };
         if skin.compute_unsupported
+            || data.morph_targets.len() > MAX_GPU_MORPH_TARGETS
             || data.vertices.len() != skin.vertex_count
             || data.vertices.len() > self.max_compute_skin_vertices
+            || data.vertices.len() * (20 + 24 * data.morph_targets.len())
+                > self.max_compute_skin_vertices * std::mem::size_of::<engine_core::mesh::Vertex>()
         {
             return false;
         }
@@ -612,7 +677,9 @@ impl VulkanRenderer {
                     }
                 }
             }
-            let result = unsafe { ComputeSkinMesh::new(self, &mesh.vb, joints, &weights) };
+            let result = unsafe {
+                ComputeSkinMesh::new(self, &mesh.vb, joints, &weights, &data.morph_targets)
+            };
             let skin = self
                 .mesh_cache
                 .get_mut(name)
@@ -636,11 +703,11 @@ impl VulkanRenderer {
             .skin
             .as_mut()
             .unwrap();
-        let queued = skin
-            .compute
-            .as_mut()
-            .unwrap()
-            .set_pose(matrices, skin.vertex_count as u32);
+        let queued = skin.compute.as_mut().unwrap().set_pose(
+            matrices,
+            skin.vertex_count as u32,
+            morph_weights,
+        );
         if queued {
             if !skin.gpu_active && !skin.latest.is_empty() {
                 skin.backend_history_cut = true;

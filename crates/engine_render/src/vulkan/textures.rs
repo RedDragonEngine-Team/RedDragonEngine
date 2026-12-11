@@ -1205,6 +1205,7 @@ impl VulkanRenderer {
             };
 
             let is_dynamic_skinned = !data.skin_weights.is_empty()
+                || !data.morph_targets.is_empty()
                 || name.contains("_Part_")
                 || name.starts_with("SK_")
                 || name.contains("Skinned");

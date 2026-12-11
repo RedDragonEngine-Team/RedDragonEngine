@@ -812,7 +812,7 @@ impl CharacterDebugState {
                         }
                         ui.weak("Unsupported poses remain in bind pose in RTX. Dynamic RTX history is not reused.");
                     } else {
-                        ui.weak("Backend applies on the next pose update. Unsupported palettes and morph meshes use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
+                        ui.weak("Backend applies on the next pose update. Unrepresentable palettes or morph streams use CPU fallback in Raster. RTX is static unless explicitly enabled for validation.");
                     }
                 }
                 if !rig_parts.is_empty() {

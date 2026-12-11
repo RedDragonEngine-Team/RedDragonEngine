@@ -511,6 +511,46 @@ pub fn skin_vertices_into(
     }
 }
 
+/// CPU fallback/reference for morphs in mesh space before linear blend skinning.
+pub fn skin_morphed_vertices_into(
+    base: &MeshData,
+    matrices: &[Mat4],
+    morph_weights: &[f32],
+    output: &mut [engine_core::mesh::Vertex],
+) {
+    assert_eq!(output.len(), base.vertices.len());
+    for (index, (&vertex, out)) in base.vertices.iter().zip(output).enumerate() {
+        let mut morphed = vertex;
+        let mut position = Vec3::from_array(vertex.position);
+        let mut normal = Vec3::from_array(vertex.normal);
+        for (target, &weight) in base
+            .morph_targets
+            .iter()
+            .zip(morph_weights)
+            .filter(|(_, weight)| **weight != 0.0)
+        {
+            if let Some(&delta) = target.position_deltas.get(index) {
+                position += weight * Vec3::from_array(delta);
+            }
+            if let Some(&delta) = target.normal_deltas.get(index) {
+                normal += weight * Vec3::from_array(delta);
+            }
+        }
+        morphed.position = position.to_array();
+        morphed.normal = normal.to_array();
+        if let Some(weight) = base
+            .skin_weights
+            .get(index)
+            .filter(|_| !matrices.is_empty())
+        {
+            *out = skin_vertex(&morphed, weight, matrices);
+        } else {
+            morphed.normal = normal.normalize_or_zero().to_array();
+            *out = morphed;
+        }
+    }
+}
+
 pub fn apply_cpu_skinning_vertices(
     base_mesh: &MeshData,
     skin_matrices: &[Mat4],
