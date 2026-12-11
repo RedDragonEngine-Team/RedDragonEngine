@@ -33,11 +33,13 @@ The refreshed full-library inventory counts 877,181 transform nodes: order 0 (XY
 
 Representative real-file checks also parsed a Paragon v7300 animation (161 transform nodes/tracks, 1.0 s), `bow_greeting.fbx` v7400 (78 transform nodes, 77 tracks, 4.967 s), `boy1.fbx` v7200 (118 limbs plus one mesh; static one-sample pose), and `RM_Roll_back.fbx` v7700 (91 tracks, 1.167 s). The last three were rechecked with rotation-order diagnostics; all their nodes declare order 0. These prove reader operation on examples, not correctness for every downstream runtime use.
 
+Runtime sampling follow-up: the opt-in `selected_binary_fbx_clip_samples_through_runtime_pose_and_skinning` regression imports the real `bow_greeting.fbx`, evaluates nine points across its 4.967-second clip through `AnimationClip::sample_pose_into`, and builds skeleton skin matrices at each sample. All 78-bone poses and matrices were finite, the maximum sampled pose delta was 0.94133, and the maximum global skin-matrix translation was 1.75911 m. The source FBX BLAKE3 hash was unchanged. This demonstrates that parsed FBX keys reach the engine's runtime pose evaluator and produce time-varying transforms; it does not demonstrate mesh deformation or visual playback because this FBX animation-only fixture has no imported geometry or skin weights.
+
 ## Support boundary and next work
 
 - The reader imports skeleton transforms and animation curves from Binary FBX. It does not import FBX mesh geometry, skin weights, materials, textures, morph targets, or all possible animation semantics.
 - The existing Blender adapter remains the geometry conversion path where Blender is installed. Its output is isolated in temporary storage and cleaned by the importer.
 - ASCII FBX files are not covered by this binary reader. The two detected non-binary files need separate format inspection before deciding support.
 - FPS is an estimate from key timing and is recorded as such; uneven keys, FBX time modes, and multiple stacks can make a single estimate misleading.
-- No humanoid semantic labels, retargeting quality, runtime playback, skinning deformation, or animation graph behavior is inferred from this structural inventory.
-- Next M36 work should validate clip sampling and skeleton-space conventions against runtime playback, then connect skin/geometry import and character validation without claiming unsupported parts complete.
+- No humanoid semantic labels, retargeting quality, skinned mesh deformation, or animation graph behavior is inferred from this structural inventory. Runtime pose sampling is now verified on the selected fixture, but skeleton-space conventions still need comparison against a skinned character/clip pair.
+- Next M36 work should connect FBX skeleton/clip import with compatible character geometry for visible playback, validate retargeting and coordinate conventions, then extend animation graph coverage without claiming unsupported parts complete.
