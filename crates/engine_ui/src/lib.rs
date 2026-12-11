@@ -18,6 +18,7 @@ pub mod builder;
 pub mod containers;
 pub mod contextual_ui;
 pub mod data_viz;
+pub mod dragon_ui_suite;
 pub mod genre_widgets;
 pub mod headless;
 pub mod input_bridge;
