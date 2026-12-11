@@ -796,6 +796,12 @@ impl CharacterDebugState {
                         skel.bones.len(), stats.meshes, stats.vertices, stats.palette_matrices, stats.dispatches,
                         stats.buffer_bytes as f64 / (1024.0 * 1024.0), stats.record_cpu_ms,
                     ));
+                    if stats.shared_source_bindings != 0 {
+                        ui.label(format!("Shared immutable skin inputs: {} reused bindings", stats.shared_source_bindings));
+                    }
+                    if stats.meshes != 0 {
+                        ui.label(format!("Vertices actually dispatched: {}", stats.dispatched_vertices));
+                    }
                     if let Some(ms) = renderer.last_compute_skinning_gpu_ms {
                         ui.label(format!("Last completed compute dispatch group: {ms:.3} ms GPU"));
                     }

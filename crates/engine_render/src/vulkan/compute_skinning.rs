@@ -3,6 +3,8 @@ use crate::gpu_skinning::{
     GpuSkinningUniform, PackedSkinWeight, GPU_SKINNING_COMPUTE_WGSL, MAX_GPU_MORPH_TARGETS,
     MAX_SKIN_BONES, SKIN_POSITION_STRIDE,
 };
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex, Weak};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SkinningMode {
@@ -35,8 +37,10 @@ pub struct ComputeSkinningStats {
     pub meshes: usize,
     pub dispatches: usize,
     pub vertices: usize,
+    pub dispatched_vertices: usize,
     pub palette_matrices: usize,
     pub buffer_bytes: u64,
+    pub shared_source_bindings: usize,
     pub record_cpu_ms: f64,
 }
 
@@ -150,53 +154,80 @@ fn compact_weights(data: &MeshData) -> Option<(Vec<usize>, Vec<PackedSkinWeight>
     if data.vertices.is_empty() || data.morph_targets.len() > MAX_GPU_MORPH_TARGETS {
         return None;
     }
-    if data.skin_weights.is_empty() && !data.morph_targets.is_empty() {
+    let secondary = &data.secondary_skin_weights;
+    if data.skin_weights.is_empty() && secondary.is_empty() && !data.morph_targets.is_empty() {
         return Some((
             Vec::new(),
             vec![PackedSkinWeight::zeroed(); data.vertices.len()],
         ));
     }
-    if data.skin_weights.len() != data.vertices.len() {
+    if data.skin_weights.len() != data.vertices.len()
+        || (!secondary.is_empty() && secondary.len() != data.vertices.len())
+    {
         return None;
     }
     let mut joints = Vec::new();
-    let mut weights = Vec::with_capacity(data.skin_weights.len());
-    for vertex in &data.skin_weights {
-        let mut packed = PackedSkinWeight::zeroed();
-        let sum: f32 = vertex.weights.iter().sum();
-        if !sum.is_finite() || sum <= 0.0 || vertex.weights.iter().any(|&w| w < 0.0) {
+    let mut weights = Vec::with_capacity(data.skin_weights.len() + secondary.len());
+    for (i, vertex) in data.skin_weights.iter().enumerate() {
+        let sets = std::iter::once(vertex).chain(secondary.get(i));
+        let all_weights = sets.clone().flat_map(|set| set.weights);
+        let sum: f32 = all_weights.clone().sum();
+        if !sum.is_finite() || sum <= 0.0 || all_weights.clone().any(|w| w < 0.0) {
             return None;
         }
-        for (index, (&joint, &weight)) in vertex.joints.iter().zip(&vertex.weights).enumerate() {
-            if weight == 0.0 {
-                continue;
-            }
-            let joint = usize::from(joint);
-            let slot = match joints.iter().position(|&other| other == joint) {
-                Some(slot) => slot,
-                None if joints.len() < MAX_SKIN_BONES => {
-                    joints.push(joint);
-                    joints.len() - 1
+        for set in sets {
+            let mut packed = PackedSkinWeight::zeroed();
+            for (index, (&joint, &weight)) in set.joints.iter().zip(&set.weights).enumerate() {
+                if weight == 0.0 {
+                    continue;
                 }
-                None => return None,
-            };
-            packed.joints |= (slot as u32) << (8 * index);
-            packed.weights[index] = weight / sum;
+                let joint = usize::from(joint);
+                let slot = match joints.iter().position(|&other| other == joint) {
+                    Some(slot) => slot,
+                    None if joints.len() < MAX_SKIN_BONES => {
+                        joints.push(joint);
+                        joints.len() - 1
+                    }
+                    None => return None,
+                };
+                packed.joints |= (slot as u32) << (8 * index);
+                packed.weights[index] = weight / sum;
+            }
+            weights.push(packed);
         }
-        weights.push(packed);
     }
     Some((joints, weights))
+}
+
+#[derive(Default)]
+pub(super) struct SkinSourceCache {
+    sources: Mutex<HashMap<u64, Weak<SkinSource>>>,
+}
+
+struct SkinSource {
+    device: ash::Device,
+    buffer: Option<GpuBuffer>,
+    bytes: Box<[u8]>,
+}
+
+impl Drop for SkinSource {
+    fn drop(&mut self) {
+        if let Some(buffer) = self.buffer.take() {
+            unsafe { destroy_buffer(&self.device, buffer) };
+        }
+    }
 }
 
 pub(super) struct ComputeSkinMesh {
     device: ash::Device,
     pool: vk::DescriptorPool,
     sets: Vec<vk::DescriptorSet>,
-    weights: Option<GpuBuffer>,
+    weights: Option<Arc<SkinSource>>,
     slots: [ComputeSlot; MAX_FRAMES_IN_FLIGHT],
     previous_position_bytes: u64,
     ray_vertex_input: bool,
     morph_count: usize,
+    secondary_weights: bool,
     joints: Vec<usize>,
     latest: GpuSkinningUniform,
     revision: u64,
@@ -257,6 +288,7 @@ impl ComputeSkinMesh {
         joints: Vec<usize>,
         weights: &[PackedSkinWeight],
         morphs: &[engine_core::mesh::MorphTargetDelta],
+        vertex_count: usize,
     ) -> Result<Self> {
         let device = &renderer.device;
         let frames = MAX_FRAMES_IN_FLIGHT as u32;
@@ -279,9 +311,10 @@ impl ComputeSkinMesh {
             sets: Vec::new(),
             weights: None,
             slots: Default::default(),
-            previous_position_bytes: weights.len() as u64 * u64::from(SKIN_POSITION_STRIDE),
+            previous_position_bytes: vertex_count as u64 * u64::from(SKIN_POSITION_STRIDE),
             ray_vertex_input: renderer.rtx_dynamic_geometry,
             morph_count: morphs.len(),
+            secondary_weights: weights.len() > vertex_count,
             joints,
             latest: GpuSkinningUniform::identity(),
             revision: 0,
@@ -297,12 +330,12 @@ impl ComputeSkinMesh {
             for morph in morphs {
                 for deltas in [&morph.position_deltas, &morph.normal_deltas] {
                     anyhow::ensure!(
-                        (deltas.is_empty() || deltas.len() == weights.len())
+                        (deltas.is_empty() || deltas.len() == vertex_count)
                             && deltas.iter().flatten().all(|value| value.is_finite()),
                         "Invalid GPU morph delta stream"
                     );
                 }
-                for index in 0..weights.len() {
+                for index in 0..vertex_count {
                     let position = morph
                         .position_deltas
                         .get(index)
@@ -315,16 +348,7 @@ impl ComputeSkinMesh {
             }
             bytes = &with_morphs;
         }
-        let buffer = create_buffer(
-            instance,
-            pd,
-            device,
-            bytes.len() as u64,
-            vk::BufferUsageFlags::STORAGE_BUFFER,
-        )?;
-        mesh.weights = Some(buffer);
-        let weights = mesh.weights.as_ref().unwrap();
-        upload_to_buffer(device, weights, bytes)?;
+        mesh.weights = Some(renderer.compute_skin_source(bytes)?);
         let layout = renderer.compute_skinning.as_ref().unwrap().descriptors;
         mesh.sets = device.allocate_descriptor_sets(
             &vk::DescriptorSetAllocateInfo::default()
@@ -350,7 +374,7 @@ impl ComputeSkinMesh {
             return Ok(());
         }
         let set = self.sets[index];
-        let weights = self.weights.as_ref().unwrap();
+        let weights = self.weights.as_ref().unwrap().buffer.as_ref().unwrap();
         let palette_size = std::mem::size_of::<GpuSkinningUniform>() as u64;
         let output_usage =
             vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::VERTEX_BUFFER;
@@ -445,6 +469,9 @@ impl ComputeSkinMesh {
         let mut latest = GpuSkinningUniform::for_compute(&palette[..self.joints.len()], count)
             .expect("compacted palette within compute limit");
         latest.flags[3] = self.morph_count as u32;
+        if self.secondary_weights {
+            latest.flags[0] |= 2;
+        }
         latest.morph_weights[..morph_weights.len()].copy_from_slice(morph_weights);
         if latest != self.latest {
             self.latest = latest;
@@ -507,14 +534,55 @@ impl Drop for ComputeSkinMesh {
             for slot in &mut self.slots {
                 slot.clear(&self.device);
             }
-            if let Some(buffer) = self.weights.take() {
-                destroy_buffer(&self.device, buffer);
-            }
         }
     }
 }
 
 impl VulkanRenderer {
+    unsafe fn compute_skin_source(&self, bytes: &[u8]) -> Result<Arc<SkinSource>> {
+        let key = self.compute_skin_sources.as_ref().map(|cache| {
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            bytes.hash(&mut hash);
+            (cache, hash.finish())
+        });
+        if let Some((cache, digest)) = key {
+            if let Some(source) = cache
+                .sources
+                .lock()
+                .expect("skin source cache mutex poisoned")
+                .get(&digest)
+                .and_then(Weak::upgrade)
+                .filter(|source| source.bytes.as_ref() == bytes)
+            {
+                return Ok(source);
+            }
+        }
+        let source = Arc::new(SkinSource {
+            device: self.device.clone(),
+            buffer: Some(create_buffer(
+                &self.instance,
+                self.physical_device,
+                &self.device,
+                bytes.len() as u64,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?),
+            bytes: if key.is_some() {
+                bytes.into()
+            } else {
+                Box::default()
+            },
+        });
+        upload_to_buffer(&self.device, source.buffer.as_ref().unwrap(), bytes)?;
+        if let Some((cache, digest)) = key {
+            cache
+                .sources
+                .lock()
+                .expect("skin source cache mutex poisoned")
+                .insert(digest, Arc::downgrade(&source));
+        }
+        Ok(source)
+    }
+
     /// Caller already waited for the entire device on the explicit pacing change.
     pub(super) unsafe fn resize_compute_skin_slots(&mut self, active: usize) -> Result<()> {
         let current = self.active_frames_in_flight;
@@ -651,7 +719,8 @@ impl VulkanRenderer {
             || data.morph_targets.len() > MAX_GPU_MORPH_TARGETS
             || data.vertices.len() != skin.vertex_count
             || data.vertices.len() > self.max_compute_skin_vertices
-            || data.vertices.len() * (20 + 24 * data.morph_targets.len())
+            || (data.vertices.len() + data.secondary_skin_weights.len()) * 20
+                + data.vertices.len() * 24 * data.morph_targets.len()
                 > self.max_compute_skin_vertices * std::mem::size_of::<engine_core::mesh::Vertex>()
         {
             return false;
@@ -678,7 +747,14 @@ impl VulkanRenderer {
                 }
             }
             let result = unsafe {
-                ComputeSkinMesh::new(self, &mesh.vb, joints, &weights, &data.morph_targets)
+                ComputeSkinMesh::new(
+                    self,
+                    &mesh.vb,
+                    joints,
+                    &weights,
+                    &data.morph_targets,
+                    data.vertices.len(),
+                )
             };
             let skin = self
                 .mesh_cache
@@ -728,6 +804,10 @@ impl VulkanRenderer {
             return Ok(stats);
         };
         let mut changed = false;
+        let mut counted_sources = self
+            .compute_skin_sources
+            .as_ref()
+            .map(|_| std::collections::HashSet::new());
         let started = std::time::Instant::now();
         for skin in self
             .mesh_cache
@@ -752,17 +832,26 @@ impl VulkanRenderer {
                 }
                 compute.record(slot, cmd, pipeline.layout)?;
                 stats.dispatches += 1;
+                stats.dispatched_vertices += skin.vertex_count;
             }
             changed |= compute.submitted.is_none() || compute.has_previous_motion();
             stats.meshes += 1;
             stats.vertices += skin.vertex_count;
             stats.palette_matrices += compute.joints.len();
-            stats.buffer_bytes += compute.weights.as_ref().unwrap().size
-                + compute
-                    .slots
-                    .iter()
-                    .map(ComputeSlot::buffer_bytes)
-                    .sum::<u64>();
+            let weights = compute.weights.as_ref().unwrap().buffer.as_ref().unwrap();
+            if counted_sources
+                .as_mut()
+                .is_none_or(|sources| sources.insert(weights.buffer))
+            {
+                stats.buffer_bytes += weights.size;
+            } else {
+                stats.shared_source_bindings += 1;
+            }
+            stats.buffer_bytes += compute
+                .slots
+                .iter()
+                .map(ComputeSlot::buffer_bytes)
+                .sum::<u64>();
         }
         if stats.dispatches != 0 {
             self.device.cmd_write_timestamp(
@@ -800,6 +889,15 @@ impl VulkanRenderer {
         dispatch_in_rtx: bool,
     ) {
         self.last_compute_skinning = stats;
+        if self.frame_counter % 300 == 0 {
+            if let Some(cache) = &self.compute_skin_sources {
+                cache
+                    .sources
+                    .lock()
+                    .expect("skin source cache mutex poisoned")
+                    .retain(|_, source| source.strong_count() != 0);
+            }
+        }
         self.auto_skinning
             .finish_frame(self.skinning_mode == SkinningMode::Auto);
         for skin in self
@@ -880,6 +978,32 @@ mod tests {
         assert_eq!(weights[0].joints.to_le_bytes(), [0, 1, 0, 0]);
         assert!((weights[0].weights[0] - 0.6).abs() < 1e-6);
         assert!((weights[0].weights[1] - 0.4).abs() < 1e-6);
+        mesh.skin_weights.fill(SkinWeight {
+            joints: [114, 42, 6, 7],
+            weights: [0.3, 0.2, 0.1, 0.1],
+        });
+        mesh.secondary_skin_weights = vec![
+            SkinWeight {
+                joints: [260, 261, 262, 263],
+                weights: [0.1, 0.05, 0.1, 0.05],
+            };
+            mesh.vertices.len()
+        ];
+        let (joints, weights) = compact_weights(&mesh).unwrap();
+        assert_eq!(joints, [114, 42, 6, 7, 260, 261, 262, 263]);
+        assert_eq!(weights[1].joints.to_le_bytes(), [4, 5, 6, 7]);
+        assert_eq!(weights.len(), 2 * mesh.vertices.len());
+        assert!(
+            (weights[0]
+                .weights
+                .iter()
+                .chain(&weights[1].weights)
+                .sum::<f32>()
+                - 1.0)
+                .abs()
+                < 1e-6
+        );
+        mesh.secondary_skin_weights.clear();
         let source = mesh.vertices[0];
         mesh.vertices.resize(65, source);
         mesh.skin_weights = (0..65)

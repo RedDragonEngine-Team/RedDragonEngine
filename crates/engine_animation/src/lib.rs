@@ -439,7 +439,15 @@ pub fn apply_cpu_skinning_sequential(
                 .vertices
                 .iter()
                 .zip(&base_mesh.skin_weights)
-                .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices)),
+                .enumerate()
+                .map(|(i, (vertex, weight))| {
+                    skin_vertex(
+                        vertex,
+                        weight,
+                        base_mesh.secondary_skin_weights.get(i),
+                        skin_matrices,
+                    )
+                }),
         );
     }
 }
@@ -447,13 +455,16 @@ pub fn apply_cpu_skinning_sequential(
 fn skin_vertex(
     vertex: &engine_core::mesh::Vertex,
     weight: &engine_core::mesh::SkinWeight,
+    secondary: Option<&engine_core::mesh::SkinWeight>,
     matrices: &[Mat4],
 ) -> engine_core::mesh::Vertex {
     let mut mat = Mat4::ZERO;
-    for (&joint, &w) in weight.joints.iter().zip(&weight.weights) {
-        if w > 0.0 {
-            if let Some(bone) = matrices.get(joint as usize) {
-                mat += *bone * w;
+    for set in std::iter::once(weight).chain(secondary) {
+        for (&joint, &w) in set.joints.iter().zip(&set.weights) {
+            if w > 0.0 {
+                if let Some(bone) = matrices.get(joint as usize) {
+                    mat += *bone * w;
+                }
             }
         }
     }
@@ -492,7 +503,10 @@ pub fn min_skinned_vertex_height(mesh: &MeshData, matrices: &[Mat4]) -> f32 {
     mesh.vertices
         .iter()
         .zip(&mesh.skin_weights)
-        .map(|(vertex, weight)| skin_vertex(vertex, weight, matrices).position[1])
+        .enumerate()
+        .map(|(i, (vertex, weight))| {
+            skin_vertex(vertex, weight, mesh.secondary_skin_weights.get(i), matrices).position[1]
+        })
         .fold(f32::INFINITY, f32::min)
 }
 
@@ -507,19 +521,23 @@ pub fn skin_vertices_into(
     if base.skin_weights.len() != base.vertices.len() || matrices.is_empty() {
         output.copy_from_slice(&base.vertices);
     } else if output.len() < 1_024 {
-        for ((out, vertex), weight) in output
+        for (i, ((out, vertex), weight)) in output
             .iter_mut()
             .zip(&base.vertices)
             .zip(&base.skin_weights)
+            .enumerate()
         {
-            *out = skin_vertex(vertex, weight, matrices);
+            *out = skin_vertex(vertex, weight, base.secondary_skin_weights.get(i), matrices);
         }
     } else {
         output
             .par_iter_mut()
             .zip(&base.vertices)
             .zip(&base.skin_weights)
-            .for_each(|((out, vertex), weight)| *out = skin_vertex(vertex, weight, matrices));
+            .enumerate()
+            .for_each(|(i, ((out, vertex), weight))| {
+                *out = skin_vertex(vertex, weight, base.secondary_skin_weights.get(i), matrices);
+            });
     }
 }
 
@@ -555,7 +573,12 @@ pub fn skin_morphed_vertices_into(
             .get(index)
             .filter(|_| !matrices.is_empty())
         {
-            *out = skin_vertex(&morphed, weight, matrices);
+            *out = skin_vertex(
+                &morphed,
+                weight,
+                base.secondary_skin_weights.get(index),
+                matrices,
+            );
         } else {
             morphed.normal = normal.normalize_or_zero().to_array();
             *out = morphed;
@@ -580,7 +603,15 @@ pub fn apply_cpu_skinning_vertices(
         .vertices
         .par_iter()
         .zip(&base_mesh.skin_weights)
-        .map(|(vertex, weight)| skin_vertex(vertex, weight, skin_matrices))
+        .enumerate()
+        .map(|(i, (vertex, weight))| {
+            skin_vertex(
+                vertex,
+                weight,
+                base_mesh.secondary_skin_weights.get(i),
+                skin_matrices,
+            )
+        })
         .collect()
 }
 

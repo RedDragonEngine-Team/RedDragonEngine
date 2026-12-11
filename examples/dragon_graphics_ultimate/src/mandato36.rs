@@ -870,6 +870,7 @@ pub fn run_skin_aa(
                     "draw_calls": renderer.last_frame_signature.draw_calls,
                     "triangles": renderer.last_frame_signature.triangles,
                     "compute_dispatches": final_stats.dispatches,
+                    "dispatched_vertices": final_stats.dispatched_vertices,
                     "evaluated_pose_groups": evaluated_characters,
                     "lod_distribution": lod_distribution,
                 }));
@@ -908,6 +909,7 @@ pub fn run_skin_aa(
                 "skeleton_bones_per_character": bundle.skeletons.iter().map(|rig| rig.bones.len()).sum::<usize>(),
                 "active_gpu_meshes": final_stats.meshes,
                 "compute_buffer_bytes": final_stats.buffer_bytes,
+                "shared_source_bindings": final_stats.shared_source_bindings,
                 "extent": renderer.swapchain_extent(),
                 "internal_extent": renderer.last_frame_signature.internal_render_extent,
                 "present_mode": renderer.present_mode_label(),
@@ -1065,6 +1067,8 @@ pub fn run_skin_aa(
         "renderer": if use_rtx { "live Vulkan Hybrid RTX" } else { "live Vulkan raster TAA" },
         "swapchain_extent": renderer.swapchain_extent(),
         "rtx_budget": use_rtx.then_some(renderer.settings.rtx_ray_budget),
+        "imported_tangent_morph_targets": bundle.meshes.iter().flat_map(|mesh| &mesh.morph_targets)
+            .filter(|target| !target.tangent_deltas.is_empty()).map(|target| &target.name).collect::<Vec<_>>(),
         "rtx_probe": rtx_probe,
         "asset": asset.to_string_lossy(),
         "external_fbx_animation": external_fbx_animation.map(|path| path.to_string_lossy()),

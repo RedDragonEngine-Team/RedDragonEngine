@@ -190,6 +190,7 @@ pub fn analyze_mesh_with_bone_count(
     for target in &mesh.morph_targets {
         if (!target.position_deltas.is_empty() && target.position_deltas.len() != vcount)
             || (!target.normal_deltas.is_empty() && target.normal_deltas.len() != vcount)
+            || (!target.tangent_deltas.is_empty() && target.tangent_deltas.len() != vcount)
         {
             morph_target_stream_mismatches += 1;
         }
@@ -197,6 +198,7 @@ pub fn analyze_mesh_with_bone_count(
             .position_deltas
             .iter()
             .chain(&target.normal_deltas)
+            .chain(&target.tangent_deltas)
             .filter(|delta| !delta.iter().all(|component| component.is_finite()))
             .count();
     }
@@ -277,11 +279,16 @@ pub fn analyze_mesh_with_bone_count(
     let mut invalid_skin_weights = 0;
     let invalid_bone_influences =
         bone_count.map_or(0, |count| count_invalid_bone_influences(mesh, count));
-    for skin in &mesh.skin_weights {
-        let sum: f32 = skin.weights.iter().sum();
-        if skin
-            .weights
-            .iter()
+    for (i, skin) in mesh.skin_weights.iter().enumerate() {
+        let weights = skin.weights.iter().chain(
+            mesh.secondary_skin_weights
+                .get(i)
+                .into_iter()
+                .flat_map(|set| &set.weights),
+        );
+        let sum: f32 = weights.clone().sum();
+        if weights
+            .clone()
             .any(|&weight| !weight.is_finite() || !(0.0..=1.0).contains(&weight))
             || (sum - 1.0).abs() > 0.01
         {
@@ -407,6 +414,11 @@ pub fn analyze_mesh_with_bone_count(
             mesh.skin_weights.len()
         ));
     }
+    if !mesh.secondary_skin_weights.is_empty()
+        && (mesh.secondary_skin_weights.len() != vcount || mesh.skin_weights.len() != vcount)
+    {
+        errors.push("Secondary skin set requires one row of each set per vertex".into());
+    }
     if invalid_skin_weights > 0 {
         errors.push(format!(
             "{invalid_skin_weights} skin rows contain invalid weights or do not sum to one"
@@ -512,6 +524,7 @@ pub fn analyze_mesh_with_bone_count(
 pub(crate) fn count_invalid_bone_influences(mesh: &MeshData, bone_count: usize) -> usize {
     mesh.skin_weights
         .iter()
+        .chain(&mesh.secondary_skin_weights)
         .flat_map(|skin| skin.joints.into_iter().zip(skin.weights))
         .filter(|&(joint, weight)| weight > 0.0 && usize::from(joint) >= bone_count)
         .count()
@@ -1806,6 +1819,7 @@ mod tests {
             name: "broken".into(),
             position_deltas: vec![[0.0, f32::INFINITY, 0.0]],
             normal_deltas: Vec::new(),
+            tangent_deltas: Vec::new(),
         });
 
         let report = analyze_mesh(&mesh);
