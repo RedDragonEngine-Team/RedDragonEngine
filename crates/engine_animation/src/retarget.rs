@@ -259,12 +259,144 @@ pub fn retarget_clip(
             .collect();
         tracks.insert(dst_idx, keyframes);
     }
-    AnimationClip {
+    let mut retargeted = AnimationClip {
         name: format!("{}_Retargeted_{}", src_clip.name, dst.name),
         duration: src_clip.duration,
         looping: src_clip.looping,
         tracks,
         notifies: src_clip.notifies.clone(),
+    };
+    preserve_planted_foot_contacts(src_clip, src, dst, profile, &mut retargeted);
+    retargeted
+}
+
+/// Adds a root translation track when the source clip keeps mapped feet planted
+/// but target proportions would otherwise lift them. This is a conservative
+/// retarget correction; it does not replace a full two-bone foot IK solver.
+fn preserve_planted_foot_contacts(
+    source_clip: &AnimationClip,
+    source: &Skeleton,
+    target: &Skeleton,
+    profile: &RetargetProfile,
+    retargeted: &mut AnimationClip,
+) {
+    let Some(root_index) = target.bones.iter().position(|bone| bone.parent.is_none()) else {
+        return;
+    };
+    let feet: Vec<_> = source
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, bone)| {
+            let name = bone.name.to_ascii_lowercase();
+            name.contains("foot") || name.contains("ankle")
+        })
+        .filter_map(|(source_index, _)| {
+            profile
+                .bone_map
+                .get(&source_index)
+                .copied()
+                .map(|target_index| (source_index, target_index))
+        })
+        .collect();
+    if feet.is_empty() {
+        return;
+    }
+
+    let mut sample_times: Vec<_> = source_clip
+        .tracks
+        .values()
+        .flat_map(|keys| keys.iter().map(|key| key.time))
+        .collect();
+    sample_times.push(0.0);
+    sample_times.push(source_clip.duration);
+    sample_times.sort_by(f32::total_cmp);
+    sample_times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    if sample_times.is_empty() {
+        return;
+    }
+
+    let source_bind_pose: Vec<_> = source
+        .bones
+        .iter()
+        .map(|bone| bone.local_bind_pose)
+        .collect();
+    let source_bind_globals = source.compute_global_bone_matrices(&source_bind_pose);
+    let target_bind_pose: Vec<_> = target
+        .bones
+        .iter()
+        .map(|bone| bone.local_bind_pose)
+        .collect();
+    let target_bind_globals = target.compute_global_bone_matrices(&target_bind_pose);
+    let mut current_source_pose = Vec::new();
+    let mut previous_source_pose = Vec::new();
+    let mut next_source_pose = Vec::new();
+    let mut target_pose = Vec::new();
+    let mut root_keys = Vec::with_capacity(sample_times.len());
+    let mut found_contact = false;
+    const CONTACT_HEIGHT_TOLERANCE_M: f32 = 0.08;
+    const CONTACT_SPEED_TOLERANCE_MPS: f32 = 0.20;
+    const VELOCITY_SAMPLE_DELTA_S: f32 = 0.05;
+
+    for &time in &sample_times {
+        source_clip.sample_pose_into(time, source, &mut current_source_pose);
+        source_clip.sample_pose_into(
+            (time - VELOCITY_SAMPLE_DELTA_S).max(0.0),
+            source,
+            &mut previous_source_pose,
+        );
+        source_clip.sample_pose_into(
+            (time + VELOCITY_SAMPLE_DELTA_S).min(source_clip.duration),
+            source,
+            &mut next_source_pose,
+        );
+        let current_source_globals = source.compute_global_bone_matrices(&current_source_pose);
+        let previous_source_globals = source.compute_global_bone_matrices(&previous_source_pose);
+        let next_source_globals = source.compute_global_bone_matrices(&next_source_pose);
+
+        retargeted.sample_pose_into(time, target, &mut target_pose);
+        let current_target_globals = target.compute_global_bone_matrices(&target_pose);
+        let mut correction = Vec3::ZERO;
+        let mut planted_feet = 0usize;
+        for &(source_foot, target_foot) in &feet {
+            let source_bind = source_bind_globals[source_foot].w_axis.truncate();
+            let source_current = current_source_globals[source_foot].w_axis.truncate();
+            let source_previous = previous_source_globals[source_foot].w_axis.truncate();
+            let source_next = next_source_globals[source_foot].w_axis.truncate();
+            let sample_span = ((time + VELOCITY_SAMPLE_DELTA_S).min(source_clip.duration)
+                - (time - VELOCITY_SAMPLE_DELTA_S).max(0.0))
+            .max(1e-4);
+            let speed_mps = source_previous.distance(source_next) / sample_span;
+            let near_bind_height = (source_current.y - source_bind.y).abs();
+            if near_bind_height > CONTACT_HEIGHT_TOLERANCE_M
+                || speed_mps > CONTACT_SPEED_TOLERANCE_MPS
+            {
+                continue;
+            }
+
+            let source_delta = source_current - source_bind;
+            let desired_target = target_bind_globals[target_foot].w_axis.truncate()
+                + source_delta * profile.root_height_scale;
+            correction += desired_target - current_target_globals[target_foot].w_axis.truncate();
+            planted_feet += 1;
+        }
+
+        if planted_feet > 0 {
+            found_contact = true;
+            let world_correction = correction / planted_feet as f32;
+            target_pose[root_index].translation += target
+                .root_transform
+                .inverse()
+                .transform_vector3(world_correction);
+        }
+        root_keys.push(Keyframe {
+            time,
+            transform: target_pose[root_index],
+        });
+    }
+
+    if found_contact {
+        retargeted.tracks.insert(root_index, root_keys);
     }
 }
 
