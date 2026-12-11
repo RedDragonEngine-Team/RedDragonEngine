@@ -3,6 +3,7 @@
 pub mod adaptive_quality;
 pub mod area_lights;
 pub mod character_shading;
+pub mod cinematic_scalability_m39;
 pub mod clustered_lighting;
 pub mod color_grading;
 pub mod ddgi;
