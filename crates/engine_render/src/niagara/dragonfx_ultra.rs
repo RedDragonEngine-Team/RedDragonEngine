@@ -892,51 +892,56 @@ struct DepthIndexPair {
 };
 
 @group(0) @binding(0) var<storage, read_write> pairs: array<DepthIndexPair>;
-// Keep the workgroup type distinct from the explicitly laid out storage struct.
-var<workgroup> shared_pairs: array<vec4<u32>, 64>;
 
 @compute @workgroup_size(64)
 fn dragonfx_bitonic_sort_main(@builtin(local_invocation_id) lid: vec3<u32>) {
     let n = min(arrayLength(&pairs), 64u);
     let i = lid.x;
-    if (i < n) {
-        let pair = pairs[i];
-        shared_pairs[i] = vec4<u32>(bitcast<u32>(pair.depth), pair.particle_idx, pair._pad0, pair._pad1);
-    } else {
-        // Pad out-of-range slots with -1.0 depth so back-to-front descending sort places them at the end!
-        shared_pairs[i] = vec4<u32>(bitcast<u32>(-1.0f), 0xFFFFFFFFu, 0u, 0u);
+    if n <= 1u {
+        return;
     }
-    workgroupBarrier();
+    // Bitonic needs a power-of-two domain. Handle other small batches without
+    // fictitious padding records or explicitly laid-out workgroup arrays.
+    if (n & (n - 1u)) != 0u {
+        if i == 0u {
+            for (var index = 1u; index < n; index++) {
+                let value = pairs[index];
+                var pos = index;
+                while pos > 0u {
+                    let previous = pairs[pos - 1u];
+                    if previous.depth >= value.depth { break; }
+                    pairs[pos] = previous;
+                    pos -= 1u;
+                }
+                pairs[pos] = value;
+            }
+        }
+        return;
+    }
 
-    // Full 64-element descending (back-to-front: largest camera distance first!) Bitonic network
+    // One workgroup; each lane owns a disjoint pair at every stage.
     var k = 2u;
     loop {
-        if (k > 64u) { break; }
+        if (k > n) { break; }
         var j = k >> 1u;
         loop {
             if (j == 0u) { break; }
             let ixj = i ^ j;
-            if (ixj > i) {
+            if (i < n && ixj > i) {
                 let ascending_block = (i & k) != 0u;
-                let di = bitcast<f32>(shared_pairs[i].x);
-                let dx = bitcast<f32>(shared_pairs[ixj].x);
+                let left = pairs[i];
+                let right = pairs[ixj];
                 // Descending overall order: when !ascending_block we want di >= dx
-                let need_swap = select(di < dx, di > dx, ascending_block);
+                let need_swap = select(left.depth < right.depth, left.depth > right.depth, ascending_block);
                 if (need_swap) {
-                    let tmp = shared_pairs[i];
-                    shared_pairs[i] = shared_pairs[ixj];
-                    shared_pairs[ixj] = tmp;
+                    pairs[i] = right;
+                    pairs[ixj] = left;
                 }
             }
-            workgroupBarrier();
+            storageBarrier();
             j = j >> 1u;
         }
         k = k << 1u;
-    }
-
-    if (i < n) {
-        let pair = shared_pairs[i];
-        pairs[i] = DepthIndexPair(bitcast<f32>(pair.x), pair.y, pair.z, pair.w);
     }
 }
 "#;
