@@ -236,7 +236,7 @@ impl StandaloneGame {
         {
             let w = self.ctx.world.read();
             for (zi, z) in self.zombies.iter().enumerate() {
-                if !z.alive {
+                if !z.alive || !z.crowd_active {
                     continue;
                 }
                 let zpos = w
