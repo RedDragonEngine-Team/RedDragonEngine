@@ -48,6 +48,7 @@ mod mandato33_slices;
 mod mandato34;
 mod mandato35;
 mod mandato36;
+mod motion_validation;
 mod production_slices;
 mod visual_fidelity;
 
@@ -9156,6 +9157,13 @@ impl ApplicationHandler for ShowcaseApp {
         if self
             .mandato32_command
             .as_deref()
+            .is_some_and(|cmd| cmd.starts_with("mandato36:motion:"))
+        {
+            attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(640, 480));
+        }
+        if self
+            .mandato32_command
+            .as_deref()
             .is_some_and(|cmd| cmd.starts_with("mandato36:skin-aa:"))
         {
             if let Ok(Some(benchmark)) = mandato36::skin_benchmark() {
@@ -9199,7 +9207,9 @@ impl ApplicationHandler for ShowcaseApp {
                     }
                     _ if cmd.starts_with("mandato36:") => {
                         let sub = cmd.strip_prefix("mandato36:").unwrap_or("");
-                        if let Some(args) = sub.strip_prefix("skin-aa:") {
+                        if let Some(tag) = sub.strip_prefix("motion:") {
+                            motion_validation::run(self, tag)
+                        } else if let Some(args) = sub.strip_prefix("skin-aa:") {
                             let (tag, inputs) = args.split_once(':').unwrap_or(("", ""));
                             let (asset, fbx_animation) =
                                 inputs.split_once('|').unwrap_or((inputs, ""));
@@ -9735,7 +9745,13 @@ fn main() -> anyhow::Result<()> {
         .position(|a| a == "--user-assets-dir")
         .and_then(|pos| args.get(pos + 1))
         .map(PathBuf::from);
-    let mandato32_cmd = if args.iter().any(|a| a == "--mandato36-aa") {
+    let mandato32_cmd = if let Some(index) = args.iter().position(|a| a == "--mandato36d-motion") {
+        let tag = args
+            .get(index + 1)
+            .filter(|arg| !arg.starts_with("--"))
+            .map_or("motion", String::as_str);
+        Some(format!("mandato36:motion:{tag}"))
+    } else if args.iter().any(|a| a == "--mandato36-aa") {
         // --mandato36-aa [--tag T] -> live Vulkan AA comparison/capture harness.
         let tag = args
             .iter()

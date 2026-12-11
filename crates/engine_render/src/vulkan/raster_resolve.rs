@@ -76,6 +76,7 @@ pub(super) struct RasterResolve {
     reactive_motion_layout: vk::PipelineLayout,
     reactive_motion_pipeline: vk::Pipeline,
     models: std::collections::HashMap<engine_core::world::EntityId, Mat4>,
+    next_models: std::collections::HashMap<engine_core::world::EntityId, Mat4>,
     contains_skinned: bool,
     contains_translucent: bool,
     resolve_pass: vk::RenderPass,
@@ -104,6 +105,10 @@ impl RasterResolve {
 
     pub fn extent(&self) -> vk::Extent2D {
         self.extent
+    }
+
+    pub(super) fn motion_image(&self) -> vk::Image {
+        self.images[4].0
     }
 
     pub unsafe fn bind_live_outputs(
@@ -185,6 +190,7 @@ impl RasterResolve {
             reactive_motion_layout: vk::PipelineLayout::null(),
             reactive_motion_pipeline: vk::Pipeline::null(),
             models: Default::default(),
+            next_models: Default::default(),
             contains_skinned: false,
             contains_translucent: false,
             resolve_pass: vk::RenderPass::null(),
@@ -211,7 +217,11 @@ impl RasterResolve {
             ),
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
-            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (
+                HISTORY_FORMAT,
+                color_usage | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageAspectFlags::COLOR,
+            ),
         ] {
             r.images.push(create_attachment(
                 instance, pd, device, extent, fmt, usage, aspect,
@@ -556,6 +566,7 @@ impl RasterResolve {
             if prev.is_none() {
                 self.models.clear();
             }
+            self.next_models.clear();
             self.contains_skinned = false;
             self.contains_translucent = false;
             for item in items {
@@ -565,24 +576,37 @@ impl RasterResolve {
                     continue;
                 };
                 self.contains_skinned |= mesh.skin.is_some();
-                let previous_model = self.models.insert(item.entity_id, item.model);
-                let (Some(previous_model), Some(camera)) = (previous_model, prev) else {
+                self.next_models.insert(item.entity_id, item.model);
+                let Some(camera) = prev else {
                     continue;
                 };
-                if snap || item.translucent || (mesh.skin.is_none() && item.model == previous_model)
-                {
+                if snap || item.translucent {
+                    continue;
+                }
+                let previous_model = self.models.get(&item.entity_id).copied().filter(|old| {
+                    // Treat hard transform jumps as a local history cut.
+                    old.w_axis
+                        .truncate()
+                        .distance_squared(item.model.w_axis.truncate())
+                        < 9.0
+                });
+                let model_changed = previous_model != Some(item.model);
+                if !model_changed && mesh.skin.is_none() {
                     continue;
                 }
                 let vb = mesh.vertex_buffer(slot);
                 let previous_vb = mesh.previous_vertex_buffer(slot, frame);
-                if vb == previous_vb && item.model == previous_model {
+                if vb == previous_vb && !model_changed {
                     continue;
                 }
-                self.stats.moving_draws += 1;
-                self.stats.skinned_draws += u32::from(vb != previous_vb);
+                self.stats.moving_draws += u32::from(previous_model.is_some());
+                self.stats.skinned_draws +=
+                    u32::from(previous_model.is_some() && vb != previous_vb);
                 let matrices = [
                     (current.matrix * item.model).to_cols_array_2d(),
-                    (camera.matrix * previous_model).to_cols_array_2d(),
+                    previous_model
+                        .map_or(Mat4::ZERO, |model| camera.matrix * model)
+                        .to_cols_array_2d(),
                 ];
                 d.cmd_push_constants(
                     cmd,
@@ -606,11 +630,7 @@ impl RasterResolve {
                     0,
                 );
             }
-            if self.models.len() > items.len().saturating_mul(2) {
-                let live: std::collections::HashSet<_> =
-                    items.iter().map(|item| item.entity_id).collect();
-                self.models.retain(|id, _| live.contains(id));
-            }
+            std::mem::swap(&mut self.models, &mut self.next_models);
 
             // Transparent color is blended into the current frame but has no reliable
             // opaque-surface velocity. Mark only visible translucent fragments so the

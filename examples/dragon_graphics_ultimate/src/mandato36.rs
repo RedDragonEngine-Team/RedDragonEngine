@@ -158,7 +158,7 @@ fn build_edge_scene(app: &mut ShowcaseApp) -> engine_core::camera::Camera {
     camera
 }
 
-fn unique_output_dir(tag: &str) -> Result<PathBuf> {
+pub(super) fn unique_output_dir(tag: &str) -> Result<PathBuf> {
     let clean: String = tag
         .chars()
         .map(|ch| {

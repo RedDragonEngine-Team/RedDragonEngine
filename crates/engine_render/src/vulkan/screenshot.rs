@@ -10,6 +10,7 @@ const MAX_PENDING_SCREENSHOTS: usize = 8;
 pub(super) struct ScreenshotRequest {
     path: PathBuf,
     logger: Arc<Logger>,
+    motion: bool,
 }
 
 impl ScreenshotRequest {
@@ -36,7 +37,7 @@ pub(super) struct ScreenshotReadback {
 
 impl ScreenshotReadback {
     /// The frame fence (or device idle) has completed the transfer and its host barrier.
-    unsafe fn write_png(&self, device: &ash::Device) -> Result<()> {
+    unsafe fn write(&self, device: &ash::Device) -> Result<()> {
         let ptr = device.map_memory(
             self.staging.memory,
             0,
@@ -45,6 +46,15 @@ impl ScreenshotReadback {
         )?;
         let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), self.byte_count).to_vec();
         device.unmap_memory(self.staging.memory);
+        if self.request.motion {
+            return engine_core::storage::write_atomic(&self.request.path, |writer| {
+                use std::io::Write;
+                writer.write_all(&self.extent.width.to_le_bytes())?;
+                writer.write_all(&self.extent.height.to_le_bytes())?;
+                writer.write_all(&pixels)?;
+                Ok(())
+            });
+        }
         for pixel in pixels.chunks_exact_mut(4) {
             if self.bgra {
                 pixel.swap(0, 2);
@@ -74,6 +84,32 @@ impl ScreenshotReadback {
 impl VulkanRenderer {
     /// Queues a PNG from the next rendered image. Completion is reported to the engine logger.
     pub fn request_screenshot_png(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        self.queue_frame_capture(ctx, path, false)
+    }
+
+    /// Diagnostic only: copy the next TAA velocity attachment. The file contains
+    /// little-endian u32 width/height followed by RGBA16F texels, tightly packed.
+    /// RG = previous minus current NDC, B = 1 minus previous depth, A = validity/reactivity.
+    pub fn request_raster_motion_dump(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        self.queue_frame_capture(ctx, path, true)
+    }
+
+    /// Blocks for submitted diagnostic captures without simulating any extra frames.
+    pub fn flush_frame_captures(&mut self) -> Result<()> {
+        unsafe {
+            let completed = self.device.device_wait_idle();
+            self.finish_all_screenshots(completed);
+            completed?;
+        }
+        Ok(())
+    }
+
+    fn queue_frame_capture(
+        &mut self,
+        ctx: &EngineContext,
+        path: &Path,
+        motion: bool,
+    ) -> Result<()> {
         anyhow::ensure!(
             !self.frame_recovery_required,
             "Recreate the Vulkan renderer before requesting a screenshot"
@@ -84,13 +120,14 @@ impl VulkanRenderer {
             "Screenshot queue is full"
         );
         anyhow::ensure!(
-            matches!(
-                self.swapchain_format,
-                vk::Format::B8G8R8A8_UNORM
-                    | vk::Format::B8G8R8A8_SRGB
-                    | vk::Format::R8G8B8A8_UNORM
-                    | vk::Format::R8G8B8A8_SRGB
-            ),
+            motion
+                || matches!(
+                    self.swapchain_format,
+                    vk::Format::B8G8R8A8_UNORM
+                        | vk::Format::B8G8R8A8_SRGB
+                        | vk::Format::R8G8B8A8_UNORM
+                        | vk::Format::R8G8B8A8_SRGB
+                ),
             "Screenshot requires an 8-bit RGBA or BGRA swapchain",
         );
         anyhow::ensure!(
@@ -108,6 +145,7 @@ impl VulkanRenderer {
         self.screenshot_requests.push_back(ScreenshotRequest {
             path: path.into(),
             logger: Arc::clone(&ctx.logger),
+            motion,
         });
         Ok(())
     }
@@ -117,12 +155,28 @@ impl VulkanRenderer {
         &mut self,
         cmd: vk::CommandBuffer,
         image_index: usize,
+        motion_source: Option<(vk::Image, vk::Extent2D)>,
     ) -> Option<ScreenshotReadback> {
         let request = self.screenshot_requests.pop_front()?;
-        let extent = self.extent;
+        let (image, extent, layout, pixel_bytes) = if request.motion {
+            let Some((image, extent)) = motion_source else {
+                request.report(Err(anyhow::anyhow!(
+                    "Motion dump requires an active Raster TAA pass"
+                )));
+                return None;
+            };
+            (image, extent, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, 8)
+        } else {
+            (
+                self.swapchain_images[image_index],
+                self.extent,
+                vk::ImageLayout::PRESENT_SRC_KHR,
+                4,
+            )
+        };
         let byte_count = u64::from(extent.width)
             .checked_mul(u64::from(extent.height))
-            .and_then(|pixels| pixels.checked_mul(4))
+            .and_then(|pixels| pixels.checked_mul(pixel_bytes))
             .and_then(|bytes| usize::try_from(bytes).ok())
             .filter(|&bytes| bytes > 0 && bytes <= isize::MAX as usize);
         let Some(byte_count) = byte_count else {
@@ -142,7 +196,6 @@ impl VulkanRenderer {
                 return None;
             }
         };
-        let image = self.swapchain_images[image_index];
         let subresource = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
             .level_count(1)
@@ -153,8 +206,13 @@ impl VulkanRenderer {
             .image(image)
             .subresource_range(subresource);
         let to_transfer = image_barrier
-            .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
+            .old_layout(layout)
             .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+            .src_access_mask(if request.motion {
+                vk::AccessFlags::COLOR_ATTACHMENT_WRITE | vk::AccessFlags::SHADER_READ
+            } else {
+                vk::AccessFlags::empty()
+            })
             .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
         // The render pass's outgoing dependency makes its attachment writes available
         // before the final layout transition. There are no writes in PRESENT_SRC_KHR.
@@ -185,10 +243,15 @@ impl VulkanRenderer {
             staging.buffer,
             &[copy],
         );
-        let to_present = image_barrier
+        let restore = image_barrier
             .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-            .new_layout(vk::ImageLayout::PRESENT_SRC_KHR)
-            .src_access_mask(vk::AccessFlags::TRANSFER_READ);
+            .new_layout(layout)
+            .src_access_mask(vk::AccessFlags::TRANSFER_READ)
+            .dst_access_mask(if request.motion {
+                vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+            } else {
+                vk::AccessFlags::empty()
+            });
         let to_host = vk::BufferMemoryBarrier::default()
             .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
@@ -199,11 +262,17 @@ impl VulkanRenderer {
         self.device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::TRANSFER,
-            vk::PipelineStageFlags::HOST | vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+            vk::PipelineStageFlags::HOST
+                | if request.motion {
+                    vk::PipelineStageFlags::FRAGMENT_SHADER
+                        | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                } else {
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE
+                },
             vk::DependencyFlags::empty(),
             &[],
             &[to_host],
-            &[to_present],
+            &[restore],
         );
         let bgra = matches!(
             self.swapchain_format,
@@ -225,7 +294,7 @@ impl VulkanRenderer {
     ) {
         let result = completed
             .map_err(anyhow::Error::from)
-            .and_then(|_| readback.write_png(&self.device));
+            .and_then(|_| readback.write(&self.device));
         destroy_buffer(&self.device, readback.staging);
         readback.request.report(result);
     }

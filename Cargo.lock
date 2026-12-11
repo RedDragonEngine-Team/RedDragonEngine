@@ -795,6 +795,7 @@ dependencies = [
  "engine_render",
  "engine_world",
  "glam",
+ "half",
  "image",
  "serde",
  "serde_json",

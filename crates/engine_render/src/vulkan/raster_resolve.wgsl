@@ -149,11 +149,13 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         let ndc = 2.0 * (sample_pos - params.viewport.xy) / params.viewport.zw - 1.0;
         var prev = params.clip_to_previous * vec4<f32>(ndc, closest_z, 1.0);
         let motion = textureLoad(object_motion, closest_px, 0);
-        let reactive = motion.a > 1.5;
-        if motion.a > 0.5 && !reactive {
+        let center_motion = textureLoad(object_motion, pixel, 0);
+        let reactive = max(motion.a, center_motion.a) > 1.5;
+        let history_cut = max(motion.a, center_motion.a) > 2.5;
+        if motion.a > 0.5 && motion.a <= 1.5 {
             prev = vec4<f32>(ndc + motion.xy, 1.0 - motion.z, 1.0);
         }
-        if prev.w > 0.00001 {
+        if !history_cut && prev.w > 0.00001 {
             let prev_ndc = prev.xy / prev.w;
             let vel_px = length((prev_ndc - ndc) * 0.5 * params.output_viewport.zw);
             let pos = params.output_viewport.xy + (prev_ndc * 0.5 + 0.5) * params.output_viewport.zw - 0.5;
