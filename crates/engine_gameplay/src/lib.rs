@@ -14,6 +14,7 @@ pub mod damage_resolution;
 pub mod demo_labs;
 pub mod dialogue;
 pub mod dialogue_graph;
+pub mod dragon_narrative_ai;
 pub mod economy;
 pub mod enemy_ai;
 pub mod equipment_attach;

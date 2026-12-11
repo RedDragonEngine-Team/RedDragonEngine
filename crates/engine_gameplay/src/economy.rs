@@ -61,10 +61,16 @@ impl Wallet {
 
 // ─── 2. Atomic Item Bag (for Economy/Shop/Crafting) ──────────────────────────
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ItemStackBag {
     pub stacks: BTreeMap<String, u32>,
     pub max_unique_slots: usize,
+}
+
+impl Default for ItemStackBag {
+    fn default() -> Self {
+        Self::new(64)
+    }
 }
 
 impl ItemStackBag {
