@@ -30,10 +30,11 @@ pub enum ViewportMode {
     VolumetricLighting = 17,
     HdrLuminance = 18,
     FalseColor = 19,
+    SsrConfidence = 20,
 }
 
 impl ViewportMode {
-    pub const ALL: [ViewportMode; 20] = [
+    pub const ALL: [ViewportMode; 21] = [
         ViewportMode::Lit,
         ViewportMode::Unlit,
         ViewportMode::Wireframe,
@@ -54,6 +55,7 @@ impl ViewportMode {
         ViewportMode::VolumetricLighting,
         ViewportMode::HdrLuminance,
         ViewportMode::FalseColor,
+        ViewportMode::SsrConfidence,
     ];
 
     pub fn label(self) -> &'static str {
@@ -78,6 +80,7 @@ impl ViewportMode {
             ViewportMode::VolumetricLighting => "Volumetric Scattering",
             ViewportMode::HdrLuminance => "HDR Luminance",
             ViewportMode::FalseColor => "False Color (Exposure EV)",
+            ViewportMode::SsrConfidence => "SSR confidence (Raster diagnostic)",
         }
     }
 }

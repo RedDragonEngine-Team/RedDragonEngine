@@ -492,6 +492,7 @@ impl RasterResolve {
         snap: bool,
         output_viewport: [f32; 4],
         internal: vk::Extent2D,
+        ssr_diagnostic: bool,
         ssr_blend_weight: f32,
         hybrid_blend_weight: f32,
         vfx_blend_weight: f32,
@@ -518,14 +519,18 @@ impl RasterResolve {
             options: [
                 prev.is_some() as u32 as f32,
                 sharpen.clamp(0.0, 1.0),
-                match mode {
-                    RasterAa::Native => 0.,
-                    RasterAa::Fxaa => 1.,
-                    RasterAa::Taa => match debug {
-                        RasterTemporalDebug::Off => 2.,
-                        RasterTemporalDebug::MotionVectors => 3.,
-                        RasterTemporalDebug::HistoryRejection => 4.,
-                    },
+                if ssr_diagnostic {
+                    5.0
+                } else {
+                    match mode {
+                        RasterAa::Native => 0.,
+                        RasterAa::Fxaa => 1.,
+                        RasterAa::Taa => match debug {
+                            RasterTemporalDebug::Off => 2.,
+                            RasterTemporalDebug::MotionVectors => 3.,
+                            RasterTemporalDebug::HistoryRejection => 4.,
+                        },
+                    }
                 },
                 ssr_blend_weight.clamp(0.0, 1.0),
             ],

@@ -488,11 +488,6 @@ impl LiveFrameComputePasses {
                 .descriptor_count(1)
                 .stage_flags(cs),
             vk::DescriptorSetLayoutBinding::default()
-                .binding(1)
-                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-                .descriptor_count(1)
-                .stage_flags(cs),
-            vk::DescriptorSetLayoutBinding::default()
                 .binding(2)
                 .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
                 .descriptor_count(1)
@@ -659,7 +654,7 @@ impl LiveFrameComputePasses {
             pd,
             device,
             std::mem::size_of::<SsrUniformsPod>() as u64,
-            vk::BufferUsageFlags::UNIFORM_BUFFER,
+            vk::BufferUsageFlags::UNIFORM_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
         )?;
         let vfx_ubo = create_buffer(
             instance,
@@ -850,11 +845,6 @@ impl LiveFrameComputePasses {
                 .buffer_info(&ssr_ubo_info),
             vk::WriteDescriptorSet::default()
                 .dst_set(self.ssr_set)
-                .dst_binding(1)
-                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
-                .image_info(&color_ro),
-            vk::WriteDescriptorSet::default()
-                .dst_set(self.ssr_set)
                 .dst_binding(2)
                 .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
                 .image_info(&color_ro),
@@ -977,6 +967,7 @@ impl LiveFrameComputePasses {
         view_proj: Mat4,
         view: Mat4,
         proj: Mat4,
+        viewport: [f32; 4],
         cam_pos: Vec3,
         cam_fwd: Vec3,
         objects: &[LiveHiZObjectPod],
@@ -1099,10 +1090,42 @@ impl LiveFrameComputePasses {
                     1.0 / self.extent.width.max(1) as f32,
                     1.0 / self.extent.height.max(1) as f32,
                 ],
-                ray_params: [32.0, 0.25, 0.55, 0.08],
-                quality_params: [2.0, 48.0, 0.90, frame_index as f32],
+                ray_params: [64.0, 0.20, 0.55, 0.08],
+                quality_params: [2.0, 24.0, 0.90, frame_index as f32],
+                viewport,
             };
-            upload_to_buffer(&self.device, &self.ssr_ubo, bytemuck::bytes_of(&ssr_u))?;
+            // The constants are shared by the frame slots. Update on the GPU
+            // after previous dispatches read them, rather than mapping a UBO
+            // that can still be in use by another submitted frame.
+            let ubo_barrier = vk::BufferMemoryBarrier::default()
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .buffer(self.ssr_ubo.buffer)
+                .size(vk::WHOLE_SIZE);
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[ubo_barrier
+                    .src_access_mask(vk::AccessFlags::UNIFORM_READ)
+                    .dst_access_mask(vk::AccessFlags::TRANSFER_WRITE)],
+                &[],
+            );
+            self.device
+                .cmd_update_buffer(cmd, self.ssr_ubo.buffer, 0, bytemuck::bytes_of(&ssr_u));
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[ubo_barrier
+                    .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::UNIFORM_READ)],
+                &[],
+            );
             let old_ssr = if self.ssr_out.initialized {
                 vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
             } else {

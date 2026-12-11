@@ -779,6 +779,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         return vec4<f32>(linear_to_srgb(apply_tonemap(sky * pc_exp_or_default(scene.cam_pos_exp.w), tm_id)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
+        if (mode == 20u) { return vec4<f32>(0.5, 0.5, 1.0, 1.0); }
         let unlit_emissive = select(vec3<f32>(1.0), emissive_sample, linear_factors);
         let unlit_col = (albedo + material_emissive(obj_emissive_flags.xyz, unlit_emissive, obj_pbr_params.z, linear_factors)) * pc_exp_or_default(scene.cam_pos_exp.w);
         return vec4<f32>(linear_to_srgb(apply_tonemap(unlit_col, tm_id)), alpha);
@@ -848,6 +849,17 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
     let dndv = dpdy(n);
     let spec_aa_var = min(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.16);
     let eff_roughness = clamp(sqrt(base_rough * base_rough + spec_aa_var), 0.045, 1.0);
+    if (mode == 20u) {
+        // Keep alpha at one: it controls the forward pipeline's blending.
+        // RG octahedral world normal, B effective GGX roughness.
+        if (alpha < 0.999 || is_transmissive || is_foliage) {
+            return vec4<f32>(0.5, 0.5, 1.0, 1.0);
+        }
+        let unit_l1 = n / max(abs(n.x) + abs(n.y) + abs(n.z), 1e-6);
+        let signs = select(vec2<f32>(-1.0), vec2<f32>(1.0), unit_l1.xy >= vec2<f32>(0.0));
+        let oct = select(unit_l1.xy, (vec2<f32>(1.0) - abs(unit_l1.yx)) * signs, unit_l1.z < 0.0);
+        return vec4<f32>(oct * 0.5 + vec2<f32>(0.5), eff_roughness, 1.0);
+    }
     let base_f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
     // Mandato 35 WS08/WS11: Evaluate thin-film iridescence with `hdv` ONLY on iridescent materials (`sm = 9/12`).
     var f0 = base_f0;

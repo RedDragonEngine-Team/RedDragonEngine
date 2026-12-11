@@ -19,3 +19,9 @@ La history RTX statica riparte quando cambia la luce o il budget. Il [probe live
 ## Riferimento qualità (parziale)
 
 Lo studio 35 è stato riprodotto fino a 1.024 SPP, conservando report di convergenza, heatmap e confronti con Raster e RTX in `path-reference/`. Vedi [rapporto qualità e comando](DRAGON_LIGHTING_QUALITY_REPORT.md).
+
+## SSR e controlli live (parziale)
+
+Il viewport diagnostico SSR usa la guida materiale vera e il depth Raster. Verificare movimento dei raggi e filtro roughness con il comando nel [manuale editor](DRAGON_LIGHTING_EDITOR_GUIDE.md). Nel tab Lighting & GI i controlli scollegati DDGI/ReSTIR/VSM sono stati sostituiti dallo stato reale e da impostazioni GI che aggiornano il renderer.
+
+Il passo successivo per i riflessi in beauty è una guida prodotta insieme a colore HDR e speculare ambientale separato, con sostituzione della sola componente riflettente. Vedi [architettura](DRAGON_LIGHTING_ARCHITECTURE.md).
