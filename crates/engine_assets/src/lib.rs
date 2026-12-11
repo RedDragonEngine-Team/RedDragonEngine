@@ -2435,6 +2435,155 @@ mod tests {
     }
 
     #[test]
+    fn selected_real_fbx_clip_retargets_to_zombie_rig() {
+        let Ok(fbx_path) = std::env::var("RED_DRAGON_M36_FBX_FIXTURE") else {
+            return;
+        };
+        let fbx_path = Path::new(&fbx_path);
+        let gltf_path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/zombie/Zombie.glb");
+        let bundle = import_gltf(&gltf_path).expect("import repository Zombie target GLB");
+        let (source, source_clip, _) =
+            fbx_binary_anim::import_binary_fbx_animation(fbx_path, None, None)
+                .expect("import source FBX animation");
+        let find_chain = |skeleton: &engine_animation::Skeleton, foot_joint| {
+            let mut candidates = skeleton.bones.iter().enumerate().filter(|(_, bone)| {
+                engine_animation::retarget::classify_semantic_joint(&bone.name) == Some(foot_joint)
+            });
+            let (foot, _) = candidates.next()?;
+            if candidates.next().is_some() {
+                return None;
+            }
+            let shin = skeleton.bones[foot].parent?;
+            let thigh = skeleton.bones[shin].parent?;
+            Some((thigh, shin, foot))
+        };
+        let target_index = bundle
+            .skeletons
+            .iter()
+            .enumerate()
+            .filter(|(_, skeleton)| {
+                find_chain(
+                    skeleton,
+                    engine_animation::retarget::SemanticJoint::LeftFoot,
+                )
+                .is_some()
+                    && find_chain(
+                        skeleton,
+                        engine_animation::retarget::SemanticJoint::RightFoot,
+                    )
+                    .is_some()
+            })
+            .max_by_key(|(_, skeleton)| skeleton.bones.len())
+            .map(|(index, _)| index)
+            .expect("target GLB contains a complete humanoid leg rig");
+        let target = &bundle.skeletons[target_index];
+        let mesh = bundle
+            .meshes
+            .iter()
+            .filter(|mesh| !mesh.skin_weights.is_empty())
+            .filter(|mesh| bundle.mesh_skeleton_bindings.get(&mesh.name) == Some(&target_index))
+            .max_by_key(|mesh| mesh.vertices.len())
+            .expect("selected target skeleton has a weighted mesh");
+        let profile = engine_animation::retarget::RetargetProfile::build_auto(&source, target);
+        for foot_joint in [
+            engine_animation::retarget::SemanticJoint::LeftFoot,
+            engine_animation::retarget::SemanticJoint::RightFoot,
+        ] {
+            let (target_thigh, target_shin, target_foot) =
+                find_chain(target, foot_joint).expect("target leg chain");
+            let (source_thigh, source_shin, source_foot) =
+                find_chain(&source, foot_joint).expect("source leg chain");
+            assert_eq!(profile.bone_map.get(&source_thigh), Some(&target_thigh));
+            assert_eq!(profile.bone_map.get(&source_shin), Some(&target_shin));
+            assert_eq!(profile.bone_map.get(&source_foot), Some(&target_foot));
+        }
+        let (_, clip, report) =
+            fbx_binary_anim::import_binary_fbx_animation(fbx_path, None, Some(target))
+                .expect("retarget FBX onto additional real rig");
+        assert!(report.retargeted_tracks >= 20);
+        let bind_pose: Vec<_> = target
+            .bones
+            .iter()
+            .map(|bone| bone.local_bind_pose)
+            .collect();
+        let target_bind_globals = target.compute_global_bone_matrices(&bind_pose);
+        let target_bind_skin = target.compute_skin_matrices(&bind_pose);
+        let bind_vertices = engine_animation::apply_cpu_skinning_vertices(mesh, &target_bind_skin);
+        let source_bind_pose: Vec<_> = source
+            .bones
+            .iter()
+            .map(|bone| bone.local_bind_pose)
+            .collect();
+        let source_bind_globals = source.compute_global_bone_matrices(&source_bind_pose);
+        let mut max_contact_error_m = 0.0f32;
+        let mut max_deformation_m = 0.0f32;
+        let mut pose = Vec::new();
+        let mut source_pose = Vec::new();
+        let mut previous_pose = Vec::new();
+        let mut next_pose = Vec::new();
+        let sample_count = (clip.duration * 30.0).ceil() as usize;
+        for frame in 0..=sample_count {
+            let time = (frame as f32 / 30.0).min(clip.duration);
+            clip.sample_pose_into(time, target, &mut pose);
+            source_clip.sample_pose_into(time, &source, &mut source_pose);
+            source_clip.sample_pose_into((time - 0.05).max(0.0), &source, &mut previous_pose);
+            source_clip.sample_pose_into(
+                (time + 0.05).min(source_clip.duration),
+                &source,
+                &mut next_pose,
+            );
+            let source_globals = source.compute_global_bone_matrices(&source_pose);
+            let previous_globals = source.compute_global_bone_matrices(&previous_pose);
+            let next_globals = source.compute_global_bone_matrices(&next_pose);
+            let target_globals = target.compute_global_bone_matrices(&pose);
+            let skin_matrices = target.compute_skin_matrices(&pose);
+            let vertices = engine_animation::apply_cpu_skinning_vertices(mesh, &skin_matrices);
+            for (bind, animated) in bind_vertices.iter().zip(&vertices) {
+                let bind_position = Vec3::from_array(bind.position);
+                let animated_position = Vec3::from_array(animated.position);
+                assert!(animated_position.is_finite());
+                max_deformation_m =
+                    max_deformation_m.max(bind_position.distance(animated_position));
+            }
+            for foot_joint in [
+                engine_animation::retarget::SemanticJoint::LeftFoot,
+                engine_animation::retarget::SemanticJoint::RightFoot,
+            ] {
+                let (_, _, source_foot) = find_chain(&source, foot_joint).unwrap();
+                let (_, _, target_foot) = find_chain(target, foot_joint).unwrap();
+                let current = source_globals[source_foot].w_axis.truncate();
+                let bind = source_bind_globals[source_foot].w_axis.truncate();
+                let previous = previous_globals[source_foot].w_axis.truncate();
+                let next = next_globals[source_foot].w_axis.truncate();
+                let sample_span =
+                    ((time + 0.05).min(source_clip.duration) - (time - 0.05).max(0.0)).max(1e-4);
+                let speed = previous.distance(next) / sample_span;
+                if (current.y - bind.y).abs() <= 0.08 && speed <= 0.20 {
+                    let desired = target_bind_globals[target_foot].w_axis.truncate()
+                        + (current - bind) * profile.root_height_scale;
+                    max_contact_error_m = max_contact_error_m
+                        .max((target_globals[target_foot].w_axis.truncate() - desired).length());
+                }
+            }
+        }
+        assert!(max_deformation_m > 0.01, "target mesh did not deform");
+        assert!(
+            max_contact_error_m < 0.25,
+            "planted foot error {max_contact_error_m:.4}m"
+        );
+        println!(
+            "Additional real-rig FBX retarget: asset={}, skeleton={} ({} bones), mesh={}, tracks={}, samples={}, max planted-foot error={max_contact_error_m:.5}m, max mesh deformation={max_deformation_m:.5}m",
+            gltf_path.display(),
+            target.name,
+            target.bones.len(),
+            mesh.name,
+            clip.tracks.len(),
+            sample_count + 1,
+        );
+    }
+
+    #[test]
     fn test_import_options_and_asset_classification() {
         assert_eq!(
             classify_asset_path(Path::new("hero.fbx")),
