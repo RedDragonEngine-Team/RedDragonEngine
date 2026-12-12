@@ -1382,7 +1382,7 @@ impl VulkanRenderer {
                 };
 
                 // 2. Build candidate world-space GI bounce probes from emissive meshes + lit diffuse walls/floors
-                let mut probe_cands: Vec<(f32, Vec3, f32, Vec3, f32)> = Vec::new();
+                let mut probe_cands: Vec<(f32, Vec3, f32, Vec3, f32, Vec3)> = Vec::new();
                 let all_lights = &self.scene_cache.cached_lights.local_lights;
                 for item in self.scene_cache.cached_draw_items.iter().take(512) {
                     if item.translucent || item.world_radius > 60.0 || item.world_radius < 0.12 {
@@ -1398,7 +1398,7 @@ impl VulkanRenderer {
                         let rad = (item.world_radius * 5.5).clamp(3.0, 18.0);
                         let bounce = em_col * (item.world_radius.clamp(0.20, 2.2) * 0.32);
                         let power = (bounce.x * 0.2126 + bounce.y * 0.7152 + bounce.z * 0.0722) * rad;
-                        probe_cands.push((power, item.world_center, rad, bounce, 0.0));
+                        probe_cands.push((power, item.world_center, rad, bounce, 0.0, Vec3::ZERO));
                         continue;
                     }
                     let metallic = item.pbr_params[1].clamp(0.0, 1.0);
@@ -1498,23 +1498,83 @@ impl VulkanRenderer {
                     let power = (bounce.x * 0.2126 + bounce.y * 0.7152 + bounce.z * 0.0722)
                         * rad
                         * sat_boost;
-                    probe_cands.push((power, probe_pos, rad, bounce, axis_code));
+                    probe_cands.push((power, probe_pos, rad, bounce, axis_code, albedo));
                 }
                 probe_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
-                for (pi, &(_, pos, rad, rgb, axis_code)) in probe_cands.iter().take(8).enumerate() {
+                probe_cands.truncate(8);
+
+                // 3. Second-Bounce Inter-Probe Radiosity Exchange (O(8x8) visibility-checked diffuse transport!):
+                // Propagates wall-to-ceiling, floor-to-wall, and room-to-room multi-bounce GI while respecting door/wall AABB occluders!
+                let decode_axis_cpu = |code: f32| -> Vec3 {
+                    match code.round() as i32 {
+                        1 => Vec3::X,
+                        2 => Vec3::NEG_X,
+                        3 => Vec3::Y,
+                        4 => Vec3::NEG_Y,
+                        5 => Vec3::Z,
+                        6 => Vec3::NEG_Z,
+                        _ => Vec3::ZERO,
+                    }
+                };
+                let first_bounce: Vec<(Vec3, f32, Vec3, f32, Vec3)> = probe_cands
+                    .iter()
+                    .map(|&(_, pos, rad, rgb, ax, alb)| (pos, rad, rgb, ax, alb))
+                    .collect();
+                for (pi, &(_, pos_i, rad_i, mut rgb_i, axis_i, alb_i)) in
+                    probe_cands.iter().enumerate()
+                {
+                    if alb_i.max_element() > 0.02 {
+                        let n_i = decode_axis_cpu(axis_i);
+                        let mut bounce2 = Vec3::ZERO;
+                        for (pj, &(pos_j, rad_j, rgb_j, axis_j, _)) in
+                            first_bounce.iter().enumerate()
+                        {
+                            if pi == pj {
+                                continue;
+                            }
+                            let to_j = pos_j - pos_i;
+                            let d2 = to_j.length_squared();
+                            if d2 < 0.09 || d2 >= rad_j * rad_j {
+                                continue;
+                            }
+                            let dist = d2.sqrt();
+                            let wi = to_j / dist;
+                            let cos_i = if n_i.length_squared() > 0.5 {
+                                n_i.dot(wi).max(0.0)
+                            } else {
+                                0.55
+                            };
+                            if cos_i <= 0.01 {
+                                continue;
+                            }
+                            let n_j = decode_axis_cpu(axis_j);
+                            let cos_j = if n_j.length_squared() > 0.5 {
+                                n_j.dot(-wi).max(0.0)
+                            } else {
+                                1.0
+                            };
+                            if cos_j <= 0.01 || cpu_seg_occluded(pos_i, pos_j) {
+                                continue;
+                            }
+                            let q = (dist / rad_j).clamp(0.0, 1.0);
+                            let att = (1.0 - q * q).powi(2) / (1.0 + d2 * 0.4);
+                            bounce2 += rgb_j * (cos_i * cos_j * att);
+                        }
+                        rgb_i += alb_i * bounce2 * (std::f32::consts::FRAC_1_PI * 0.65);
+                    }
                     let (prev_pos_arr, prev_rgb_arr) = self.dynamic_gi_probe_history[pi];
                     let prev_pos = Vec3::from_array(prev_pos_arr);
                     let prev_rgb = Vec3::from_array(prev_rgb_arr);
                     let smoothed = if prev_rgb.max_element() > 0.0001
-                        && prev_pos.distance_squared(pos) < 0.09
+                        && prev_pos.distance_squared(pos_i) < 0.09
                     {
-                        rgb.lerp(prev_rgb, 0.75)
+                        rgb_i.lerp(prev_rgb, 0.75)
                     } else {
-                        rgb
+                        rgb_i
                     };
-                    self.dynamic_gi_probe_history[pi] = (pos.to_array(), smoothed.to_array());
-                    gi_probe_pos_rad[pi] = [pos.x, pos.y, pos.z, rad];
-                    gi_probe_col_nrm[pi] = [smoothed.x, smoothed.y, smoothed.z, axis_code];
+                    self.dynamic_gi_probe_history[pi] = (pos_i.to_array(), smoothed.to_array());
+                    gi_probe_pos_rad[pi] = [pos_i.x, pos_i.y, pos_i.z, rad_i];
+                    gi_probe_col_nrm[pi] = [smoothed.x, smoothed.y, smoothed.z, axis_i];
                 }
             }
 
