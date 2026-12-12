@@ -407,7 +407,9 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     );
 
     let taps = select(select(4u, 8u, quality >= 1.5), 12u, quality >= 2.5);
-    let spread = select(1.6, 2.2, quality >= 1.5) * texel;
+    // Mandato 41 WS05: PCSS contact-hardening penumbra scaling (tight at contact, softer with distance)
+    let pcss_scale = clamp(1.0 + pcss_penumbra_radius(depth, max(depth - slope_bias * 6.0, 0.001), 0.35), 0.65, 2.4);
+    let spread = select(1.6, 2.2, quality >= 1.5) * texel * pcss_scale;
     var vis = 0.0;
     var wide_vis = 0.0;
     for (var i: u32 = 0u; i < taps; i = i + 1u) {
@@ -848,7 +850,10 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
     let dndu = dpdx(n);
     let dndv = dpdy(n);
     let spec_aa_var = min(0.25 * (dot(dndu, dndu) + dot(dndv, dndv)), 0.16);
-    let eff_roughness = clamp(sqrt(base_rough * base_rough + spec_aa_var), 0.045, 1.0);
+    // Mandato 41 WS12: Toksvig + Kaplanyan combined specular anti-aliasing
+    let toksvig_len = clamp(1.0 - spec_aa_var * 1.5, 0.5, 1.0);
+    let toksvig_r = toksvig_roughness_aa(base_rough, toksvig_len);
+    let eff_roughness = clamp(max(sqrt(base_rough * base_rough + spec_aa_var), toksvig_r), 0.045, 1.0);
     if (mode == 20u) {
         // Keep alpha at one: it controls the forward pipeline's blending.
         // RG octahedral world normal, B effective GGX roughness.
@@ -907,9 +912,15 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         sheen_atten = 0.82;
     }
     let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
-    var diff_sun = kd_sun * base_albedo * (1.0 / PI) * ndl * sheen_atten;
-    // WS42 energy conservation: transmissive glass attenuates Lambertian diffuse (transmission ~0.85).
+    // Mandato 41 WS10: Disney/Burley roughness-aware diffuse BRDF (eliminates flat Lambertian plastic look)
+    let burley_factor = burley_diffuse_brdf(ndv, max(ndl, 0.001), hdv, eff_roughness);
+    var diff_sun = kd_sun * base_albedo * burley_factor * ndl * sheen_atten;
+    // WS42 / Mandato 41 WS08: Transmissive glass attenuates diffuse & applies physical R/G/B chromatic dispersion Fresnel
     if (is_transmissive) {
+        let disp_ior = chromatic_dispersion_ior(1.52, 55.0);
+        let disp_f0 = pow((disp_ior - vec3<f32>(1.0)) / (disp_ior + vec3<f32>(1.0)), vec3<f32>(2.0));
+        let disp_f = disp_f0 + (vec3<f32>(1.0) - disp_f0) * pow(1.0 - ndv, 5.0);
+        spec_sun = spec_sun * mix(vec3<f32>(1.0), disp_f * 18.0, 0.35);
         diff_sun = diff_sun * 0.15;
     }
 
@@ -947,15 +958,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         direct = direct * (1.0 - f_coat) + coat * ndl * sun_radiance * shadow_vis;
     }
 
-    // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Matte Skin/Cloth + Anisotropic Hair + Crisp Ink Edge
+    // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Mandato 41 WS22 Multi-Band Cel Ramp + Anisotropic Hair + Ink Edge
     if (shading_model == 4u) {
         let lit_factor = ndl * shadow_vis;
-        let band_mid = smoothstep(0.14, 0.28, lit_factor);
-        let band_hi = smoothstep(0.60, 0.72, lit_factor);
-        // Clean cinematic cool-slate shadow tint (avoids purple cast & muddy/plastic look on anime surfaces)
+        let cel_ramp = eval_anime_cel_ramp(lit_factor, 0.18, 0.64, 0.055);
         let shadow_tint = mix(vec3<f32>(0.36, 0.38, 0.46), vec3<f32>(0.22, 0.24, 0.32), metallic);
-        let toon_col = mix(base_albedo * shadow_tint, base_albedo * 0.92, band_mid);
-        let toon_lit = mix(toon_col, base_albedo * 1.10, band_hi);
+        let toon_lit = mix(base_albedo * shadow_tint, base_albedo * 1.08, cel_ramp);
         // Suppress plastic dielectric glare when roughness > 0.45 (skin/fabric); enable crisp Kajiya-Kay hair/eye highlight when glossy
         let gloss_mask = 1.0 - smoothstep(0.28, 0.48, roughness);
         let aniso_hair = pow(max(1.0 - abs(dot(n, h) - 0.12), 0.0), 28.0) * 0.42;
@@ -1312,18 +1320,13 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let cam_y = scene.cam_pos_exp.y;
         let end_y = select(in.world_pos.y, cam_y - v.y * cam_dist, ray_length > cam_dist);
         let optical_length = fog_height_optical_length(cam_y, end_y, cam_dist, 0.045);
-        let transmittance = clamp(exp(-fog_d * optical_length), 0.35, 1.0);
         let cos_th = dot(-v, l);
-        let g = 0.62;
-        let g2 = g * g;
-        let hg_fwd = (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cos_th, 0.001), 1.5));
-        let g_b = -0.18;
-        let gb2 = g_b * g_b;
-        let hg_back = (1.0 - gb2) / (4.0 * PI * pow(max(1.0 + gb2 - 2.0 * g_b * cos_th, 0.001), 1.5));
-        let phase = 0.72 * hg_fwd + 0.28 * hg_back;
-        let sun_vol = srgb_to_linear(scene.sun_color_sh.xyz) * scene.sun_dir_int.w * phase * mix(0.25, 1.0, shadow_vis) * 0.85;
-        let sky_vol = srgb_to_linear(scene.sky_environment.xyz) * 0.48;
-        vol_scatter_vis = (sky_vol + sun_vol) * (1.0 - transmittance);
+        let sun_vol_col = srgb_to_linear(scene.sun_color_sh.xyz) * scene.sun_dir_int.w * mix(0.25, 1.0, shadow_vis) * 0.85;
+        let sky_vol_col = srgb_to_linear(scene.sky_environment.xyz) * 0.48;
+        // Mandato 41 WS18: Physical Rayleigh + Mie aerial perspective inscatter & transmittance
+        let aerial = aerial_perspective_inscatter(optical_length, cos_th, sun_vol_col, sky_vol_col, 0.62, fog_d);
+        let transmittance = clamp(aerial.w, 0.35, 1.0);
+        vol_scatter_vis = aerial.xyz;
         color = color * transmittance + vol_scatter_vis;
     }
     if (mode == 17u) {
@@ -1359,9 +1362,10 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         color = color + color * (luma - 1.0) * scene.post_fx.x;
     }
     if (!is_ab_legacy_left) {
-        // Linear White Balance + Lift/Gain/Gamma grading
+        // Linear White Balance + Lift/Gain/Gamma grading + Mandato 41 WS17 Filmic Highlight Roll-Off
         color = max(color * scene.grading_wb_contrast.xyz * scene.grading_gain_flags.xyz + scene.grading_lift_vib.xyz, vec3<f32>(0.0));
         color = pow(color, vec3<f32>(1.0) / max(scene.grading_gamma_ab.xyz, vec3<f32>(0.25)));
+        color = filmic_highlight_rolloff(color, 1.25, 12.0);
         color = apply_tonemap(color, tm_id);
     } else {
         color = reinhard_tonemap(color);

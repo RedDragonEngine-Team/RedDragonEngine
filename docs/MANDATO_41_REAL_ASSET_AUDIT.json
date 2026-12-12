@@ -1,0 +1,123 @@
+﻿{
+    "renderable_gltf_glb":  [
+                                {
+                                    "size_mb":  101.069,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\base_mesh.glb"
+                                },
+                                {
+                                    "size_mb":  83.299,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb"
+                                },
+                                {
+                                    "size_mb":  191.406,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_balustrade_panel_concrete_weathered_wlpncaf_raw.glb"
+                                },
+                                {
+                                    "size_mb":  149.147,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb"
+                                },
+                                {
+                                    "size_mb":  157.481,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_04_wcwibf1_raw.glb"
+                                },
+                                {
+                                    "size_mb":  149.069,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_09_wcrmba0_raw.glb"
+                                },
+                                {
+                                    "size_mb":  192.061,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_35_vixvac3_raw.glb"
+                                },
+                                {
+                                    "size_mb":  134.107,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_36_vjcudit_raw.glb"
+                                },
+                                {
+                                    "size_mb":  156.576,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_plank_bar_wood_weathered_37_wmhhaaa_raw.glb"
+                                },
+                                {
+                                    "size_mb":  121.222,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_roof_tile_concrete_weathered_27_vkqueio_raw.glb"
+                                },
+                                {
+                                    "size_mb":  152.056,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_scrap_block_concrete_weathered_03_vlrqfhs_raw.glb"
+                                },
+                                {
+                                    "size_mb":  151.685,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb"
+                                },
+                                {
+                                    "size_mb":  165.248,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_control_panel_metal_rusty_ybkidhl_raw.glb"
+                                },
+                                {
+                                    "size_mb":  194.632,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_water_tank_plastic_weathered_ybvqciw_raw.glb"
+                                },
+                                {
+                                    "size_mb":  0.789,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\mac10.glb"
+                                },
+                                {
+                                    "size_mb":  241.285,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\modernlivingroom.glb"
+                                },
+                                {
+                                    "size_mb":  4.532,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\sword_08.glb"
+                                },
+                                {
+                                    "size_mb":  386.634,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d\\Cozy Stone Village House GLB\\Cozy Stone Village House.glb"
+                                },
+                                {
+                                    "size_mb":  0.007,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d fab\\scene.gltf"
+                                },
+                                {
+                                    "size_mb":  0.131,
+                                    "path":  "D:\\materiale-per-engine\\3d\\Modelli 3d fab\\sm_orph_tools.glb"
+                                }
+                            ],
+    "total_files":  5930,
+    "counts_by_extension":  {
+                                ".usdc":  19,
+                                ".bin":  1,
+                                ".unitypackage":  1,
+                                ".mhpkg":  1,
+                                ".exr":  30,
+                                ".mtlx":  19,
+                                ".png":  93,
+                                ".zip":  8,
+                                ".gltf":  1,
+                                ".fbx":  5468,
+                                ".tres":  19,
+                                ".ma":  1,
+                                ".glb":  19,
+                                ".tga":  11,
+                                ".jpg":  207,
+                                ".txt":  1,
+                                ".blend":  28,
+                                ".pdf":  2,
+                                ".jpeg":  1
+                            },
+    "mandato":  "MANDATO_41_REAL_ASSET_AUDIT",
+    "total_gb":  20.21,
+    "counts_by_category":  {
+                               "hdri":  30,
+                               "textures":  312,
+                               "vehicles":  0,
+                               "usd":  19,
+                               "animations":  5462,
+                               "characters":  3,
+                               "archives_other":  28,
+                               "blender":  28,
+                               "weapons":  2,
+                               "environments":  27,
+                               "materialx":  19
+                           },
+    "source_assets_modified":  false,
+    "root":  "D:\\materiale-per-engine"
+}

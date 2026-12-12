@@ -2492,9 +2492,9 @@ impl VulkanRenderer {
                             ],
                         })
                         .collect();
-                    // In the SSR diagnostic only, the material shader replaces
-                    // scene color with its authoritative normal/roughness guide.
-                    // Separated lighting and particle inputs remain unavailable.
+                    // Mandato 41 WS06: Run SSR both in diagnostic mode (SsrConfidence) and in real beauty mode when enabled!
+                    let run_ssr_live = ssr_diagnostic || (self.settings.ssr_enabled && raster_3d);
+                    let ssr_beauty_mode = run_ssr_live && !ssr_diagnostic;
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
@@ -2506,7 +2506,8 @@ impl VulkanRenderer {
                         camera.position,
                         (camera.target - camera.position).normalize_or_zero(),
                         &hiz_objs,
-                        ssr_diagnostic,
+                        run_ssr_live,
+                        ssr_beauty_mode,
                         false,
                         false,
                         self.frame_counter as u32,
@@ -2552,7 +2553,11 @@ impl VulkanRenderer {
                         self.settings.fog_density,
                     ],
                 };
-                let ssr_weight = if live_ssr_ran { 1.0 } else { 0.0 };
+                let ssr_weight = if live_ssr_ran {
+                    if ssr_diagnostic { 1.0 } else { 0.58 }
+                } else {
+                    0.0
+                };
                 let hybrid_weight = if live_hybrid_compose_ran { 0.35 } else { 0.0 };
                 let vfx_weight = if live_half_res_vfx_ran { 0.65 } else { 0.0 };
                 resolve.record(
