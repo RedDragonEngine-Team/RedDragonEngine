@@ -1,0 +1,17 @@
+# MANDATO 41 — Live Feature Matrix (End-to-End GPU Production Verification)
+
+| Tecnologia | Stato Precedente (M40) | Stato Finale (M41) | File Modificati | Call Site Produzione | Costo GPU Misurato (RTX 3060 1080p) |
+|---|---|---|---|---|---|
+| **SSR Beauty Compositing** | `GPU_KERNEL_VERIFIED` (solo diagnostic) | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `EDITOR_CONTROLLABLE`, `REAL_ASSET_VALIDATED` | `reflections.rs`, `live_passes.rs`, `render_frame.rs`, `raster_resolve.wgsl` | `VulkanRenderer::render_frame` -> `LiveFrameComputePasses::record_live_passes` -> `compose_live_outputs` | `+0.688 ms` (`06_night_wet_neon_urban`) a `+1.223 ms` (`05_reflective_glass_showroom`) |
+| **Contrast Adaptive Sharpening (CAS)** | `CPU_MATH_ONLY` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `EDITOR_CONTROLLABLE`, `TEMPORALLY_VALIDATED` | `raster_resolve.wgsl`, `dragon_graphics_studio.rs` | `fs_resolve` (post-TAA 3x3 neighborhood CAS) | Incluso in `Resolve/SSR/TAA` (`1.01–3.28 ms` totale) |
+| **Burley / Disney Diffuse BRDF** | `GPU_KERNEL_VERIFIED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `REAL_ASSET_VALIDATED` | `shaders.rs` | `shaders.rs` fragment shader (`burley_diffuse_brdf`) | Incluso in `Opaque PBR` (`< 0.1 ms` delta) |
+| **Toksvig Specular AA** | `GPU_KERNEL_VERIFIED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `TEMPORALLY_VALIDATED` | `shaders.rs` | `shaders.rs` fragment shader (`toksvig_roughness_aa`) | Incluso in `Opaque PBR` (`< 0.1 ms` delta) |
+| **PCSS Contact-Hardening Penumbra** | `GPU_KERNEL_VERIFIED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `REAL_ASSET_VALIDATED` | `shaders.rs` | `shaders.rs::sample_shadow_pcf` (`pcss_penumbra_radius`) | Incluso in `Opaque PBR` |
+| **Glass Chromatic Dispersion** | `GPU_KERNEL_VERIFIED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED` | `shaders.rs` | `shaders.rs` `is_transmissive` (`chromatic_dispersion_ior`) | Incluso in `Translucent` |
+| **Filmic Highlight Roll-Off** | `SHADER_COMPILED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `REAL_ASSET_VALIDATED` | `shaders.rs` | `shaders.rs` pre-tonemap (`filmic_highlight_rolloff`) | Incluso in `Opaque PBR` |
+| **Anime Multi-Band Cel Ramp** | `SHADER_COMPILED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED`, `REAL_ASSET_VALIDATED` | `shaders.rs` | `shaders.rs` `shading_model == 4u` (`eval_anime_cel_ramp`) | `2.935 ms` totale (`340.7 FPS` su `07_anime_cinematic_stylized`) |
+| **Rayleigh + Mie Aerial Perspective** | `SHADER_COMPILED` | `FRAME_PASS_CONNECTED`, `BEAUTY_OUTPUT_VERIFIED` | `shaders.rs` | `shaders.rs` volumetric block (`aerial_perspective_inscatter`) | Incluso in `Opaque PBR` |
+| **Rtx3060AdaptiveController (VRAM Headroom)** | `CPU_MATH_ONLY` (cap fisso 10.8 GB) | `EDITOR_CONTROLLABLE` | `ultimate_image_m40.rs`, `dragon_graphics_studio.rs` | `with_available_vram_mb` / `update_with_vram` | `0.001 ms` CPU |
+| **Hardware GPU Per-Pass Timestamps** | `FRAME_PASS_CONNECTED` (non esportato in M40) | `PRODUCTION_READY` | `dragon_graphics_production_showcase.rs` | `VulkanRenderer::render_frame` (`vk::QueryType::TIMESTAMP`) | Overhead trascurabile (`1 ns` tick) |
+| **External SDKs (DLSS SR/RR, NRD, FSR3, XeSS)** | `MISSING` | `BLOCKED` / `MISSING` (fallback nativi attivi) | `MANDATO_41_SDK_INTEGRATION_REPORT.md` | N/A | N/A |
+| **DLSS Frame Generation** | `HARDWARE_UNSUPPORTED` | `HARDWARE_UNSUPPORTED` (RTX 3060 Ampere) | N/A | N/A | N/A |

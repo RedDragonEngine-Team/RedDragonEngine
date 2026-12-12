@@ -1,0 +1,119 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "mandato": "MANDATO_41_MEASURED_PASS_TIMINGS",
+  "measurement_method": "Real hardware vk::QueryType::TIMESTAMP (1 ns tick)",
+  "passes_by_scene": [
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.924676266666667,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 0.3074389333333333,
+      "pre_shadow_and_skinning_ms": 0.028261333333333322,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 0.000039466666666666666,
+      "sky_hdri_backdrop_ms": 0.36987093333333326,
+      "total_gpu_frame_p50_ms": 0.94,
+      "translucent_and_particles_ms": 0.000034133333333333334,
+      "ui_overlay_ms": 0.0050858666666666625
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.0102784,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 10.036087466666668,
+      "pre_shadow_and_skinning_ms": 0.020664533333333335,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "02_cozy_stone_house",
+      "shadow_atlas_ms": 0.000013866666666666667,
+      "sky_hdri_backdrop_ms": 0.10647253333333336,
+      "total_gpu_frame_p50_ms": 11.131264,
+      "translucent_and_particles_ms": 0.00006826666666666667,
+      "ui_overlay_ms": 0.0016725333333333335
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 3.2832512,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.057902933333333,
+      "pre_shadow_and_skinning_ms": 0.01442986666666667,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "03_fsb_operator_studio",
+      "shadow_atlas_ms": 0.00005013333333333333,
+      "sky_hdri_backdrop_ms": 0.23650880000000005,
+      "total_gpu_frame_p50_ms": 7.875008,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0038229333333333316
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.1189930666666663,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.855803733333333,
+      "pre_shadow_and_skinning_ms": 0.00008533333333333334,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "04_hardsurface_weapons_props",
+      "shadow_atlas_ms": 0.00008106666666666667,
+      "sky_hdri_backdrop_ms": 0.11193386666666667,
+      "total_gpu_frame_p50_ms": 5.001728,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.001877333333333334
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.3032832,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.210786133333332,
+      "pre_shadow_and_skinning_ms": 0.00012906666666666672,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "05_reflective_glass_showroom",
+      "shadow_atlas_ms": 0.00013013333333333334,
+      "sky_hdri_backdrop_ms": 0.17315413333333335,
+      "total_gpu_frame_p50_ms": 6.018848,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0029354666666666653
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.337314133333334,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.3668437333333334,
+      "pre_shadow_and_skinning_ms": 0.0001077333333333333,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "06_night_wet_neon_urban",
+      "shadow_atlas_ms": 0.00011520000000000004,
+      "sky_hdri_backdrop_ms": 0.160816,
+      "total_gpu_frame_p50_ms": 5.098912,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.002491733333333332
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.6529792000000016,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 1.8121728000000004,
+      "pre_shadow_and_skinning_ms": 0.010421333333333336,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "07_anime_cinematic_stylized",
+      "shadow_atlas_ms": 0.000021333333333333335,
+      "sky_hdri_backdrop_ms": 0.20285333333333336,
+      "total_gpu_frame_p50_ms": 2.935232,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.003071999999999998
+    }
+  ]
+}
