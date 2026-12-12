@@ -775,8 +775,8 @@ var<private> surface: SurfaceOutput;
 fn fs_hdr(in: VsOut, @builtin(front_facing) front: bool) -> SurfaceOutput {
     surface.normal_rough = vec4<f32>(0.5,0.5,1.0,1.0);
     surface.environment = vec4<f32>(0.0,0.0,0.0,1.0);
-    surface.specular = surface.environment;
-    surface.diffuse = surface.environment;
+    surface.specular = vec4<f32>(0.0);
+    surface.diffuse = vec4<f32>(0.0);
     let color = shade_surface(in, front);
     surface.color = color;
     return surface;
@@ -1713,9 +1713,17 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let oct = select(q.xy, (1.0 - abs(q.yx)) * signs, q.z < 0.0);
         surface.normal_rough = vec4<f32>(oct * 0.5 + 0.5, eff_roughness, 1.0);
         surface.environment = vec4<f32>(ibl_spec * anti_tile_mod * fog_visibility, 1.0);
-        surface.specular = vec4<f32>(spec_response * fog_visibility, 1.0);
+        // The two UNORM alpha channels carry non-environment luminance shares.
+        // Leave emission unattenuated on light sources and exclude fog in-scatter.
+        let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+        let non_env_y = max(dot(max(color - surface.environment.rgb, vec3<f32>(0.0)), luma), 1e-5);
+        let coverage = select(anti_tile_mod * fog_visibility / non_env_y, 0.0,
+            is_ab_legacy_left || dot(emissive, luma) > 0.001);
+        let direct_share = clamp(dot(direct, luma) * coverage, 0.0, 1.0);
+        let ambient_share = clamp(dot(ambient_gi, luma) * coverage, 0.0, 1.0 - direct_share);
+        surface.specular = vec4<f32>(spec_response * fog_visibility, direct_share);
         if (enable_gi_bounce && !is_ab_legacy_left) {
-            surface.diffuse = vec4<f32>(kd_ibl * base_albedo * fog_visibility, 1.0);
+            surface.diffuse = vec4<f32>(kd_ibl * base_albedo * fog_visibility, ambient_share);
         }
     }
     if (linear_target) {

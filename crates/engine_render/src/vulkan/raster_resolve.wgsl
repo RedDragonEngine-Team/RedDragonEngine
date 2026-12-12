@@ -235,12 +235,16 @@ fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
         ss_gtao = eval_screen_gtao(pixel);
         let c_sh = screen_contact_shadow(pixel);
         let env_part = textureLoad(environment, pixel, 0).rgb;
-        let rho = textureLoad(diffuse, pixel, 0).rgb;
-        let mb_ao = gtao_multi_bounce_resolve(ss_gtao, rho);
+        let diffuse_sample = textureLoad(diffuse, pixel, 0);
+        let direct_share = textureLoad(specular, pixel, 0).a;
+        let ambient_share = min(diffuse_sample.a, 1.0 - direct_share);
+        let mb_ao = gtao_multi_bounce_resolve(ss_gtao, diffuse_sample.rgb);
         let spec_ao = clamp(mix(0.28, 1.0, ss_gtao * ss_gtao), 0.28, 1.0);
         let non_env = max(shaded_base - env_part, vec3<f32>(0.0));
-        // Apply multi-bounce colored GTAO softly to diffuse/indirect shading and contact shadow to direct crevices
-        shaded_base = env_part * spec_ao + non_env * mix(vec3<f32>(1.0), mb_ao, 0.72) * c_sh;
+        // Apply contact shadows to direct lighting and GTAO to ambient lighting.
+        let contact_loss = direct_share * (1.0 - c_sh);
+        let ambient_loss = ambient_share * 0.72 * (vec3<f32>(1.0) - mb_ao);
+        shaded_base = env_part * spec_ao + non_env * (vec3<f32>(1.0 - contact_loss) - ambient_loss);
     }
     var composed = shaded_base;
     if params.options.w > 0.001 && params.options.z != 5.0 {
@@ -248,7 +252,8 @@ fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
         let spec_ao = clamp(mix(0.28, 1.0, ss_gtao * ss_gtao), 0.28, 1.0);
         let fallback = textureLoad(environment, pixel, 0).rgb * spec_ao;
         let reflected = textureLoad(specular, pixel, 0).rgb * ssr.rgb * mix(0.65, 1.0, ss_gtao);
-        composed = max(shaded_base + ssr.a * (reflected - fallback), vec3<f32>(0.0));
+        let confidence = clamp(ssr.a * params.options.w, 0.0, 1.0);
+        composed = max(shaded_base + confidence * (reflected - fallback), vec3<f32>(0.0));
     }
     if (flags & 128u) != 0u && settings.gi_px.w >= 1.5 {
         composed += local_bounce(pixel) * ss_gtao;

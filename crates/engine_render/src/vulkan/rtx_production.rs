@@ -1408,7 +1408,15 @@ fn cs_prod_rt(
                 indirect_spec = r_rad * f_spec * mix(0.45, 1.0, contact_ao);
             }
         } else if (enable_ibl) {
-            indirect_spec = eval_physical_sky(reflect(-v, n)) * f_spec * 0.25 * contact_ao;
+            let reflection = reflect(-v, n);
+            var incoming = eval_physical_sky(reflection);
+            if ((flags & 256u) != 0u && roughness > 0.25) {
+                // A broad lobe can reuse nearby directional radiance when no
+                // reflection ray was budgeted. Never add it over a traced hit.
+                let local = probe_fill(hit_pos, reflection, incoming);
+                incoming = mix(incoming, local, smoothstep(0.25, 0.75, roughness));
+            }
+            indirect_spec = incoming * f_spec * 0.25 * contact_ao;
         }
 
         if (material.clearcoat > 0.02 && transmission <= 0.05) {
