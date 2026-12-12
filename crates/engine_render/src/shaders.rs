@@ -594,7 +594,13 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         let q = clamp(dist / max_r, 0.0, 1.0);
         let window_falloff = pow(max(1.0 - q * q, 0.0), 2.0);
         let atten = window_falloff / (1.0 + dist2 * 0.35);
-        total_gi += cn.xyz * (ndl_gi * emitter_cos * atten);
+        // Preserve natural architectural white point on downward-facing ceilings (preventing overly saturated peach ceiling bounce)
+        var probe_rgb = cn.xyz;
+        if (normal.y < -0.35) {
+            let lum_p = dot(probe_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+            probe_rgb = mix(vec3<f32>(lum_p), probe_rgb, 0.55) * 0.82;
+        }
+        total_gi += probe_rgb * (ndl_gi * emitter_cos * atten);
     }
     return total_gi;
 }
