@@ -498,8 +498,11 @@ impl EditorApp {
         let ui_dir = saved.join("ui");
         let _ = std::fs::remove_dir_all(&ui_dir);
         let _ = std::fs::create_dir_all(&ui_dir);
+        let content_ui_dir = self.current_project.content_dir().join("UI");
+        let _ = std::fs::create_dir_all(&content_ui_dir);
         for (name, tree) in &self.ui_widgets {
             let _ = tree.save_to_file(&ui_dir.join(format!("{}.ui.json", name)));
+            let _ = tree.save_to_file(&content_ui_dir.join(format!("{}.ui.json", name)));
         }
         for (name, wg) in &self.widget_graphs {
             if let Ok(txt) = serde_json::to_string_pretty(wg) {
@@ -850,20 +853,24 @@ impl EditorApp {
             self.active_blueprint_name = bp_lib.graphs.keys().next().cloned().unwrap_or_default();
         }
 
-        // 4. Load UI Widgets + Embedded Widget Blueprint Graphs
-        let ui_dir = manifest.saved_dir().join("ui");
-        if let Ok(entries) = std::fs::read_dir(&ui_dir) {
-            for e in entries.flatten() {
-                let p = e.path();
-                if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
-                    if let Some(stem) = fname.strip_suffix(".ui.json") {
-                        if let Ok(t) = UiTree::load_from_file(&p) {
-                            self.ui_widgets.insert(stem.to_string(), t);
-                        }
-                    } else if let Some(stem) = fname.strip_suffix(".wbp.bp.json") {
-                        if let Ok(txt) = std::fs::read_to_string(&p) {
-                            if let Ok(g) = serde_json::from_str::<BlueprintGraph>(&txt) {
-                                self.widget_graphs.insert(stem.to_string(), g);
+        // 4. Load UI Widgets + Embedded Widget Blueprint Graphs (Saved/ui + Content/UI)
+        for ui_dir in [
+            manifest.saved_dir().join("ui"),
+            manifest.content_dir().join("UI"),
+        ] {
+            if let Ok(entries) = std::fs::read_dir(&ui_dir) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
+                        if let Some(stem) = fname.strip_suffix(".ui.json") {
+                            if let Ok(t) = UiTree::load_from_file(&p) {
+                                self.ui_widgets.insert(stem.to_string(), t);
+                            }
+                        } else if let Some(stem) = fname.strip_suffix(".wbp.bp.json") {
+                            if let Ok(txt) = std::fs::read_to_string(&p) {
+                                if let Ok(g) = serde_json::from_str::<BlueprintGraph>(&txt) {
+                                    self.widget_graphs.insert(stem.to_string(), g);
+                                }
                             }
                         }
                     }

@@ -465,6 +465,16 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Mandato 50 (WS23/WS80): Author & round-trip validate complete data-driven DragonUI screens,
+    /// theme tokens, and reusable UI prefabs for any project directory.
+    UiScaffold {
+        /// Project root directory containing Content/ and Saved/.
+        #[arg(long)]
+        project_dir: PathBuf,
+        /// Primary HUD asset stem (default: WBP_MainHUD).
+        #[arg(long, default_value = "WBP_MainHUD")]
+        hud_name: String,
+    },
 }
 
 fn send_live_rpc(addr: &str, req: &Value) -> anyhow::Result<Value> {
@@ -1230,6 +1240,108 @@ fn main() -> anyhow::Result<()> {
                 std::fs::write(&p, &text)?;
             }
             println!("{text}");
+        }
+        Commands::UiScaffold {
+            project_dir,
+            hud_name,
+        } => {
+            use engine_ui::prefab::{UiPrefab, UI_PREFAB_VERSION};
+            use engine_ui::screen_templates::{
+                build_action_hud_tree, build_inventory_tree, build_main_menu_tree,
+                build_npc_dialogue_tree, build_quest_journal_tree, build_shop_tree,
+                build_world_map_tree, UiScreenWizardParams,
+            };
+            use engine_ui::style::ThemeTokens;
+            use engine_ui::UiTree;
+            use std::collections::BTreeMap;
+
+            let mut params = UiScreenWizardParams::default();
+            params.theme = ThemeTokens::metal_anime();
+            if let Some(stem) = project_dir.file_name().and_then(|s| s.to_str()) {
+                params.title = stem.to_uppercase();
+            }
+
+            let protag_path = project_dir.join("Content/Data/protagonist.json");
+            if let Ok(txt) = std::fs::read_to_string(&protag_path) {
+                if let Ok(v) = serde_json::from_str::<Value>(&txt) {
+                    if let Some(p) = v.get("portrait_icon").and_then(|x| x.as_str()) {
+                        params.portrait_asset = p.to_string();
+                    }
+                    if let Some(sub) = v.get("minimap_title").and_then(|x| x.as_str()) {
+                        params.subtitle = sub.to_string();
+                    }
+                    if let Some(icons) = v.get("skill_icons").and_then(|x| x.as_object()) {
+                        for (idx, (_, iv)) in icons.iter().take(4).enumerate() {
+                            if let Some(ip) = iv.as_str() {
+                                params.skill_icons[idx] = ip.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+            let abil_path = project_dir.join("Content/Data/abilities.json");
+            if let Ok(txt) = std::fs::read_to_string(&abil_path) {
+                if let Ok(arr) = serde_json::from_str::<Vec<Value>>(&txt) {
+                    let specials: Vec<&Value> = arr.iter().skip(1).take(4).collect();
+                    for (idx, ab) in specials.into_iter().enumerate() {
+                        if let Some(dn) = ab.get("display_name").and_then(|x| x.as_str()) {
+                            params.skill_names[idx] = dn.to_string();
+                        }
+                    }
+                }
+            }
+
+            let content_ui = project_dir.join("Content/UI");
+            let saved_ui = project_dir.join("Saved/ui");
+            let themes_dir = content_ui.join("Themes");
+            let prefabs_dir = content_ui.join("Prefabs");
+            std::fs::create_dir_all(&themes_dir)?;
+            std::fs::create_dir_all(&prefabs_dir)?;
+            std::fs::create_dir_all(&saved_ui)?;
+
+            params
+                .theme
+                .save_to_file(&themes_dir.join("metal_anime.theme.json"))?;
+
+            let screens = [
+                (hud_name.as_str(), build_action_hud_tree(&params)),
+                ("WBP_MainMenu", build_main_menu_tree(&params)),
+                ("WBP_Inventory", build_inventory_tree(&params)),
+                ("WBP_NpcDialogue", build_npc_dialogue_tree(&params)),
+                ("WBP_QuestJournal", build_quest_journal_tree(&params)),
+                ("WBP_Shop", build_shop_tree(&params)),
+                ("WBP_WorldMap", build_world_map_tree(&params)),
+            ];
+
+            for (sname, tree) in screens {
+                let cpath = content_ui.join(format!("{}.ui.json", sname));
+                let spath = saved_ui.join(format!("{}.ui.json", sname));
+                tree.save_to_file(&cpath)?;
+                tree.save_to_file(&spath)?;
+                // Round-trip verification (load -> build_draw_list)
+                let reloaded = UiTree::load_from_file(&cpath)?;
+                let cmds = reloaded.build_draw_list(1920.0, 1080.0);
+                println!(
+                    "[UI-Scaffold] ✓ {} ({} widgets, {} draw cmds) -> {}",
+                    sname,
+                    reloaded.widgets.len(),
+                    cmds.len(),
+                    cpath.display()
+                );
+
+                let prefab = UiPrefab {
+                    version: UI_PREFAB_VERSION,
+                    name: sname.to_string(),
+                    category: "ProjectScreens".into(),
+                    theme_name: params.theme.name.clone(),
+                    tree: reloaded,
+                    default_overrides: BTreeMap::new(),
+                };
+                std::fs::write(
+                    prefabs_dir.join(format!("{}.uiprefab.json", sname)),
+                    prefab.to_json()?,
+                )?;
+            }
         }
     }
     Ok(())

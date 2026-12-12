@@ -4,6 +4,7 @@
 
 mod canvas;
 mod gallery;
+mod inspector_ext;
 mod palette;
 use canvas::draw_wysiwyg_canvas;
 pub use canvas::render_ui_tree_overlay;
@@ -13,8 +14,11 @@ use widgets::{draw_anchor_picker_grid, draw_hierarchy_node};
 use crate::theme;
 use egui::{Color32, Pos2, Rect, Rounding, Vec2};
 use engine_core::EngineContext;
-use engine_ui::{Anchor, ShapeKind, UiColor, UiTree, Widget, WidgetId, WidgetKind};
-use std::path::Path;
+use engine_ui::advanced_system::BindingTargetProperty;
+use engine_ui::dragon_ui::DragonUiRuntime;
+use engine_ui::egui_backend::DragonUiEguiBackend;
+use engine_ui::{Anchor, ShapeKind, UiColor, UiRect, UiTree, Widget, WidgetId, WidgetKind, WidgetStyle};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WidgetEditorMode {
@@ -24,9 +28,21 @@ pub enum WidgetEditorMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResizeMode {
-    BottomRight,
+    TopLeft,
+    TopEdge,
+    TopRight,
+    LeftEdge,
     RightEdge,
+    BottomLeft,
     BottomEdge,
+    BottomRight,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiDesignerBottomTab {
+    Timeline,
+    ThemesAndStates,
+    PreviewAndDebugger,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,14 +59,27 @@ pub struct UiDesignerState {
     /// to auto-generate an Event node in this Widget Blueprint's embedded Graph and switch to Graph mode!
     pub pending_graph_event: Option<(String, String)>,
     pub selected_widget: Option<WidgetId>,
+    pub multi_selection: Vec<WidgetId>,
+    pub copied_widget: Option<Widget>,
+    pub copied_style: Option<WidgetStyle>,
     pub palette_search: String,
+    pub inspector_search: String,
+    pub svg_path_input: String,
     pub screen_res: [f32; 2],
-    /// `None` = Auto-Fit, `Some(z)` = fixed zoom factor (0.5, 0.75, 1.0).
+    /// `None` = Auto-Fit, `Some(z)` = fixed zoom factor.
     pub zoom_override: Option<f32>,
+    pub pan_offset: [f32; 2],
     pub grid_snap: f32,
     pub show_grid: bool,
     pub show_safe_zone: bool,
     pub show_outlines: bool,
+    pub debug_hit_test: bool,
+    pub debug_focus_ring: bool,
+    pub live_interactive_preview: bool,
+    pub bottom_tab: UiDesignerBottomTab,
+    pub new_clip_name: String,
+    pub selected_clip: Option<String>,
+    pub new_mvvm_target: BindingTargetProperty,
     pub dragging_widget: Option<WidgetId>,
     pub resizing_widget: Option<(WidgetId, ResizeMode)>,
     pub undo_stack: Vec<UiTree>,
@@ -59,6 +88,10 @@ pub struct UiDesignerState {
     pub preview_anim: PreviewAnim,
     pub anim_time: f32,
     pub anim_playing: bool,
+    pub project_root: Option<PathBuf>,
+    pub active_widget_name: String,
+    pub egui_backend: DragonUiEguiBackend,
+    pub preview_runtime: DragonUiRuntime,
 }
 
 impl Default for UiDesignerState {
@@ -67,21 +100,38 @@ impl Default for UiDesignerState {
             mode: WidgetEditorMode::Designer,
             pending_graph_event: None,
             selected_widget: None,
+            multi_selection: Vec::new(),
+            copied_widget: None,
+            copied_style: None,
             palette_search: String::new(),
-            screen_res: [1280.0, 720.0],
+            inspector_search: String::new(),
+            svg_path_input: "M 0.04 0.0 L 1.0 0.0 L 0.96 1.0 L 0.0 1.0 Z".into(),
+            screen_res: [1920.0, 1080.0],
             zoom_override: None,
+            pan_offset: [0.0, 0.0],
             grid_snap: 4.0,
             show_grid: true,
             show_safe_zone: false,
             show_outlines: false,
+            debug_hit_test: false,
+            debug_focus_ring: false,
+            live_interactive_preview: false,
+            bottom_tab: UiDesignerBottomTab::PreviewAndDebugger,
+            new_clip_name: "IntroAnim".into(),
+            selected_clip: None,
+            new_mvvm_target: BindingTargetProperty::Value,
             dragging_widget: None,
             resizing_widget: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-            new_binding_key: "player.ammo".into(),
+            new_binding_key: "Player.Health".into(),
             preview_anim: PreviewAnim::None,
             anim_time: 0.0,
             anim_playing: false,
+            project_root: None,
+            active_widget_name: "HUD".into(),
+            egui_backend: DragonUiEguiBackend::default(),
+            preview_runtime: DragonUiRuntime::new(),
         }
     }
 }
@@ -94,15 +144,6 @@ impl UiDesignerState {
         self.undo_stack.push(tree.clone());
         self.redo_stack.clear();
     }
-}
-
-pub(super) fn to_color32(c: UiColor, opacity: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(
-        (c.r.clamp(0.0, 1.0) * 255.0) as u8,
-        (c.g.clamp(0.0, 1.0) * 255.0) as u8,
-        (c.b.clamp(0.0, 1.0) * 255.0) as u8,
-        (c.a.clamp(0.0, 1.0) * opacity.clamp(0.0, 1.0) * 255.0) as u8,
-    )
 }
 
 fn edit_ui_color(ui: &mut egui::Ui, label: &str, c: &mut UiColor) {
@@ -160,6 +201,34 @@ pub(super) fn widget_badge(kind: &WidgetKind) -> (&'static str, Color32) {
         WidgetKind::Divider { .. } => ("Div", Color32::from_rgb(150, 155, 165)),
         WidgetKind::Spacer => ("Spc", Color32::from_rgb(110, 115, 125)),
         WidgetKind::Shape { .. } => ("Shp", theme::UE5_ASSET_VFX),
+        WidgetKind::FlexBox { .. } => ("Flx", theme::UE5_ASSET_PROP),
+        WidgetKind::UniformGrid { .. } => ("UGr", theme::UE5_ASSET_PROP),
+        WidgetKind::DockPanel { .. } => ("Dck", theme::UE5_ASSET_PROP),
+        WidgetKind::ConstraintPanel => ("Cst", theme::UE5_ASSET_PROP),
+        WidgetKind::SafeAreaBox { .. } => ("Saf", Color32::from_rgb(138, 178, 132)),
+        WidgetKind::AspectRatioBox { .. } => ("AR", Color32::from_rgb(138, 178, 132)),
+        WidgetKind::VirtualizedList { .. } => ("VLs", Color32::from_rgb(102, 186, 224)),
+        WidgetKind::VirtualizedGrid { .. } => ("VGr", Color32::from_rgb(102, 186, 224)),
+        WidgetKind::GaugeBar { .. } => ("Gge", Color32::from_rgb(243, 33, 69)),
+        WidgetKind::CharacterPortrait { .. } => ("Prt", Color32::from_rgb(163, 44, 255)),
+        WidgetKind::AbilitySlot { .. } => ("Abl", Color32::from_rgb(163, 44, 255)),
+        WidgetKind::TargetPanel { .. } => ("Tgt", Color32::from_rgb(255, 215, 64)),
+        WidgetKind::EnemyNameplate { .. } => ("Nmp", Color32::from_rgb(243, 33, 69)),
+        WidgetKind::AbilityBanner { .. } => ("Bnr", Color32::from_rgb(163, 44, 255)),
+        WidgetKind::InteractionPrompt { .. } => ("Int", Color32::from_rgb(54, 223, 255)),
+        WidgetKind::QuestTracker { .. } => ("Qst", Color32::from_rgb(255, 215, 64)),
+        WidgetKind::DialoguePanel { .. } => ("Dlg", Color32::from_rgb(54, 223, 255)),
+        WidgetKind::WorldMap { .. } => ("WMp", Color32::from_rgb(82, 206, 152)),
+        WidgetKind::DamageNumber { .. } => ("Dmg", Color32::from_rgb(255, 215, 64)),
+        WidgetKind::ComboCounter { .. } => ("Cmb", Color32::from_rgb(255, 158, 61)),
+        WidgetKind::RangeSlider { .. } => ("Rng", theme::UE5_ASSET_MESH),
+        WidgetKind::Knob { .. } => ("Knb", theme::UE5_ASSET_MESH),
+        WidgetKind::ColorPicker { .. } => ("Col", theme::UE5_ASSET_MAT),
+        WidgetKind::Accordion { .. } => ("Acc", Color32::from_rgb(162, 132, 224)),
+        WidgetKind::TreeView { .. } => ("Tre", Color32::from_rgb(112, 188, 224)),
+        WidgetKind::DataGrid { .. } => ("DGr", Color32::from_rgb(112, 188, 224)),
+        WidgetKind::Tooltip { .. } => ("Tip", Color32::from_rgb(220, 220, 225)),
+        WidgetKind::ContextMenu { .. } => ("Ctx", Color32::from_rgb(218, 162, 72)),
     }
 }
 
@@ -171,6 +240,14 @@ pub(super) fn is_container(kind: &WidgetKind) -> bool {
             | WidgetKind::HorizontalBox { .. }
             | WidgetKind::VerticalBox { .. }
             | WidgetKind::GridPanel { .. }
+            | WidgetKind::FlexBox { .. }
+            | WidgetKind::UniformGrid { .. }
+            | WidgetKind::DockPanel { .. }
+            | WidgetKind::ConstraintPanel
+            | WidgetKind::SafeAreaBox { .. }
+            | WidgetKind::AspectRatioBox { .. }
+            | WidgetKind::VirtualizedList { .. }
+            | WidgetKind::VirtualizedGrid { .. }
             | WidgetKind::ScrollBox { .. }
             | WidgetKind::Overlay
             | WidgetKind::Border { .. }
@@ -182,6 +259,7 @@ pub(super) fn is_container(kind: &WidgetKind) -> bool {
             | WidgetKind::Panel { .. }
             | WidgetKind::Window { .. }
             | WidgetKind::Modal { .. }
+            | WidgetKind::Accordion { .. }
     )
 }
 
@@ -207,43 +285,6 @@ pub(super) fn snap_val(v: f32, snap: f32) -> f32 {
     }
 }
 
-/// Draws a filled rect with optional 2-tone vertical gradient.
-pub(super) fn paint_gradient_rect(
-    painter: &egui::Painter,
-    r: Rect,
-    rad: f32,
-    top: Color32,
-    bottom: Option<Color32>,
-) {
-    if let Some(bot) = bottom {
-        let mid_y = r.center().y;
-        let top_r = Rect::from_min_max(r.min, Pos2::new(r.right(), mid_y));
-        let bot_r = Rect::from_min_max(Pos2::new(r.left(), mid_y), r.max);
-        painter.rect_filled(
-            top_r,
-            Rounding {
-                nw: rad,
-                ne: rad,
-                sw: 0.0,
-                se: 0.0,
-            },
-            top,
-        );
-        painter.rect_filled(
-            bot_r,
-            Rounding {
-                nw: 0.0,
-                ne: 0.0,
-                sw: rad,
-                se: rad,
-            },
-            bot,
-        );
-    } else {
-        painter.rect_filled(r, rad, top);
-    }
-}
-
 /// Full Powerhouse UE5-Style 4-Pane UMG Widget Blueprint Designer.
 pub fn draw_ui_designer_window(
     ui: &mut egui::Ui,
@@ -265,10 +306,25 @@ pub fn draw_ui_designer_window(
         ui.ctx().request_repaint();
     }
 
-    // Keyboard shortcuts (Delete, Ctrl+D duplicate, Arrow key nudge) when no text field has focus
+    // Keyboard shortcuts (Delete, Ctrl+C/V copy-paste, Ctrl+D duplicate, Arrow key nudge) when no text field has focus
     if !ui.ctx().wants_keyboard_input() {
+        if ui.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::V)) {
+            if let Some(orig) = state.copied_widget.clone() {
+                state.push_undo(tree);
+                let mut pasted = orig;
+                pasted.id = Widget::new("tmp", WidgetKind::Canvas, pasted.rect).id;
+                pasted.name = format!("{}_Copy", pasted.name);
+                pasted.children.clear();
+                pasted.rect.x += 16.0;
+                pasted.rect.y += 16.0;
+                let new_id = tree.add_child(fallback_root, pasted);
+                state.selected_widget = Some(new_id);
+            }
+        }
         if let Some(sel_id) = state.selected_widget {
-            if ui.input(|i| i.key_pressed(egui::Key::Delete)) && !tree.roots.contains(&sel_id) {
+            if ui.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::C)) {
+                state.copied_widget = tree.widgets.get(&sel_id).cloned();
+            } else if ui.input(|i| i.key_pressed(egui::Key::Delete)) && !tree.roots.contains(&sel_id) {
                 state.push_undo(tree);
                 tree.remove_widget(sel_id);
                 state.selected_widget = None;
@@ -345,9 +401,11 @@ pub fn draw_ui_designer_window(
                             ("1280x800 (Deck)", [1280.0, 800.0]),
                             ("2560x1440 (QHD)", [2560.0, 1440.0]),
                             ("3840x2160 (4K)", [3840.0, 2160.0]),
+                            ("3440x1440 (21:9)", [3440.0, 1440.0]),
                         ] {
                             if ui.selectable_label(state.screen_res == res, lbl).clicked() {
                                 state.screen_res = res;
+                                state.pan_offset = [0.0, 0.0];
                             }
                         }
                     });
@@ -424,6 +482,33 @@ pub fn draw_ui_designer_window(
                         state.selected_widget = Some(id);
                         ui.close_menu();
                     }
+                    ui.separator();
+                    let wiz_params = engine_ui::screen_templates::UiScreenWizardParams::default();
+                    for (lbl, kind_id) in [
+                        ("⚡ Wizard: Stylized Action HUD", 0),
+                        ("⚡ Wizard: Stylized Main Menu", 1),
+                        ("⚡ Wizard: Inventory & Equipment", 2),
+                        ("⚡ Wizard: NPC Dialogue Window", 3),
+                        ("⚡ Wizard: Quest Journal", 4),
+                        ("⚡ Wizard: Merchant Shop", 5),
+                        ("⚡ Wizard: Cartographic World Map", 6),
+                    ] {
+                        if ui.button(lbl).clicked() {
+                            state.push_undo(tree);
+                            *tree = match kind_id {
+                                0 => engine_ui::screen_templates::build_action_hud_tree(&wiz_params),
+                                1 => engine_ui::screen_templates::build_main_menu_tree(&wiz_params),
+                                2 => engine_ui::screen_templates::build_inventory_tree(&wiz_params),
+                                3 => engine_ui::screen_templates::build_npc_dialogue_tree(&wiz_params),
+                                4 => engine_ui::screen_templates::build_quest_journal_tree(&wiz_params),
+                                5 => engine_ui::screen_templates::build_shop_tree(&wiz_params),
+                                _ => engine_ui::screen_templates::build_world_map_tree(&wiz_params),
+                            };
+                            state.selected_widget = tree.roots.first().copied();
+                            state.preview_runtime.set_hud_tree(tree.clone());
+                            ui.close_menu();
+                        }
+                    }
                     #[cfg(feature = "plugin_survival_horror")]
                     if ui.button("REmake Inventory (Survival Horror)").clicked() {
                         state.push_undo(tree);
@@ -449,16 +534,53 @@ pub fn draw_ui_designer_window(
                     }
                 }
 
-                if ui.small_button("Save").clicked() {
-                    let _ = tree.save_to_file(Path::new("ui/hud.ui.json"));
-                    ctx.logger.info("UI", "Saved ui/hud.ui.json");
+                if ui.small_button("Save").on_hover_text("Save to Project Content/UI & Saved/ui").clicked() {
+                    let fname = format!(
+                        "{}.ui.json",
+                        if state.active_widget_name.is_empty() {
+                            "HUD"
+                        } else {
+                            &state.active_widget_name
+                        }
+                    );
+                    if let Some(ref root) = state.project_root {
+                        let p_content = root.join("Content/UI").join(&fname);
+                        let p_saved = root.join("Saved/ui").join(&fname);
+                        let _ = tree.save_to_file(&p_content);
+                        let _ = tree.save_to_file(&p_saved);
+                        ctx.logger.info("UI", format!("Saved {}", p_content.display()));
+                    } else {
+                        let p = PathBuf::from("Saved/ui").join(&fname);
+                        let _ = tree.save_to_file(&p);
+                        ctx.logger.info("UI", format!("Saved {}", p.display()));
+                    }
                 }
-                if ui.small_button("Load").clicked() {
-                    if let Ok(loaded) = UiTree::load_from_file(Path::new("ui/hud.ui.json")) {
-                        state.push_undo(tree);
-                        *tree = loaded;
-                        state.selected_widget = None;
-                        ctx.logger.info("UI", "Loaded ui/hud.ui.json");
+                if ui.small_button("Load").on_hover_text("Reload from Project Content/UI or Saved/ui").clicked() {
+                    let fname = format!(
+                        "{}.ui.json",
+                        if state.active_widget_name.is_empty() {
+                            "HUD"
+                        } else {
+                            &state.active_widget_name
+                        }
+                    );
+                    let candidates = if let Some(ref root) = state.project_root {
+                        vec![
+                            root.join("Content/UI").join(&fname),
+                            root.join("Saved/ui").join(&fname),
+                        ]
+                    } else {
+                        vec![PathBuf::from("Saved/ui").join(&fname)]
+                    };
+                    for cand in candidates {
+                        if let Ok(loaded) = UiTree::load_from_file(&cand) {
+                            state.push_undo(tree);
+                            *tree = loaded;
+                            state.selected_widget = None;
+                            state.preview_runtime.set_hud_tree(tree.clone());
+                            ctx.logger.info("UI", format!("Loaded {}", cand.display()));
+                            break;
+                        }
                     }
                 }
             });
@@ -540,11 +662,56 @@ pub fn draw_ui_designer_window(
                             dup.anchor = orig.anchor;
                             dup.style = orig.style;
                             dup.binding_key = orig.binding_key;
+                            dup.bindings = orig.bindings;
+                            dup.event_rules = orig.event_rules;
                             dup.rect.x += 16.0;
                             dup.rect.y += 16.0;
                             let new_id = tree.add_child(fallback_root, dup);
                             state.selected_widget = Some(new_id);
                         }
+                    }
+                    if ui.small_button("CopyStyle").on_hover_text("Copy Style").clicked() {
+                        if let Some(w) = tree.widgets.get(&sel_id) {
+                            state.copied_style = Some(w.style.clone());
+                        }
+                    }
+                    if state.copied_style.is_some()
+                        && ui.small_button("PasteStyle").on_hover_text("Paste Style").clicked()
+                    {
+                        if let Some(st) = state.copied_style.clone() {
+                            state.push_undo(tree);
+                            if let Some(w) = tree.widgets.get_mut(&sel_id) {
+                                w.style = st;
+                            }
+                        }
+                    }
+                    if state.multi_selection.len() >= 2
+                        && ui.small_button("Group").on_hover_text("Group Selected Widgets").clicked()
+                    {
+                        state.push_undo(tree);
+                        let grp = tree.add_child(
+                            fallback_root,
+                            Widget::new(
+                                "WidgetGroup",
+                                WidgetKind::Panel { title: None },
+                                UiRect {
+                                    x: 20.0,
+                                    y: 20.0,
+                                    width: 400.0,
+                                    height: 260.0,
+                                },
+                            ),
+                        );
+                        let sel_set = state.multi_selection.clone();
+                        for pw in tree.widgets.values_mut() {
+                            if pw.id != grp {
+                                pw.children.retain(|c| !sel_set.contains(c));
+                            }
+                        }
+                        if let Some(gw) = tree.widgets.get_mut(&grp) {
+                            gw.children.extend(sel_set);
+                        }
+                        state.selected_widget = Some(grp);
                     }
                 }
             });
@@ -552,9 +719,10 @@ pub fn draw_ui_designer_window(
 
     ui.add_space(4.0);
     let avail = ui.available_size();
-    let body_h = avail.y.max(240.0);
-    let left_w = (avail.x * 0.23).clamp(155.0, 195.0);
-    let right_w = (avail.x * 0.28).clamp(195.0, 240.0);
+    let dock_h = 138.0_f32;
+    let body_h = (avail.y - dock_h).max(200.0);
+    let left_w = (avail.x * 0.22).clamp(160.0, 210.0);
+    let right_w = (avail.x * 0.29).clamp(210.0, 275.0);
     let center_w = (avail.x - left_w - right_w - 28.0).max(160.0);
 
     ui.horizontal_top(|ui| {
@@ -660,7 +828,14 @@ pub fn draw_ui_designer_window(
             egui::Layout::top_down(egui::Align::LEFT),
             |ui| {
                 ui.set_max_width(right_w);
-                ui.small("DETAILS");
+                ui.horizontal(|ui| {
+                    ui.small("DETAILS");
+                    ui.add_sized(
+                        [right_w - 64.0, 18.0],
+                        egui::TextEdit::singleline(&mut state.inspector_search)
+                            .hint_text("Filter properties..."),
+                    );
+                });
                 ui.separator();
                 egui::ScrollArea::vertical().id_salt("umg_details_scroll").show(ui, |ui| {
                     if let Some(sel_id) = state.selected_widget {
@@ -1001,6 +1176,8 @@ pub fn draw_ui_designer_window(
                                     _ => {}
                                 }
                             });
+
+                            inspector_ext::draw_advanced_categorized_inspector(ui, w, state);
                         }
                     } else {
                         ui.small("Select a widget on the Canvas or Hierarchy to edit its UMG properties.");
@@ -1025,4 +1202,7 @@ pub fn draw_ui_designer_window(
             },
         );
     });
+
+    // 5. BOTTOM STUDIO DOCK: ANIMATION TIMELINE | THEME & STATES | SIMULATED PREVIEW & UI DEBUGGER
+    inspector_ext::draw_designer_bottom_dock(ui, tree, state, ctx);
 }

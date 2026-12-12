@@ -31,6 +31,7 @@ pub mod media;
 pub mod paint;
 pub mod prefab;
 pub mod responsive;
+pub mod screen_templates;
 pub mod style;
 #[cfg(test)]
 mod tests_framework;

@@ -1055,7 +1055,337 @@ pub(super) fn draw_umg_palette(ui: &mut egui::Ui, search: &str, max_height: f32)
                     }
                 });
 
-            // 7. QUICK COMPOSITE SCREEN PRESETS (1-Click UE5 Templates!)
+            // 7. DRAGONUI ADVANCED GAME & LAYOUT WIDGETS (Mandato 50 WS04/WS05/WS07)
+            egui::CollapsingHeader::new("DragonUI Game & Gauges")
+                .default_open(true)
+                .open(searching.then_some(true))
+                .show(ui, |ui| {
+                    if show("Trapezoid HP GaugeBar", "gauge hp health trail trapezoid")
+                        && palette_item(ui, "Gge", Color32::from_rgb(243, 33, 69), "Trapezoid HP GaugeBar")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Hero_HP_Gauge",
+                                WidgetKind::GaugeBar {
+                                    config: engine_ui::advanced_system::GaugeConfig::default(),
+                                },
+                                UiRect {
+                                    x: 136.0,
+                                    y: 28.0,
+                                    width: 360.0,
+                                    height: 26.0,
+                                },
+                            )
+                            .with_z(25),
+                        );
+                    }
+                    if show("5-Segment Energy Bar", "energy mana stamina segmented")
+                        && palette_item(ui, "Seg", Color32::from_rgb(54, 223, 255), "5-Segment Energy Bar")
+                    {
+                        let mut cfg = engine_ui::advanced_system::GaugeConfig::default();
+                        cfg.segments = 5;
+                        cfg.skew_x = -8.0;
+                        cfg.fill_color = UiColor::rgba(0.0, 0.55, 1.0, 1.0);
+                        cfg.fill_gradient = vec![
+                            engine_ui::advanced_system::GradientStop::new(
+                                0.0,
+                                UiColor::rgba(0.0, 0.55, 1.0, 1.0),
+                            ),
+                            engine_ui::advanced_system::GradientStop::new(
+                                1.0,
+                                UiColor::rgba(0.21, 0.87, 1.0, 1.0),
+                            ),
+                        ];
+                        cfg.label_mode = engine_ui::advanced_system::GaugeLabelMode::None;
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Hero_Energy_5Seg",
+                                WidgetKind::GaugeBar { config: cfg },
+                                UiRect {
+                                    x: 132.0,
+                                    y: 62.0,
+                                    width: 260.0,
+                                    height: 16.0,
+                                },
+                            )
+                            .with_z(25),
+                        );
+                    }
+                    if show("Character Portrait", "portrait avatar hero")
+                        && palette_item(ui, "Prt", Color32::from_rgb(163, 44, 255), "Character Portrait")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Protagonist_Portrait",
+                                WidgetKind::CharacterPortrait {
+                                    portrait_asset: String::new(),
+                                    frame_border_color: UiColor::rgba(0.64, 0.17, 1.0, 1.0),
+                                    hair_overflow_px: 10.0,
+                                    mood: "normal".into(),
+                                    level_badge: Some(1),
+                                },
+                                UiRect {
+                                    x: 18.0,
+                                    y: 16.0,
+                                    width: 104.0,
+                                    height: 104.0,
+                                },
+                            )
+                            .with_z(26),
+                        );
+                    }
+                    if show("Ability Slot", "skill cooldown hotbar")
+                        && palette_item(ui, "Abl", Color32::from_rgb(163, 44, 255), "Ability Slot")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Ability_Slot",
+                                WidgetKind::AbilitySlot {
+                                    slot_index: 0,
+                                    ability_id: "ability.primary".into(),
+                                    display_name: "Strike".into(),
+                                    icon_asset: String::new(),
+                                    cooldown_remaining: 0.0,
+                                    cooldown_total: 6.0,
+                                    energy_cost: 20.0,
+                                    action_name: "Ability1".into(),
+                                    ready: true,
+                                },
+                                UiRect {
+                                    x: 40.0,
+                                    y: 300.0,
+                                    width: 60.0,
+                                    height: 60.0,
+                                },
+                            )
+                            .with_z(25),
+                        );
+                    }
+                    if show("Target Panel", "lock-on boss target frame")
+                        && palette_item(ui, "Tgt", Color32::from_rgb(255, 215, 64), "Target Panel")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Target_Panel",
+                                WidgetKind::TargetPanel {
+                                    target_name: "Target".into(),
+                                    level: 10,
+                                    portrait_asset: String::new(),
+                                    hp: 80.0,
+                                    max_hp: 100.0,
+                                    trail_hp: 95.0,
+                                    is_boss: false,
+                                    locked_on: true,
+                                },
+                                UiRect {
+                                    x: -330.0,
+                                    y: 22.0,
+                                    width: 308.0,
+                                    height: 74.0,
+                                },
+                            )
+                            .with_anchor(Anchor::TopRight)
+                            .with_z(25),
+                        );
+                    }
+                    if show("Enemy Nameplate", "enemy world bar overhead")
+                        && palette_item(ui, "Nmp", Color32::from_rgb(243, 33, 69), "Enemy Nameplate")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Enemy_Nameplate",
+                                WidgetKind::EnemyNameplate {
+                                    entity_id: 0,
+                                    name: "Hostile".into(),
+                                    level: 5,
+                                    hp: 75.0,
+                                    max_hp: 100.0,
+                                    trail_hp: 90.0,
+                                    is_elite: false,
+                                    is_boss: false,
+                                    locked_on: false,
+                                    status_tags: Vec::new(),
+                                },
+                                UiRect {
+                                    x: 200.0,
+                                    y: 160.0,
+                                    width: 156.0,
+                                    height: 36.0,
+                                },
+                            )
+                            .with_z(22),
+                        );
+                    }
+                    if show("Ability Banner", "special attack banner slash")
+                        && palette_item(ui, "Bnr", Color32::from_rgb(163, 44, 255), "Ability Banner")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Special_Ability_Banner",
+                                WidgetKind::AbilityBanner {
+                                    ability_name: "SPECIAL STRIKE".into(),
+                                    input_hint: "LB + RB".into(),
+                                    accent_color: UiColor::rgba(0.64, 0.17, 1.0, 1.0),
+                                    slide_progress: 1.0,
+                                },
+                                UiRect {
+                                    x: -410.0,
+                                    y: 36.0,
+                                    width: 386.0,
+                                    height: 62.0,
+                                },
+                            )
+                            .with_anchor(Anchor::TopRight)
+                            .with_z(35),
+                        );
+                    }
+                    if show("Interaction Prompt", "prompt interact hold ring")
+                        && palette_item(ui, "Int", Color32::from_rgb(54, 223, 255), "Interaction Prompt")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Interaction_Prompt",
+                                WidgetKind::InteractionPrompt {
+                                    action_name: "Interact".into(),
+                                    key_glyph: String::new(),
+                                    label: "Interagisci".into(),
+                                    hold_progress: 0.0,
+                                    secondary_options: Vec::new(),
+                                },
+                                UiRect {
+                                    x: 0.0,
+                                    y: -150.0,
+                                    width: 250.0,
+                                    height: 42.0,
+                                },
+                            )
+                            .with_anchor(Anchor::BottomCenter)
+                            .with_z(30),
+                        );
+                    }
+                    if show("Quest Tracker", "mission objective tracker")
+                        && palette_item(ui, "Qst", Color32::from_rgb(255, 215, 64), "Quest Tracker")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Active_Quest_Tracker",
+                                WidgetKind::QuestTracker {
+                                    quest_title: "Missione Attiva".into(),
+                                    category: "PRINCIPALE".into(),
+                                    objectives: vec![("Completa obiettivo".into(), 0, 1, false)],
+                                },
+                                UiRect {
+                                    x: -330.0,
+                                    y: 112.0,
+                                    width: 308.0,
+                                    height: 108.0,
+                                },
+                            )
+                            .with_anchor(Anchor::TopRight)
+                            .with_z(24),
+                        );
+                    }
+                    if show("Dialogue Panel", "npc conversation choices typewriter")
+                        && palette_item(ui, "Dlg", Color32::from_rgb(54, 223, 255), "Dialogue Panel")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "Dialogue_Panel",
+                                WidgetKind::DialoguePanel {
+                                    speaker_name: "Interlocutore".into(),
+                                    speaker_title: String::new(),
+                                    protagonist_portrait: String::new(),
+                                    speaker_portrait: String::new(),
+                                    rich_text: "Seleziona una risposta per proseguire.".into(),
+                                    visible_chars: 0,
+                                    choices: vec![
+                                        ("Accetta".into(), true, None),
+                                        ("Chiedi dettagli".into(), true, None),
+                                        ("Rifiuta".into(), true, None),
+                                    ],
+                                    selected_choice: 0,
+                                    template_variant: "anime".into(),
+                                },
+                                UiRect {
+                                    x: 0.0,
+                                    y: -250.0,
+                                    width: 960.0,
+                                    height: 224.0,
+                                },
+                            )
+                            .with_anchor(Anchor::BottomCenter)
+                            .with_z(60),
+                        );
+                    }
+                    if show("World Map", "map cartography fullscreen")
+                        && palette_item(ui, "WMp", Color32::from_rgb(82, 206, 152), "World Map")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "World_Map_View",
+                                WidgetKind::WorldMap {
+                                    zoom: 1.0,
+                                    pan_xz: [0.0, 0.0],
+                                    show_street_names: true,
+                                    show_legend: true,
+                                },
+                                UiRect {
+                                    x: 0.0,
+                                    y: 0.0,
+                                    width: 920.0,
+                                    height: 620.0,
+                                },
+                            )
+                            .with_anchor(Anchor::Center)
+                            .with_z(70),
+                        );
+                    }
+                    if show("FlexBox Container", "flex row column wrap")
+                        && palette_item(ui, "Flx", theme::UE5_ASSET_PROP, "FlexBox Container")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "FlexBox",
+                                WidgetKind::FlexBox {
+                                    config: engine_ui::layout::FlexConfig::default(),
+                                },
+                                UiRect {
+                                    x: 40.0,
+                                    y: 40.0,
+                                    width: 360.0,
+                                    height: 120.0,
+                                },
+                            )
+                            .with_z(15),
+                        );
+                    }
+                    if show("Virtualized Grid", "virtual inventory 10000")
+                        && palette_item(ui, "VGr", theme::UE5_ASSET_PROP, "Virtualized Grid")
+                    {
+                        action = PaletteAction::SpawnWidget(
+                            Widget::new(
+                                "VirtualGrid",
+                                WidgetKind::VirtualizedGrid {
+                                    total_items: 256,
+                                    columns: 6,
+                                    cell_width: 58.0,
+                                    cell_height: 58.0,
+                                    spacing: 6.0,
+                                    scroll_offset_y: 0.0,
+                                },
+                                UiRect {
+                                    x: 40.0,
+                                    y: 40.0,
+                                    width: 400.0,
+                                    height: 300.0,
+                                },
+                            )
+                            .with_z(15),
+                        );
+                    }
+                });
+
+            // 8. QUICK COMPOSITE SCREEN PRESETS (1-Click UE5 Templates!)
             egui::CollapsingHeader::new("Quick UI Presets")
                 .default_open(false)
                 .open(searching.then_some(true))

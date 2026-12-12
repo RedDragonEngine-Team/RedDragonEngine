@@ -16,7 +16,7 @@ pub(super) fn draw_gallery_and_theme_toolbar(
     ui.separator();
     egui::ComboBox::from_id_salt("umg_gallery_presets")
         .selected_text("🎨 Gallery (10)")
-        .width(118.0)
+        .width(114.0)
         .show_ui(ui, |ui| {
             for preset in gallery_presets() {
                 if ui.selectable_label(false, &preset.name).clicked() {
@@ -32,19 +32,31 @@ pub(super) fn draw_gallery_and_theme_toolbar(
         });
 
     egui::ComboBox::from_id_salt("umg_theme_tokens")
-        .selected_text("🌗 Theme")
-        .width(92.0)
+        .selected_text(
+            tree.theme_name
+                .as_deref()
+                .map(|s| format!("🌗 {}", s))
+                .unwrap_or_else(|| "🌗 Theme".into()),
+        )
+        .width(118.0)
         .show_ui(ui, |ui| {
             let themes = [
+                ThemeTokens::metal_anime(),
                 ThemeTokens::ue5_dark(),
+                ThemeTokens::anime_vibrant(),
+                ThemeTokens::fantasy_parchment(),
+                ThemeTokens::scifi_holo(),
+                ThemeTokens::horror_minimal(),
+                ThemeTokens::minimal_clean(),
                 ThemeTokens::high_contrast(),
                 ThemeTokens::studio_light(),
-                ThemeTokens::low_resolution_horror(),
             ];
             for th in themes {
                 if ui.selectable_label(false, &th.name).clicked() {
                     state.push_undo(tree);
+                    tree.theme_name = Some(th.name.clone());
                     apply_theme_to_tree(tree, &th);
+                    state.preview_runtime.switch_theme(&th.name);
                     ctx.logger
                         .info("UMG", format!("Applied Design Token Theme '{}'", th.name));
                 }
@@ -52,24 +64,40 @@ pub(super) fn draw_gallery_and_theme_toolbar(
         });
 
     if ui
-        .small_button("📦 .ron")
-        .on_hover_text("Export current UI Tree as declarative UiPrefab (.ron)")
+        .small_button("📦 Prefab")
+        .on_hover_text("Export current UI Tree as reusable UiPrefab (.uiprefab.json & .ron)")
         .clicked()
     {
+        let wname = if state.active_widget_name.is_empty() {
+            "Exported_UI_Prefab".to_string()
+        } else {
+            state.active_widget_name.clone()
+        };
         let prefab = UiPrefab {
             version: UI_PREFAB_VERSION,
-            name: "Exported_UI_Prefab".into(),
-            category: "Custom".into(),
-            theme_name: "UE5 Dark".into(),
+            name: wname.clone(),
+            category: "ProjectUI".into(),
+            theme_name: tree
+                .theme_name
+                .clone()
+                .unwrap_or_else(|| "Metal Anime".into()),
             tree: tree.clone(),
             default_overrides: BTreeMap::new(),
         };
+        let base_dir = state
+            .project_root
+            .clone()
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        let dir = base_dir.join("Content/UI/Prefabs");
+        let _ = std::fs::create_dir_all(&dir);
         if let Ok(ron_txt) = prefab.to_ron() {
-            let _ = std::fs::create_dir_all("Saved/UI");
-            let path = "Saved/UI/exported_prefab.ui.ron";
-            if std::fs::write(path, ron_txt).is_ok() {
+            let _ = std::fs::write(dir.join(format!("{}.uiprefab.ron", wname)), ron_txt);
+        }
+        if let Ok(json_txt) = prefab.to_json() {
+            let p = dir.join(format!("{}.uiprefab.json", wname));
+            if std::fs::write(&p, json_txt).is_ok() {
                 ctx.logger
-                    .info("UMG", format!("Exported declarative UiPrefab -> {}", path));
+                    .info("UMG", format!("Exported UiPrefab -> {}", p.display()));
             }
         }
     }

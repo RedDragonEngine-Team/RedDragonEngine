@@ -345,6 +345,10 @@ impl EditorApp {
                                     if let Some(tree) =
                                         self.ui_widgets.get_mut(&self.active_widget_name)
                                     {
+                                        self.ui_designer_state.active_widget_name =
+                                            self.active_widget_name.clone();
+                                        self.ui_designer_state.project_root =
+                                            Some(self.current_project.project_dir());
                                         ui_designer::draw_ui_designer_window(
                                             ui,
                                             tree,

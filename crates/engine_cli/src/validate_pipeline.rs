@@ -32,7 +32,7 @@ use engine_core::world::{Entity, Transform, World};
 use engine_core::EngineContext;
 use engine_render::particles::{NiagaraSystem, ParticleEmitterConfig};
 use engine_scripting::BlueprintGraph;
-use engine_ui::{Anchor, UiColor, UiRect, UiTree, Widget, WidgetKind, WidgetStyle};
+use engine_ui::{UiColor, UiRect, UiTree, Widget, WidgetKind};
 use engine_world::urban_model::{UrbanBuildingNode, UrbanRoofStyle, UrbanWorldModel};
 use glam::{Mat4, Quat, Vec3};
 use serde_json::{json, Value};
@@ -262,27 +262,20 @@ pub fn run_pipeline_validation(out_path: Option<&Path>) -> Result<Value> {
 
     let _ability_bp = BlueprintGraph::new("BP_ShowcaseAbility");
     let mut ui_tree = UiTree::new();
-    let _ = ui_tree.add_root(Widget {
-        id: Uuid::new_v4(),
-        name: "RootStatus".into(),
-        visible: true,
-        anchor: Anchor::TopLeft,
-        rect: UiRect {
+    let _ = ui_tree.add_root(Widget::new(
+        "RootStatus",
+        WidgetKind::Text {
+            content: "PipelineShowcase Ready".into(),
+            font_size: 18.0,
+            color: UiColor::WHITE,
+        },
+        UiRect {
             x: 20.0,
             y: 20.0,
             width: 240.0,
             height: 40.0,
         },
-        style: WidgetStyle::default(),
-        kind: WidgetKind::Text {
-            content: "PipelineShowcase Ready".into(),
-            font_size: 18.0,
-            color: UiColor::WHITE,
-        },
-        binding_key: None,
-        semantic_tag: None,
-        children: vec![],
-    });
+    ));
     let mut vfx = NiagaraSystem::new();
     vfx.add_emitter(ParticleEmitterConfig::default());
     vfx.update(0.1);

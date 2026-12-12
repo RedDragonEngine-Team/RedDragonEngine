@@ -1118,8 +1118,12 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytemuck",
+ "earcutr",
  "ecolor",
+ "egui",
  "engine_core",
+ "glam",
+ "image",
  "ron",
  "serde",
  "serde_json",

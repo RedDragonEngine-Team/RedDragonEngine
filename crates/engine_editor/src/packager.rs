@@ -1055,8 +1055,14 @@ fn run_export_worker(
         let mut total_files = 0usize;
         let mut total_bytes = 0u64;
 
-        let uses_remy = world.find_by_name("Remy_Player").is_some()
-            && engine_settings.camera_mode != GameplayCameraMode::FirstPerson;
+        let uses_remy = (world.find_by_name("Remy_Player").is_some()
+            && engine_settings.camera_mode != GameplayCameraMode::FirstPerson)
+            || world.entities.values().any(|e| {
+                matches!(
+                    e.class_name.as_str(),
+                    "EnemyActor" | "NpcActor" | "CharacterActor"
+                )
+            });
         if uses_remy {
             let src = workspace_root.join("assets/characters/remy");
             let remy_src = if src.exists() {
