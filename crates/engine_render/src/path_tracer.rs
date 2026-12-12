@@ -903,7 +903,7 @@ impl PtScene {
                 let cos_v = v.dot(hit.normal).clamp(0.0, 1.0);
                 let f0 = hit.mat.dielectric_f0.lerp(hit.mat.albedo, hit.mat.metallic);
                 let fresnel = schlick_fresnel(cos_v, f0);
-                let kd = (Vec3::ONE - fresnel) * (1.0 - hit.mat.metallic);
+                let kd = (Vec3::ONE - schlick_fresnel(cos_v,hit.mat.dielectric_f0)) * (1.0 - hit.mat.metallic);
 
                 if hit.mat.emissive.max_element() <= 0.01 {
                     let direct_pl =
@@ -916,9 +916,7 @@ impl PtScene {
                     }
                 }
 
-                let spec_prob = (hit.mat.metallic
-                    + fresnel.max_element() * (1.0 - hit.mat.metallic))
-                    .clamp(0.04, 0.98);
+                let spec_prob = fresnel.max_element().clamp(0.04, 0.98);
                 if xorshift32(rng) < spec_prob {
                     prev_diffuse_pdf = None;
                     let refl = rd - 2.0 * rd.dot(hit.normal) * hit.normal;
@@ -933,7 +931,7 @@ impl PtScene {
                     rd = random_cosine_hemisphere(hit.normal, rng);
                     let cos_out = rd.dot(hit.normal).max(0.01);
                     prev_diffuse_pdf = Some(cos_out * (1.0 / std::f32::consts::PI));
-                    throughput *= (kd * hit.mat.albedo) / (1.0 - spec_prob).max(0.05);
+                    throughput *= (kd * hit.mat.albedo) / (1.0 - spec_prob);
                 }
                 ro = hit.pos + hit.normal * 1e-3;
             }

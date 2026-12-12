@@ -105,16 +105,20 @@ fn approx_ggx_directional_albedo(ndv: f32, roughness: f32) -> vec2<f32> {
     return clamp(vec2<f32>(-1.04, 1.04) * a004 + r4.zw, vec2<f32>(0.0), vec2<f32>(1.0));
 }
 
-fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f32> {
-    let ab = approx_ggx_directional_albedo(ndv, roughness);
-    let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
-    return vec3<f32>(1.0) + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * ((vec3<f32>(1.0) - e_ss) / e_ss);
+// Directional single-scattering albedo is A+B for a unit reflector.
+// Including material F0 in this denominator would amplify smooth dielectrics twice.
+fn turquin_multiscatter_from_ab(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
+    let ess = clamp(ab.x + ab.y, 0.02, 1.0);
+    return 1.0 + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * (1.0 / ess - 1.0);
 }
 
-// Mandato 35 WS08/WS11: Deduplicated Turquin multiscatter from precomputed split-sum `(ab.x, ab.y)`.
-fn turquin_multiscatter_from_ab(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
-    let e_ss = clamp(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.02), vec3<f32>(1.0));
-    return vec3<f32>(1.0) + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * ((vec3<f32>(1.0) - e_ss) / e_ss);
+fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    return turquin_multiscatter_from_ab(approx_ggx_directional_albedo(ndv, roughness), f0);
+}
+
+fn compensated_ibl(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
+    let energy = (f0 * ab.x + ab.y) * turquin_multiscatter_from_ab(ab, f0);
+    return clamp(energy, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 // Mandato 35 WS08: Height-correlated anisotropic Smith GGX visibility `V = G / (4 * ndv * ndl)`.
