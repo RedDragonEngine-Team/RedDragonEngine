@@ -916,27 +916,84 @@ impl PtScene {
                     }
                 }
 
-                let spec_prob = fresnel.max_element().clamp(0.04, 0.98);
+                let diff_albedo = kd * hit.mat.albedo;
+                let spec_prob = if diff_albedo.max_element() <= 1e-6 {
+                    1.0
+                } else {
+                    fresnel.max_element().clamp(0.04, 0.98)
+                };
                 if xorshift32(rng) < spec_prob {
                     prev_diffuse_pdf = None;
-                    let refl = rd - 2.0 * rd.dot(hit.normal) * hit.normal;
-                    let fuzz = hit.mat.roughness * hit.mat.roughness;
-                    let candidate = (refl + random_in_unit_sphere(rng) * fuzz).normalize();
-                    if candidate.dot(hit.normal) <= 0.0 {
-                        break;
+                    let (h_world, alpha) =
+                        Self::sample_ggx_vndf_world(v, hit.normal, hit.mat.roughness, rng);
+                    let wi = (2.0 * v.dot(h_world) * h_world - v).normalize();
+                    let ndl = wi.dot(hit.normal);
+                    let p_single = if ndl > 1e-5 {
+                        Self::smith_g2_over_g1_ggx(cos_v.max(1e-4), ndl, alpha)
+                    } else {
+                        0.0
+                    };
+                    if xorshift32(rng) < p_single {
+                        rd = wi;
+                        throughput *= fresnel / spec_prob;
+                    } else {
+                        // Mandato 43 WS16: Heitz-Dupuy inter-facet multiple-scattering bounce
+                        // (conserves 100% energy in white furnace across all metallic/roughness values and deepens colored rough metals).
+                        rd = random_cosine_hemisphere(hit.normal, rng);
+                        throughput *= (fresnel * hit.mat.albedo) / spec_prob;
                     }
-                    rd = candidate;
-                    throughput *= fresnel / spec_prob;
                 } else {
                     rd = random_cosine_hemisphere(hit.normal, rng);
                     let cos_out = rd.dot(hit.normal).max(0.01);
                     prev_diffuse_pdf = Some(cos_out * (1.0 / std::f32::consts::PI));
-                    throughput *= (kd * hit.mat.albedo) / (1.0 - spec_prob);
+                    throughput *= diff_albedo / (1.0 - spec_prob);
                 }
                 ro = hit.pos + hit.normal * 1e-3;
             }
         }
         radiance
+    }
+
+    #[inline]
+    fn sample_ggx_vndf_world(v: Vec3, n: Vec3, roughness: f32, rng: &mut u32) -> (Vec3, f32) {
+        let alpha = (roughness * roughness).clamp(0.001, 1.0);
+        let sgn = if n.z >= 0.0 { 1.0_f32 } else { -1.0_f32 };
+        let a = -1.0 / (sgn + n.z);
+        let b = n.x * n.y * a;
+        let t1 = Vec3::new(1.0 + sgn * n.x * n.x * a, sgn * b, -sgn * n.x).normalize();
+        let t2 = n.cross(t1);
+
+        let v_local = Vec3::new(v.dot(t1), v.dot(t2), v.dot(n).max(1e-4)).normalize();
+        let vh = Vec3::new(alpha * v_local.x, alpha * v_local.y, v_local.z).normalize();
+        let lensq = vh.x * vh.x + vh.y * vh.y;
+        let t_ortho1 = if lensq > 1e-7 {
+            Vec3::new(-vh.y, vh.x, 0.0) / lensq.sqrt()
+        } else {
+            Vec3::X
+        };
+        let t_ortho2 = vh.cross(t_ortho1);
+
+        let r = xorshift32(rng).sqrt();
+        let phi = 2.0 * std::f32::consts::PI * xorshift32(rng);
+        let p1 = r * phi.cos();
+        let p2_raw = r * phi.sin();
+        let s = 0.5 * (1.0 + vh.z);
+        let p2 = (1.0 - s) * (1.0 - p1 * p1).max(0.0).sqrt() + s * p2_raw;
+        let nh = p1 * t_ortho1 + p2 * t_ortho2 + (1.0 - p1 * p1 - p2 * p2).max(0.0).sqrt() * vh;
+        let ne = Vec3::new(alpha * nh.x, alpha * nh.y, nh.z.max(1e-6)).normalize();
+        let h_world = (t1 * ne.x + t2 * ne.y + n * ne.z).normalize();
+        (h_world, alpha)
+    }
+
+    #[inline]
+    fn smith_g2_over_g1_ggx(ndv: f32, ndl: f32, alpha: f32) -> f32 {
+        if ndl <= 1e-6 || ndv <= 1e-6 {
+            return 0.0;
+        }
+        let a2 = alpha * alpha;
+        let lv = (-1.0 + (1.0 + a2 * (1.0 - ndv * ndv) / (ndv * ndv)).sqrt()) * 0.5;
+        let ll = (-1.0 + (1.0 + a2 * (1.0 - ndl * ndl) / (ndl * ndl)).sqrt()) * 0.5;
+        ((1.0 + lv) / (1.0 + lv + ll)).clamp(0.0, 1.0)
     }
 
     fn camera_rig(&self, width: u32, height: u32) -> CanonicalCameraRig {
@@ -1585,5 +1642,36 @@ mod tests_mandato31_pt {
 
         scene.cam_pos.x += 0.5;
         assert_eq!(acc.accumulate_step(&scene, cfg, 4, 4), 4);
+    }
+
+    #[test]
+    fn mandato43_ws16_white_furnace_rough_metal_conserves_100_percent_energy() {
+        // Test roughest white metal (roughness = 1.0, metallic = 1.0) + fractional metal (0.5) + dielectric (0.0)
+        for &metallic in &[0.0_f32, 0.5, 1.0] {
+            for &roughness in &[0.0_f32, 0.4, 0.8, 1.0] {
+                let mut scene = PtScene::new("furnace");
+                scene.sky_zenith = Vec3::ONE;
+                scene.sky_horizon = Vec3::ONE;
+                let mut mat = PtMaterial::metal(1.0, 1.0, 1.0, roughness);
+                mat.metallic = metallic;
+                scene.primitives.push(PtPrimitive::Aabb {
+                    min: Vec3::new(-2.0, -2.0, -0.1),
+                    max: Vec3::new(2.0, 2.0, 0.1),
+                    mat,
+                });
+                scene.rebuild_accelerator();
+                scene.cam_pos = Vec3::new(0.0, 0.0, 4.0);
+                scene.cam_target = Vec3::ZERO;
+                scene.fov_deg = 30.0;
+                let (hdr, diag) = scene.render_hdr_linear_with_seed(8, 8, 64, 6, 42, None);
+                assert_eq!(diag.nan_inf_rejected, 0);
+                let center = hdr[4 * 8 + 4];
+                assert!(
+                    (center[0] - 1.0).abs() < 0.015,
+                    "Furnace energy loss at metallic={metallic}, roughness={roughness}: got {:?}",
+                    center
+                );
+            }
+        }
     }
 }

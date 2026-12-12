@@ -30,4 +30,10 @@ struct SceneUniforms {
     env_params: vec4<f32>,                // x=enabled, y=lighting intensity, z=rotation rad, w=max mip
     env_params2: vec4<f32>,               // x=background, y=specular, z=diffuse intensity, w=sun extracted
     inverse_vp: mat4x4<f32>,
+    // Mandato 43 WS02: World-Space Dynamic GI Bounce Probes (off-screen lights, colored walls, emissive meshes)
+    gi_probe_pos_rad: array<vec4<f32>, 8>, // xyz=world pos, w=influence radius (0=inactive)
+    gi_probe_col_nrm: array<vec4<f32>, 8>, // xyz=linear HDR bounce radiance, w=packed normal axis (0=omni, 1..6=+-XYZ)
+    // Mandato 43 WS02: Dynamic Wall & Door Slab AABB Occluders (prevents room-to-room light leaking)
+    gi_occ_min: array<vec4<f32>, 4>,       // xyz=aabb min, w=1.0 if active
+    gi_occ_max: array<vec4<f32>, 4>,       // xyz=aabb max, w=0.0
 };
