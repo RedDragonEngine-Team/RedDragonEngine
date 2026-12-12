@@ -22,3 +22,6 @@ image.workspace = true
 rayon.workspace = true
 gpu-allocator.workspace = true
 half.workspace = true
+
+[target.'cfg(all(windows, target_pointer_width = "64"))'.dependencies]
+libloading = "0.8"

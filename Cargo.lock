@@ -1062,6 +1062,7 @@ dependencies = [
  "gpu-allocator",
  "half",
  "image",
+ "libloading",
  "naga",
  "raw-window-handle",
  "rayon",

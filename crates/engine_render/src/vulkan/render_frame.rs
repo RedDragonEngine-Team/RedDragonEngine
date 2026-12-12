@@ -2937,7 +2937,7 @@ impl VulkanRenderer {
             let (req_w, req_h) = self.last_requested_extent;
             let sw_w = self.extent.width;
             let sw_h = self.extent.height;
-            let rscale = self.settings.render_scale.clamp(0.25, 2.0);
+            let rscale = if render_rtx { self.settings.render_scale.clamp(0.25, 2.0) } else { scale };
             let int_w = ((sw_w as f32 * rscale).round() as u32).max(1);
             let int_h = ((sw_h as f32 * rscale).round() as u32).max(1);
             let mut sig = crate::render_graph::FrameGraphExecutionSignature {
@@ -2962,7 +2962,7 @@ impl VulkanRenderer {
                     main_lit_pass: true,
                     hiz_cull_pass: live_hiz_ran,
                     ssr_pass: live_ssr_ran,
-                    taa_resolve_pass: resolve_enabled && !ssr_diagnostic,
+                    taa_resolve_pass: resolve_enabled && aa == RasterAa::Taa && !ssr_diagnostic,
                     rt_rayquery_pass: rtx_frame.is_some(),
                     hybrid_compose_pass: live_hybrid_compose_ran,
                     half_res_vfx_pass: live_half_res_vfx_ran,
@@ -3004,8 +3004,8 @@ impl VulkanRenderer {
                 sig.record_pass("HiZOcclusionCullPass");
             }
             if sig.features.ssr_pass {
-                sig.record_pass("SsrConfidenceDiagnostic");
-                sig.record_pass("SsrConfidenceResolve");
+                sig.record_pass(if ssr_diagnostic {"SsrConfidenceDiagnostic"} else {"SsrTrace"});
+                sig.record_pass(if ssr_diagnostic {"SsrConfidenceResolve"} else {"SsrEnvironmentReplacement"});
             }
             if sig.features.hybrid_compose_pass {
                 sig.record_pass("DragonRtxHybridComposePass");
@@ -3024,6 +3024,9 @@ impl VulkanRenderer {
             }
             if sig.features.taa_resolve_pass {
                 sig.record_pass("DragonTemporal2ResolvePass");
+            }
+            if resolve_enabled && self.settings.view_mode == ViewportMode::Lit {
+                sig.record_pass("HdrDisplayTransform");
             }
             sig.record_pass("EguiOverlayPresentPass");
             self.last_frame_signature = sig;
