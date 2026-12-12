@@ -38,4 +38,3 @@ Utilizzo GPU medio {util.mean():.1f}%, massimo {util.max():.0f}%. CPU del proces
 Build intermedia con sonde RTX iniziali. Le prove e le compilazioni concorrenti alterano i tempi e la VRAM globale. Il ciclo cambia scene e profili, quindi la variazione di memoria non basta a dimostrare o escludere un leak. Ripetere sulla build conclusiva con VSM e cache progressiva. Dati in soak/soak.jsonl, hardware.csv, soak.log e soak.err.
 """
 Path("docs/MANDATO_47_STABILITY_REPORT.md").write_text(report, encoding="utf8")
-

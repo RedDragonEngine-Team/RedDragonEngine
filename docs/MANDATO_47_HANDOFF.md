@@ -1,4 +1,4 @@
-﻿# Consegna parziale e isolamento
+# Consegna parziale e isolamento
 
 Branch feature/mandato-47-unified-light-transport su D:\RedDragonEngine-M42. La catena verificata è cd0dcb7 → 78d4f47 → 77d87de. Il nome del precedente branch non risultava nei riferimenti locali. Partenza da detached HEAD pulito. Nessun merge, push o reset.
 
@@ -11,3 +11,7 @@ Varianti indipendenti tramite presenza di RDE_RTX, RDE_HALF_GI, RDE_VSM, RDE_FUL
 ## Integrazione futura
 
 Confrontare prima render_frame.rs e la firma del grafo con le modifiche parallele. Tenere insieme gli aggiornamenti di SceneUniforms Rust e WGSL. Verificare i consumatori dei dati serializzati e delle strutture pubbliche inizializzate con letterali. Il campo updated_probe_count ha default serde. Il parametro OpticalAbbe sfrutta un nodo scalare del grafo materiali. Il controllo VSM è di sessione. Coordinare le modifiche a Dragon Graphics Studio con Michele. Nessun nuovo SDK nel repository.
+
+## Indice delle prove
+
+La galleria locale INDICE_M47.html offre un confronto A/B. Rigenerarla con python tools/mandato47_gallery.py D:\rde-m47-evidence. Nessuna copia dei PNG è inclusa in Git. Le prove clusterN e cityN sono in debug con layer attive, le prove final_* in release senza layer. Le cartelle lightsN contengono tentativi esclusi con errore di validazione. Non usarle come dati di accettazione.

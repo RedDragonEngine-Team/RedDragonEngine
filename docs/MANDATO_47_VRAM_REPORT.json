@@ -263,5 +263,70 @@
     "run": "xess",
     "scene": "17_omnidirectional_point_shadows",
     "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "final_raster",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 153342864
+  },
+  {
+    "run": "final_raster",
+    "scene": "03_fsb_operator_studio",
+    "tracked_local_bytes": 277316656
+  },
+  {
+    "run": "final_raster",
+    "scene": "02_cozy_stone_house",
+    "tracked_local_bytes": 1019408224
+  },
+  {
+    "run": "final_raster",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "final_raster",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "final_raster",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "final_raster",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "final_raster",
+    "scene": "21_urban_night_street",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "final_rt",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 712189312
+  },
+  {
+    "run": "final_rt",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 399495312
+  },
+  {
+    "run": "final_full",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 712189312
+  },
+  {
+    "run": "final_full",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 399495312
+  },
+  {
+    "run": "final_4k",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 153342864
   }
 ]

@@ -51,4 +51,3 @@ for a,b in [("baseline","raster47"),("stress46","raster47"),("full47","rt47"),("
         diff = np.abs(x-y)
         lines.append(f"| {a} / {b} | {scene} | {diff.mean():.5f} | {100*(diff.max(axis=2)>8).mean():.4f} |")
 (docs/"MANDATO_47_VISUAL_COMPARISONS.md").write_text("\n".join(lines)+"\n", encoding="utf8")
-

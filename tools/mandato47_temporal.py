@@ -55,4 +55,3 @@ if __name__ == "__main__":
     root = Path(sys.argv[1])
     data = {n:measure(root/n/"frame_sequences") for n in sys.argv[2:]}
     Path("docs/MANDATO_47_TEMPORAL_METRICS.json").write_text(json.dumps(data,indent=2)+"\n")
-

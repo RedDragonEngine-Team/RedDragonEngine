@@ -422,5 +422,109 @@
     "wall_frame_p50_ms": 7.3483,
     "wall_p95_ms": 8.008700000000001,
     "wall_p99_ms": 8.2218
+  },
+  {
+    "run": "final_raster",
+    "scene": "01_modern_living_room",
+    "wall_fps": 67.12201495814104,
+    "wall_frame_p50_ms": 14.1524,
+    "wall_p95_ms": 17.2623,
+    "wall_p99_ms": 20.1936
+  },
+  {
+    "run": "final_raster",
+    "scene": "03_fsb_operator_studio",
+    "wall_fps": 165.18159238358695,
+    "wall_frame_p50_ms": 6.0181000000000004,
+    "wall_p95_ms": 6.5435,
+    "wall_p99_ms": 6.6048
+  },
+  {
+    "run": "final_raster",
+    "scene": "02_cozy_stone_house",
+    "wall_fps": 77.92689522105526,
+    "wall_frame_p50_ms": 12.4605,
+    "wall_p95_ms": 15.5453,
+    "wall_p99_ms": 15.704699999999999
+  },
+  {
+    "run": "final_raster",
+    "scene": "13_active_shadows_pcss",
+    "wall_fps": 194.70613489825143,
+    "wall_frame_p50_ms": 5.1978,
+    "wall_p95_ms": 5.5286,
+    "wall_p99_ms": 5.6822
+  },
+  {
+    "run": "final_raster",
+    "scene": "17_omnidirectional_point_shadows",
+    "wall_fps": 153.53840776065,
+    "wall_frame_p50_ms": 6.3424,
+    "wall_p95_ms": 7.4805,
+    "wall_p99_ms": 7.6001
+  },
+  {
+    "run": "final_raster",
+    "scene": "19_clustered_1024_lights_stress",
+    "wall_fps": 83.77070951557074,
+    "wall_frame_p50_ms": 11.6595,
+    "wall_p95_ms": 14.1531,
+    "wall_p99_ms": 15.683099999999998
+  },
+  {
+    "run": "final_raster",
+    "scene": "20_optical_glass_caustics_lab",
+    "wall_fps": 148.32804626252874,
+    "wall_frame_p50_ms": 6.7481,
+    "wall_p95_ms": 7.1037,
+    "wall_p99_ms": 7.207800000000001
+  },
+  {
+    "run": "final_raster",
+    "scene": "21_urban_night_street",
+    "wall_fps": 68.37954384918027,
+    "wall_frame_p50_ms": 14.4787,
+    "wall_p95_ms": 15.826500000000001,
+    "wall_p99_ms": 16.4768
+  },
+  {
+    "run": "final_rt",
+    "scene": "01_modern_living_room",
+    "wall_fps": 60.246014600621635,
+    "wall_frame_p50_ms": 16.6006,
+    "wall_p95_ms": 16.8896,
+    "wall_p99_ms": 17.0211
+  },
+  {
+    "run": "final_rt",
+    "scene": "20_optical_glass_caustics_lab",
+    "wall_fps": 103.14368189938402,
+    "wall_frame_p50_ms": 9.6965,
+    "wall_p95_ms": 10.3631,
+    "wall_p99_ms": 10.394
+  },
+  {
+    "run": "final_full",
+    "scene": "01_modern_living_room",
+    "wall_fps": 57.80331785264142,
+    "wall_frame_p50_ms": 16.8097,
+    "wall_p95_ms": 19.8456,
+    "wall_p99_ms": 20.5061
+  },
+  {
+    "run": "final_full",
+    "scene": "20_optical_glass_caustics_lab",
+    "wall_fps": 98.52715047000736,
+    "wall_frame_p50_ms": 10.082699999999999,
+    "wall_p95_ms": 10.7371,
+    "wall_p99_ms": 12.436900000000001
+  },
+  {
+    "run": "final_4k",
+    "scene": "01_modern_living_room",
+    "wall_fps": 25.549365653962195,
+    "wall_frame_p50_ms": 38.6214,
+    "wall_p95_ms": 42.8557,
+    "wall_p99_ms": 46.2809
   }
 ]

@@ -19,3 +19,11 @@ Un fotogramma dopo la finestra di misura. La differenza misura la variazione, se
 | rtx_before / rtx_compact | 20_optical_glass_caustics_lab | 0.00000 | 0.0000 |
 | compact_ctrl / progressive | 20_optical_glass_caustics_lab | 0.27708 | 0.1336 |
 | hybrid_control / hybrid | 20_optical_glass_caustics_lab | 0.35557 | 0.1585 |
+| final_full / final_rt | 01_modern_living_room | 0.00000 | 0.0000 |
+| final_full / final_rt | 20_optical_glass_caustics_lab | 0.00331 | 0.0224 |
+| baseline / final_raster | 01_modern_living_room | 1.62473 | 5.4249 |
+| baseline / final_raster | 03_fsb_operator_studio | 0.35406 | 0.9886 |
+| baseline / final_raster | 02_cozy_stone_house | 0.31641 | 0.4514 |
+| baseline / final_raster | 17_omnidirectional_point_shadows | 1.03685 | 2.4354 |
+| baseline / final_raster | 20_optical_glass_caustics_lab | 0.14684 | 0.4011 |
+| stress46 / final_raster | 19_clustered_1024_lights_stress | 13.86679 | 44.6945 |

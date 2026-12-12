@@ -44,7 +44,7 @@ page="""<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewpor
 <title>RedDragonEngine · M47</title>
 <style>body{background:#10141a;color:#ecf0f3;font:16px/1.5 system-ui;max-width:1460px;margin:auto;padding:3vw}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.05em;margin:0}a{color:#86dcc7;margin-right:14px}small{color:#a7b3c2}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px}article{background:#1b222d;border-radius:12px;overflow:hidden}img{width:100%;display:block}article div{padding:18px}h3{margin:4px 0 10px}select,button{padding:10px;border:1px solid #49596c;background:#1b222d;color:white;border-radius:6px;max-width:100%;margin:5px 8px 8px 0}section{position:relative;max-width:1040px}#right{position:absolute;inset:0;height:100%}input{width:min(100%,1040px);accent-color:#86dcc7}nav{margin:18px 0}summary{cursor:pointer}article>a{margin:0}</style>
 <small>RED DRAGON ENGINE / MANDATO 47</small><h1>Prove di illuminazione</h1>
-<nav><a href="soak/soak.jsonl">Soak per frame</a><a href="hardware.csv">Hardware</a><a href="workspace_final.log">Test</a><a href="assets.csv">Inventario</a><a href="file:///D:/RedDragonEngine-M42/docs/MANDATO_47_REPORT.md">Report</a></nav>
+<nav><a href="TUTTI_GLI_SCREEN/">Tutti i PNG</a><a href="screenshots_sha256.csv">Hash delle copie</a><a href="soak/soak.jsonl">Soak per frame</a><a href="hardware.csv">Hardware</a><a href="workspace_final.log">Test</a><a href="assets.csv">Inventario</a><a href="file:///D:/RedDragonEngine-M42/docs/MANDATO_47_REPORT.md">Report</a></nav>
 <p>Seleziona una scena per confrontare due catture. Il cursore separa le immagini. I tempi delle prove debug e delle esecuzioni concorrenti non sono benchmark isolati.</p>
 <select id="scene"></select><br><label>A <select id="a"></select></label><label>B <select id="b"></select></label>
 <section><img id="left"><img id="right"></section><input aria-label="Divisore A B" type="range" id="split" min="0" max="100" value="50">
@@ -58,4 +58,3 @@ function set(){const list=rows.filter(x=>x.scene===el('scene').value);for(const 
 el('scene').onchange=set;for(const k of ['a','b','split'])el(k).oninput=draw;el('all').onclick=()=>filter(true);set();filter(true)</script></html>"""
 (root/"INDICE_M47.html").write_text(page.replace("rows=DATA","rows="+json.dumps(rows).replace("<","\\u003c")),encoding="utf8")
 print(len(rows),"captures")
-

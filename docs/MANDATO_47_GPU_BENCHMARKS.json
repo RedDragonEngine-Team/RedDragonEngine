@@ -1791,5 +1791,406 @@
       "HdrDisplayTransform",
       "EguiOverlayPresentPass"
     ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "01_modern_living_room",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 3,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 9.98928,
+    "gpu_frame_p95_ms": 10.496224,
+    "gpu_frame_p99_ms": 10.51872,
+    "rays_traced": 0,
+    "active_lights": 3,
+    "draw_calls": 1638,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "03_fsb_operator_studio",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 2,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 4.895296,
+    "gpu_frame_p95_ms": 5.374592,
+    "gpu_frame_p99_ms": 5.405056,
+    "rays_traced": 0,
+    "active_lights": 3,
+    "draw_calls": 42,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "02_cozy_stone_house",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 14,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 10.34976,
+    "gpu_frame_p95_ms": 10.489632,
+    "gpu_frame_p99_ms": 10.626208,
+    "rays_traced": 0,
+    "active_lights": 15,
+    "draw_calls": 483,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "13_active_shadows_pcss",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 1,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 3.786272,
+    "gpu_frame_p95_ms": 4.339008,
+    "gpu_frame_p99_ms": 4.346528,
+    "rays_traced": 0,
+    "active_lights": 2,
+    "draw_calls": 44,
+    "executed_passes": [
+      "ShadowMapPass",
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "17_omnidirectional_point_shadows",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 1,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 5.008288,
+    "gpu_frame_p95_ms": 5.290208,
+    "gpu_frame_p99_ms": 5.299488,
+    "rays_traced": 0,
+    "active_lights": 1,
+    "draw_calls": 17,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "19_clustered_1024_lights_stress",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 1024,
+    "tile_candidates_selected_overflows_peak": [
+      376744,
+      293901,
+      692,
+      481
+    ],
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 9.288352,
+    "gpu_frame_p95_ms": 9.732608,
+    "gpu_frame_p99_ms": 9.777184,
+    "rays_traced": 0,
+    "active_lights": 994,
+    "draw_calls": 3,
+    "executed_passes": [
+      "ClusteredLighting",
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "20_optical_glass_caustics_lab",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 2,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 5.447296,
+    "gpu_frame_p95_ms": 5.726048,
+    "gpu_frame_p99_ms": 5.747456,
+    "rays_traced": 0,
+    "active_lights": 3,
+    "draw_calls": 11,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_raster",
+    "scene": "21_urban_night_street",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 1024,
+    "tile_candidates_selected_overflows_peak": [
+      94663,
+      91106,
+      42,
+      494
+    ],
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 10.73008,
+    "gpu_frame_p95_ms": 11.088352,
+    "gpu_frame_p99_ms": 11.109312,
+    "rays_traced": 0,
+    "active_lights": 993,
+    "draw_calls": 251,
+    "executed_passes": [
+      "ClusteredLighting",
+      "ShadowMapPass",
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_rt",
+    "scene": "01_modern_living_room",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 3,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": 0,
+    "gpu_frame_p50_ms": 12.744544000000001,
+    "gpu_frame_p95_ms": 12.885088,
+    "gpu_frame_p99_ms": 12.951328,
+    "rays_traced": 6785078,
+    "active_lights": 3,
+    "draw_calls": 0,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "ProductionRayQuery",
+      "RtxViewportComposite",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_rt",
+    "scene": "20_optical_glass_caustics_lab",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 2,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": 0,
+    "gpu_frame_p50_ms": 8.100064,
+    "gpu_frame_p95_ms": 8.658464,
+    "gpu_frame_p99_ms": 8.995904000000001,
+    "rays_traced": 8395671,
+    "active_lights": 3,
+    "draw_calls": 0,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "ProductionRayQuery",
+      "RtxViewportComposite",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_full",
+    "scene": "01_modern_living_room",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 3,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": 0,
+    "gpu_frame_p50_ms": 12.748192000000001,
+    "gpu_frame_p95_ms": 13.153632,
+    "gpu_frame_p99_ms": 13.598848,
+    "rays_traced": 6785078,
+    "active_lights": 3,
+    "draw_calls": 0,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "ProductionRayQuery",
+      "RtxViewportComposite",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_full",
+    "scene": "20_optical_glass_caustics_lab",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "validation": null,
+    "logical_lights": 2,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": 0,
+    "gpu_frame_p50_ms": 8.38944,
+    "gpu_frame_p95_ms": 8.911072,
+    "gpu_frame_p99_ms": 9.015712,
+    "rays_traced": 8449625,
+    "active_lights": 3,
+    "draw_calls": 0,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "ProductionRayQuery",
+      "RtxViewportComposite",
+      "EguiOverlayPresentPass"
+    ]
+  },
+  {
+    "run": "final_4k",
+    "scene": "01_modern_living_room",
+    "gpu": "NVIDIA GeForce RTX 3060",
+    "samples": 60,
+    "build": "release",
+    "resolution": [
+      3840,
+      2160
+    ],
+    "validation": null,
+    "logical_lights": 3,
+    "tile_candidates_selected_overflows_peak": null,
+    "updated_probes": null,
+    "gpu_frame_p50_ms": 32.015936,
+    "gpu_frame_p95_ms": 32.89424,
+    "gpu_frame_p99_ms": 33.1472,
+    "rays_traced": 0,
+    "active_lights": 3,
+    "draw_calls": 1638,
+    "executed_passes": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
   }
 ]
