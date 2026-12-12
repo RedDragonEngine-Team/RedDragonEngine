@@ -49,3 +49,9 @@ fn svgf_history_matches(surface: vec4<u32>, history: vec4<u32>, normal: vec3<f32
         && svgf_history_depth_matches(hit_pos, prev_eye, svgf_surface_range(history))
         && dot(normal, svgf_surface_normal(history)) > 0.88;
 }
+
+// M48 ReSTIR DI: the second 16-bit snorm lane (previously always 0) carries the primary-hit metallic factor.
+fn svgf_pack_surface_m(normal: vec3<f32>, ray_range: f32, entity_id: u32, metallic: f32) -> vec4<u32> {
+    return vec4<u32>(pack2x16snorm(normal.xy), pack2x16snorm(vec2<f32>(normal.z, clamp(metallic, 0.0, 1.0))),
+        bitcast<u32>(ray_range), entity_id);
+}

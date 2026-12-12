@@ -200,6 +200,8 @@ pub struct RtxProductionFrameMetrics {
     pub gpu_dragon_gi_ms: f64,
     #[serde(default)]
     pub dragon_gi: crate::dragon_gi::DragonGiTelemetrySnapshot,
+    #[serde(default)]
+    pub restir_di: crate::restir_di::RestirDiTelemetry,
     pub gpu_texture_samples: u64,
     #[serde(default)]
     pub gpu_rejected_alpha_candidates: u64,
@@ -504,6 +506,11 @@ fn pack_hdr16(c: vec3<f32>) -> vec2<u32> {
 fn pack_hdr16_w(c: vec3<f32>, w: f32) -> vec2<u32> {
     let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
     return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, w)));
+}
+
+fn probe_emissive_filter(e: vec3<f32>) -> vec3<f32> {
+    if ((params.dims_flags.w & 1024u) != 0u && dot(e, vec3<f32>(0.2126, 0.7152, 0.0722)) >= 0.5) { return vec3<f32>(0.0); }
+    return e;
 }
 
 fn clamp_secondary_firefly(c: vec3<f32>, max_luma: f32) -> vec3<f32> {
@@ -1064,7 +1071,8 @@ fn eval_direct_split(
         let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
         let li_base = lg.col_int.xyz * (lint * att * l_ndl * scale);
         let unsh_diff = kd * albedo * diff_brdf * li_base;
-        let unsh_spec = spec * li_base;
+        let diffuse_only = (lflags & 8u) != 0u;
+        let unsh_spec = select(spec * li_base, vec3<f32>(0.0), diffuse_only);
         let unshadowed = unsh_diff + unsh_spec;
 
         var vis = vec3<f32>(1.0);
@@ -1098,6 +1106,13 @@ fn eval_direct(
     return s.diff + s.spec;
 }
 
+// M48 WS21: with emissive proxy lights active (flag 1024) first-hit emission seen by DIFFUSE sampling rays is removed
+// (next-event estimation already supplies it) so emissive geometry is never counted twice. Specular/view rays keep it.
+fn emissive_nee_filter(e: vec3<f32>, skip: bool) -> vec3<f32> {
+    if (skip && dot(e, vec3<f32>(0.2126, 0.7152, 0.0722)) >= 0.5) { return vec3<f32>(0.0); }
+    return e;
+}
+
 fn trace_secondary_with_dist(
     origin: vec3<f32>,
     dir: vec3<f32>,
@@ -1108,6 +1123,7 @@ fn trace_secondary_with_dist(
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
     probe_ray: bool,
+    skip_emissive: bool,
 ) -> vec4<f32> {
     *local_rays = *local_rays + 1u;
     let hit = query_intersection(origin, dir, 0.004, max_dist, RAY_FLAG_NONE, cone_width, cone_spread);
@@ -1117,7 +1133,7 @@ fn trace_secondary_with_dist(
     let hpos = origin + dir * hit.t;
     let mat_s = sample_hit_material(hit, dir, cone_width + hit.t * cone_spread);
     if (mat_s.unlit) {
-        return vec4<f32>(clamp_secondary_firefly(mat_s.albedo + mat_s.emissive, 6.0), hit.t);
+        return vec4<f32>(clamp_secondary_firefly(mat_s.albedo + emissive_nee_filter(mat_s.emissive, skip_emissive), 6.0), hit.t);
     }
     // If secondary ray hits glass/translucent window, let exterior sky/light pass through cleanly!
     if (mat_s.transmission > 0.05) {
@@ -1150,7 +1166,7 @@ fn trace_secondary_with_dist(
         }
     }
     let indirect = (second_bounce + select(sky_fill, vec3<f32>(0.0), probe_ray)) * mat_s.occlusion;
-    return vec4<f32>(clamp_secondary_firefly(d_res + mat_s.emissive + indirect, 4.8), hit.t);
+    return vec4<f32>(clamp_secondary_firefly(d_res + emissive_nee_filter(mat_s.emissive, skip_emissive) + indirect, 4.8), hit.t);
 }
 
 fn trace_secondary(
@@ -1163,7 +1179,7 @@ fn trace_secondary(
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
 ) -> vec3<f32> {
-    return trace_secondary_with_dist(origin, dir, max_dist, cone_width, cone_spread, enable_ibl, seed, local_rays, false).xyz;
+    return trace_secondary_with_dist(origin, dir, max_dist, cone_width, cone_spread, enable_ibl, seed, local_rays, false, false).xyz;
 }
 
 // WS16/WS17 2-Interface Solid & Thin Dielectric Glass Transmission + Beer-Lambert Volume Absorption + TIR:
@@ -1331,7 +1347,7 @@ fn cs_prod_rt(
     let material = sample_hit_material(hit, ray_dir, hit.t * primary_ray_spread);
     let n = material.normal;
     hit_positions[idx] = vec4<f32>(hit_pos, 1.0 + clamp(material.roughness, 0.0, 1.0));
-    gbuf_curr[idx] = svgf_pack_surface(n, hit.t, inst.inst_ids.z);
+    gbuf_curr[idx] = svgf_pack_surface_m(n, hit.t, inst.inst_ids.z, material.metallic);
 
     if (material.unlit) {
         hdr_fp16_out[idx] = pack_hdr16_w(material.albedo + material.emissive, 0.0);
@@ -1379,7 +1395,7 @@ fn cs_prod_rt(
             for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
                 let u = r2_jitter(gid.xy, frame_idx, 31u + i);
                 let bdir = sample_cosine_hemisphere(n, u.x, u.y);
-                let res = trace_secondary_with_dist(hit_pos + n * 0.006, bdir, gi_max_dist, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays, false);
+                let res = trace_secondary_with_dist(hit_pos + n * 0.006, bdir, gi_max_dist, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays, false, (flags & 1024u) != 0u);
                 gi_acc = gi_acc + res.xyz;
                 ao_unocc = ao_unocc + smoothstep(0.04, 0.80, res.w);
             }
@@ -1710,6 +1726,11 @@ fn build_onb(n: vec3<f32>) -> mat3x3<f32> {
     let t = normalize(cross(up, n));
     let b = cross(n, t);
     return mat3x3<f32>(t, b, n);
+}
+
+fn probe_emissive_filter(e: vec3<f32>) -> vec3<f32> {
+    if ((params.dims_flags.w & 1024u) != 0u && dot(e, vec3<f32>(0.2126, 0.7152, 0.0722)) >= 0.5) { return vec3<f32>(0.0); }
+    return e;
 }
 
 fn clamp_secondary_firefly(c: vec3<f32>, max_luma: f32) -> vec3<f32> {
@@ -2262,7 +2283,7 @@ fn cs_probe_update(
             let hpos = ro + dir * hit.t;
             let mat_s = sample_probe_hit_material(hit, dir);
             if (mat_s.unlit) {
-                rad = clamp_secondary_firefly(mat_s.albedo + mat_s.emissive, 6.0);
+                rad = clamp_secondary_firefly(mat_s.albedo + probe_emissive_filter(mat_s.emissive), 6.0);
             } else if (mat_s.transmission > 0.05) {
                 let sky_b = select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
                 let beer = exp(-mat_s.sigma_a * clamp(mat_s.thickness, 0.01, 0.25));
@@ -2277,7 +2298,7 @@ fn cs_probe_update(
                     let safe_alb = clamp(mat_s.albedo, vec3<f32>(0.0), vec3<f32>(0.88)) * (1.0 - mat_s.metallic);
                     multi_b = safe_alb * (1.0 / PI) * prev_gi.xyz * mat_s.occlusion;
                 }
-                rad = clamp_secondary_firefly(d_res + mat_s.emissive + multi_b, 5.5);
+                rad = clamp_secondary_firefly(d_res + probe_emissive_filter(mat_s.emissive) + multi_b, 5.5);
                 dgi_rc_inject(hpos, hn, rad);
             }
         }
@@ -3835,6 +3856,10 @@ struct PersistentFrameTargets {
     hit_positions: AllocatedBuffer,
     denoised_fp16: AllocatedBuffer,
     bgra_out: AllocatedBuffer,
+    // M48 ReSTIR DI reservoirs (16 B/px each): ping-pong history + intermediate (post-temporal) buffer.
+    reservoir_a: AllocatedBuffer,
+    reservoir_b: AllocatedBuffer,
+    reservoir_tmp: AllocatedBuffer,
     vram_bytes: u64,
 }
 
@@ -3873,6 +3898,23 @@ pub struct PersistentRtxEngine {
     dgi_schedule_buf: AllocatedBuffer,
     dgi_probes_buf: AllocatedBuffer,
     dgi_radiance_cache_buf: AllocatedBuffer,
+    // M48 ReSTIR DI (WS16-WS22): three compute entries of one module, tail-light buffers and config.
+    restir_temporal_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    restir_spatial_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    restir_reference_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    restir_lights_buf: AllocatedBuffer,
+    restir_alias_buf: AllocatedBuffer,
+    restir_cfg_buf: AllocatedBuffer,
+    restir_stats_buf: AllocatedBuffer,
+    restir_cell_buf: AllocatedBuffer,
+    restir_index_buf: AllocatedBuffer,
+    restir_grid: Option<crate::restir_di::LightGrid>,
+    restir_grid_stats: crate::restir_di::LightGridStats,
+    pub restir_cfg: crate::restir_di::RestirDiConfig,
+    restir_ran_last: bool,
+    restir_last_tail_count: u32,
+    restir_tail_hash: u64,
+    pub last_restir: crate::restir_di::RestirDiTelemetry,
     dgi_gpu_cleared: bool,
     dgi_world_instance_id: u64,
     pub dragon_gi_ctrl: crate::dragon_gi::DragonGiController,
@@ -3981,6 +4023,21 @@ impl PersistentRtxEngine {
             "cs_dragon_gi_schedule",
             naga::ShaderStage::Compute,
         )?;
+        let restir_temporal_spv = compile_wgsl_to_spirv_rtx(
+            crate::restir_di::RESTIR_DI_WGSL,
+            "cs_restir_temporal",
+            naga::ShaderStage::Compute,
+        )?;
+        let restir_spatial_spv = compile_wgsl_to_spirv_rtx(
+            crate::restir_di::RESTIR_DI_WGSL,
+            "cs_restir_spatial",
+            naga::ShaderStage::Compute,
+        )?;
+        let restir_reference_spv = compile_wgsl_to_spirv_rtx(
+            crate::restir_di::RESTIR_DI_WGSL,
+            "cs_restir_reference",
+            naga::ShaderStage::Compute,
+        )?;
 
         let mk_cs = |spv: &[u32],
                      entry: &std::ffi::CStr,
@@ -4067,6 +4124,18 @@ impl PersistentRtxEngine {
         let dgi_rc_maint_pipeline = mk_cs(&dgi_rc_maint_spv, c"cs_radiance_cache_maintain", &dgi_b)?;
         let dgi_sched_pipeline = mk_cs(&dgi_sched_spv, c"cs_dragon_gi_schedule", &dgi_b)?;
         let dgi_apply_pipeline = mk_cs(&dgi_apply_spv, c"cs_dragon_gi_apply", &dgi_apply_b)?;
+        // M48 ReSTIR DI: one module, three entries (own descriptor layout with the TLAS + 14 storage buffers).
+        let restir_b = [
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(0)
+                .descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7), sb(8), sb(9), sb(10), sb(11), sb(12), sb(13), sb(14), sb(15), sb(16), sb(17),
+        ];
+        let restir_temporal_pipeline = mk_cs(&restir_temporal_spv, c"cs_restir_temporal", &restir_b)?;
+        let restir_spatial_pipeline = mk_cs(&restir_spatial_spv, c"cs_restir_spatial", &restir_b)?;
+        let restir_reference_pipeline = mk_cs(&restir_reference_spv, c"cs_restir_reference", &restir_b)?;
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) =
             mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -4111,6 +4180,7 @@ impl PersistentRtxEngine {
                         tsr_dsl,
                         dgi_sched_pipeline.0,
                         dgi_apply_pipeline.0,
+                        restir_temporal_pipeline.0,
                     ]),
             )?
         };
@@ -4118,7 +4188,7 @@ impl PersistentRtxEngine {
             device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count(9),
+                    .query_count(11),
                 None,
             )?
         };
@@ -4147,6 +4217,54 @@ impl PersistentRtxEngine {
                 device,
                 "prod_rtx_lights",
                 &zero_lights,
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_lights_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_tail_lights",
+                &vec![0u8; std::mem::size_of::<RtxLightGpu>() * crate::restir_di::MAX_RESTIR_TAIL_LIGHTS],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_alias_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_alias_table",
+                &vec![0u8; 16 * crate::restir_di::MAX_RESTIR_TAIL_LIGHTS],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_cfg_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_cfg",
+                &[0u8; std::mem::size_of::<crate::restir_di::RestirCfgGpu>()],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_stats_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_stats",
+                &[0u8; 64],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_cell_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_grid_cells",
+                &vec![0u8; 8 * crate::restir_di::MAX_GRID_CELLS],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let restir_index_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "restir_grid_indices",
+                &vec![0u8; 4 * crate::restir_di::MAX_GRID_INDICES],
                 vk::BufferUsageFlags::STORAGE_BUFFER,
             )?
         };
@@ -4249,6 +4367,54 @@ impl PersistentRtxEngine {
             dgi_schedule_buf,
             dgi_probes_buf,
             dgi_radiance_cache_buf,
+            restir_temporal_pipeline,
+            restir_spatial_pipeline,
+            restir_reference_pipeline,
+            restir_lights_buf,
+            restir_alias_buf,
+            restir_cfg_buf,
+            restir_stats_buf,
+            restir_cell_buf,
+            restir_index_buf,
+            restir_grid: None,
+            restir_grid_stats: crate::restir_di::LightGridStats::default(),
+            restir_cfg: {
+                let mut c = crate::restir_di::RestirDiConfig::default();
+                if let Ok(v) = std::env::var("RDE_RESTIR_DI") {
+                    c.mode = crate::restir_di::RestirDiMode::from_env_str(&v);
+                }
+                if let Some(v) = std::env::var("RDE_RESTIR_CANDIDATES").ok().and_then(|v| v.parse().ok()) {
+                    c.candidates = v;
+                }
+                if let Some(v) = std::env::var("RDE_RESTIR_REF_CAP").ok().and_then(|v| v.parse().ok()) {
+                    c.reference_light_cap = v;
+                }
+                if let Some(v) = std::env::var("RDE_RESTIR_SPATIAL_TAPS").ok().and_then(|v| v.parse().ok()) {
+                    c.spatial_taps = v;
+                }
+                match std::env::var("RDE_EMISSIVE_PROXY").ok().as_deref() {
+                    Some("off") => c.emissive_proxies = false,
+                    Some("nofilter") => c.emissive_nee_filter = false,
+                    _ => {}
+                }
+                if std::env::var_os("RDE_RESTIR_NO_GRID").is_some() {
+                    c.use_light_grid = false;
+                }
+                if std::env::var_os("RDE_RESTIR_NO_TEMPORAL").is_some() {
+                    c.temporal_reuse = false;
+                }
+                if std::env::var_os("RDE_RESTIR_UNIFORM").is_some() {
+                    c.uniform_candidates = true;
+                }
+                if std::env::var_os("RDE_RESTIR_NO_VISIBILITY").is_some() {
+                    c.visibility_rays = false;
+                }
+                c
+            },
+            restir_ran_last: false,
+            restir_last_tail_count: 0,
+            restir_tail_hash: 0,
+            last_restir: crate::restir_di::RestirDiTelemetry::default(),
             dgi_gpu_cleared: false,
             dgi_world_instance_id: 0,
             dragon_gi_ctrl: crate::dragon_gi::DragonGiController::new(),
@@ -4582,6 +4748,9 @@ impl PersistentRtxEngine {
                     old.hit_positions,
                     old.denoised_fp16,
                     old.bgra_out,
+                    old.reservoir_a,
+                    old.reservoir_b,
+                    old.reservoir_tmp,
                 ] {
                     mem.free_buffer_immediate(device, b);
                 }
@@ -4650,7 +4819,10 @@ impl PersistentRtxEngine {
                     bgra_bytes,
                     su | vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
-                vram_bytes: fp16_bytes * 5 + vec4_bytes * 3 + bgra_bytes,
+                reservoir_a: mem.create_device_local_empty_buffer(device, "prod_restir_res_a", vec4_bytes, su)?,
+                reservoir_b: mem.create_device_local_empty_buffer(device, "prod_restir_res_b", vec4_bytes, su)?,
+                reservoir_tmp: mem.create_device_local_empty_buffer(device, "prod_restir_res_tmp", vec4_bytes, su)?,
+                vram_bytes: fp16_bytes * 5 + vec4_bytes * 6 + bgra_bytes,
             }
         };
         self.targets = Some(targets);
@@ -6170,6 +6342,9 @@ impl PersistentRtxEngine {
         let mut has_skylight = false;
         let mut gpu_lights = [RtxLightGpu::zeroed(); MAX_RTX_LIGHTS];
         let mut light_count = 0usize;
+        let mut tail_lights: Vec<RtxLightGpu> = Vec::new();
+        let mut tail_weights: Vec<f32> = Vec::new();
+        let mut tail_registered = 0u32;
         let mut sun_cast_shadows = true;
         let mut tracked_dgi_lights: Vec<crate::dragon_gi::TrackedLightSnapshot> = Vec::with_capacity(32);
         let cur_world_id = ctx.world.read().instance_id();
@@ -6232,10 +6407,7 @@ impl PersistentRtxEngine {
                     | LightKind::Disk
                     | LightKind::Sphere
                     | LightKind::Tube => {
-                        if light_count < MAX_RTX_LIGHTS
-                            && eff_int > 0.0005
-                            && !ent.name.contains("SkyFill")
-                        {
+                        if eff_int > 0.0005 && !ent.name.contains("SkyFill") {
                             let (kind_code, p_x, p_y) = match l.kind {
                                 LightKind::Point => (1.0f32, 0.0, 0.0),
                                 LightKind::Spot => {
@@ -6273,14 +6445,137 @@ impl PersistentRtxEngine {
                             let lflags = u32::from(ev.physical_mode)
                                 | (u32::from(l.cast_shadows) << 1)
                                 | (u32::from(l.two_sided) << 2);
-                            gpu_lights[light_count] = RtxLightGpu {
+                            let packed = RtxLightGpu {
                                 pos_range: [wpos.x, wpos.y, wpos.z, l.radius.max(0.25)],
                                 col_int: [lc[0], lc[1], lc[2], eff_int],
                                 dir_kind: [emit_dir.x, emit_dir.y, emit_dir.z, kind_code],
                                 cone_phys: [p_x, p_y, ev.source_radius, lflags as f32],
                             };
-                            light_count += 1;
+                            if light_count < MAX_RTX_LIGHTS {
+                                gpu_lights[light_count] = packed;
+                                light_count += 1;
+                            } else {
+                                // M48 ReSTIR DI: lights beyond the 64 exact slots are no longer silently dropped.
+                                tail_registered += 1;
+                                if tail_lights.len() < crate::restir_di::MAX_RESTIR_TAIL_LIGHTS {
+                                    tail_weights.push(crate::restir_di::light_importance(
+                                        lc,
+                                        eff_int,
+                                        l.radius,
+                                        ev.physical_mode,
+                                        kind_code as u32,
+                                    ));
+                                    tail_lights.push(packed);
+                                }
+                            }
                         }
+                    }
+                }
+            }
+        }
+        // ---- M48 WS21 Emissive mesh lighting: emissive entities become sphere-area light proxies (next-event
+        // estimation). The strongest 16 occupy exact slots (so probes/GI shade with them too), the rest join the ReSTIR tail.
+        // Diffuse-only (flag 8): specular reflections of emitters come from reflection rays, never from the proxy.
+        let emissive_proxy_count: u32;
+        {
+            let w = ctx.world.read();
+            let mats = ctx.materials.read();
+            let reg = ctx.asset_registry.read();
+            let mut proxies: Vec<(f32, RtxLightGpu)> = Vec::new();
+            for (&eid, ent) in &w.entities {
+                if !self.restir_cfg.emissive_proxies || !ent.active || ent.light.is_some() {
+                    continue;
+                }
+                let (Some(mesh_id), Some(mat_id)) = (ent.mesh.as_ref(), ent.material.as_deref()) else {
+                    continue;
+                };
+                if mesh_id == "sky_dome" {
+                    continue;
+                }
+                let Some(mat) = mats.get(mat_id) else { continue };
+                let es = mat.emissive_strength.max(0.0);
+                let lin = |c: f32| if mat.linear_color_factors { c } else { srgb_to_lin(c) };
+                let em = [lin(mat.emissive[0]) * es, lin(mat.emissive[1]) * es, lin(mat.emissive[2]) * es];
+                let lum = 0.2126 * em[0] + 0.7152 * em[1] + 0.0722 * em[2];
+                if lum < crate::restir_di::EMISSIVE_PROXY_MIN_LUMINANCE {
+                    continue;
+                }
+                let (lmin, lmax) = if let Some(m) = reg.peek_mesh_by_name(mesh_id) {
+                    let b = m.aabb();
+                    (b.min, b.max)
+                } else if mesh_id == "cube" || mesh_id == "sphere" {
+                    (Vec3::splat(-0.5), Vec3::splat(0.5))
+                } else {
+                    continue;
+                };
+                if !(lmin.x <= lmax.x) {
+                    continue;
+                }
+                let (model, ok) = live_hierarchical_world_matrix(&w, eid);
+                if !ok {
+                    continue;
+                }
+                let mut lo = Vec3::splat(f32::INFINITY);
+                let mut hi = Vec3::splat(f32::NEG_INFINITY);
+                for corner in 0..8u32 {
+                    let c = Vec3::new(
+                        if corner & 1 == 0 { lmin.x } else { lmax.x },
+                        if corner & 2 == 0 { lmin.y } else { lmax.y },
+                        if corner & 4 == 0 { lmin.z } else { lmax.z },
+                    );
+                    let wp = model.transform_point3(c);
+                    lo = lo.min(wp);
+                    hi = hi.max(wp);
+                }
+                let center = (lo + hi) * 0.5;
+                let ext = (hi - lo).max(Vec3::splat(0.02));
+                let px = crate::restir_di::emissive_proxy(em, [ext.x, ext.y, ext.z]);
+                let two_sided_flag = if px.kind == 3 { 4u32 } else { 0 };
+                proxies.push((
+                    px.intensity,
+                    RtxLightGpu {
+                        pos_range: [center.x, center.y, center.z, px.range],
+                        col_int: [px.color[0], px.color[1], px.color[2], px.intensity],
+                        dir_kind: [px.axis[0], px.axis[1], px.axis[2], px.kind as f32],
+                        cone_phys: [px.half_u, px.half_v, px.source_radius, (1u32 | 2 | 8 | two_sided_flag) as f32],
+                    },
+                ));
+            }
+            proxies.sort_by(|a, b| b.0.total_cmp(&a.0));
+            proxies.truncate(4096);
+            emissive_proxy_count = proxies.len() as u32;
+            let n_exact = proxies.len().min(crate::restir_di::EMISSIVE_EXACT_SLOTS).min(MAX_RTX_LIGHTS);
+            while light_count + n_exact > MAX_RTX_LIGHTS && light_count > 0 {
+                light_count -= 1;
+                let displaced = gpu_lights[light_count];
+                gpu_lights[light_count] = RtxLightGpu::zeroed();
+                tail_registered += 1;
+                if tail_lights.len() < crate::restir_di::MAX_RESTIR_TAIL_LIGHTS {
+                    tail_weights.push(crate::restir_di::light_importance(
+                        [displaced.col_int[0], displaced.col_int[1], displaced.col_int[2]],
+                        displaced.col_int[3],
+                        displaced.pos_range[3],
+                        (displaced.cone_phys[3] as u32) & 1 != 0,
+                        displaced.dir_kind[3] as u32,
+                    ));
+                    tail_lights.push(displaced);
+                }
+            }
+            for (i, (_, l)) in proxies.iter().enumerate() {
+                if i < n_exact {
+                    gpu_lights[light_count] = *l;
+                    light_count += 1;
+                } else {
+                    tail_registered += 1;
+                    if tail_lights.len() < crate::restir_di::MAX_RESTIR_TAIL_LIGHTS {
+                        tail_weights.push(crate::restir_di::light_importance(
+                            [l.col_int[0], l.col_int[1], l.col_int[2]],
+                            l.col_int[3],
+                            l.pos_range[3],
+                            true,
+                            5,
+                        ));
+                        tail_lights.push(*l);
                     }
                 }
             }
@@ -6352,6 +6647,9 @@ impl PersistentRtxEngine {
         if use_probes {
             flags |= 256;
         }
+        if emissive_proxy_count > 0 && self.restir_cfg.emissive_nee_filter {
+            flags |= 1024;
+        }
         let lighting_signature = temporal_enabled.then(|| {
             use std::hash::{Hash, Hasher};
             let mut hash = std::collections::hash_map::DefaultHasher::new();
@@ -6360,6 +6658,7 @@ impl PersistentRtxEngine {
             [gi_spp, sh_spp, ao_spp, refl_rough_max.to_bits()].hash(&mut hash);
             settings.rtx_half_res_gi.hash(&mut hash);
             bytemuck::cast_slice::<_, u8>(&gpu_lights[..light_count]).hash(&mut hash);
+            self.restir_cfg.mode.gpu_code().hash(&mut hash);
             for value in sun_dir
                 .to_array()
                 .into_iter()
@@ -6505,6 +6804,61 @@ impl PersistentRtxEngine {
         };
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
         self.ray_counter_buf.write_mapped(&[0u8; 16]);
+
+        // ---- M48 ReSTIR DI (WS17-WS22): per-frame tail-light upload, alias table and pass configuration ----
+        let restir_mode = self.restir_cfg.mode;
+        let tail_count = tail_lights.len() as u32;
+        let restir_active = restir_mode != crate::restir_di::RestirDiMode::Off && tail_count > 0;
+        let restir_hist_valid = restir_mode == crate::restir_di::RestirDiMode::Restir
+            && temporal_enabled
+            && self.frame_index != 0
+            && self.restir_ran_last
+            && self.restir_cfg.temporal_reuse
+            && self.restir_last_tail_count == tail_count;
+        let restir_dbg = match settings.view_mode {
+            ViewportMode::Lit => 0u32,
+            other => other as u32,
+        };
+        if restir_active {
+            let sig = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                bytemuck::cast_slice::<_, u8>(&tail_lights[..]).hash(&mut h);
+                h.finish()
+            };
+            if sig != self.restir_tail_hash || !self.restir_ran_last {
+                self.restir_lights_buf.write_mapped(bytemuck::cast_slice(&tail_lights));
+                let alias = crate::restir_di::AliasTable::build(&tail_weights);
+                self.restir_alias_buf.write_mapped(bytemuck::cast_slice(&alias.to_gpu()));
+                let lr: Vec<([f32; 3], f32)> = tail_lights
+                    .iter()
+                    .map(|l| ([l.pos_range[0], l.pos_range[1], l.pos_range[2]], l.pos_range[3]))
+                    .collect();
+                self.restir_grid = if self.restir_cfg.use_light_grid && !self.restir_cfg.uniform_candidates {
+                    crate::restir_di::LightGrid::build(&lr, crate::restir_di::MAX_GRID_CELLS, crate::restir_di::MAX_GRID_INDICES)
+                } else {
+                    None
+                };
+                if let Some(g) = self.restir_grid.as_ref() {
+                    self.restir_cell_buf.write_mapped(bytemuck::cast_slice(&g.cells));
+                    self.restir_index_buf.write_mapped(bytemuck::cast_slice(&g.indices));
+                    self.restir_grid_stats = g.stats();
+                } else {
+                    self.restir_grid_stats = crate::restir_di::LightGridStats::default();
+                }
+                self.restir_tail_hash = sig;
+            }
+            let cfg_gpu = crate::restir_di::RestirCfgGpu::build(
+                &self.restir_cfg,
+                tail_count,
+                restir_hist_valid,
+                restir_dbg,
+                self.frame_index,
+            );
+            let cfg_gpu = cfg_gpu.with_grid(self.restir_grid.as_ref());
+            self.restir_cfg_buf.write_mapped(bytemuck::bytes_of(&cfg_gpu));
+        }
+        self.restir_stats_buf.write_mapped(&[0u8; 64]);
 
         // WS05-WS14: Prepare DragonGI frame header + localized dirty AABB diff + reset indirect dispatch header!
         if self.cached_dgi_objects.is_empty() || tier_label != "Tier0_SteadyState" {
@@ -6953,6 +7307,71 @@ impl PersistentRtxEngine {
             unsafe { device.update_descriptor_sets(&ping_writes, &[]) };
         }
 
+        // M48 ReSTIR DI descriptor set (rewritten every frame: ping-pong gbuf/reservoirs, current TLAS).
+        {
+            let restir_ping = (self.frame_index & 1) == 0;
+            let (res_in, res_out) = if restir_ping {
+                (targets.reservoir_a.buffer, targets.reservoir_b.buffer)
+            } else {
+                (targets.reservoir_b.buffer, targets.reservoir_a.buffer)
+            };
+            let bi = |b: vk::Buffer| [vk::DescriptorBufferInfo::default().buffer(b).range(vk::WHOLE_SIZE)];
+            let r_p = bi(self.params_buf.buffer);
+            let r_hdr = bi(targets.denoised_fp16.buffer);
+            let r_alb = bi(targets.albedo_fp16.buffer);
+            let r_gc = bi(gb_curr);
+            let r_gp = bi(gb_prev);
+            let r_pos = bi(targets.hit_positions.buffer);
+            let r_tl = bi(self.restir_lights_buf.buffer);
+            let r_al = bi(self.restir_alias_buf.buffer);
+            let r_cfg = bi(self.restir_cfg_buf.buffer);
+            let r_st = bi(self.restir_stats_buf.buffer);
+            let r_hi = bi(res_in);
+            let r_tmp = bi(targets.reservoir_tmp.buffer);
+            let r_ho = bi(res_out);
+            let r_inst = bi(st.rtx_inst_buf.buffer);
+            let r_mat = bi(st.materials_buf.buffer);
+            let r_cells = bi(self.restir_cell_buf.buffer);
+            let r_gidx = bi(self.restir_index_buf.buffer);
+            let r_tlas_arr = [st.tlas];
+            let mut r_as = vk::WriteDescriptorSetAccelerationStructureKHR::default()
+                .acceleration_structures(&r_tlas_arr);
+            fn bw<'a>(set: vk::DescriptorSet, binding: u32, info: &'a [vk::DescriptorBufferInfo]) -> vk::WriteDescriptorSet<'a> {
+                vk::WriteDescriptorSet::default()
+                    .dst_set(set)
+                    .dst_binding(binding)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(info)
+            }
+            let set6 = self.dsets[6];
+            let restir_writes = [
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[6])
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::ACCELERATION_STRUCTURE_KHR)
+                    .descriptor_count(1)
+                    .push_next(&mut r_as),
+                bw(set6, 1, &r_p),
+                bw(set6, 2, &r_hdr),
+                bw(set6, 3, &r_alb),
+                bw(set6, 4, &r_gc),
+                bw(set6, 5, &r_gp),
+                bw(set6, 6, &r_pos),
+                bw(set6, 7, &r_tl),
+                bw(set6, 8, &r_al),
+                bw(set6, 9, &r_cfg),
+                bw(set6, 10, &r_st),
+                bw(set6, 11, &r_hi),
+                bw(set6, 12, &r_tmp),
+                bw(set6, 13, &r_ho),
+                bw(set6, 14, &r_inst),
+                bw(set6, 15, &r_mat),
+                bw(set6, 16, &r_cells),
+                bw(set6, 17, &r_gidx),
+            ];
+            unsafe { device.update_descriptor_sets(&restir_writes, &[]) };
+        }
+
         let cpu_prepare_ms = t_cpu_start.elapsed().as_secs_f64() * 1000.0;
         let gx = width.div_ceil(8);
         let gy = height.div_ceil(8);
@@ -6969,7 +7388,7 @@ impl PersistentRtxEngine {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 9);
+            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 11);
             device.cmd_write_timestamp(
                 self.cmd,
                 vk::PipelineStageFlags::TOP_OF_PIPE,
@@ -7374,6 +7793,55 @@ impl PersistentRtxEngine {
                 &[],
                 &[],
             );
+            // M48 WS29 signal separation: ReSTIR DI owns its temporal/spatial reuse, so its contribution is added to the
+            // DENOISED radiance after SVGF (never to the SVGF history: sparse, heavy-weight samples would be clipped by
+            // the history/variance clamps, which measured as a -24% energy loss vs a -1.2% estimator bias).
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                9,
+            );
+            if restir_active {
+                let rs_barrier = [vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)];
+                let rs_gx = width.div_ceil(8);
+                let rs_gy = height.div_ceil(8);
+                let sequence: &[&(vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule)] =
+                    if restir_mode == crate::restir_di::RestirDiMode::Reference {
+                        &[&self.restir_reference_pipeline]
+                    } else {
+                        &[&self.restir_temporal_pipeline, &self.restir_spatial_pipeline]
+                    };
+                for pipe in sequence {
+                    device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, pipe.2);
+                    device.cmd_bind_descriptor_sets(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        pipe.1,
+                        0,
+                        &[self.dsets[6]],
+                        &[],
+                    );
+                    device.cmd_dispatch(self.cmd, rs_gx, rs_gy, 1);
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &rs_barrier,
+                        &[],
+                        &[],
+                    );
+                }
+            }
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                10,
+            );
             device.cmd_write_timestamp(
                 self.cmd,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
@@ -7441,6 +7909,13 @@ impl PersistentRtxEngine {
                     .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                     .buffer(self.dgi_schedule_buf.buffer)
                     .size(80),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(self.restir_stats_buf.buffer)
+                    .size(64),
             ];
             device.cmd_pipeline_barrier(
                 self.cmd,
@@ -7480,7 +7955,7 @@ impl PersistentRtxEngine {
                 .unwrap()
                 .built = true;
         }
-        let mut ts = [0u64; 9];
+        let mut ts = [0u64; 11];
         unsafe {
             device.get_query_pool_results(
                 self.qpool,
@@ -7495,12 +7970,50 @@ impl PersistentRtxEngine {
         let build_ms = to_ms(ts[0], ts[1]);
         let dgi_ms = to_ms(ts[1], ts[8]);
         let rt_ms = to_ms(ts[8], ts[2]);
-        let temp_ms = to_ms(ts[2], ts[3]);
+        let restir_ms = to_ms(ts[9], ts[10]);
+        let temp_ms_total = to_ms(ts[2], ts[3]);
+        let temp_ms = (temp_ms_total - to_ms(ts[9], ts[10])).max(0.0);
         let res_ms = to_ms(ts[3], ts[4]);
         let total_ms = to_ms(ts[0], ts[4]);
         if use_probes && dgi_ms > 0.0 {
             self.last_dgi_gpu_ms = Some(dgi_ms as f32);
         }
+
+        let mut restir_telem = crate::restir_di::RestirDiTelemetry {
+            mode: restir_mode.gpu_code(),
+            tail_lights_registered: tail_registered,
+            tail_lights_uploaded: if restir_active { tail_count } else { 0 },
+            tail_lights_dropped_traditional: if restir_mode == crate::restir_di::RestirDiMode::Off {
+                tail_registered
+            } else {
+                0
+            },
+            gpu_ms: if restir_active { restir_ms as f32 } else { 0.0 },
+            history_valid: restir_hist_valid,
+            grid_enabled: restir_active && self.restir_grid.is_some(),
+            grid_cells_total: self.restir_grid_stats.cells_total,
+            grid_cells_occupied: self.restir_grid_stats.cells_occupied,
+            grid_index_entries: self.restir_grid_stats.index_entries,
+            grid_max_lights_per_cell: self.restir_grid_stats.max_lights_per_cell,
+            grid_avg_lights_per_occupied_cell: self.restir_grid_stats.avg_lights_per_occupied_cell,
+            ..Default::default()
+        };
+        if restir_active {
+            if let Some(sb) = self.restir_stats_buf.allocation.as_ref().and_then(|a| a.mapped_slice()) {
+                let rd = |i: usize| u32::from_le_bytes([sb[i * 4], sb[i * 4 + 1], sb[i * 4 + 2], sb[i * 4 + 3]]);
+                restir_telem.pixels_processed = rd(0);
+                restir_telem.rays_traced = rd(1);
+                restir_telem.temporal_reuse_hits = rd(2);
+                restir_telem.spatial_samples_accepted = rd(3);
+                restir_telem.occluded_final_samples = rd(4);
+                restir_telem.pixels_shaded = rd(6);
+                restir_telem.rays_per_pixel =
+                    restir_telem.rays_traced as f32 / ((width as f32) * (height as f32)).max(1.0);
+            }
+        }
+        self.restir_ran_last = restir_active && restir_mode == crate::restir_di::RestirDiMode::Restir;
+        self.restir_last_tail_count = tail_count;
+        self.last_restir = restir_telem;
 
         let mut dgi_telem = self.dragon_gi_ctrl.last_telemetry;
         if let Some(sb_bytes) = self
@@ -7740,6 +8253,7 @@ impl PersistentRtxEngine {
             updated_probe_count: dgi_telem.scheduled_probes_this_frame,
             gpu_dragon_gi_ms: dgi_ms,
             dragon_gi: dgi_telem,
+            restir_di: restir_telem,
             gpu_texture_samples: actual_texture_samples,
             gpu_rejected_alpha_candidates: rejected_alpha_candidates,
             gpu_texture_vram_bytes: tex_vram,
@@ -7903,6 +8417,17 @@ impl PersistentRtxEngine {
         graphics_queue: vk::Queue,
         mem: &mut VulkanMemoryManager,
     ) -> Result<(u32, u32, Vec<[f32; 3]>, usize)> {
+        self.readback_hdr_full_linear_src(device, graphics_queue, mem, false)
+    }
+
+    /// `raw = true` reads the pre-denoiser `hdr_fp16` (noisy radiance incl. ReSTIR DI), `false` the denoised image.
+    pub(crate) fn readback_hdr_full_linear_src(
+        &self,
+        device: &ash::Device,
+        graphics_queue: vk::Queue,
+        mem: &mut VulkanMemoryManager,
+        raw: bool,
+    ) -> Result<(u32, u32, Vec<[f32; 3]>, usize)> {
         let targets = self
             .targets
             .as_ref()
@@ -7938,7 +8463,7 @@ impl PersistentRtxEngine {
             let copy_reg = [vk::BufferCopy::default().size(byte_len as u64)];
             device.cmd_copy_buffer(
                 self.cmd,
-                targets.denoised_fp16.buffer,
+                if raw { targets.hdr_fp16.buffer } else { targets.denoised_fp16.buffer },
                 st_hdr.buffer,
                 &copy_reg,
             );
@@ -8431,6 +8956,9 @@ impl PersistentRtxEngine {
                 old.hit_positions,
                 old.denoised_fp16,
                 old.bgra_out,
+                old.reservoir_a,
+                old.reservoir_b,
+                old.reservoir_tmp,
             ] {
                 mem.free_buffer_immediate(device, b);
             }
@@ -8449,6 +8977,12 @@ impl PersistentRtxEngine {
         mem.free_buffer_immediate(device, self.dgi_schedule_buf);
         mem.free_buffer_immediate(device, self.dgi_probes_buf);
         mem.free_buffer_immediate(device, self.dgi_radiance_cache_buf);
+        mem.free_buffer_immediate(device, self.restir_lights_buf);
+        mem.free_buffer_immediate(device, self.restir_alias_buf);
+        mem.free_buffer_immediate(device, self.restir_cfg_buf);
+        mem.free_buffer_immediate(device, self.restir_stats_buf);
+        mem.free_buffer_immediate(device, self.restir_cell_buf);
+        mem.free_buffer_immediate(device, self.restir_index_buf);
         device.destroy_descriptor_pool(self.dpool, None);
         for (_, texture) in self.texture_images.drain() {
             texture.free(device, mem);
@@ -8468,6 +9002,9 @@ impl PersistentRtxEngine {
             self.dgi_rc_maint_pipeline,
             self.dgi_sched_pipeline,
             self.dgi_apply_pipeline,
+            self.restir_temporal_pipeline,
+            self.restir_spatial_pipeline,
+            self.restir_reference_pipeline,
             (self.rt_dsl, self.rt_pl, self.rt_pipe, self.rt_sm),
             (self.temp_dsl, self.temp_pl, self.temp_pipe, self.temp_sm),
             (self.res_dsl, self.res_pl, self.res_pipe, self.res_sm),

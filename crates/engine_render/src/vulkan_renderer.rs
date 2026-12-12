@@ -2074,6 +2074,15 @@ impl VulkanRenderer {
         eng.readback_hdr_full_linear(&self.device, self.graphics_queue, &mut self.mem_mgr)
     }
 
+    /// Linear radiance BEFORE the temporal denoiser (noisy estimator output; used to measure estimator bias).
+    pub fn readback_rtx_hdr_linear_image_raw(&mut self) -> Result<(u32, u32, Vec<[f32; 3]>, usize)> {
+        let eng = self
+            .prod_rtx
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("PersistentRtxEngine not initialized"))?;
+        eng.readback_hdr_full_linear_src(&self.device, self.graphics_queue, &mut self.mem_mgr, true)
+    }
+
     /// Mandato 35 WS20-WS25 & WS39: Live hardware RTX BLAS/TLAS/Compaction/VRAM profiler snapshot.
     pub fn rtx_profiler_telemetry(&self) -> Option<rtx_production::RtxProfilerTelemetry> {
         self.prod_rtx.as_ref().map(|p| p.last_profiler.clone())
@@ -3284,6 +3293,22 @@ impl VulkanRenderer {
             }
         }
         self.raster_dragon_gi.last_telemetry
+    }
+
+    /// Live ReSTIR DI telemetry of the last RTX frame (all zero when the hardware RTX path is inactive).
+    pub fn restir_di_telemetry(&self) -> crate::restir_di::RestirDiTelemetry {
+        self.prod_rtx.as_ref().map(|p| p.last_restir).unwrap_or_default()
+    }
+
+    /// Runtime switch (Traditional / ReSTIR DI / Reference) and tuning of ReSTIR DI; no-op without RTX hardware.
+    pub fn set_restir_di_config(&mut self, cfg: crate::restir_di::RestirDiConfig) {
+        if let Some(p) = self.prod_rtx.as_mut() {
+            p.restir_cfg = cfg;
+        }
+    }
+
+    pub fn restir_di_config(&self) -> crate::restir_di::RestirDiConfig {
+        self.prod_rtx.as_ref().map(|p| p.restir_cfg.clone()).unwrap_or_default()
     }
 }
 

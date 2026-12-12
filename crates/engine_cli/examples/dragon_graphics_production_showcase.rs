@@ -1139,7 +1139,9 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(256)
-                .clamp(32, 8192);
+                .clamp(32, 16384);
+            // M48 WS23: uniform (default) or concentrated light distribution.
+            let concentrated = std::env::var("RDE_LIGHT_DIST").map(|v| v == "concentrated").unwrap_or(false);
             ctx.world.write().spawn(
                 Entity::new("ClusterFloor")
                     .with_mesh("m41_floor", "m41_wet_asphalt")
@@ -1192,8 +1194,9 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
                     }
                     let u = if grid_side > 1 { c as f32 / (grid_side - 1) as f32 } else { 0.5 };
                     let v = if grid_side > 1 { r as f32 / (grid_side - 1) as f32 } else { 0.5 };
-                    let x = (u - 0.5) * 18.0;
-                    let z = (v - 0.5) * 14.0;
+                    let spread = if concentrated { 0.28 } else { 1.0 };
+                    let x = (u - 0.5) * 18.0 * spread;
+                    let z = (v - 0.5) * 14.0 * spread;
                     let y = 1.15 + ((r + c) % 3) as f32 * 0.65;
                     let col = palette[spawned % palette.len()];
                     let kind = match spawned % 4 {
@@ -1202,7 +1205,7 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
                         2 => LightKind::Rect,
                         _ => LightKind::Disk,
                     };
-                    let intensity = (12.0 * (64.0 / n_lights.max(64) as f32).sqrt()).clamp(2.5, 12.0);
+                    let intensity = (12.0 * (64.0 / n_lights.max(64) as f32).sqrt()).clamp(0.2, 12.0);
                     let radius = (4.2 * (128.0 / n_lights.max(128) as f32).powf(0.25)).clamp(2.4, 4.5);
                     ctx.world.write().spawn(
                         Entity::new(format!("ClusteredLight_{spawned:04}"))
@@ -1606,6 +1609,44 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.0;
             "24_dynamic_interior_gi_invalidation"
         }
+        24 => {
+            // 25. Mandato 48 WS21 calibration: ONLY emissive geometry lights the scene (flat panel + bulb), no other lights.
+            {
+                let mut w = ctx.world.write();
+                w.spawn(Entity::new("EmFloor").with_mesh("m41_floor", "m43_cornell_white").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
+                w.spawn(Entity::new("EmBackWall").with_mesh("m41_pillar", "m43_cornell_white").with_transform(Transform {
+                    position: Vec3::new(0.0, 2.0, -3.0),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(8.0, 4.0, 0.2),
+                }));
+                w.spawn(Entity::new("EmPanelSign").with_mesh("m41_pillar", "m43_emissive_warm").with_transform(Transform {
+                    position: Vec3::new(0.0, 2.0, -0.5),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(1.6, 0.04, 1.0),
+                }));
+                w.spawn(Entity::new("EmBulb").with_mesh("m41_sphere", "m43_emissive_warm").with_transform(Transform {
+                    position: Vec3::new(-2.2, 1.2, 0.0),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::splat(0.35),
+                }));
+                w.spawn(Entity::new("EmReceiverSphere").with_mesh("m41_sphere", "m43_cornell_white").with_transform(Transform {
+                    position: Vec3::new(1.8, 0.45, 0.2),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::splat(0.7),
+                }));
+            }
+            entity_count = 5;
+            mesh_count = 3;
+            tris = 3600;
+            aabb_min = Vec3::new(-14.0, 0.0, -14.0);
+            aabb_max = Vec3::new(14.0, 4.0, 14.0);
+            camera.position = Vec3::new(0.5, 1.4, 4.2);
+            camera.target = Vec3::new(0.0, 0.6, -0.5);
+            camera.fov_degrees = 55.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "25_emissive_calibration"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1869,7 +1910,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1906,6 +1947,10 @@ impl ShowcaseApp {
             renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::Off;
             if let Ok(vm) = std::env::var("RDE_VIEW_MODE") {
                 match vm.as_str() {
+                    "restir_weight" => renderer.settings.view_mode = ViewportMode::RestirReservoirWeight,
+                    "restir_age" => renderer.settings.view_mode = ViewportMode::RestirReservoirAge,
+                    "restir_light" => renderer.settings.view_mode = ViewportMode::RestirSelectedLight,
+                    "cluster_occupancy" => renderer.settings.view_mode = ViewportMode::ClusterOccupancy,
                     "indirect" | "indirect_diffuse" => renderer.settings.view_mode = ViewportMode::IndirectDiffuse,
                     "indirect_specular" => renderer.settings.view_mode = ViewportMode::IndirectSpecular,
                     "direct_diffuse" => renderer.settings.view_mode = ViewportMode::DirectDiffuse,
@@ -2164,6 +2209,29 @@ impl ShowcaseApp {
                 }
             }
 
+            if rt && std::env::var_os("RDE_HDR_RAW").is_some() {
+                // Linear HDR raw dump (u32 w, u32 h, then w*h*3 little-endian f32) for physical error metrics.
+                let (w, h, rgb, _bad) = renderer.readback_rtx_hdr_linear_image()?;
+                let mut bytes: Vec<u8> = Vec::with_capacity(8 + rgb.len() * 12);
+                bytes.extend_from_slice(&(w as u32).to_le_bytes());
+                bytes.extend_from_slice(&(h as u32).to_le_bytes());
+                for px in &rgb {
+                    for c in px {
+                        bytes.extend_from_slice(&c.to_le_bytes());
+                    }
+                }
+                std::fs::write(png_path.with_extension("hdr.f32"), bytes)?;
+                let (rw, rh, rraw, _) = renderer.readback_rtx_hdr_linear_image_raw()?;
+                let mut rb: Vec<u8> = Vec::with_capacity(8 + rraw.len() * 12);
+                rb.extend_from_slice(&(rw as u32).to_le_bytes());
+                rb.extend_from_slice(&(rh as u32).to_le_bytes());
+                for px in &rraw {
+                    for c in px {
+                        rb.extend_from_slice(&c.to_le_bytes());
+                    }
+                }
+                std::fs::write(png_path.with_extension("raw.f32"), rb)?;
+            }
             if rt && std::env::var_os("RDE_EXR").is_some() {
                 let (w,h,rgb,bad) = renderer.readback_rtx_hdr_linear_image()?;
                 anyhow::ensure!(bad == 0,"Invalid RTX radiance");
@@ -2309,6 +2377,7 @@ impl ShowcaseApp {
                 "cluster_candidates_selected_overflows_peak":cluster_counts,
                 "rtx_last_frame":rt_metrics,
                 "dragon_gi_telemetry": renderer.dragon_gi_telemetry(),
+        "restir_di_telemetry": renderer.restir_di_telemetry(),
                 "frame_signature":signature,"tracked_local_bytes":tracked,
                 "waits_acquire_fence_present_ms":waits,"timestamp_count":pass_n,
                 "validation":renderer.validation_counts(),
