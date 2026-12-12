@@ -194,6 +194,8 @@ pub struct RtxProductionFrameMetrics {
     pub gpu_hdr_resolve_ms: f64,
     pub gpu_total_ms: f64,
     pub gpu_actual_rays_traced: u64,
+    #[serde(default)]
+    pub updated_probe_count: u32,
     pub gpu_texture_samples: u64,
     #[serde(default)]
     pub gpu_rejected_alpha_candidates: u64,
@@ -1004,6 +1006,7 @@ fn trace_secondary_with_dist(
     enable_ibl: bool,
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
+    probe_ray: bool,
 ) -> vec4<f32> {
     *local_rays = *local_rays + 1u;
     let hit = query_intersection(origin, dir, 0.004, max_dist, RAY_FLAG_NONE, cone_width, cone_spread);
@@ -1023,12 +1026,12 @@ fn trace_secondary_with_dist(
         return vec4<f32>(clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0), max_dist);
     }
     let hn = mat_s.normal;
-    let secondary_shadows = params.hdri_cfg.w <= 0.5;
+    let secondary_shadows = probe_ray || params.hdri_cfg.w <= 0.5;
     let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, secondary_shadows, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), mat_s.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.12 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
 
     var second_bounce = vec3<f32>(0.0);
-    if (params.budget_cfg.x >= 2u) {
+    if (probe_ray || params.budget_cfg.x >= 2u) {
         let b2_dir = sample_cosine_hemisphere(hn, rand01(seed), rand01(seed));
         *local_rays = *local_rays + 1u;
         let hit2 = query_intersection(hpos + hn * 0.005, b2_dir, 0.004, 18.0, RAY_FLAG_NONE, cone_width + hit.t * cone_spread, cone_spread * 1.5);
@@ -1044,7 +1047,11 @@ fn trace_secondary_with_dist(
             second_bounce = (d2 + mat2.emissive) * mat_s.albedo;
         }
     }
-    return vec4<f32>(clamp_secondary_firefly(d_res + mat_s.emissive + second_bounce + sky_fill * mat_s.occlusion, 4.8), hit.t);
+    // The sampled second bounce already includes sky on a miss.
+    let diffuse_weight = (1.0 - mat_s.metallic) * (1.0 - mat_s.transmission);
+    let indirect = select(second_bounce + sky_fill * mat_s.occlusion,
+        second_bounce * diffuse_weight * mat_s.occlusion, probe_ray);
+    return vec4<f32>(clamp_secondary_firefly(d_res + mat_s.emissive + indirect, 4.8), hit.t);
 }
 
 fn trace_secondary(
@@ -1057,7 +1064,7 @@ fn trace_secondary(
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
 ) -> vec3<f32> {
-    return trace_secondary_with_dist(origin, dir, max_dist, cone_width, cone_spread, enable_ibl, seed, local_rays).xyz;
+    return trace_secondary_with_dist(origin, dir, max_dist, cone_width, cone_spread, enable_ibl, seed, local_rays, false).xyz;
 }
 
 // WS16/WS17 2-Interface Solid & Thin Dielectric Glass Transmission + Beer-Lambert Volume Absorption + TIR:
@@ -1179,27 +1186,38 @@ fn probe_origin() -> vec3<f32> {
 
 @compute @workgroup_size(64)
 fn cs_probe_update(@builtin(global_invocation_id) id: vec3<u32>) {
-    let i = id.x / 6u;
-    let face = id.x % 6u;
+    let reuse = (params.dims_flags.w & 512u) != 0u;
+    let frame = params.dims_flags.z;
+    let index = id.x + select(0u, (frame % 4u) * 384u, reuse);
+    let i = index / 6u;
+    let face = index % 6u;
     let cell = vec3<u32>(i % 8u, (i / 8u) % 4u, i / 32u);
     let pos = probe_origin() + vec3<f32>(cell) * 2.0;
     var axis = vec3<f32>(0.0);
     axis[face / 2u] = select(1.0, -1.0, face % 2u != 0u);
-    var seed = pcg_hash(id.x + 113u);
+    var seed = pcg_hash(index + 113u + frame * 7583u);
     var rays = 0u;
     local_tex_samples = 0u;
     var sum = vec4<f32>(0.0);
     var m2 = 0.0;
     for (var k = 0u; k < 4u; k++) {
-        let u = r2_jitter(id.xy, k, 53u);
+        let u = r2_jitter(vec2<u32>(index, 0u), k + (frame / 4u) * 4u, 53u);
         let dir = sample_cosine_hemisphere(axis, u.x, u.y);
         let s = trace_secondary_with_dist(pos, dir, 22.0, 0.02, 0.35,
-            (params.dims_flags.w & 32u) != 0u, &seed, &rays);
+            (params.dims_flags.w & 32u) != 0u, &seed, &rays, true);
         sum += s;
         m2 += s.w * s.w;
     }
-    let mean = sum * 0.25;
-    let base = 4u + id.x * 3u;
+    var mean = sum * 0.25;
+    let base = 4u + index * 3u;
+    if (reuse) {
+        let old = vec4<f32>(unpack2x16float(atomicLoad(&ray_counter[base])),
+            unpack2x16float(atomicLoad(&ray_counter[base + 1u])));
+        let old_m2 = bitcast<f32>(atomicLoad(&ray_counter[base + 2u]));
+        let history_weight = 0.8 * (1.0 - smoothstep(0.5, 4.0, abs(mean.w - old.w)));
+        mean = mix(mean, old, history_weight);
+        m2 = mix(m2, 4.0 * old_m2, history_weight);
+    }
     atomicStore(&ray_counter[base], pack2x16float(mean.xy));
     atomicStore(&ray_counter[base + 1u], pack2x16float(mean.zw));
     atomicStore(&ray_counter[base + 2u], bitcast<u32>(m2 * 0.25));
@@ -1329,7 +1347,7 @@ fn cs_prod_rt(
             for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
                 let u = r2_jitter(gid.xy, frame_idx, 31u + i);
                 let bdir = sample_cosine_hemisphere(n, u.x, u.y);
-                let res = trace_secondary_with_dist(hit_pos + n * 0.006, bdir, gi_max_dist, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
+                let res = trace_secondary_with_dist(hit_pos + n * 0.006, bdir, gi_max_dist, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays, false);
                 gi_acc = gi_acc + res.xyz;
                 ao_unocc = ao_unocc + smoothstep(0.04, 0.80, res.w);
             }
@@ -2122,6 +2140,7 @@ pub struct PersistentRtxEngine {
     prev_view_proj: Mat4,
     prev_cam_pos: Vec3,
     pub(super) last_probe_dispatch: bool,
+    last_probe_cell: Option<[i32; 3]>,
     pub last_metrics: RtxProductionFrameMetrics,
     pub last_profiler: RtxProfilerTelemetry,
 }
@@ -2419,6 +2438,7 @@ impl PersistentRtxEngine {
             previous_lighting_signature: None,
             prev_cam_pos: Vec3::ZERO,
             last_probe_dispatch: false,
+            last_probe_cell: None,
             last_metrics: RtxProductionFrameMetrics::default(),
             last_profiler: RtxProfilerTelemetry::default(),
         })
@@ -4511,6 +4531,12 @@ impl PersistentRtxEngine {
         let mat_count_gpu =
             (st.materials_buf.size / std::mem::size_of::<ProdMatGpu>() as u64) as u32;
 
+        let probe_cell = ((rig.position + rig.forward * 5.0) * 0.5).floor().as_ivec3().to_array();
+        let reuse_probes = use_probes && temporal_enabled && self.frame_index != 0
+            && self.last_probe_cell == Some(probe_cell) && !need_tlas_cmd
+            && tier_label == "Tier0_SteadyState";
+        if reuse_probes { flags |= 512; }
+
         let params = ProdParamsGpu {
             cam_pos: [
                 rig.position.x,
@@ -5099,7 +5125,13 @@ impl PersistentRtxEngine {
                 device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.probe_pipeline.2);
                 device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE,
                     self.probe_pipeline.1, 0, &[self.dsets[0]], &[]);
-                device.cmd_dispatch(self.cmd, 24, 1, 1);
+                if reuse_probes {
+                    device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(),
+                        &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)], &[], &[]);
+                }
+                device.cmd_dispatch(self.cmd, if reuse_probes { 6 } else { 24 }, 1, 1);
                 device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(),
                     &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
@@ -5475,6 +5507,7 @@ impl PersistentRtxEngine {
             gpu_hdr_resolve_ms: res_ms,
             gpu_total_ms: total_ms,
             gpu_actual_rays_traced: actual_rays,
+            updated_probe_count: if reuse_probes { 64 } else if use_probes { 256 } else { 0 },
             gpu_texture_samples: actual_texture_samples,
             gpu_rejected_alpha_candidates: rejected_alpha_candidates,
             gpu_texture_vram_bytes: tex_vram,
@@ -5492,6 +5525,7 @@ impl PersistentRtxEngine {
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_profiler = profiler;
         self.last_probe_dispatch = use_probes;
+        self.last_probe_cell = use_probes.then_some(probe_cell);
         self.last_metrics = metrics.clone();
         Ok(metrics)
     }
