@@ -1113,7 +1113,7 @@ impl VulkanRenderer {
                 .shadow_quality
                 .unwrap_or(self.settings.gi_quality);
             let view_proj = match self.raster_resolve.as_ref() {
-                Some(resolve) if aa == RasterAa::Taa => {
+                Some(resolve) if resolve_enabled && aa == RasterAa::Taa => {
                     super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h)
                 }
                 _ => stable_view_proj,
@@ -2548,6 +2548,7 @@ impl VulkanRenderer {
                 }
                 let current = super::raster_resolve::HistoryCamera {
                     matrix: view_proj,
+                    stable: stable_view_proj,
                     viewport: [vp_x, vp_y, vp_w, vp_h],
                     eye: camera.position,
                     direction: (camera.target - camera.position).normalize_or_zero(),
