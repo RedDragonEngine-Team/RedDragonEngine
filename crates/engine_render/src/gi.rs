@@ -16,6 +16,23 @@ fn linear_rgb(rgb: Vec3) -> Vec3 {
     )
 }
 
+// Double sided, with an unnormalised local direction so t stays in world metres.
+fn probe_triangle(o: Vec3, d: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
+    let e = b - a;
+    let f = c - a;
+    let p = d.cross(f);
+    let det = e.dot(p);
+    if det.abs() <= 1e-7 * e.length() * p.length() {
+        return None;
+    }
+    let s = o - a;
+    let u = s.dot(p) / det;
+    let q = s.cross(e);
+    let v = d.dot(q) / det;
+    let t = f.dot(q) / det;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > 0.05).then_some(t)
+}
+
 fn world_bounds(bounds: Aabb, model: Mat4) -> (Vec3, Vec3) {
     let extent = bounds.extents();
     let half_ext = model.x_axis.truncate().abs() * extent.x
@@ -181,6 +198,7 @@ impl DynamicGiSystem {
             GiQuality::Ultra => 96,
         };
         let mut occluders = Vec::new();
+        let mut geometry = std::collections::HashMap::new();
         {
             let world = ctx.world.read();
             let mats = ctx.materials.read();
@@ -226,6 +244,21 @@ impl DynamicGiSystem {
                     let albedo =
                         decode(Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]));
                     let emissive = decode(Vec3::from_array(m.emissive)) * m.emissive_strength;
+                    if matches!(quality, GiQuality::High | GiQuality::Ultra)
+                        && mesh.skin_weights.is_empty()
+                        && !mesh.indices.is_empty()
+                        && mesh.indices.len()
+                            <= if quality == GiQuality::Ultra {
+                                12288
+                            } else {
+                                768
+                            }
+                    {
+                        let inverse = world.world_matrix(ent.id).inverse();
+                        if inverse.is_finite() {
+                            geometry.insert(ent.id, (inverse, mesh));
+                        }
+                    }
                     occluders.push((distance, ent.id, center, extent, albedo, emissive));
                 }
             }
@@ -241,7 +274,8 @@ impl DynamicGiSystem {
         }
         occluders.sort_unstable_by(compare);
 
-        // Ray-AABB slab intersection returning nearest hit distance & surface radiance
+        // Keep mesh references aligned with the sorted broad phase, outside the ray loop.
+        let surfaces: Vec<_> = occluders.iter().map(|item| geometry.get(&item.1)).collect();
         let trace_axis = |origin: Vec3, dir: Vec3, max_t: f32| -> Option<(f32, Vec3, Vec3)> {
             let inv = Vec3::new(
                 if dir.x.abs() > 1e-5 { 1.0 / dir.x } else { 1e9 },
@@ -250,14 +284,36 @@ impl DynamicGiSystem {
             );
             let mut best_t = max_t;
             let mut hit_data = None;
-            for &(_, _, c, he, alb, em) in &occluders {
+            for (&(_, _, c, he, alb, em), surface) in occluders.iter().zip(&surfaces) {
                 let bmin = c - he;
                 let bmax = c + he;
                 let t1 = (bmin - origin) * inv;
                 let t2 = (bmax - origin) * inv;
                 let tmin = t1.min(t2).max_element();
                 let tmax = t1.max(t2).min_element();
-                if tmax >= tmin.max(0.05) && tmin < best_t && tmin > 0.05 {
+                if tmax < tmin.max(0.05) || tmin >= best_t {
+                    continue;
+                }
+                if let Some((inverse, mesh)) = surface {
+                    let o = inverse.transform_point3(origin);
+                    let d = inverse.transform_vector3(dir);
+                    let vertex = |i: u32| {
+                        mesh.vertices
+                            .get(i as usize)
+                            .map(|v| Vec3::from_array(v.position))
+                    };
+                    for tri in mesh.indices.chunks_exact(3) {
+                        let (Some(a), Some(b), Some(c)) =
+                            (vertex(tri[0]), vertex(tri[1]), vertex(tri[2]))
+                        else {
+                            continue;
+                        };
+                        if let Some(t) = probe_triangle(o, d, a, b, c).filter(|&t| t < best_t) {
+                            best_t = t;
+                            hit_data = Some((t, alb, em));
+                        }
+                    }
+                } else if tmin > 0.05 {
                     best_t = tmin;
                     hit_data = Some((tmin, alb, em));
                 }
@@ -362,6 +418,21 @@ impl DynamicGiSystem {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn probe_triangle_rejects_empty_bounds_and_preserves_world_distance() {
+        let cast = |x, y| {
+            super::probe_triangle(
+                Vec3::new(x, y, 1.),
+                -Vec3::Z * 0.25,
+                Vec3::ZERO,
+                Vec3::X,
+                Vec3::Y,
+            )
+        };
+        assert_eq!(cast(0.8, 0.8), None);
+        assert_eq!(cast(0.2, 0.2), Some(4.));
+    }
+
     use super::*;
 
     #[test]

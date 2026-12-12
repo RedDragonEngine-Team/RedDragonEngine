@@ -1487,6 +1487,11 @@ impl ShowcaseApp {
         renderer.profile_gpu_passes = true;
         renderer.settings.view_mode = ViewportMode::Lit;
         renderer.settings.raster_aa = RasterAa::Taa;
+        if let Ok(level) = std::env::var("RDE_GI_QUALITY") {
+            renderer.settings.gi_quality = engine_core::settings::GiQuality::ALL.iter().copied()
+                .find(|q| q.label().eq_ignore_ascii_case(&level))
+                .ok_or_else(|| anyhow::anyhow!("unknown GI quality {level}"))?;
+        }
         renderer.settings.ssr_enabled = true;
         renderer.settings.tone_mapper = ToneMapperKind::AgX;
         renderer.settings.temporal_sharpen = 0.35;
