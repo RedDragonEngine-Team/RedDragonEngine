@@ -1143,6 +1143,64 @@ fn trace_glass_transmission(
     return trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays) * beer_solid;
 }
 
+// 8 x 4 x 8 camera-relative probes. Six cosine lobes per probe.
+// Binding 6 starts with four counter words, followed by packed RGB and distance moments.
+fn probe_origin() -> vec3<f32> {
+    return floor((params.cam_pos.xyz + params.cam_fwd.xyz * 5.0) * 0.5) * 2.0 - vec3<f32>(7.0, 3.0, 7.0);
+}
+
+@compute @workgroup_size(64)
+fn cs_probe_update(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x / 6u;
+    let face = id.x % 6u;
+    let cell = vec3<u32>(i % 8u, (i / 8u) % 4u, i / 32u);
+    let pos = probe_origin() + vec3<f32>(cell) * 2.0;
+    var axis = vec3<f32>(0.0);
+    axis[face / 2u] = select(1.0, -1.0, face % 2u != 0u);
+    var seed = pcg_hash(id.x + 113u);
+    var rays = 0u;
+    local_tex_samples = 0u;
+    var sum = vec4<f32>(0.0);
+    var m2 = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let u = r2_jitter(id.xy, k, 53u);
+        let dir = sample_cosine_hemisphere(axis, u.x, u.y);
+        let s = trace_secondary_with_dist(pos, dir, 22.0, 0.02, 0.35,
+            (params.dims_flags.w & 32u) != 0u, &seed, &rays);
+        sum += s;
+        m2 += s.w * s.w;
+    }
+    let mean = sum * 0.25;
+    let base = 4u + id.x * 3u;
+    atomicStore(&ray_counter[base], pack2x16float(mean.xy));
+    atomicStore(&ray_counter[base + 1u], pack2x16float(mean.zw));
+    atomicStore(&ray_counter[base + 2u], bitcast<u32>(m2 * 0.25));
+    atomicAdd(&ray_counter[0], rays);
+    atomicAdd(&ray_counter[1], local_tex_samples);
+}
+
+fn probe_fill(pos: vec3<f32>, n: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
+    let coord = (pos + n * 0.2 - probe_origin()) * 0.5;
+    let cell = round(coord);
+    if (any(cell < vec3<f32>(0.0)) || any(cell > vec3<f32>(7.0, 3.0, 7.0))) { return fallback; }
+    let delta = pos - (probe_origin() + 2.0 * cell);
+    let base = 4u + u32(dot(cell, vec3<f32>(1.0, 8.0, 32.0))) * 18u;
+    let ad = abs(delta);
+    let axis = select(select(0u, 1u, ad.y > ad.x), 2u, ad.z > max(ad.x, ad.y));
+    let vis = base + axis * 6u + select(0u, 3u, delta[axis] < 0.0);
+    let d = unpack2x16float(atomicLoad(&ray_counter[vis + 1u])).y;
+    let variance = max(0.0025, bitcast<f32>(atomicLoad(&ray_counter[vis + 2u])) - d*d);
+    let gap = max(length(delta) - d, 0.0);
+    let visibility = variance / (variance + gap*gap);
+    var rgb = vec3<f32>(0.0);
+    for (var j = 0u; j < 3u; j++) {
+        let b = base + j * 6u + select(0u, 3u, n[j] < 0.0);
+        rgb += n[j]*n[j] * vec3<f32>(unpack2x16float(atomicLoad(&ray_counter[b])),
+            unpack2x16float(atomicLoad(&ray_counter[b+1u])).x);
+    }
+    return mix(fallback, rgb, visibility * visibility * smoothstep(-0.15, 0.25, -dot(delta,n)));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn cs_prod_rt(
     @builtin(global_invocation_id) gid: vec3<u32>,
@@ -1259,7 +1317,9 @@ fn cs_prod_rt(
         } else {
             contact_ao = material.occlusion;
             if (enable_ibl) {
-                indirect_diff = kd * albedo * eval_physical_sky(n) * 0.42 * max(params.sky_col_gi.w, 0.35) * contact_ao;
+                var fill = eval_physical_sky(n) * 0.42;
+                if ((flags & 256u) != 0u) { fill = probe_fill(hit_pos, n, fill); }
+                indirect_diff = kd * albedo * fill * max(params.sky_col_gi.w, 0.35) * contact_ao;
             }
         }
     } else {
@@ -1952,6 +2012,7 @@ pub struct PersistentRtxEngine {
     rt_pl: vk::PipelineLayout,
     rt_pipe: vk::Pipeline,
     rt_sm: vk::ShaderModule,
+    probe_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
     temp_dsl: vk::DescriptorSetLayout,
     temp_pl: vk::PipelineLayout,
     temp_pipe: vk::Pipeline,
@@ -2042,6 +2103,7 @@ impl PersistentRtxEngine {
     ) -> Result<Self> {
         let rt_spv =
             compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)?;
+        let probe_spv = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_probe_update", naga::ShaderStage::Compute)?;
         let temp_spv = compile_wgsl_to_spirv(
             PROD_TEMPORAL_SVGF_WGSL,
             "cs_temporal_svgf",
@@ -2133,6 +2195,7 @@ impl PersistentRtxEngine {
         let res_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5)];
         let tsr_b = [sb(0), sb(1), sb(2), sb(3), sb(4)];
 
+        let probe_pipeline = mk_cs(&probe_spv, c"cs_probe_update", &rt_b)?;
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) =
             mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -2221,7 +2284,7 @@ impl PersistentRtxEngine {
             mem.create_host_buffer(
                 device,
                 "prod_rtx_ray_counter",
-                &[0u8; 16],
+                &[0u8; 16 + 256 * 6 * 12],
                 vk::BufferUsageFlags::STORAGE_BUFFER,
             )?
         };
@@ -2245,6 +2308,7 @@ impl PersistentRtxEngine {
             rt_pl,
             rt_pipe,
             rt_sm,
+            probe_pipeline,
             temp_dsl,
             temp_pl,
             temp_pipe,
@@ -4322,6 +4386,11 @@ impl PersistentRtxEngine {
         if temporal_enabled {
             flags |= 16;
         }
+        let use_probes = flags & 33 == 33
+            && matches!(settings.gi_quality, engine_core::settings::GiQuality::Ultra)
+            && (settings.rtx_half_res_gi || (temporal_enabled && matches!(budget,
+                RayBudgetPreset::Performance1Spp | RayBudgetPreset::Balanced)));
+        if use_probes { flags |= 256; }
         let lighting_signature = temporal_enabled.then(|| {
             use std::hash::{Hash, Hasher};
             let mut hash = std::collections::hash_map::DefaultHasher::new();
@@ -4960,6 +5029,16 @@ impl PersistentRtxEngine {
                 1,
             );
 
+            if use_probes {
+                device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.probe_pipeline.2);
+                device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE,
+                    self.probe_pipeline.1, 0, &[self.dsets[0]], &[]);
+                device.cmd_dispatch(self.cmd, 24, 1, 1);
+                device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(),
+                    &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                        .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)], &[], &[]);
+            }
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.rt_pipe);
             device.cmd_bind_descriptor_sets(
                 self.cmd,
@@ -6044,6 +6123,7 @@ impl PersistentRtxEngine {
         device.free_command_buffers(command_pool, &[self.cmd]);
         device.destroy_query_pool(self.qpool, None);
         for (dsl, pl, pipe, sm) in [
+            self.probe_pipeline,
             (self.rt_dsl, self.rt_pl, self.rt_pipe, self.rt_sm),
             (self.temp_dsl, self.temp_pl, self.temp_pipe, self.temp_sm),
             (self.res_dsl, self.res_pl, self.res_pipe, self.res_sm),
@@ -6129,6 +6209,7 @@ mod tests {
 
     #[test]
     fn test_production_rtx_device_local_shaders_compile_spirv() {
+        compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_probe_update", naga::ShaderStage::Compute).unwrap();
         let rt = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)
             .expect("PROD_RT_WGSL must compile to SPIR-V 1.4");
         let temp = compile_wgsl_to_spirv(
