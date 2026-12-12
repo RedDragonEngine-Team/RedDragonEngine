@@ -24,7 +24,7 @@ use engine_render::niagara::VfxImpactEvent;
 use engine_render::particles::NiagaraSystem;
 use engine_render::vulkan_renderer::VulkanRenderer;
 use engine_scripting::{BlueprintGraph, BlueprintLibrary};
-use engine_ui::{UiTree, WidgetKind};
+use engine_ui::UiTree;
 use engine_world::blockout::blockout_stairs;
 use engine_world::terrain::Terrain;
 use glam::{Quat, Vec3};
@@ -289,6 +289,10 @@ pub(crate) struct StandaloneGame {
     pub(crate) has_survival_inventory: bool,
     pub(crate) inventory_open: bool,
     pub(crate) action_rpg: Option<engine_gameplay::action_rpg_runtime::ActionRpgSession>,
+    pub(crate) m50_session: Option<engine_gameplay::m50_unified_session::UnifiedGameplaySession>,
+    pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
+    pub(crate) prev_keys: HashSet<KeyCode>,
+    pub(crate) lmb_just_pressed: bool,
     pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
     pub(crate) tick_ctrl: engine_core::lifecycle::EngineTickController,
     pub(crate) action_rpg_rtx: bool,
@@ -678,8 +682,7 @@ impl StandaloneGame {
                 hud = Some(tree);
             }
         }
-        let has_survival_inventory = config.project_template == "SurvivalHorror"
-            || base_dir.join("game.inventory_ui.json").exists();
+        let has_survival_inventory = config.project_template == "SurvivalHorror";
 
         // 4b. Load Pre-Rendered Camera Zones if exported with this level (`game.prerendered_zones.json`)
         #[cfg(feature = "plugin_prerendered_bg")]
@@ -979,22 +982,37 @@ impl StandaloneGame {
                 ),
             );
         }
-        let action_rpg = if base_dir.join("Content").join("Data").join("abilities.json").exists() {
-            let s = engine_gameplay::action_rpg_runtime::ActionRpgSession::load_from_project_dir(&base_dir);
+        let action_rpg = None;
+        let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()
+            && std::env::var_os("RDE_RUNTIME_CAPTURE").is_none();
+        let mut m50_ui_backend =
+            engine_ui::egui_backend::DragonUiEguiBackend::new(Some(base_dir.clone()));
+        let m50_session = if !has_survival_inventory
+            && engine_gameplay::m50_unified_session::UnifiedGameplaySession::project_uses_unified_session(&base_dir)
+        {
+            let mut sess = engine_gameplay::m50_unified_session::UnifiedGameplaySession::load_from_project_dir(
+                &base_dir,
+                &ctx,
+                show_menu_initially,
+            );
+            sess.ensure_world_entities_spawned(&ctx, None, zombies.is_empty());
             ctx.logger.info(
-                "ActionRPG",
+                "UnifiedSession",
                 format!(
-                    "Loaded Action RPG session '{}' ({}, {} enemies, {} pickups)",
-                    s.project_name,
-                    s.zone_name,
-                    s.enemies.len(),
-                    s.pickups.len()
+                    "Loaded M50 UnifiedGameplaySession '{}' ({} NPCs, {} quests, {} dialogues, {} GIS streets)",
+                    sess.project_title,
+                    sess.npcs.active_npcs.len(),
+                    sess.quests.assets.len(),
+                    sess.compiled_dialogues.len(),
+                    sess.ui.cartography.roads.len(),
                 ),
             );
-            Some(s)
+            Some(sess)
         } else {
+            m50_ui_backend.set_project_root(Some(base_dir.clone()));
             None
         };
+        let last_synced_entity_count = ctx.world.read().entities.len();
         let game = Self {
             city,
             window: None,
@@ -1021,6 +1039,10 @@ impl StandaloneGame {
             has_survival_inventory,
             inventory_open: false,
             action_rpg,
+            m50_session,
+            m50_ui_backend,
+            prev_keys: HashSet::new(),
+            lmb_just_pressed: false,
             dragon_input: engine_core::dragon_input::DragonInput::new(),
             tick_ctrl: engine_core::lifecycle::EngineTickController::default(),
             action_rpg_rtx: false,
@@ -1385,14 +1407,14 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                     }
-                    if !self.inventory_open {
+                    if !self.inventory_open && self.m50_session.is_none() {
                         if code == KeyCode::KeyF {
                             self.fire_pistol();
                         } else if code == KeyCode::KeyR {
                             self.reload_or_restart();
                         }
                     }
-                    if self.inventory_open {
+                    if self.inventory_open || self.m50_session.is_some() {
                         let egui_k = match code {
                             KeyCode::ArrowUp => Some(egui::Key::ArrowUp),
                             KeyCode::ArrowDown => Some(egui::Key::ArrowDown),
@@ -1401,6 +1423,7 @@ impl ApplicationHandler for StandaloneGame {
                             KeyCode::Enter => Some(egui::Key::Enter),
                             KeyCode::Space => Some(egui::Key::Space),
                             KeyCode::Backspace => Some(egui::Key::Backspace),
+                            KeyCode::Escape => Some(egui::Key::Escape),
                             _ => None,
                         };
                         if let Some(k) = egui_k {
@@ -1414,7 +1437,9 @@ impl ApplicationHandler for StandaloneGame {
                         }
                     }
                     if code == KeyCode::Escape {
-                        if self.inventory_open {
+                        if self.m50_session.is_some() {
+                            // Handled by `UnifiedGameplaySession` (`DragonUI` Pause Menu / Modal pop)
+                        } else if self.inventory_open {
                             self.inventory_open = false;
                             if let Some(w) = self.window.as_ref() {
                                 if self.config.lock_cursor {
@@ -1437,19 +1462,25 @@ impl ApplicationHandler for StandaloneGame {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if button == MouseButton::Right {
+                let m50_blocks = self
+                    .m50_session
+                    .as_ref()
+                    .is_some_and(|s| s.ui.blocks_gameplay_input());
+                if button == MouseButton::Right && !m50_blocks {
                     self.mouse_down = state == ElementState::Pressed;
                     if !self.mouse_down {
                         self.last_mouse = None;
                     }
                 }
-                if button == MouseButton::Left
-                    && state == ElementState::Pressed
-                    && !self.inventory_open
-                {
-                    self.fire_pistol();
+                if button == MouseButton::Left && state == ElementState::Pressed {
+                    if !m50_blocks {
+                        self.lmb_just_pressed = true;
+                    }
+                    if !self.inventory_open && self.m50_session.is_none() {
+                        self.fire_pistol();
+                    }
                 }
-                if self.inventory_open {
+                if self.inventory_open || self.m50_session.is_some() {
                     let ebtn = match button {
                         MouseButton::Left => Some(egui::PointerButton::Primary),
                         MouseButton::Right => Some(egui::PointerButton::Secondary),
@@ -1476,7 +1507,11 @@ impl ApplicationHandler for StandaloneGame {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if self.inventory_open {
+                let m50_blocks = self
+                    .m50_session
+                    .as_ref()
+                    .is_some_and(|s| s.ui.blocks_gameplay_input());
+                if self.inventory_open || self.m50_session.is_some() {
                     let ppp = self
                         .window
                         .as_ref()
@@ -1486,12 +1521,15 @@ impl ApplicationHandler for StandaloneGame {
                         position.x as f32 / ppp,
                         position.y as f32 / ppp,
                     )));
-                } else if let Some((lx, ly)) = self.last_mouse {
-                    let dx = (position.x - lx) as f32;
-                    let dy = (position.y - ly) as f32;
-                    self.player_ctrl.look(dx, dy);
-                    if self.mouse_down {
-                        self.camera.orbit(dx * 0.008, dy * 0.008);
+                }
+                if !self.inventory_open && !m50_blocks {
+                    if let Some((lx, ly)) = self.last_mouse {
+                        let dx = (position.x - lx) as f32;
+                        let dy = (position.y - ly) as f32;
+                        self.player_ctrl.look(dx, dy);
+                        if self.mouse_down {
+                            self.camera.orbit(dx * 0.008, dy * 0.008);
+                        }
                     }
                 }
                 self.last_mouse = Some((position.x, position.y));
@@ -1524,8 +1562,12 @@ impl ApplicationHandler for StandaloneGame {
                     self.damage_flash_timer = (self.damage_flash_timer - dt).max(0.0);
                 }
 
-                // 1. Update Playable Remy Character (paused while Inventory is open or Dead)
-                let (fwd, right) = if self.inventory_open || self.player_hp <= 0.0 {
+                // 1. Update Playable Character (paused while Inventory / DragonUI Modal / Dialogue is open or Dead)
+                let m50_blocks_move = self
+                    .m50_session
+                    .as_ref()
+                    .is_some_and(|s| s.ui.blocks_gameplay_input() || s.dialogues.blocks_player_locomotion());
+                let (fwd, right) = if self.inventory_open || m50_blocks_move || self.player_hp <= 0.0 {
                     (0.0, 0.0)
                 } else {
                     (
@@ -2045,6 +2087,9 @@ impl ApplicationHandler for StandaloneGame {
                     .as_ref()
                     .filter(|(_, at)| at.elapsed().as_secs_f32() < 3.0)
                     .map(|(m, _)| m.clone());
+                let mut m50_post_teleport: Option<(Vec3, f32)> = None;
+                let mut m50_post_quit = false;
+                let mut m50_post_ui_blocks: Option<bool> = None;
                 let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
                     let show_splash = self.config.enable_splash_screen
                         && self.elapsed < self.config.splash_duration_secs;
@@ -2053,6 +2098,7 @@ impl ApplicationHandler for StandaloneGame {
                         || toast_text.is_some()
                         || self.player_hp <= 0.0
                         || self.hud.is_some()
+                        || self.m50_session.is_some()
                         || self.has_survival_inventory
                         || self.config.show_fps_overlay
                     {
@@ -2101,6 +2147,46 @@ impl ApplicationHandler for StandaloneGame {
                         } else {
                             self.base_dir.clone()
                         };
+                        let mut m50_teleport: Option<(Vec3, f32)> = None;
+                        let mut m50_quit = false;
+                        let mut m50_ui_blocks = false;
+                        let camera_snap = self.camera.clone();
+                        let ctx_clone = self.ctx.clone();
+                        let keys_now = self.keys.clone();
+                        let prev_keys_snap = self.prev_keys.clone();
+                        let lmb_edge = std::mem::take(&mut self.lmb_just_pressed);
+                        self.prev_keys = keys_now.clone();
+
+                        // Mirror 3D animated enemy rigs (`self.zombies`) into `m50_session` when present
+                        if let Some(ref mut sess) = self.m50_session {
+                            if !self.zombies.is_empty() {
+                                sess.external_enemies = self
+                                    .zombies
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, z)| z.crowd_active)
+                                    .map(|(i, z)| {
+                                        let is_boss = z.display_name.to_lowercase().contains("boss")
+                                            || z.display_name.to_lowercase().contains("capo")
+                                            || z.display_name.to_lowercase().contains("re ");
+                                        engine_gameplay::m50_unified_session::ExternalCombatantMirror {
+                                            id: 1000 + i as u64,
+                                            entity_id: Some(z.entity_id),
+                                            name: z.display_name.clone(),
+                                            level: if is_boss { 30 } else { 28 },
+                                            position: z.spawn_pos,
+                                            hp: z.hp,
+                                            max_hp: z.max_hp,
+                                            alive: z.alive,
+                                            is_boss,
+                                        }
+                                    })
+                                    .collect();
+                            }
+                        }
+
+                        let m50_sess_opt = &mut self.m50_session;
+                        let m50_backend = &mut self.m50_ui_backend;
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
                             if inv_open {
@@ -2124,270 +2210,91 @@ impl ApplicationHandler for StandaloneGame {
                                     });
                                 #[cfg(not(feature = "plugin_survival_horror"))]
                                 let _ = (player_pos, player_yaw, &zombie_map_pts);
+                            } else if let Some(ref mut sess) = m50_sess_opt {
+                                // Canonical M50 UnifiedGameplaySession + DragonUiEguiBackend (100% shared with PIE!)
+                                {
+                                    let mut di = ctx_clone.dragon_input.write();
+                                    di.begin_frame();
+                                    let _ = &prev_keys_snap;
+                                    di.feed_digital_action(
+                                        "Attack",
+                                        lmb_edge || keys_now.contains(&KeyCode::KeyJ),
+                                        0.12,
+                                    );
+                                    for (kc, act) in [
+                                        (KeyCode::KeyK, "HeavyAttack"),
+                                        (KeyCode::KeyE, "Interact"),
+                                        (KeyCode::KeyF, "Examine"),
+                                        (KeyCode::Digit1, "Ability1"),
+                                        (KeyCode::Digit2, "Ability2"),
+                                        (KeyCode::Digit3, "Ability3"),
+                                        (KeyCode::Digit4, "Ability4"),
+                                        (KeyCode::Tab, "LockOn"),
+                                        (KeyCode::KeyQ, "SwitchTarget"),
+                                        (KeyCode::KeyI, "Inventory"),
+                                        (KeyCode::KeyL, "QuestJournal"),
+                                        (KeyCode::KeyM, "Map"),
+                                        (KeyCode::Escape, "Pause"),
+                                        (KeyCode::F5, "QuickSave"),
+                                        (KeyCode::F9, "QuickLoad"),
+                                    ] {
+                                        di.feed_digital_action(act, keys_now.contains(&kc), 0.12);
+                                    }
+                                }
+                                let frame_out = sess.tick(
+                                    dt,
+                                    player_pos,
+                                    player_yaw,
+                                    &camera_snap,
+                                    [scr.width(), scr.height()],
+                                    &ctx_clone,
+                                    None,
+                                    true,
+                                );
+                                m50_teleport = frame_out.requested_teleport;
+                                m50_quit = frame_out.requested_quit;
+                                m50_ui_blocks = sess.ui.blocks_gameplay_input();
+
+                                egui::Area::new(egui::Id::new("runtime_m50_dragon_ui"))
+                                    .fixed_pos(scr.min)
+                                    .order(egui::Order::Foreground)
+                                    .interactable(false)
+                                    .show(ui_ctx, |ui| {
+                                        let painter = ui.painter_at(scr);
+                                        m50_backend.paint_world_space_projections(
+                                            &painter,
+                                            scr,
+                                            &frame_out.projected_world_ui,
+                                            sess.ui.clock_seconds(),
+                                        );
+                                        m50_backend.render_runtime_overlay(
+                                            ui_ctx,
+                                            &painter,
+                                            scr,
+                                            &mut sess.ui,
+                                            &ctx_clone,
+                                            dt,
+                                        );
+                                    });
                             } else {
                                 if let Some(hud) = hud_opt {
-                                    let sx = (scr.width() / 1280.0).clamp(0.5, 2.5);
-                                    let sy = (scr.height() / 720.0).clamp(0.5, 2.5);
-                                    let to_col = |c: &engine_ui::UiColor| {
-                                        egui::Color32::from_rgba_unmultiplied(
-                                            (c.r * 255.0) as u8,
-                                            (c.g * 255.0) as u8,
-                                            (c.b * 255.0) as u8,
-                                            (c.a * 255.0) as u8,
-                                        )
-                                    };
-                                    let mut ordered: Vec<_> = hud.widgets.values().filter(|w| w.visible).collect();
-                                    ordered.sort_by_key(|w| w.style.z_index);
+                                    let mut temp_rt = engine_ui::dragon_ui::DragonUiRuntime::new();
+                                    temp_rt.set_hud_tree(hud.clone());
                                     egui::Area::new(egui::Id::new("runtime_umg_hud"))
                                         .fixed_pos(scr.min)
                                         .show(ui_ctx, |ui| {
-                                            let p = ui.painter();
-                                            for w in ordered {
-                                                let r = egui::Rect::from_min_size(
-                                                    egui::pos2(scr.left() + w.rect.x * sx, scr.top() + w.rect.y * sy),
-                                                    egui::vec2(w.rect.width * sx, w.rect.height * sy),
-                                                );
-                                                let rad = w.style.corner_radius.max(4.0);
-                                                match &w.kind {
-                                                    WidgetKind::Panel { title } => {
-                                                        p.rect_filled(r, rad, to_col(&w.style.background));
-                                                        p.rect_stroke(r, rad, egui::Stroke::new(1.0_f32, to_col(&w.style.border_color)));
-                                                        if let Some(t) = title {
-                                                            p.text(
-                                                                egui::pos2(r.left() + 8.0, r.top() + 10.0),
-                                                                egui::Align2::LEFT_CENTER,
-                                                                t,
-                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
-                                                                egui::Color32::WHITE,
-                                                            );
-                                                        }
-                                                    }
-                                                    WidgetKind::Text { content, font_size, color } => {
-                                                        p.text(
-                                                            r.left_center(),
-                                                            egui::Align2::LEFT_CENTER,
-                                                            content,
-                                                            egui::FontId::proportional((*font_size * sy).clamp(10.0, 42.0)),
-                                                            to_col(color),
-                                                        );
-                                                    }
-                                                    WidgetKind::ProgressBar { value, min, max, fill_color, show_label } => {
-                                                        let frac = ((*value - *min) / (*max - *min).max(0.0001)).clamp(0.0, 1.0);
-                                                        p.rect_filled(r, 4.0, egui::Color32::from_rgba_unmultiplied(16, 20, 28, 210));
-                                                        let fill_r = egui::Rect::from_min_size(
-                                                            r.min,
-                                                            egui::vec2(r.width() * frac, r.height()),
-                                                        );
-                                                        p.rect_filled(fill_r, 4.0, to_col(fill_color));
-                                                        p.rect_stroke(r, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(55, 65, 82)));
-                                                        if *show_label {
-                                                            p.text(
-                                                                r.center(),
-                                                                egui::Align2::CENTER_CENTER,
-                                                                format!("{} {:.0}/{:.0}", w.name, value, max),
-                                                                egui::FontId::proportional((12.0 * sy).clamp(10.0, 20.0)),
-                                                                egui::Color32::WHITE,
-                                                            );
-                                                        }
-                                                    }
-                                                    WidgetKind::Button { label, .. } => {
-                                                        p.rect_filled(r, 5.0, to_col(&w.style.background));
-                                                        p.rect_stroke(r, 5.0, egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(78, 128, 196)));
-                                                        p.text(
-                                                            r.center(),
-                                                            egui::Align2::CENTER_CENTER,
-                                                            label,
-                                                            egui::FontId::proportional((12.5 * sy).clamp(10.0, 22.0)),
-                                                            egui::Color32::WHITE,
-                                                        );
-                                                    }
-                                                    WidgetKind::Image { tint, .. } => {
-                                                        p.rect_filled(r, 3.0, to_col(tint));
-                                                    }
-                                                    _ => {}
-                                                }
-                                            }
+                                            let painter = ui.painter_at(scr);
+                                            m50_backend.render_runtime_overlay(
+                                                ui_ctx,
+                                                &painter,
+                                                scr,
+                                                &mut temp_rt,
+                                                &ctx_clone,
+                                                dt,
+                                            );
                                         });
                                 }
-                                // Live Data-Driven Action RPG HUD (generic project-configured runtime)
-                                if let Some(ref mut arpg) = self.action_rpg {
-                                    let plan = self.tick_ctrl.advance(dt);
-                                    if self.inventory_open || arpg.active_dialogue.is_some() {
-                                        self.dragon_input.push_context(engine_core::dragon_input::InputContextKind::Ui);
-                                    } else {
-                                        self.dragon_input.pop_context(engine_core::dragon_input::InputContextKind::Ui);
-                                    }
-                                    let mut mx = 0.0f32;
-                                    let mut mz = 0.0f32;
-                                    if self.keys.contains(&KeyCode::KeyA) { mx -= 1.0; }
-                                    if self.keys.contains(&KeyCode::KeyD) { mx += 1.0; }
-                                    if self.keys.contains(&KeyCode::KeyW) { mz -= 1.0; }
-                                    if self.keys.contains(&KeyCode::KeyS) { mz += 1.0; }
-                                    self.dragon_input.set_axis_2d("Move", [mx, mz]);
-                                    if self.keys.contains(&KeyCode::KeyJ) {
-                                        self.dragon_input.set_action("Attack", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
-                                    }
-                                    if self.keys.contains(&KeyCode::KeyK) {
-                                        self.dragon_input.set_action("HeavyAttack", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
-                                    }
-                                    if self.keys.contains(&KeyCode::KeyE) {
-                                        self.dragon_input.set_action("Interact", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
-                                    }
-                                    if self.keys.contains(&KeyCode::F5) {
-                                        let _ = arpg.save_atomic(&self.base_dir.join("Saves").join("quicksave.json"));
-                                    }
-                                    if self.keys.contains(&KeyCode::Digit1) { arpg.trigger_ability(0); }
-                                    if self.keys.contains(&KeyCode::Digit2) { arpg.trigger_ability(1); }
-                                    if self.keys.contains(&KeyCode::Digit3) { arpg.trigger_ability(2); }
-                                    if self.keys.contains(&KeyCode::Digit4) { arpg.trigger_ability(3); }
-                                    if self.keys.contains(&KeyCode::Tab) { arpg.cycle_lock_on(); }
-                                    for _ in 0..plan.fixed_steps {
-                                        arpg.step_fixed(&mut self.dragon_input, plan.fixed_dt);
-                                    }
-
-                                    // Top-Left: Metal Anime Protagonist HUD (Red HP + 5 Electric-Blue Energy Segments + Zone/Quest)
-                                    egui::Area::new(egui::Id::new("runtime_arpg_quest"))
-                                        .fixed_pos(egui::pos2(scr.left() + 14.0, scr.top() + 14.0))
-                                        .show(ui_ctx, |ui| {
-                                            egui::Frame::none()
-                                                .fill(egui::Color32::from_rgba_unmultiplied(10, 10, 16, 225))
-                                                .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(165, 55, 240)))
-                                                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                                                .rounding(egui::Rounding::same(4.0))
-                                                .show(ui, |ui| {
-                                                    ui.set_min_width(270.0);
-                                                    let hp_f = (arpg.health / arpg.max_health.max(1.0)).clamp(0.0, 1.0);
-                                                    ui.add(egui::ProgressBar::new(hp_f).fill(egui::Color32::from_rgb(230, 35, 45)).text(format!("HP {:.0}/{:.0}", arpg.health, arpg.max_health)));
-                                                    ui.add_space(4.0);
-                                                    // 5 Electric-Blue Energy Segments (matches reference screenshots!)
-                                                    ui.horizontal(|ui| {
-                                                        let seg_val = arpg.max_energy / 5.0;
-                                                        for s in 0..5 {
-                                                            let filled = arpg.energy >= (s as f32 + 1.0) * seg_val - 0.5;
-                                                            let col = if filled {
-                                                                egui::Color32::from_rgb(35, 185, 255)
-                                                            } else {
-                                                                egui::Color32::from_rgb(28, 36, 52)
-                                                            };
-                                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(46.0, 11.0), egui::Sense::hover());
-                                                            ui.painter().rect_filled(rect, 2.0, col);
-                                                            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 220, 255)));
-                                                        }
-                                                    });
-                                                    ui.add_space(5.0);
-                                                    ui.colored_label(
-                                                        egui::Color32::from_rgb(255, 195, 70),
-                                                        egui::RichText::new(&arpg.zone_name).strong().size(13.0),
-                                                    );
-                                                    if let Some(ref q) = arpg.active_quest {
-                                                        if let Some(obj) = q.objectives.get(q.current_step).or_else(|| q.objectives.last()) {
-                                                            ui.colored_label(
-                                                                egui::Color32::from_rgb(220, 228, 240),
-                                                                egui::RichText::new(format!("{} — {} ({}/{})", q.title, obj.description, obj.progress, obj.required)).size(11.0),
-                                                            );
-                                                        }
-                                                    }
-                                                });
-                                        });
-
-                                    // Top-Right: Special Ability Banner OR Locked Target Panel
-                                    egui::Area::new(egui::Id::new("runtime_arpg_topright"))
-                                        .fixed_pos(egui::pos2(scr.right() - 280.0, scr.top() + 44.0))
-                                        .show(ui_ctx, |ui| {
-                                            if let Some((ref banner, _)) = arpg.active_ability_banner {
-                                                egui::Frame::none()
-                                                    .fill(egui::Color32::from_rgba_unmultiplied(24, 8, 42, 240))
-                                                    .stroke(egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(190, 75, 255)))
-                                                    .inner_margin(egui::Margin::symmetric(16.0, 8.0))
-                                                    .rounding(egui::Rounding::same(3.0))
-                                                    .show(ui, |ui| {
-                                                        ui.colored_label(
-                                                            egui::Color32::WHITE,
-                                                            egui::RichText::new(banner).strong().italics().size(18.0),
-                                                        );
-                                                    });
-                                            } else if let Some(ref tid) = arpg.locked_target_id {
-                                                if let Some(enemy) = arpg.enemies.iter().find(|e| &e.id == tid) {
-                                                    egui::Frame::none()
-                                                        .fill(egui::Color32::from_rgba_unmultiplied(12, 12, 18, 225))
-                                                        .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(245, 200, 60)))
-                                                        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
-                                                        .rounding(egui::Rounding::same(4.0))
-                                                        .show(ui, |ui| {
-                                                            ui.set_min_width(240.0);
-                                                            ui.colored_label(egui::Color32::from_rgb(255, 210, 80), egui::RichText::new(format!("Target  •  {}", enemy.name)).strong().size(12.5));
-                                                            let eh = (enemy.health / enemy.max_health.max(1.0)).clamp(0.0, 1.0);
-                                                            ui.add(egui::ProgressBar::new(eh).fill(egui::Color32::from_rgb(220, 40, 50)).text(format!("{:.0}/{:.0}", enemy.health, enemy.max_health)));
-                                                        });
-                                                }
-                                            }
-                                        });
-
-                                    // Bottom-Left: Circular Palermo Minimap (Player arrow + Red Enemy dots + N)
-                                    egui::Area::new(egui::Id::new("runtime_arpg_minimap"))
-                                        .fixed_pos(egui::pos2(scr.left() + 18.0, scr.bottom() - 156.0))
-                                        .show(ui_ctx, |ui| {
-                                            let r = 64.0f32;
-                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(r * 2.0, r * 2.0), egui::Sense::hover());
-                                            let c = rect.center();
-                                            let p = ui.painter();
-                                            p.circle_filled(c, r, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 225));
-                                            p.circle_stroke(c, r, egui::Stroke::new(2.5, egui::Color32::from_rgb(155, 55, 235)));
-                                            // Crossroad lines
-                                            p.line_segment([egui::pos2(c.x - r + 4.0, c.y), egui::pos2(c.x + r - 4.0, c.y)], egui::Stroke::new(4.0, egui::Color32::from_rgba_unmultiplied(70, 76, 90, 160)));
-                                            p.line_segment([egui::pos2(c.x, c.y - r + 4.0), egui::pos2(c.x, c.y + r - 4.0)], egui::Stroke::new(4.0, egui::Color32::from_rgba_unmultiplied(70, 76, 90, 160)));
-                                            // Enemy red dots relative to player position
-                                            let ppos = arpg.player_motion.position;
-                                            for enemy in &arpg.enemies {
-                                                if enemy.state == engine_gameplay::action_rpg_runtime::EnemyAiState::Dead { continue; }
-                                                let dx = ((enemy.position.x - ppos.x) * 2.4).clamp(-(r - 8.0), r - 8.0);
-                                                let dz = ((enemy.position.z - ppos.z) * 2.4).clamp(-(r - 8.0), r - 8.0);
-                                                p.circle_filled(egui::pos2(c.x + dx, c.y + dz), 3.5, egui::Color32::from_rgb(240, 45, 55));
-                                            }
-                                            // Player white triangle at center
-                                            p.circle_filled(c, 4.5, egui::Color32::WHITE);
-                                            p.text(egui::pos2(c.x, c.y + r - 10.0), egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(11.0), egui::Color32::WHITE);
-                                        });
-
-                                    // Bottom-Right: Contextual Metal Action Prompts
-                                    egui::Area::new(egui::Id::new("runtime_arpg_controls"))
-                                        .fixed_pos(egui::pos2(scr.right() - 255.0, scr.bottom() - 115.0))
-                                        .show(ui_ctx, |ui| {
-                                            egui::Frame::none()
-                                                .fill(egui::Color32::from_rgba_unmultiplied(10, 12, 18, 210))
-                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(75, 85, 105)))
-                                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
-                                                .rounding(egui::Rounding::same(5.0))
-                                                .show(ui, |ui| {
-                                                    let wpn = arpg.equipped_weapon.as_ref().map(|w| w.name.as_str()).unwrap_or("Pugni");
-                                                    ui.colored_label(egui::Color32::from_rgb(255, 210, 90), egui::RichText::new(format!("{}  |  Combo x{}", wpn, arpg.combo_step)).strong().size(11.5));
-                                                    ui.colored_label(egui::Color32::from_rgb(210, 220, 235), egui::RichText::new("[J] Attacco   [K] Pesante").size(10.5));
-                                                    ui.colored_label(egui::Color32::from_rgb(175, 130, 255), egui::RichText::new("[1-4] Abilità Speciali").size(10.5));
-                                                    ui.colored_label(egui::Color32::from_rgb(180, 195, 215), egui::RichText::new("[Tab] Aggancio   [E] Interagisci   [F5] Salva").size(10.5));
-                                                });
-                                        });
-
-                                    // Center-Bottom: Active NPC Dialogue
-                                    if let Some((speaker, line)) = arpg.active_dialogue.clone() {
-                                        egui::Area::new(egui::Id::new("runtime_arpg_dialogue"))
-                                            .fixed_pos(egui::pos2(scr.center().x - 240.0, scr.bottom() - 125.0))
-                                            .show(ui_ctx, |ui| {
-                                                egui::Frame::none()
-                                                    .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 26, 240))
-                                                    .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(240, 185, 65)))
-                                                    .inner_margin(egui::Margin::symmetric(14.0, 10.0))
-                                                    .rounding(egui::Rounding::same(8.0))
-                                                    .show(ui, |ui| {
-                                                        ui.set_min_width(480.0);
-                                                        ui.colored_label(egui::Color32::from_rgb(255, 200, 80), egui::RichText::new(speaker).strong().size(13.0));
-                                                        ui.label(egui::RichText::new(line).color(egui::Color32::WHITE).size(12.5));
-                                                        if ui.button("Chiudi dialogo").clicked() {
-                                                            arpg.active_dialogue = None;
-                                                        }
-                                                    });
-                                            });
-                                    }
-                                }
+                                let _ = &self.action_rpg;
                                 // Bottom-Right Survival Horror Status Bar (matches Editor PIE!)
                                 if has_inv {
                                     egui::Area::new(egui::Id::new("runtime_survival_status"))
@@ -2543,6 +2450,11 @@ impl ApplicationHandler for StandaloneGame {
                                     });
                             }
                         });
+                        m50_post_teleport = m50_teleport;
+                        m50_post_quit = m50_quit;
+                        if self.m50_session.is_some() {
+                            m50_post_ui_blocks = Some(m50_ui_blocks);
+                        }
                         let prims = self.egui_ctx.tessellate(out.shapes, ppp);
                         (prims, ppp, Some(out.textures_delta))
                     } else {
@@ -2551,6 +2463,32 @@ impl ApplicationHandler for StandaloneGame {
                 } else {
                     (Vec::new(), 1.0, None)
                 };
+
+                if let Some(ref sess) = self.m50_session {
+                    self.player_hp = (sess.player_hp / sess.player_max_hp.max(1.0) * 100.0).max(0.0);
+                }
+                if let Some((tp_pos, tp_yaw)) = m50_post_teleport {
+                    self.player_ctrl.position = tp_pos;
+                    self.player_ctrl.yaw = tp_yaw;
+                }
+                if let Some(ui_blocks) = m50_post_ui_blocks {
+                    if let Some(w) = self.window.as_ref() {
+                        if ui_blocks {
+                            let _ = w.set_cursor_grab(CursorGrabMode::None);
+                            w.set_cursor_visible(true);
+                        } else if self.config.lock_cursor {
+                            let _ = w
+                                .set_cursor_grab(CursorGrabMode::Locked)
+                                .or_else(|_| w.set_cursor_grab(CursorGrabMode::Confined));
+                            w.set_cursor_visible(false);
+                        }
+                    }
+                }
+                if m50_post_quit {
+                    self.plugins.unload_all(&self.ctx);
+                    event_loop.exit();
+                    return;
+                }
 
                 // Handle any RemakeInventory actions (Heal, Equip, Reload, Close) & UI SFX
                 #[cfg(feature = "plugin_survival_horror")]

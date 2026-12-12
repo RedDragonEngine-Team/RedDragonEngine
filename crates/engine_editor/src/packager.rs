@@ -1121,6 +1121,22 @@ fn run_export_worker(
 
         if let Some(content) = proj.project_content_dir.as_deref() {
             package_urban_streaming(content, &export_dir)?;
+            // Copy GIS fused cartography/NavMesh & Saved/ui screens so Standalone has identical M50 data!
+            if let Some(proj_root) = content.parent() {
+                let saved_src = proj_root.join("Saved");
+                let saved_dst = export_dir.join("Saved");
+                for gis_file in ["gis_fused_navmesh.json", "gis_fused_pois.json"] {
+                    let src = saved_src.join(gis_file);
+                    if src.is_file() {
+                        let _ = std::fs::create_dir_all(&saved_dst);
+                        let _ = std::fs::copy(&src, saved_dst.join(gis_file));
+                    }
+                }
+                let saved_ui_src = saved_src.join("ui");
+                if saved_ui_src.is_dir() {
+                    let _ = copy_project_content_dir(&saved_ui_src, &saved_dst.join("ui"));
+                }
+            }
         }
         // Every material serialized in the runtime library may be assigned later by a Blueprint
         // or a streamed district, including materials absent from the startup scene.

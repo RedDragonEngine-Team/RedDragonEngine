@@ -1019,11 +1019,11 @@ impl EditorApp {
                         }
                     }
 
-                    // 7b. ACTION RPG HUD OVERLAY (Active in PIE when project ships Content/Data/abilities.json; disabled in pure Survival Horror for zero-HUD immersion!)
+                    // 7b. M50 CANONICAL DRAGONUI + UNIFIED GAMEPLAY SESSION OVERLAY (Shared identically with Standalone!)
                     let is_pure_horror =
                         self.current_project.template == "SurvivalHorror" || self.horror_weapon_enabled;
                     if self.pie_active
-                        && self.action_rpg.enabled
+                        && (self.action_rpg.enabled || self.m50_session.is_some())
                         && !is_pure_horror
                         && !self.project_browser.open
                     {
@@ -1034,32 +1034,183 @@ impl EditorApp {
                                 .next()
                                 .or_else(|| w.find_by_name("Remy_Player"))
                                 .map(|e| (e.transform.position, e.transform.rotation.to_euler(glam::EulerRot::YXZ).0))
-                                .unwrap_or((Vec3::ZERO, 0.0))
+                                .unwrap_or((self.player_ctrl.position, self.player_ctrl.yaw))
                         };
-                        let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self
-                            .zombie_enemies
-                            .iter()
-                            .enumerate()
-                            .map(|(i, z)| (1000 + i as u64, z.display_name.clone(), z.loco.position, z.hp, z.max_hp, z.alive))
-                            .collect();
-                        let npc_hud: Vec<(String, Vec3)> = self
-                            .ctx
-                            .world
-                            .read()
-                            .find_by_tag("NPC")
-                            .into_iter()
-                            .map(|e| (e.name.clone(), e.transform.position))
-                            .collect();
-                        self.action_rpg.draw_hud(
-                            ui_ctx,
-                            self.viewport_rect_logical,
-                            &self.camera,
-                            p_pos,
-                            p_yaw,
-                            self.player_hp,
-                            &enemy_hud,
-                            &npc_hud,
-                        );
+
+                        if self.m50_session.is_some() {
+                            let dt_pie = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                            // Bridge edge-triggered gameplay & UI keys into `EngineContext.dragon_input`
+                            {
+                                let mut di = self.ctx.dragon_input.write();
+                                di.begin_frame();
+                                ui_ctx.input(|i| {
+                                    for (ekey, act) in [
+                                        (egui::Key::E, "Interact"),
+                                        (egui::Key::F, "Examine"),
+                                        (egui::Key::I, "Inventory"),
+                                        (egui::Key::L, "QuestJournal"),
+                                        (egui::Key::M, "Map"),
+                                        (egui::Key::Tab, "LockOn"),
+                                        (egui::Key::Q, "SwitchTarget"),
+                                        (egui::Key::F5, "QuickSave"),
+                                        (egui::Key::F9, "QuickLoad"),
+                                    ] {
+                                        di.feed_digital_action(act, i.key_down(ekey), 0.12);
+                                    }
+                                });
+                            }
+
+                            // Mirror PIE's live 3D skeletal animated enemies & combat state into `UnifiedGameplaySession`
+                            let mut newly_defeated = Vec::new();
+                            if let Some(ref mut sess) = self.m50_session {
+                                sess.player_hp = self.player_hp;
+                                sess.player_max_hp = self.action_rpg.progression.max_hp.max(100.0);
+                                sess.player_energy = self.action_rpg.progression.energy;
+                                sess.player_max_energy = self.action_rpg.progression.max_energy.max(100.0);
+                                sess.combo_hits = self.action_rpg.combo.hit_count;
+                                for (k, &v) in &self.action_rpg.cooldowns {
+                                    sess.ability_cooldowns.insert(k.clone(), v);
+                                }
+                                if self.action_rpg.cinematic.active
+                                    && !self.action_rpg.cinematic.ability_title.is_empty()
+                                {
+                                    sess.active_ability_banner = Some((
+                                        self.action_rpg.cinematic.ability_title.to_uppercase(),
+                                        format!("[{}]", self.action_rpg.cinematic.ability_slot),
+                                        self.action_rpg.cinematic.remaining_s.max(0.2),
+                                    ));
+                                }
+                                if !self.action_rpg.current_location.district.is_empty() {
+                                    sess.district_title = self.action_rpg.current_location.district.clone();
+                                }
+                                if !self.action_rpg.current_location.street.is_empty() {
+                                    sess.street_subtitle = self.action_rpg.current_location.street.clone();
+                                }
+
+                                let prev_alive: std::collections::HashSet<u64> = sess
+                                    .external_enemies
+                                    .iter()
+                                    .filter(|e| e.alive)
+                                    .map(|e| e.id)
+                                    .collect();
+                                sess.external_enemies = self
+                                    .zombie_enemies
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, z)| {
+                                        let id = 1000 + i as u64;
+                                        let is_boss = z.display_name.to_lowercase().contains("boss")
+                                            || z.display_name.to_lowercase().contains("capo")
+                                            || z.display_name.to_lowercase().contains("re ");
+                                        if prev_alive.contains(&id) && !z.alive {
+                                            newly_defeated.push((
+                                                z.display_name.clone(),
+                                                is_boss,
+                                                z.loco.position,
+                                            ));
+                                        }
+                                        engine_gameplay::m50_unified_session::ExternalCombatantMirror {
+                                            id,
+                                            entity_id: Some(z.entity_id),
+                                            name: z.display_name.clone(),
+                                            level: if is_boss { 30 } else { 28 },
+                                            position: z.loco.position,
+                                            hp: z.hp,
+                                            max_hp: z.max_hp,
+                                            alive: z.alive,
+                                            is_boss,
+                                        }
+                                    })
+                                    .collect();
+                                for (ename, is_boss, epos) in newly_defeated {
+                                    sess.notify_external_enemy_killed(
+                                        &ename,
+                                        if is_boss { 180 } else { 50 },
+                                        epos,
+                                    );
+                                }
+                                // Mirror newly spawned PIE floating combat damage numbers
+                                for fct in &mut self.action_rpg.fct_pool {
+                                    if fct.active && fct.age_s <= dt_pie * 1.5 {
+                                        if let Ok(num) = fct.text.trim_matches(|c: char| !c.is_ascii_digit()).parse::<f32>() {
+                                            sess.record_floating_damage(
+                                                fct.world_pos,
+                                                num,
+                                                matches!(fct.kind, crate::action_rpg_pie::CombatTextKind::Critical),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+
+                            let (frame_out, ui_blocks) = {
+                                let sess = self.m50_session.as_mut().unwrap();
+                                let out = sess.tick(
+                                    dt_pie,
+                                    p_pos,
+                                    p_yaw,
+                                    &self.camera,
+                                    [vp_rect.width(), vp_rect.height()],
+                                    &self.ctx,
+                                    None,
+                                    false,
+                                );
+                                self.player_hp = sess.player_hp;
+                                self.action_rpg.progression.energy = sess.player_energy;
+                                if let Some(locked_tid) = sess.targeting.hard_locked_target {
+                                    self.action_rpg.targeting.locked_target = Some(locked_tid);
+                                }
+                                self.m50_ui_backend.paint_world_space_projections(
+                                    &painter,
+                                    vp_rect,
+                                    &out.projected_world_ui,
+                                    sess.ui.clock_seconds(),
+                                );
+                                self.m50_ui_backend.render_runtime_overlay(
+                                    ui_ctx,
+                                    &painter,
+                                    vp_rect,
+                                    &mut sess.ui,
+                                    &self.ctx,
+                                    dt_pie,
+                                );
+                                (out, sess.ui.blocks_gameplay_input())
+                            };
+
+                            if ui_blocks && self.pie_mouse_captured {
+                                self.set_pie_mouse_capture(false);
+                            }
+                            if let Some((tp_pos, tp_yaw)) = frame_out.requested_teleport {
+                                self.player_ctrl.position = tp_pos;
+                                self.player_ctrl.yaw = tp_yaw;
+                                self.character_debug.reset_runtime_for_pie(tp_pos);
+                            }
+                        } else {
+                            let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self
+                                .zombie_enemies
+                                .iter()
+                                .enumerate()
+                                .map(|(i, z)| (1000 + i as u64, z.display_name.clone(), z.loco.position, z.hp, z.max_hp, z.alive))
+                                .collect();
+                            let npc_hud: Vec<(String, Vec3)> = self
+                                .ctx
+                                .world
+                                .read()
+                                .find_by_tag("NPC")
+                                .into_iter()
+                                .map(|e| (e.name.clone(), e.transform.position))
+                                .collect();
+                            self.action_rpg.draw_hud(
+                                ui_ctx,
+                                self.viewport_rect_logical,
+                                &self.camera,
+                                p_pos,
+                                p_yaw,
+                                self.player_hp,
+                                &enemy_hud,
+                                &npc_hud,
+                            );
+                        }
                     }
 
                     // 7b-horror. Pure Survival Horror: ZERO on-screen HUD! Show ONLY Victory / Game Over modals when triggered in PIE.

@@ -1100,6 +1100,83 @@ pub fn build_world_map_tree(p: &UiScreenWizardParams) -> UiTree {
     wmap.style.border_color = p.theme.border;
     tree.add_child(root, wmap);
 
+    let mut btn_close = Widget::new(
+        "Btn_CloseWorldMap",
+        WidgetKind::Button {
+            label: "CHIUDI MAPPA [M / ESC]".into(),
+            on_click_hook: "ui.map.close".into(),
+        },
+        UiRect {
+            x: 1216.0,
+            y: 10.0,
+            width: 240.0,
+            height: 32.0,
+        },
+    )
+    .with_z(70);
+    attach_metal_button_states(&mut btn_close, &p.theme);
+    tree.add_child(root, btn_close);
+
+    tree
+}
+
+/// 8. Complete Pause Menu (`WS74`).
+#[inline(never)]
+pub fn build_pause_menu_tree(p: &UiScreenWizardParams) -> UiTree {
+    let mut tree = UiTree::new();
+    tree.theme_name = Some(p.theme.name.clone());
+    tree.design_resolution = [1920.0, 1080.0];
+
+    let mut modal = Widget::new(
+        "Pause_Modal",
+        WidgetKind::Modal {
+            title: "PAUSA".into(),
+            backdrop_opacity: 0.65,
+        },
+        UiRect {
+            x: 0.0,
+            y: 0.0,
+            width: 480.0,
+            height: 490.0,
+        },
+    )
+    .with_anchor(Anchor::Center)
+    .with_z(80)
+    .with_semantic_tag("UI.Screen.Pause");
+    modal.style.chamfer = [22.0, 6.0, 22.0, 6.0];
+    modal.style.background = p.theme.background;
+    modal.style.border_color = p.theme.accent;
+    modal.style.border_width = 2.4;
+    let root = tree.add_root(modal);
+
+    for (idx, (id, lbl, hook)) in [
+        ("Btn_PauseResume", "RIPRENDI PARTITA", "ui.pause.resume"),
+        ("Btn_PauseSave", "SALVA PARTITA [F5]", "ui.pause.save"),
+        ("Btn_PauseLoad", "CARICA PARTITA [F9]", "ui.pause.load"),
+        ("Btn_PauseInventory", "INVENTARIO [I]", "ui.pause.inventory"),
+        ("Btn_PauseMainMenu", "MENU PRINCIPALE", "ui.pause.main_menu"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut btn = Widget::new(
+            *id,
+            WidgetKind::Button {
+                label: (*lbl).into(),
+                on_click_hook: (*hook).into(),
+            },
+            UiRect {
+                x: 50.0,
+                y: 78.0 + idx as f32 * 74.0,
+                width: 380.0,
+                height: 52.0,
+            },
+        )
+        .with_z(82);
+        attach_metal_button_states(&mut btn, &p.theme);
+        tree.add_child(root, btn);
+    }
+
     tree
 }
 

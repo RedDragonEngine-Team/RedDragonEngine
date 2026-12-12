@@ -501,6 +501,43 @@ impl EditorApp {
         }
         self.process_pending_ui_bp_commands();
 
+        // M50 Canonical Unified Gameplay & DragonUI Session in PIE (`WS02`, `WS68–WS85`)
+        if self.current_project.template != "SurvivalHorror" && !self.horror_weapon_enabled {
+            let content_dir = self.current_project.content_dir();
+            if let Some(proj_root) = content_dir.parent() {
+                if engine_gameplay::m50_unified_session::UnifiedGameplaySession::project_uses_unified_session(proj_root) {
+                    self.m50_ui_backend
+                        .set_project_root(Some(proj_root.to_path_buf()));
+                    let mut sess = engine_gameplay::m50_unified_session::UnifiedGameplaySession::load_from_project_dir(
+                        proj_root,
+                        &self.ctx,
+                        false,
+                    );
+                    sess.ensure_world_entities_spawned(&self.ctx, None, false);
+                    for (&actor_id, &eid) in &sess.interactable_world_entities {
+                        if let Some(spec) = sess.interactable_specs.iter().find(|s| s.actor_id == actor_id) {
+                            if spec.archetype == "Door" && !self.physics.has_body(eid) {
+                                let scale = Vec3::from_array(spec.scale);
+                                let pos = Vec3::from_array(spec.position) + Vec3::Y * (scale.y * 0.5);
+                                self.physics.add_mesh_aabb_collider(
+                                    eid,
+                                    pos,
+                                    Quat::IDENTITY,
+                                    scale,
+                                    engine_core::mesh::Aabb {
+                                        min: -Vec3::splat(0.5),
+                                        max: Vec3::splat(0.5),
+                                    },
+                                    engine_physics::BodyKind::Static,
+                                );
+                            }
+                        }
+                    }
+                    self.m50_session = Some(sess);
+                }
+            }
+        }
+
         // If no Main Menu widget was opened by the level's placed Blueprints, enter gameplay directly
         // (and auto-play any active `CutsceneActor` with `auto_play == true` placed in this level!).
         if !self.horror_main_menu.is_open() {
@@ -553,6 +590,8 @@ impl EditorApp {
                 "remove" => match wclass.as_str() {
                     "WBP_MainMenu" => {
                         self.horror_main_menu.close();
+        self.m50_session = None;
+        *self.ctx.dragon_input.write() = engine_core::dragon_input::DragonInput::new();
                     }
                     "WBP_Inventory" => {
                         self.active_widget_name = "WBP_MainHUD".into();
@@ -576,6 +615,8 @@ impl EditorApp {
     /// resets all `BP_ZombieEnemy` rigs, resets Player stats/anim and Editor camera.
     pub(crate) fn exit_pie_restore_player_start(&mut self) {
         self.horror_main_menu.close();
+        self.m50_session = None;
+        *self.ctx.dragon_input.write() = engine_core::dragon_input::DragonInput::new();
         self.horror_intro_cutscene.reset_session();
         self.scene_cam_director.reset();
         if let Some(r) = self.renderer.as_mut() {

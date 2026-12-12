@@ -801,7 +801,11 @@ impl DragonUiRuntime {
                     self.last_click_widget = Some((target_id, self.clock_s));
 
                     if !default_prevented {
-                        self.execute_default_widget_activation(target_id, ctx);
+                        let hit_rect = draw_list
+                            .iter()
+                            .find(|c| c.widget_id == target_id)
+                            .map(|c| c.resolved_rect);
+                        self.execute_default_widget_activation(target_id, hit_rect, ctx);
                     }
                 }
             }
@@ -965,7 +969,7 @@ impl DragonUiRuntime {
                     ctx,
                 );
                 if !default_prevented {
-                    self.execute_default_widget_activation(fid, ctx);
+                    self.execute_default_widget_activation(fid, None, ctx);
                 }
                 self.flush_deferred_mutations();
                 return Some(fid);
@@ -1255,12 +1259,15 @@ impl DragonUiRuntime {
     fn execute_default_widget_activation(
         &mut self,
         widget_id: WidgetId,
+        resolved_rect: Option<crate::UiRect>,
         ctx: Option<&EngineContext>,
     ) {
+        let ptr_y = self.pointer_pos[1];
         let Some(w) = self.find_widget_mut(widget_id) else {
             return;
         };
         let w_name = w.name.clone();
+        let w_rect = resolved_rect.unwrap_or(w.rect);
         let bindings = w.bindings.clone();
         match &mut w.kind {
             WidgetKind::Button {
@@ -1286,6 +1293,99 @@ impl DragonUiRuntime {
                         payload: serde_json::json!({ "widget": w_name, "label": lbl }),
                     });
                 }
+            }
+            WidgetKind::DialoguePanel {
+                choices,
+                selected_choice,
+                ..
+            } => {
+                if !choices.is_empty() {
+                    let choice_base_y =
+                        (w_rect.y + w_rect.height) - ((choices.len() as f32) * 28.0 + 10.0);
+                    if ptr_y >= choice_base_y - 2.0 {
+                        let idx = (((ptr_y - choice_base_y) / 27.0).floor().max(0.0) as usize)
+                            .min(choices.len() - 1);
+                        if choices[idx].1 {
+                            *selected_choice = idx;
+                            self.pending_commands
+                                .push(UiGameplayCommand::SelectDialogueChoice {
+                                    choice_index: idx,
+                                });
+                        }
+                    } else {
+                        self.pending_commands.push(UiGameplayCommand::CustomHook {
+                            hook_name: "ui.dialogue.advance".into(),
+                            payload: serde_json::json!({ "widget": w_name }),
+                        });
+                    }
+                } else {
+                    self.pending_commands.push(UiGameplayCommand::CustomHook {
+                        hook_name: "ui.dialogue.advance".into(),
+                        payload: serde_json::json!({ "widget": w_name }),
+                    });
+                }
+            }
+            WidgetKind::ListView {
+                items,
+                selected_index,
+                on_select_hook,
+            } => {
+                if !items.is_empty() {
+                    let rel_y = (ptr_y - (w_rect.y + 6.0)).max(0.0);
+                    let idx = ((rel_y / 28.0).floor() as usize).min(items.len() - 1);
+                    *selected_index = idx;
+                    let hook = if on_select_hook.is_empty() {
+                        "ui.list.select".to_string()
+                    } else {
+                        on_select_hook.clone()
+                    };
+                    let item_str = items[idx].clone();
+                    self.pending_commands.push(UiGameplayCommand::CustomHook {
+                        hook_name: hook,
+                        payload: serde_json::json!({
+                            "widget": w_name,
+                            "index": idx,
+                            "item": item_str
+                        }),
+                    });
+                }
+            }
+            WidgetKind::VirtualizedList {
+                total_items,
+                item_height,
+                scroll_offset_y,
+            } => {
+                if *total_items > 0 {
+                    let rh = item_height.max(16.0);
+                    let rel_y = (ptr_y - w_rect.y + *scroll_offset_y).max(0.0);
+                    let idx = ((rel_y / rh).floor() as usize).min(*total_items - 1);
+                    self.pending_commands.push(UiGameplayCommand::CustomHook {
+                        hook_name: "ui.vlist.select".into(),
+                        payload: serde_json::json!({
+                            "widget": w_name,
+                            "index": idx
+                        }),
+                    });
+                }
+            }
+            WidgetKind::Slot {
+                slot_index,
+                item_id,
+                count,
+                ..
+            } => {
+                let sidx = *slot_index;
+                let iid = item_id.clone();
+                let cnt = *count;
+                self.pending_commands.push(UiGameplayCommand::CustomHook {
+                    hook_name: "ui.inventory.select_slot".into(),
+                    payload: serde_json::json!({
+                        "widget": w_name,
+                        "slot_index": sidx,
+                        "item_id": iid,
+                        "count": cnt
+                    }),
+                });
             }
             WidgetKind::Checkbox {
                 checked,

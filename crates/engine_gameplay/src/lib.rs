@@ -34,6 +34,7 @@ pub mod gas;
 pub mod interaction;
 pub mod interaction_plugins;
 pub mod items_inventory;
+pub mod m50_unified_session;
 pub mod persistence;
 pub mod player_controller;
 pub mod quest;

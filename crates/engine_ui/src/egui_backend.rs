@@ -30,6 +30,44 @@ use engine_core::EngineContext;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone)]
+pub enum ProjectedWorldUiItem {
+    EnemyNameplate {
+        screen_pos: [f32; 2],
+        body_center_pos: [f32; 2],
+        body_half_size: [f32; 2],
+        name: String,
+        level: u32,
+        hp: f32,
+        max_hp: f32,
+        is_boss: bool,
+        is_elite: bool,
+        locked_on: bool,
+        scale: f32,
+    },
+    AmbientBubble {
+        screen_pos: [f32; 2],
+        speaker: String,
+        line: String,
+    },
+    QuestPin {
+        screen_pos: [f32; 2],
+        label: String,
+        distance_m: f32,
+    },
+    DamageNumber {
+        screen_pos: [f32; 2],
+        amount: i32,
+        is_critical: bool,
+        age_norm: f32,
+    },
+    OffscreenIndicator {
+        edge_pos: [f32; 2],
+        angle_rad: f32,
+        is_boss: bool,
+    },
+}
+
 #[derive(Default)]
 pub struct DragonUiEguiBackend {
     pub project_root: Option<PathBuf>,
@@ -337,6 +375,278 @@ impl DragonUiEguiBackend {
                     FontId::proportional(10.5),
                     Color32::WHITE,
                 );
+            }
+        }
+
+        // Interactive WorldMap zoom via scroll wheel when WorldMap layer is open (`WS72`)
+        if runtime.is_layer_open("WorldMap") {
+            let scroll_y = egui_ctx.input(|i| i.smooth_scroll_delta.y);
+            if scroll_y.abs() > 0.1 {
+                let factor = if scroll_y > 0.0 { 0.88 } else { 1.14 };
+                runtime.cartography.zoom_meters_radius =
+                    (runtime.cartography.zoom_meters_radius * factor).clamp(35.0, 650.0);
+            }
+        }
+    }
+
+    /// Paints projected 3D world-space HUD elements (`WS46`, `WS70`, `WS71`):
+    /// - Enemy overhead nameplates (`Lv.28 Enemy`, `👑 Lv.30 Boss`) with angular health bars
+    /// - Yellow 4-corner Lock-On Bracket Reticle (`[ ]`) + Gold Chevron above locked target
+    /// - Offscreen threat arrows, Quest objective pins, Ambient NPC bubbles, and Damage Numbers.
+    pub fn paint_world_space_projections(
+        &self,
+        painter: &Painter,
+        vp_rect: Rect,
+        items: &[ProjectedWorldUiItem],
+        clock_s: f32,
+    ) {
+        let clipped = painter.with_clip_rect(vp_rect);
+        for item in items {
+            match item {
+                ProjectedWorldUiItem::EnemyNameplate {
+                    screen_pos,
+                    body_center_pos,
+                    body_half_size,
+                    name,
+                    level,
+                    hp,
+                    max_hp,
+                    is_boss,
+                    is_elite,
+                    locked_on,
+                    scale,
+                } => {
+                    let s = scale.clamp(0.65, 1.35);
+                    let pos = Pos2::new(
+                        vp_rect.left() + screen_pos[0],
+                        vp_rect.top() + screen_pos[1],
+                    );
+                    if !vp_rect.expand(40.0).contains(pos) {
+                        continue;
+                    }
+                    // Yellow 4-corner Lock-On Bracket Reticle around body + Gold Chevron (`WS70`, matches ref_05.jpg!)
+                    if *locked_on {
+                        let bc = Pos2::new(
+                            vp_rect.left() + body_center_pos[0],
+                            vp_rect.top() + body_center_pos[1],
+                        );
+                        let pulse = 1.0 + 0.05 * (clock_s * 7.5).sin();
+                        let hw = (body_half_size[0] * pulse).clamp(24.0, 140.0);
+                        let hh = (body_half_size[1] * pulse).clamp(34.0, 190.0);
+                        let arm = (hw.min(hh) * 0.34).clamp(9.0, 22.0);
+                        let gold = Color32::from_rgb(255, 215, 64);
+                        let st = Stroke::new(2.6 * s, gold);
+                        // Top-Left
+                        clipped.line_segment([Pos2::new(bc.x - hw, bc.y - hh), Pos2::new(bc.x - hw + arm, bc.y - hh)], st);
+                        clipped.line_segment([Pos2::new(bc.x - hw, bc.y - hh), Pos2::new(bc.x - hw, bc.y - hh + arm)], st);
+                        // Top-Right
+                        clipped.line_segment([Pos2::new(bc.x + hw, bc.y - hh), Pos2::new(bc.x + hw - arm, bc.y - hh)], st);
+                        clipped.line_segment([Pos2::new(bc.x + hw, bc.y - hh), Pos2::new(bc.x + hw, bc.y - hh + arm)], st);
+                        // Bottom-Left
+                        clipped.line_segment([Pos2::new(bc.x - hw, bc.y + hh), Pos2::new(bc.x - hw + arm, bc.y + hh)], st);
+                        clipped.line_segment([Pos2::new(bc.x - hw, bc.y + hh), Pos2::new(bc.x - hw, bc.y + hh - arm)], st);
+                        // Bottom-Right
+                        clipped.line_segment([Pos2::new(bc.x + hw, bc.y + hh), Pos2::new(bc.x + hw - arm, bc.y + hh)], st);
+                        clipped.line_segment([Pos2::new(bc.x + hw, bc.y + hh), Pos2::new(bc.x + hw, bc.y + hh - arm)], st);
+
+                        // Gold chevron above nameplate
+                        let chev_y = pos.y - 30.0 * s + (clock_s * 6.0).sin() * 2.5;
+                        let chev = vec![
+                            Pos2::new(pos.x - 8.0 * s, chev_y - 7.0 * s),
+                            Pos2::new(pos.x, chev_y),
+                            Pos2::new(pos.x + 8.0 * s, chev_y - 7.0 * s),
+                            Pos2::new(pos.x, chev_y - 3.2 * s),
+                        ];
+                        clipped.add(Shape::convex_polygon(chev, gold, Stroke::new(1.0_f32, Color32::BLACK)));
+                    }
+
+                    // Angular Nameplate Header + Slanted Red Health Bar
+                    let bar_w = if *is_boss { 164.0 } else { 122.0 } * s;
+                    let bar_h = if *is_boss { 11.0 } else { 8.5 } * s;
+                    let hdr_h = 18.0 * s;
+                    let hdr_r = Rect::from_center_size(
+                        Pos2::new(pos.x, pos.y - bar_h * 0.5 - hdr_h * 0.5 - 2.0),
+                        Vec2::new(bar_w + 8.0 * s, hdr_h),
+                    );
+                    let hdr_poly = build_chamfer_skew_polygon(
+                        to_ui_rect(hdr_r),
+                        [3.0 * s, 2.0 * s, 3.0 * s, 2.0 * s],
+                        -5.0 * s,
+                    );
+                    fill_polygon_solid(
+                        &clipped,
+                        &hdr_poly,
+                        Color32::from_rgba_unmultiplied(14, 14, 22, 228),
+                    );
+                    let hdr_border = if *is_boss || *locked_on {
+                        Color32::from_rgb(255, 215, 64)
+                    } else if *is_elite {
+                        Color32::from_rgb(163, 44, 255)
+                    } else {
+                        Color32::from_rgb(120, 130, 150)
+                    };
+                    stroke_closed_poly(&clipped, &hdr_poly, Stroke::new(1.3 * s, hdr_border));
+
+                    let prefix = if *is_boss {
+                        "👑 "
+                    } else if *is_elite {
+                        "★ "
+                    } else {
+                        ""
+                    };
+                    clipped.text(
+                        hdr_r.center(),
+                        Align2::CENTER_CENTER,
+                        format!("{}Lv.{} {}", prefix, level, name),
+                        FontId::proportional((10.8 * s).max(8.0)),
+                        if *is_boss {
+                            Color32::from_rgb(255, 228, 110)
+                        } else {
+                            Color32::from_rgb(244, 244, 248)
+                        },
+                    );
+
+                    let bar_r = Rect::from_center_size(pos, Vec2::new(bar_w, bar_h));
+                    let cfg = GaugeConfig {
+                        value: *hp,
+                        min: 0.0,
+                        max: (*max_hp).max(1.0),
+                        skew_x: -7.0,
+                        chamfer: [2.0, 1.0, 2.0, 1.0],
+                        fill_color: UiColor::rgba(0.95, 0.13, 0.27, 1.0),
+                        fill_gradient: vec![
+                            GradientStop::new(0.0, UiColor::rgba(0.72, 0.06, 0.16, 1.0)),
+                            GradientStop::new(1.0, UiColor::rgba(0.98, 0.22, 0.32, 1.0)),
+                        ],
+                        critical_threshold: 0.0,
+                        ..GaugeConfig::default()
+                    };
+                    let mut st = WidgetStyle::default();
+                    st.background = UiColor::rgba(0.08, 0.08, 0.12, 0.94);
+                    st.border_color = if *is_boss {
+                        UiColor::rgba(1.0, 0.84, 0.25, 1.0)
+                    } else {
+                        UiColor::rgba(0.18, 0.20, 0.26, 1.0)
+                    };
+                    st.border_width = 1.3;
+                    paint_gauge_bar(&clipped, bar_r, &cfg, &st, 1.0, s, clock_s);
+                }
+                ProjectedWorldUiItem::AmbientBubble {
+                    screen_pos,
+                    speaker,
+                    line,
+                } => {
+                    let pos = Pos2::new(
+                        vp_rect.left() + screen_pos[0],
+                        vp_rect.top() + screen_pos[1],
+                    );
+                    if !vp_rect.contains(pos) {
+                        continue;
+                    }
+                    let w = (line.chars().count() as f32 * 6.5 + 28.0).clamp(130.0, 310.0);
+                    let br = Rect::from_center_size(pos, Vec2::new(w, 40.0));
+                    clipped.rect_filled(br, 6.0, Color32::from_rgba_unmultiplied(16, 18, 28, 224));
+                    clipped.rect_stroke(br, 6.0, Stroke::new(1.3_f32, Color32::from_rgb(54, 223, 255)));
+                    clipped.text(
+                        Pos2::new(br.left() + 10.0, br.top() + 11.0),
+                        Align2::LEFT_CENTER,
+                        speaker,
+                        FontId::proportional(10.0),
+                        Color32::from_rgb(255, 215, 64),
+                    );
+                    clipped.text(
+                        Pos2::new(br.left() + 10.0, br.top() + 27.0),
+                        Align2::LEFT_CENTER,
+                        line,
+                        FontId::proportional(11.0),
+                        Color32::WHITE,
+                    );
+                }
+                ProjectedWorldUiItem::QuestPin {
+                    screen_pos,
+                    label,
+                    distance_m,
+                } => {
+                    let pos = Pos2::new(
+                        vp_rect.left() + screen_pos[0],
+                        vp_rect.top() + screen_pos[1],
+                    );
+                    if !vp_rect.contains(pos) {
+                        continue;
+                    }
+                    let gold = Color32::from_rgb(255, 215, 64);
+                    let diamond = vec![
+                        Pos2::new(pos.x, pos.y - 9.0),
+                        Pos2::new(pos.x + 7.5, pos.y),
+                        Pos2::new(pos.x, pos.y + 9.0),
+                        Pos2::new(pos.x - 7.5, pos.y),
+                    ];
+                    clipped.add(Shape::convex_polygon(diamond, gold, Stroke::new(1.5_f32, Color32::BLACK)));
+                    clipped.text(
+                        Pos2::new(pos.x, pos.y + 16.0),
+                        Align2::CENTER_CENTER,
+                        format!("{} ({:.0}m)", label, distance_m),
+                        FontId::proportional(10.5),
+                        gold,
+                    );
+                }
+                ProjectedWorldUiItem::DamageNumber {
+                    screen_pos,
+                    amount,
+                    is_critical,
+                    age_norm,
+                } => {
+                    let pos = Pos2::new(
+                        vp_rect.left() + screen_pos[0],
+                        vp_rect.top() + screen_pos[1],
+                    );
+                    let fade = (1.0 - age_norm.clamp(0.0, 1.0)).powf(0.7);
+                    let sz = if *is_critical { 24.0 } else { 17.5 };
+                    let txt = if *is_critical {
+                        format!("{}!", amount)
+                    } else {
+                        amount.to_string()
+                    };
+                    let col = if *is_critical {
+                        Color32::from_rgba_unmultiplied(255, 215, 64, (255.0 * fade) as u8)
+                    } else {
+                        Color32::from_rgba_unmultiplied(248, 248, 255, (255.0 * fade) as u8)
+                    };
+                    clipped.text(
+                        pos + Vec2::new(1.8, 1.8),
+                        Align2::CENTER_CENTER,
+                        &txt,
+                        FontId::proportional(sz),
+                        Color32::from_rgba_unmultiplied(0, 0, 0, (220.0 * fade) as u8),
+                    );
+                    clipped.text(
+                        pos,
+                        Align2::CENTER_CENTER,
+                        txt,
+                        FontId::proportional(sz),
+                        col,
+                    );
+                }
+                ProjectedWorldUiItem::OffscreenIndicator {
+                    edge_pos,
+                    angle_rad,
+                    is_boss,
+                } => {
+                    let pos = Pos2::new(vp_rect.left() + edge_pos[0], vp_rect.top() + edge_pos[1]);
+                    let dir = Vec2::new(angle_rad.cos(), angle_rad.sin());
+                    let perp = Vec2::new(-dir.y, dir.x);
+                    let tri = vec![
+                        pos + dir * 10.0,
+                        pos - dir * 6.0 + perp * 6.5,
+                        pos - dir * 6.0 - perp * 6.5,
+                    ];
+                    let col = if *is_boss {
+                        Color32::from_rgb(255, 215, 64)
+                    } else {
+                        Color32::from_rgb(243, 33, 69)
+                    };
+                    clipped.add(Shape::convex_polygon(tri, col, Stroke::new(1.2_f32, Color32::BLACK)));
+                }
             }
         }
     }
