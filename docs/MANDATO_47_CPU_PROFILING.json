@@ -366,5 +366,61 @@
     "wall_frame_p50_ms": 21.3646,
     "wall_p95_ms": 22.2125,
     "wall_p99_ms": 22.2911
+  },
+  {
+    "run": "ao",
+    "scene": "13_active_shadows_pcss",
+    "wall_fps": 109.4277675513476,
+    "wall_frame_p50_ms": 8.7271,
+    "wall_p95_ms": 12.9891,
+    "wall_p99_ms": 13.1777
+  },
+  {
+    "run": "ao",
+    "scene": "17_omnidirectional_point_shadows",
+    "wall_fps": 136.31889897951675,
+    "wall_frame_p50_ms": 7.0266,
+    "wall_p95_ms": 8.920499999999999,
+    "wall_p99_ms": 10.160499999999999
+  },
+  {
+    "run": "ao",
+    "scene": "19_clustered_1024_lights_stress",
+    "wall_fps": 74.89897065096318,
+    "wall_frame_p50_ms": 12.6697,
+    "wall_p95_ms": 17.6222,
+    "wall_p99_ms": 17.7356
+  },
+  {
+    "run": "ao",
+    "scene": "21_urban_night_street",
+    "wall_fps": 34.21130957471923,
+    "wall_frame_p50_ms": 25.5227,
+    "wall_p95_ms": 46.7587,
+    "wall_p99_ms": 50.1006
+  },
+  {
+    "run": "hybrid",
+    "scene": "20_optical_glass_caustics_lab",
+    "wall_fps": 74.1867188215786,
+    "wall_frame_p50_ms": 11.145199999999999,
+    "wall_p95_ms": 24.8623,
+    "wall_p99_ms": 24.942800000000002
+  },
+  {
+    "run": "hybrid_control",
+    "scene": "20_optical_glass_caustics_lab",
+    "wall_fps": 92.70873603690549,
+    "wall_frame_p50_ms": 10.736799999999999,
+    "wall_p95_ms": 11.714799999999999,
+    "wall_p99_ms": 12.525
+  },
+  {
+    "run": "xess",
+    "scene": "17_omnidirectional_point_shadows",
+    "wall_fps": 134.53303918431723,
+    "wall_frame_p50_ms": 7.3483,
+    "wall_p95_ms": 8.008700000000001,
+    "wall_p99_ms": 8.2218
   }
 ]

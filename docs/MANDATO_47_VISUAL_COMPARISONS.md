@@ -18,3 +18,4 @@ Un fotogramma dopo la finestra di misura. La differenza misura la variazione, se
 | rtx_before / rtx_compact | 01_modern_living_room | 0.00000 | 0.0000 |
 | rtx_before / rtx_compact | 20_optical_glass_caustics_lab | 0.00000 | 0.0000 |
 | compact_ctrl / progressive | 20_optical_glass_caustics_lab | 0.27708 | 0.1336 |
+| hybrid_control / hybrid | 20_optical_glass_caustics_lab | 0.35557 | 0.1585 |

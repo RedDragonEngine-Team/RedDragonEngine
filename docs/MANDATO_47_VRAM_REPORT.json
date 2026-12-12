@@ -228,5 +228,40 @@
     "run": "cluster8192",
     "scene": "19_clustered_1024_lights_stress",
     "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "ao",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "ao",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "ao",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "ao",
+    "scene": "21_urban_night_street",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "hybrid",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "hybrid_control",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "xess",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 5651504
   }
 ]

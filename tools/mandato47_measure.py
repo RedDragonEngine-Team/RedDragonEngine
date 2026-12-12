@@ -15,6 +15,7 @@ for run in sys.argv[2:]:
         key = dict(run=run, scene=row["scene"])
         sig = row["frame_signature"]
         gpu.append(dict(**key, gpu=result["gpu"], samples=len(row["gpu_samples_ms"]),
+                        build="release" if run in ("baseline","stress46","rt46","atlas","raster47","full47","rt47","ddgi","control","validated_rt","validated_raster") or run.startswith("final_") else "debug",
                         resolution=row["resolution"], validation=row["validation"],
                         logical_lights=row["light_count"],
                         tile_candidates_selected_overflows_peak=row.get("cluster_candidates_selected_overflows_peak"),
@@ -42,7 +43,7 @@ for name, data in zip(("GPU_BENCHMARKS","CPU_PROFILING","VRAM_REPORT","PASS_TIMI
 lines = ["# Differenze fra catture RGB a 8 bit", "",
          "Un fotogramma dopo la finestra di misura. La differenza misura la variazione, senza riferimento fisico o giudizio di qualita.",
          "", "| Coppia | Scena | MAD | Pixel con almeno un canale oltre 8 (%) |", "|---|---|---:|---:|"]
-for a,b in [("baseline","raster47"),("stress46","raster47"),("full47","rt47"),("control","ddgi"),("fixed","vsm"),("legacy","abbe56"),("rtx_before","rtx_compact"),("compact_ctrl","progressive")]:
+for a,b in [("baseline","raster47"),("stress46","raster47"),("full47","rt47"),("control","ddgi"),("fixed","vsm"),("legacy","abbe56"),("rtx_before","rtx_compact"),("compact_ctrl","progressive"),("hybrid_control","hybrid"),("final_full","final_rt"),("baseline","final_raster"),("stress46","final_raster")]:
     for run,scene in pictures:
         if run != a or (b,scene) not in pictures or (a=="baseline" and scene.startswith("19")):
             continue
