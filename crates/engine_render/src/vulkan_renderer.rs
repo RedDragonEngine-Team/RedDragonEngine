@@ -48,6 +48,8 @@ mod mesh_clusters;
 mod raster_resolve;
 #[path = "vulkan/render_frame.rs"]
 mod render_frame;
+#[path = "vulkan/sun_pages.rs"]
+mod sun_pages;
 #[path = "vulkan/resource_manager.rs"]
 mod resource_manager;
 #[path = "vulkan/rtx_accel.rs"]
@@ -117,6 +119,7 @@ pub(crate) struct SceneUniforms {
     gi_probe_col_nrm: [[f32; 4]; 32],
     gi_occ_min: [[f32; 4]; 16],
     gi_occ_max: [[f32; 4]; 16],
+    sun_pages: [[u32; 4]; 16],
 }
 
 #[repr(C)]
@@ -372,6 +375,7 @@ pub struct VulkanRenderer {
     shadow_pipeline_layout: vk::PipelineLayout,
     shadow_pipeline: vk::Pipeline,
     shadow_masked_pipeline: vk::Pipeline,
+    sun_pages: sun_pages::SunPages,
     pub shadow_cache: crate::shadow_cache::ShadowAtlasCache,
 
     // 3D Scene pipeline (Fill + Wireframe)
@@ -1578,6 +1582,7 @@ impl VulkanRenderer {
                 shadow_pipeline_layout,
                 shadow_pipeline,
                 shadow_masked_pipeline,
+                sun_pages: sun_pages::SunPages::default(),
                 shadow_cache: crate::shadow_cache::ShadowAtlasCache::default(),
                 scene_desc_layout,
                 scene_desc_pool,

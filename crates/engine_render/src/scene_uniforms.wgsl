@@ -35,4 +35,5 @@ struct SceneUniforms {
     gi_probe_col_nrm: array<vec4<f32>, 32>, // xyz=linear HDR multi-bounce radiance, w=packed normal axis (0=omni, 1..6=+-XYZ)
     gi_occ_min: array<vec4<f32>, 16>,       // xyz=aabb min, w=1.0 if active
     gi_occ_max: array<vec4<f32>, 16>,       // xyz=aabb max, w=0.0
+    sun_pages: array<vec4<u32>, 16>,
 };

@@ -1917,6 +1917,7 @@ impl ShowcaseApp {
                 "pre_shadow_and_skinning_ms": pass_avg[0],
                 "shadow_atlas_ms": (!shadow_samples.is_empty()).then(|| shadow_samples.iter().sum::<f64>() / shadow_samples.len() as f64),
                 "shadow_status_counts": shadow_counts,
+                "sun_pages_resident_updated": renderer.sun_page_counts(),
                 "shadow_executed_ms": shadow_samples,
                 "sky_hdri_backdrop_ms": pass_avg[2],
                 "opaque_pbr_lighting_ms": pass_avg[3],

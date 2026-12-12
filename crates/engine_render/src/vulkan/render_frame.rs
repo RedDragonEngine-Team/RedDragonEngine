@@ -1712,7 +1712,11 @@ impl VulkanRenderer {
                 }
             }
 
+            let paged_sun = !render_rtx && !self.prerendered_mode
+                && std::env::var_os("RDE_VSM").is_some();
+            let (sun_pages, mut shadow_draws) = self.prepare_sun_pages(light_view_proj, paged_sun);
             let uniforms = SceneUniforms {
+                sun_pages,
                 view_proj: view_proj.to_cols_array_2d(),
                 light_view_proj: light_view_proj.to_cols_array_2d(),
                 sun_dir_int: [
@@ -2218,6 +2222,9 @@ impl VulkanRenderer {
             self.scene_cache.last_shadow_tiles_drawn = 0;
             self.scene_cache.last_shadow_draw_calls = 0;
             let mut shadow_triangles = 0u64;
+            if paged_sun {
+                dirty_tiles[0] = initialize_atlas || !shadow_draws.is_empty();
+            }
             let redraw = dirty_tiles.iter().any(|&dirty| dirty);
             self.shadow_status_by_slot[slot] = if render_rtx {
                 "NOT_APPLICABLE"
@@ -2278,12 +2285,12 @@ impl VulkanRenderer {
                 );
                 let mut last_shadow_pipeline = vk::Pipeline::null();
                 let mut last_shadow_set = vk::DescriptorSet::null();
-                for (tile_idx, ((tx, ty, tile_vp), dirty)) in
-                    atlas_tiles.iter().zip(dirty_tiles).enumerate()
-                {
-                    if !dirty {
-                        continue;
+                for (i, &(x, y, vp)) in atlas_tiles.iter().enumerate() {
+                    if dirty_tiles[i] && (i != 0 || !paged_sun) {
+                        shadow_draws.push((i, x, y, half_sh, vp));
                     }
+                }
+                for &(tile_idx, ref tx, ref ty, side, ref tile_vp) in &shadow_draws {
                     let dp_r = tile_dp_radius[tile_idx];
                     let is_dp = dp_r.abs() > 0.01;
                     let dp_lpos = tile_dp_light_pos[tile_idx];
@@ -2291,8 +2298,8 @@ impl VulkanRenderer {
                     let tile_rect = vk::Rect2D {
                         offset: vk::Offset2D { x: *tx, y: *ty },
                         extent: vk::Extent2D {
-                            width: half_sh,
-                            height: half_sh,
+                            width: side,
+                            height: side,
                         },
                     };
                     if !initialize_atlas {
@@ -2310,8 +2317,8 @@ impl VulkanRenderer {
                         &[vk::Viewport {
                             x: *tx as f32,
                             y: *ty as f32,
-                            width: half_sh as f32,
-                            height: half_sh as f32,
+                            width: side as f32,
+                            height: side as f32,
                             min_depth: 0.0,
                             max_depth: 1.0,
                         }],
@@ -3655,6 +3662,11 @@ impl VulkanRenderer {
             if live_half_res_vfx_ran {
                 sig.resources_written.push("vfx_upsampled".into());
                 sig.resources_consumed.push("vfx_upsampled".into());
+            }
+            if paged_sun {
+                if self.sun_pages.updated > 0 { sig.record_pass("SunShadowPageUpdate"); }
+                sig.resources_written.push("sun_page_table".into());
+                sig.resources_consumed.push("sun_page_table".into());
             }
             if sig.features.shadow_pass {
                 sig.record_pass("ShadowMapPass");

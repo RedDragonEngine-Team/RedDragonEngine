@@ -349,6 +349,25 @@ fn eval_micro_shadow(ndl: f32, ao: f32) -> f32 {
     return clamp(abs(ndl) + aperture - 1.0, 0.0, 1.0);
 }
 
+// Directional virtual page coordinates are per tap so PCSS can cross page boundaries.
+fn sun_address(uv: vec2<f32>) -> vec3<f32> {
+    if (scene.sun_pages[0].x == 0xffffffffu) { return vec3<f32>(uv, 1.0); }
+    let grid = uv * 16.0;
+    let page = vec2<u32>(grid);
+    let i = page.y * 8u + page.x;
+    let entry = scene.sun_pages[i / 4u][i % 4u];
+    if (entry == 0u) { return vec3<f32>(0.0); }
+    let slot = entry - 1u;
+    let offset = vec2<f32>(vec2<u32>(slot % 8u, slot / 8u)) * 128.0;
+    return vec3<f32>((offset + 1.0 + fract(grid) * 126.0) / 2048.0, 1.0);
+}
+
+fn sun_compare(uv: vec2<f32>, depth: f32) -> f32 {
+    let addr = sun_address(uv);
+    if (addr.z == 0.0) { return 1.0; }
+    return textureSampleCompareLevel(shadow_map, shadow_sampler, addr.xy, depth);
+}
+
 fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
     // Tile 0 of the 2x2 2048x2048 Shadow Atlas: UV in [0.0..0.5, 0.0..0.5]
     // Tighter contact normal-offset bias + receiver-plane slope guard (zero Peter-panning + zero grazing acne).
@@ -369,7 +388,7 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
 
     // Low: single-tap shadow
     if (quality < 0.5) {
-        let s = textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
+        let s = sun_compare(uv, ref_z);
         return vec2<f32>(s, mix(0.72, 1.0, s));
     }
 
@@ -386,7 +405,9 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
             let th_b = f32(k) * 2.3999632 + base_angle;
             let brot = vec2<f32>(cos(th_b), sin(th_b)) * r_b;
             let at = clamp(uv + brot * (6.0 / size), 1.0 / size, 0.5 - 1.0 / size);
-            let d = textureLoad(shadow_map, vec2<i32>(at * size), 0);
+            let addr = sun_address(at);
+            if (addr.z == 0.0) { continue; }
+            let d = textureLoad(shadow_map, vec2<i32>(addr.xy * size), 0);
             if d < ref_z {
                 blockers += 1.0;
                 depth_sum += d;
@@ -406,10 +427,10 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
         let th_v = f32(i) * 2.3999632 + base_angle;
         let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
         let suv = clamp(uv + rot * spread, vec2<f32>(0.001), vec2<f32>(0.499));
-        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+        vis = vis + sun_compare(suv, ref_z);
         if (i < 4u) {
             let wuv = clamp(uv + rot * (texel * 8.0), vec2<f32>(0.001), vec2<f32>(0.499));
-            wide_vis = wide_vis + textureSampleCompare(shadow_map, shadow_sampler, wuv, ref_z - 0.002);
+            wide_vis = wide_vis + sun_compare(wuv, ref_z - 0.002);
         }
     }
     let direct_vis = vis * inv_taps;
@@ -443,7 +464,7 @@ fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir
                 vec2<f32>(0.001),
                 vec2<f32>(0.499),
             );
-            sum = sum + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z) * w;
+            sum = sum + sun_compare(suv, ref_z) * w;
         }
     }
     return sum / 256.0;
