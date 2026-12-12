@@ -178,7 +178,7 @@ fn eval_light(lg: RtxLight, pos: vec3<f32>, sample_p: vec3<f32>) -> LightSample 
         let ratio = dist / lrange;
         let ratio2 = ratio * ratio;
         let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
-        att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
+        att = ((win * win) / select(max(dist * dist, sr * sr), dist * dist, kind == 3u || kind == 4u)) * cone * ecos;
     } else {
         let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
         att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;
@@ -190,7 +190,7 @@ fn eval_light(lg: RtxLight, pos: vec3<f32>, sample_p: vec3<f32>) -> LightSample 
     return out;
 }
 // Stochastic point on an area light (same sampling as cs_prod_rt); point/spot lights use their center.
-fn light_sample_point(lg: RtxLight, seed: ptr<function, u32>) -> vec3<f32> {
+fn light_sample_point(lg: RtxLight, receiver: vec3<f32>, seed: ptr<function, u32>) -> vec3<f32> {
     let kind = u32(lg.dir_kind.w + 0.5);
     let lpos = lg.pos_range.xyz;
     if (kind < 3u) { return lpos; }
@@ -201,7 +201,9 @@ fn light_sample_point(lg: RtxLight, seed: ptr<function, u32>) -> vec3<f32> {
     let area_axis = normalize(lg.dir_kind.xyz + vec3<f32>(0.0, -1e-6, 0.0));
     let onb = build_onb(area_axis);
     if (kind == 3u) {
-        return lpos + onb * vec3<f32>((u1 * 2.0 - 1.0) * hw, (u2 * 2.0 - 1.0) * hh, 0.0);
+        let offset = select(-lg.cone_phys.z, lg.cone_phys.z, dot(receiver - lpos, lg.dir_kind.xyz) > 0.0);
+        let plane = lpos + lg.dir_kind.xyz * select(0.0, offset, (u32(lg.cone_phys.w + 0.5) & 8u) != 0u);
+        return plane + onb * vec3<f32>((u1 * 2.0 - 1.0) * hw, (u2 * 2.0 - 1.0) * hh, 0.0);
     } else if (kind == 4u) {
         let r_d = sqrt(u1) * hw;
         let phi_d = 2.0 * PI * u2;
@@ -498,7 +500,7 @@ fn cs_restir_spatial(@builtin(global_invocation_id) gid: vec3<u32>) {
     var sample_p = vec3<f32>(0.0);
     if (W > 0.0) {
         let lg = tail_lights[sel];
-        sample_p = light_sample_point(lg, &seed);
+        sample_p = light_sample_point(lg, s.pos, &seed);
         let to_l = sample_p - s.pos;
         let d = length(to_l);
         if ((cfg.cfg1.z & 2u) != 0u) {
@@ -566,7 +568,7 @@ fn cs_restir_reference(@builtin(global_invocation_id) gid: vec3<u32>) {
         let lg = tail_lights[li];
         let center = eval_light(lg, s.pos, lg.pos_range.xyz);
         if (luma(center.radiance) * max(dot(s.n, center.dir), 0.0) <= 1e-6) { continue; }
-        let sp = light_sample_point(lg, &seed);
+        let sp = light_sample_point(lg, s.pos, &seed);
         let to_l = sp - s.pos;
         let d = length(to_l);
         rays += 1u;

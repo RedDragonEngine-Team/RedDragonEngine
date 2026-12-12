@@ -1029,6 +1029,12 @@ fn eval_direct_split(
             }
         }
 
+        // Emissive slab proxies are centred inside opaque geometry. End the
+        // visibility segment on the receiver-facing surface, not inside it.
+        if (kind == 3u && (lflags & 8u) != 0u) {
+            let face = lg.dir_kind.xyz;
+            sample_p += face * select(-lg.cone_phys.z, lg.cone_phys.z, dot(pos - lpos, face) > 0.0);
+        }
         let to_l = sample_p - pos;
         let dist = length(to_l);
         if (dist >= lrange || dist <= 0.002) { continue; }
@@ -1054,7 +1060,7 @@ fn eval_direct_split(
             let ratio = dist / lrange;
             let ratio2 = ratio * ratio;
             let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
-            att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
+            att = ((win * win) / select(max(dist * dist, sr * sr), dist * dist, kind == 3u || kind == 4u)) * cone * ecos;
         } else {
             let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
             att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;
@@ -1977,6 +1983,12 @@ fn eval_probe_direct(
             let area_onb = build_onb(normalize(lg.dir_kind.xyz + vec3<f32>(0.0, -1e-6, 0.0)));
             sample_p = lpos + area_onb * vec3<f32>((rand01(seed) * 2.0 - 1.0) * hw, (rand01(seed) * 2.0 - 1.0) * hh, 0.0);
         }
+        // Emissive slab proxies are centred inside opaque geometry. End the
+        // visibility segment on the receiver-facing surface, not inside it.
+        if (kind == 3u && (lflags & 8u) != 0u) {
+            let face = lg.dir_kind.xyz;
+            sample_p += face * select(-lg.cone_phys.z, lg.cone_phys.z, dot(pos - lpos, face) > 0.0);
+        }
         let to_l = sample_p - pos;
         let dist = length(to_l);
         if (dist >= lrange || dist <= 0.002) { continue; }
@@ -2001,7 +2013,7 @@ fn eval_probe_direct(
             let ratio = dist / lrange;
             let ratio2 = ratio * ratio;
             let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
-            att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
+            att = ((win * win) / select(max(dist * dist, sr * sr), dist * dist, kind == 3u || kind == 4u)) * cone * ecos;
         } else {
             let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
             att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;

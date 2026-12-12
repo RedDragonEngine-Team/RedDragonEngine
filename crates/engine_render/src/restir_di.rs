@@ -420,7 +420,7 @@ pub fn emissive_proxy(emission_rgb: [f32; 3], extents: [f32; 3]) -> EmissiveProx
     let color = [emission_rgb[0] / lum, emission_rgb[1] / lum, emission_rgb[2] / lum];
     let mut order = [0usize, 1, 2];
     order.sort_by(|&a, &b| extents[a].total_cmp(&extents[b]));
-    let (smin, smid, smax) = (extents[order[0]], extents[order[1]], extents[order[2]]);
+    let (smin, smid) = (extents[order[0]], extents[order[1]]);
     if smin <= 0.25 * smid {
         let n_axis = order[0];
         let (iu, iv) = rect_axes_for_normal(n_axis);
@@ -435,7 +435,8 @@ pub fn emissive_proxy(emission_rgb: [f32; 3], extents: [f32; 3]) -> EmissiveProx
             range: (intensity * 2.0 / 0.002).sqrt().clamp(2.0, 60.0),
             half_u: (extents[iu] * 0.5).max(0.05),
             half_v: (extents[iv] * 0.5).max(0.05),
-            source_radius: (0.25 * smax).max(0.03),
+            // For planar proxies this field locates the emitting face, not a softening radius.
+            source_radius: 0.5 * smin,
             axis,
         }
     } else {
@@ -601,6 +602,7 @@ mod tests {
         let p = emissive_proxy([l; 3], ext);
         assert_eq!(p.kind, 3, "flat emitter must be a rect proxy");
         assert_eq!(p.axis, [1.0, 0.0, 0.0]);
+        assert_eq!(p.source_radius, ext[0] * 0.5);
         for &d in &[3.0f32, 6.0] {
             let n = 200_000;
             let mut e = 0.0f64;
