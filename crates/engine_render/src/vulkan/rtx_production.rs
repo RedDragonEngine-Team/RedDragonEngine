@@ -3397,7 +3397,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let neighbor_depth = svgf_surface_range(ng);
             if (!svgf_valid_range(neighbor_depth)) { continue; }
             let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
-            let nw = fast_pow32(dot(cn, svgf_surface_normal(ng)));
+            let nw = fast_pow32(max(dot(cn, svgf_surface_normal(ng)), 0.0));
             let dw = exp(-abs(cd - neighbor_depth) * inv_depth_tol);
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) * inv_luma_tol);
@@ -3427,7 +3427,7 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let neighbor_depth = svgf_surface_range(ng);
             if (!svgf_valid_range(neighbor_depth)) { continue; }
             let nc = unpack_hdr16_w(hdr_curr[nidx]).xyz;
-            let nw = fast_pow32(dot(cn, svgf_surface_normal(ng)));
+            let nw = fast_pow32(max(dot(cn, svgf_surface_normal(ng)), 0.0));
             let dw = exp(-abs(cd - neighbor_depth) * inv_depth_tol);
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) * inv_luma_tol);
@@ -3945,6 +3945,7 @@ pub struct PersistentRtxEngine {
     previous_lighting_signature: Option<u64>,
     prev_view_proj: Mat4,
     prev_cam_pos: Vec3,
+    prev_fov: Option<f32>,
     pub(super) last_probe_dispatch: bool,
     last_probe_cell: Option<[i32; 3]>,
     pub last_metrics: RtxProductionFrameMetrics,
@@ -4445,6 +4446,7 @@ impl PersistentRtxEngine {
             prev_view_proj: Mat4::IDENTITY,
             previous_lighting_signature: None,
             prev_cam_pos: Vec3::ZERO,
+            prev_fov: None,
             last_probe_dispatch: false,
             last_probe_cell: None,
             last_metrics: RtxProductionFrameMetrics::default(),
@@ -4455,6 +4457,7 @@ impl PersistentRtxEngine {
     pub(crate) fn reset_temporal_history(&mut self) {
         self.frame_index = 0;
         self.tsr_history_valid = false;
+        self.restir_ran_last = false;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6268,6 +6271,10 @@ impl PersistentRtxEngine {
         skinning: Option<RtxSkinning<'_>>,
     ) -> Result<RtxProductionFrameMetrics> {
         let t_cpu_start = Instant::now();
+        // Reproject small zooms. Invalidate all screen histories on a lens cut.
+        if self.prev_fov.is_some_and(|old| (old - camera.fov_degrees).abs() > 5.0) {
+            self.reset_temporal_history();
+        }
         self.ensure_targets(device, mem, width, height)?;
         let (tier_label, built_blas, scheduled_tlas) = self
             .sync_scene_incremental(
@@ -8272,6 +8279,7 @@ impl PersistentRtxEngine {
         self.prev_view_proj = curr_vp;
         self.previous_lighting_signature = lighting_signature;
         self.prev_cam_pos = camera.position;
+        self.prev_fov = Some(camera.fov_degrees);
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_profiler = profiler;
         self.last_probe_dispatch = use_probes;
