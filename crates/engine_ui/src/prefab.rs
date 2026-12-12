@@ -71,22 +71,201 @@ impl UiPrefab {
         Ok(())
     }
 
-    /// Instantiates the prefab into a fresh `UiTree` with optional text overrides applied.
+    /// Instantiates the prefab into a fresh `UiTree` with optional property overrides applied (`WS15`).
+    /// Supports `"WidgetName"` (text/label), `"WidgetName.text"`, `"WidgetName.visible"`,
+    /// `"WidgetName.opacity"`, `"WidgetName.value"`, `"WidgetName.background"`, and `"WidgetName.icon"`.
     pub fn instantiate(&self, overrides: &BTreeMap<String, String>) -> UiTree {
         let mut out = self.tree.clone();
         for w in out.widgets.values_mut() {
+            w.prefab_source = Some(self.name.clone());
+            // Legacy direct widget-name text override
             if let Some(ov) = overrides
                 .get(&w.name)
                 .or_else(|| self.default_overrides.get(&w.name))
             {
-                match &mut w.kind {
-                    WidgetKind::Text { content, .. } => *content = ov.clone(),
-                    WidgetKind::Button { label, .. } => *label = ov.clone(),
-                    _ => {}
+                apply_string_property_override(w, "text", ov);
+                if overrides.contains_key(&w.name) {
+                    w.prefab_overrides.insert("text".into());
+                }
+            }
+            // Structured `"WidgetName.property"` overrides
+            let prefix = format!("{}.", w.name);
+            for (k, v) in self.default_overrides.iter().chain(overrides.iter()) {
+                if let Some(prop) = k.strip_prefix(&prefix) {
+                    apply_string_property_override(w, prop, v);
+                    if overrides.contains_key(k) {
+                        w.prefab_overrides.insert(prop.to_string());
+                    }
                 }
             }
         }
         out
+    }
+
+    /// Instantiates this prefab as a nested child subtree under `parent_id` inside `target_tree`,
+    /// remapping all internal `WidgetId`s cleanly so multiple instances can coexist (`WS15`).
+    pub fn instantiate_into_tree(
+        &self,
+        target_tree: &mut UiTree,
+        parent_id: Option<crate::WidgetId>,
+        overrides: &BTreeMap<String, String>,
+    ) -> Vec<crate::WidgetId> {
+        let instantiated = self.instantiate(overrides);
+        let mut id_map = std::collections::HashMap::new();
+        for &old_id in instantiated.widgets.keys() {
+            id_map.insert(old_id, uuid::Uuid::new_v4());
+        }
+        let mut new_roots = Vec::new();
+        for &r in &instantiated.roots {
+            if let Some(&nr) = id_map.get(&r) {
+                new_roots.push(nr);
+            }
+        }
+        for (old_id, mut w) in instantiated.widgets {
+            let new_id = id_map[&old_id];
+            w.id = new_id;
+            w.children = w
+                .children
+                .into_iter()
+                .filter_map(|c| id_map.get(&c).copied())
+                .collect();
+            target_tree.widgets.insert(new_id, w);
+        }
+        if let Some(pid) = parent_id {
+            if let Some(parent) = target_tree.widgets.get_mut(&pid) {
+                parent.children.extend(new_roots.iter().copied());
+            }
+        } else {
+            target_tree.roots.extend(new_roots.iter().copied());
+        }
+        new_roots
+    }
+
+    /// Propagates updates from this base `UiPrefab` to all linked instances in `target_tree`,
+    /// preserving any explicitly overridden properties (`w.prefab_overrides`) (`WS15`, `WS84`).
+    pub fn propagate_updates_to_tree(&self, target_tree: &mut UiTree) -> usize {
+        let mut by_name = std::collections::HashMap::new();
+        for bw in self.tree.widgets.values() {
+            by_name.insert(bw.name.as_str(), bw);
+        }
+        let mut updated = 0usize;
+        for w in target_tree.widgets.values_mut() {
+            if w.prefab_source.as_deref() != Some(self.name.as_str()) {
+                continue;
+            }
+            let Some(base) = by_name.get(w.name.as_str()) else {
+                continue;
+            };
+            if !w.prefab_overrides.contains("rect") {
+                w.rect = base.rect;
+            }
+            if !w.prefab_overrides.contains("background") {
+                w.style.background = base.style.background;
+            }
+            if !w.prefab_overrides.contains("border_color") {
+                w.style.border_color = base.style.border_color;
+            }
+            if !w.prefab_overrides.contains("opacity") {
+                w.style.opacity = base.style.opacity;
+            }
+            if !w.prefab_overrides.contains("visible") {
+                w.visible = base.visible;
+            }
+            if !w.prefab_overrides.contains("text") && !w.prefab_overrides.contains("value") {
+                w.kind = base.kind.clone();
+            }
+            updated += 1;
+        }
+        updated
+    }
+
+    /// Reverts a single property override (or all overrides when `property == None`) on `widget`
+    /// back to this base `UiPrefab`'s authoritative values (`WS15`, `WS84`).
+    pub fn revert_override(&self, widget: &mut Widget, property: Option<&str>) -> bool {
+        let Some(base) = self.tree.widgets.values().find(|bw| bw.name == widget.name) else {
+            return false;
+        };
+        match property {
+            None => {
+                let keep_id = widget.id;
+                let keep_children = widget.children.clone();
+                *widget = base.clone();
+                widget.id = keep_id;
+                widget.children = keep_children;
+                widget.prefab_source = Some(self.name.clone());
+                widget.prefab_overrides.clear();
+                true
+            }
+            Some(prop) => {
+                widget.prefab_overrides.remove(prop);
+                match prop {
+                    "rect" => widget.rect = base.rect,
+                    "background" => widget.style.background = base.style.background,
+                    "border_color" => widget.style.border_color = base.style.border_color,
+                    "opacity" => widget.style.opacity = base.style.opacity,
+                    "visible" => widget.visible = base.visible,
+                    _ => widget.kind = base.kind.clone(),
+                }
+                true
+            }
+        }
+    }
+}
+
+fn apply_string_property_override(w: &mut Widget, prop: &str, val: &str) {
+    match prop {
+        "visible" => {
+            if let Ok(b) = val.parse::<bool>() {
+                w.visible = b;
+            }
+        }
+        "opacity" => {
+            if let Ok(f) = val.parse::<f32>() {
+                w.style.opacity = f.clamp(0.0, 1.0);
+            }
+        }
+        "background" => {
+            if let Some(c) = UiColor::from_hex(val) {
+                w.style.background = c;
+            }
+        }
+        "border_color" => {
+            if let Some(c) = UiColor::from_hex(val) {
+                w.style.border_color = c;
+            }
+        }
+        "value" => {
+            if let Ok(v) = val.parse::<f32>() {
+                match &mut w.kind {
+                    WidgetKind::ProgressBar { value, .. }
+                    | WidgetKind::RadialGauge { value, .. }
+                    | WidgetKind::Slider { value, .. }
+                    | WidgetKind::Knob { value, .. } => *value = v,
+                    WidgetKind::GaugeBar { config } => config.value = v,
+                    _ => {}
+                }
+            }
+        }
+        "icon" => match &mut w.kind {
+            WidgetKind::Image { asset_path, .. } => *asset_path = val.to_string(),
+            WidgetKind::Slot { icon, .. } => *icon = Some(val.to_string()),
+            WidgetKind::AbilitySlot { icon_asset, .. } => *icon_asset = val.to_string(),
+            WidgetKind::CharacterPortrait { portrait_asset, .. } => {
+                *portrait_asset = val.to_string()
+            }
+            _ => {}
+        },
+        _ => match &mut w.kind {
+            WidgetKind::Text { content, .. } | WidgetKind::RichText { content, .. } => {
+                *content = val.to_string()
+            }
+            WidgetKind::Button { label, .. } | WidgetKind::Checkbox { label, .. } => {
+                *label = val.to_string()
+            }
+            WidgetKind::EnemyNameplate { name, .. } => *name = val.to_string(),
+            WidgetKind::TargetPanel { target_name, .. } => *target_name = val.to_string(),
+            _ => {}
+        },
     }
 }
 

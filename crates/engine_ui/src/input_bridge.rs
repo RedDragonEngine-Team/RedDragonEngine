@@ -22,6 +22,7 @@ use std::collections::HashMap;
 pub enum UiLayerKind {
     Hud = 0,
     Menu = 10,
+    Dialogue = 15,
     Popup = 20,
     Modal = 30,
     Notification = 40,

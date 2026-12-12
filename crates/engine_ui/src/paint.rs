@@ -284,6 +284,51 @@ impl UiPaintCompiler {
                         self.push_quad(gr, col);
                     }
                 }
+                WidgetKind::GaugeBar { config } => {
+                    let poly = crate::advanced_system::build_chamfer_skew_polygon(
+                        r,
+                        config.chamfer,
+                        config.skew_x,
+                    );
+                    self.push_polygon_abs(&poly, pack_color(cmd.style.background, cmd.opacity));
+                    if let Some(trail) = config.trail_value {
+                        let tf = config.normalized(trail).clamp(0.0, 1.0);
+                        let vf = config.normalized(config.value).clamp(0.0, 1.0);
+                        if tf > vf + 0.004 {
+                            let tr = UiRect {
+                                width: r.width * tf,
+                                ..r
+                            };
+                            let tpoly = crate::advanced_system::build_chamfer_skew_polygon(
+                                tr,
+                                config.chamfer,
+                                config.skew_x,
+                            );
+                            self.push_polygon_abs(
+                                &tpoly,
+                                pack_color(config.trail_color, cmd.opacity),
+                            );
+                        }
+                    }
+                    let frac = config.normalized(config.value).clamp(0.0, 1.0);
+                    if frac > 0.002 {
+                        let fill_c = crate::advanced_system::sample_gradient(
+                            &config.fill_gradient,
+                            frac,
+                            config.fill_color,
+                        );
+                        let fr = UiRect {
+                            width: r.width * frac,
+                            ..r
+                        };
+                        let fpoly = crate::advanced_system::build_chamfer_skew_polygon(
+                            fr,
+                            config.chamfer,
+                            config.skew_x,
+                        );
+                        self.push_polygon_abs(&fpoly, pack_color(fill_c, cmd.opacity));
+                    }
+                }
                 WidgetKind::Spacer => {
                     culled += 1;
                     continue;
@@ -305,16 +350,17 @@ impl UiPaintCompiler {
                 continue;
             }
 
+            let eff_clip = cmd.clip_rect.unwrap_or(viewport);
             // Coalesce with previous batch if clip_rect & texture_id match!
             if let Some(last) = self.batches.last_mut() {
-                if last.texture_id == tex_id && rect_eq(last.clip_rect, viewport) {
+                if last.texture_id == tex_id && rect_eq(last.clip_rect, eff_clip) {
                     last.index_count += emitted;
                     merges += 1;
                     continue;
                 }
             }
             self.batches.push(UiPaintBatch {
-                clip_rect: viewport,
+                clip_rect: eff_clip,
                 texture_id: tex_id,
                 index_offset: start_idx,
                 index_count: emitted,
@@ -369,6 +415,27 @@ impl UiPaintCompiler {
         ]);
         self.indices
             .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+
+    fn push_polygon_abs(&mut self, pts: &[[f32; 2]], color: [u8; 4]) {
+        if pts.len() < 3 {
+            return;
+        }
+        let tris = crate::advanced_system::triangulate_polygon_2d(pts);
+        if tris.is_empty() {
+            return;
+        }
+        let base = self.vertices.len() as u32;
+        for &p in pts {
+            self.vertices.push(UiPaintVertex {
+                pos: p,
+                uv: [0.5, 0.5],
+                color,
+            });
+        }
+        for idx in tris {
+            self.indices.push(base + idx);
+        }
     }
 
     fn emit_border(&mut self, r: UiRect, bw: f32, color: [u8; 4]) {
@@ -469,18 +536,9 @@ impl UiPaintCompiler {
             }
             ShapeKind::Polygon { points } => {
                 if points.len() >= 3 {
-                    let base = self.vertices.len() as u32;
-                    for &[px, py] in points {
-                        self.vertices.push(UiPaintVertex {
-                            pos: [r.x + px, r.y + py],
-                            uv: [0.5, 0.5],
-                            color: fcol,
-                        });
-                    }
-                    for i in 1..(points.len() as u32 - 1) {
-                        self.indices
-                            .extend_from_slice(&[base, base + i, base + i + 1]);
-                    }
+                    let abs_pts: Vec<[f32; 2]> =
+                        points.iter().map(|&[px, py]| [r.x + px, r.y + py]).collect();
+                    self.push_polygon_abs(&abs_pts, fcol);
                 }
             }
             ShapeKind::Line {

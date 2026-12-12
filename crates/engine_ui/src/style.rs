@@ -480,6 +480,69 @@ impl ThemeTokens {
         t.radius_md = 1.0;
         t
     }
+
+    /// Game-agnostic angular Action-RPG / Fighting theme (`WS09`, `WS68`).
+    pub fn metal_anime() -> Self {
+        let mut t = Self::ue5_dark();
+        t.name = "Metal Anime".into();
+        t.background = UiColor::from_hex("#101018").unwrap();
+        t.surface = UiColor::from_hex("#171926").unwrap();
+        t.secondary = UiColor::from_hex("#24293A").unwrap();
+        t.primary = UiColor::from_hex("#F32145").unwrap();
+        t.accent = UiColor::from_hex("#A32CFF").unwrap();
+        t.border = UiColor::from_hex("#A8B4C4").unwrap();
+        t.text_primary = UiColor::from_hex("#F4F4F8").unwrap();
+        t.text_secondary = UiColor::from_hex("#A8B4C4").unwrap();
+        t.warning = UiColor::from_hex("#FFD740").unwrap();
+        t.success = UiColor::from_hex("#36DFFF").unwrap();
+        t.error = UiColor::from_hex("#F32145").unwrap();
+        t.radius_sm = 0.0;
+        t.radius_md = 2.0;
+        t.radius_lg = 3.0;
+        t.classes.insert(
+            "button.metal".into(),
+            StyleClass {
+                name: "button.metal".into(),
+                base_bg: UiColor::from_hex("#171926"),
+                base_border: UiColor::from_hex("#A8B4C4"),
+                base_text: UiColor::from_hex("#F4F4F8"),
+                hovered: Some(StateStyleOverride {
+                    background: UiColor::from_hex("#2B1A44"),
+                    border_color: UiColor::from_hex("#A32CFF"),
+                    scale: Some([1.03, 1.03]),
+                    border_width: Some(2.0),
+                    ..Default::default()
+                }),
+                focused: Some(StateStyleOverride {
+                    border_color: UiColor::from_hex("#36DFFF"),
+                    border_width: Some(2.2),
+                    ..Default::default()
+                }),
+                pressed: Some(StateStyleOverride {
+                    background: UiColor::from_hex("#F32145"),
+                    border_color: UiColor::from_hex("#FFD740"),
+                    scale: Some([0.98, 0.98]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+        t
+    }
+
+    pub fn save_to_file(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        std::fs::write(path, serde_json::to_string_pretty(self)?)?;
+        Ok(())
+    }
+
+    pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
+        Ok(serde_json::from_str(&std::fs::read_to_string(path)?)?)
+    }
 }
 
 /// Typed Design Token value supporting colors, spacing, radii, typography sizes, durations & z-index.
@@ -607,6 +670,7 @@ impl ThemeRegistry {
             ThemeTokens::minimal_clean(),
             ThemeTokens::industrial_steel(),
             ThemeTokens::high_contrast(),
+            ThemeTokens::metal_anime(),
         ] {
             themes.insert(t.name.clone(), t);
         }
