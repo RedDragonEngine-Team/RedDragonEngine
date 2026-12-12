@@ -641,13 +641,18 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
                 continue;
             }
         }
-        if (gi_segment_occluded(world_pos + normal * 0.04, pr.xyz)) {
-            continue;
-        }
         let q2 = clamp(dist2 / (max_r * max_r), 0.0, 1.0);
         let one_m_q2 = 1.0 - q2;
         let atten = (one_m_q2 * one_m_q2) / (1.0 + dist2 * 0.35);
-        total_gi += cn.xyz * (ndl_gi * emitter_cos * atten);
+        let w_unocc = ndl_gi * emitter_cos * atten;
+        let peak = max(cn.x, max(cn.y, cn.z));
+        if (peak * w_unocc <= 0.008) {
+            continue;
+        }
+        if (gi_segment_occluded(world_pos + normal * 0.04, pr.xyz)) {
+            continue;
+        }
+        total_gi += cn.xyz * w_unocc;
     }
     return total_gi;
 }

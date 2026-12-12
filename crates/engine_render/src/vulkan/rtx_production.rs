@@ -1008,7 +1008,8 @@ fn trace_secondary_with_dist(
         return vec4<f32>(clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0), max_dist);
     }
     let hn = mat_s.normal;
-    let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, true, seed, local_rays);
+    let secondary_shadows = params.hdri_cfg.w <= 0.5;
+    let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, secondary_shadows, seed, local_rays);
     let sky_fill = select(vec3<f32>(0.0), mat_s.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.12 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
 
     var second_bounce = vec3<f32>(0.0);

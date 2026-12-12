@@ -1361,7 +1361,7 @@ impl ShowcaseApp {
             println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
             return Ok(());
         }
-        let prefix = "m43_prod";
+        let prefix = "m44_prod";
         let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
         let rt = std::env::var_os("RDE_RTX").is_some();
         if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
