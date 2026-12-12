@@ -835,11 +835,11 @@ impl VulkanRenderer {
             });
             let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
             let first_inst_ok = supported_feats.draw_indirect_first_instance == vk::TRUE;
-            // Opt-in requirements queried from Intel XeSS-SR 2.0.2 on Vulkan 1.3.
+            // Mandato 43 WS06: Enable Intel XeSS-SR 2.0.2 Vulkan 1.3 device features automatically when supported by hardware.
             let mut mutable = vk::PhysicalDeviceMutableDescriptorTypeFeaturesEXT::default();
             let mut en_vk13 = vk::PhysicalDeviceVulkan13Features::default();
             let mut xess_capable = false;
-            if cfg!(all(windows,target_pointer_width="64")) && std::env::var_os("RDE_XESS_PROBE").is_some()
+            if cfg!(all(windows,target_pointer_width="64"))
                 && rt_hw_enabled && has_ext(ash::ext::mutable_descriptor_type::NAME) {
                 let mut query=vk::PhysicalDeviceFeatures2::default().push_next(&mut mutable).push_next(&mut en_vk13);
                 instance.get_physical_device_features2(physical_device,&mut query);
@@ -853,6 +853,7 @@ impl VulkanRenderer {
                 }
             }
             let features = vk::PhysicalDeviceFeatures::default()
+                .independent_blend(supported_feats.independent_blend == vk::TRUE)
                 .shader_storage_image_write_without_format(xess_capable)
                 .fill_mode_non_solid(true)
                 .sampler_anisotropy(aniso_ok)

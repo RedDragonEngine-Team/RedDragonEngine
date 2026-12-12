@@ -1,19 +1,35 @@
-# MANDATO 39 — Integration Pending & Marco Collaboration Boundaries
+# MANDATO 43 — Integration Pending & Marco Collaboration Boundaries
 
-Branch: `feature/mandato-39-visual-fidelity`
-Base: `74d32f0`
+**Branch:** `feature/mandato-43-advanced-light-transport`  
+**Worktree:** `D:\RedDragonEngine-M42`  
+**Base Commit (M42 Tip):** `e940c38`
 
-## Strictly Untouched Systems (Marco's Gameplay & Creation Suite Perimeter)
-- `crates/engine_ui/**` — Untouched
-- `crates/engine_audio/**` — Untouched
-- `crates/engine_scripting/**` — Untouched
-- `crates/engine_gameplay/**` — Untouched
-- `crates/engine_ai/**` — Untouched
-- `projects/MetallariVsTruzzi/**` — Untouched
-- Original source assets in `D:\materiale-per-engine` and `assets/` — Read-only, untouched
+---
 
-## Pending Future Integrations to Coordinate
-1. **DragonCinematics Camera Optics Handoff**: `DragonCameraState` (in `engine_gameplay`, Marco's domain) can optionally bind its FOV/exposure/DoF fields to `M39PhysicalCameraLens` (in `engine_render`) via an additive trait/adapter without modifying `engine_gameplay`.
-2. **DragonSettings Graphics Profile Binding**: `DragonSettingsManager::graphics_preset_adapter` (in `engine_gameplay`) maps cleanly to `M39QualityProfileTier` (8 profiles: Low, Medium, High, Ultra, RTX Hybrid, RTX Ultra, Cinematic, PathTracingReference) via string/enum lookup.
-3. **Optional Vendor Upscaler SDKs (DLSS / FSR / XeSS)**: `UpscalerCapabilityMatrix` in `engine_render::visual_fidelity_m39` explicitly reports SDK availability (`false` today) and routes safely to `DragonTsr` / `Native` until vendor SDK DLLs/headers are formally licensed and linked.
-4. **RTX 5060 Ti 16 GB Verification**: All M39 GPU tests, screenshots, and benchmarks in this run were executed on **NVIDIA RTX 3060 12 GB**; re-running `dragon_visual_fidelity_showcase --bench` on Michele's Ryzen 9 9900X + RTX 5060 Ti 16 GB will populate the 5060 Ti target column without code changes.
+## 1. Perimetro Rigorosamente Invariato (Marco's Gameplay & Creation Suite)
+
+Nessuna modifica è stata apportata ai sistemi gameplay, audio, UI, scripting o progetti gioco:
+- `crates/engine_ui/**` — Invariato (`0` diff)
+- `crates/engine_audio/**` — Invariato (`0` diff)
+- `crates/engine_scripting/**` — Invariato (`0` diff)
+- `crates/engine_gameplay/**` — Invariato (`0` diff)
+- `crates/engine_ai/**` — Invariato (`0` diff)
+- `projects/MetallariVsTruzzi/**` — Invariato (`0` diff)
+- Working directory principale `C:\Users\Marco\RedDragonEngine` (`main`) — Invariata
+- Asset originali in `D:\materiale-per-engine` — Sola lettura, invariati
+
+L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pannello strettamente grafico e isolato `crates/engine_editor/src/dragon_graphics_studio.rs` (collegamento live non distruttivo dei controlli `Dynamic GI Bounce` e `Intel XeSS-SR Quality`).
+
+---
+
+## 2. Attività di Coordinamento Futuro Prima del Merge verso `main`
+
+1. **Distribuzione Opzionale Runtime Esterno Intel XeSS (`libxess.dll`)**:
+   - `engine_render::vulkan::xess_probe::XessProductionUpscaler` carica `libxess.dll` dinamicamente a runtime tramite `libloading` senza includere binari proprietari Intel nel repository Git.
+   - Per abilitare XeSS nei pacchetti distribuiti occorre allegare `libxess.dll` (v2.0.2 / SDK v3.0.2) nel rispetto della licenza ufficiale Intel XeSS SDK (`LICENSE.txt`); in assenza della DLL il motore effettua automaticamente fallback trasparente a `DragonTemporal`.
+2. **Acquisizione Ufficiale SDK Sviluppatore NVIDIA NGX (DLSS-SR / DLSS-RR) e NVIDIA NRD**:
+   - I binding e i segnali GBuffer/motion/hit-distance sono predisposti (`24 B/px` 5-MRT, dilated high-res velocity `RG16F`, hit-distance SVGF), ma l'integrazione FFI reale di DLSS-SR, DLSS-RR e NRD richiede gli header/librerie ufficiali NVIDIA Developer + `NGX AppID` registrato.
+3. **Allineamento con `DragonSettings` (`engine_gameplay`)**:
+   - Quando `feature/mandato-43-advanced-light-transport` verrà integrato in `main`, il selettore upscaler di `DragonSettingsManager` potrà esporre direttamente `VulkanRenderer::enable_xess_production` / `disable_xess_production` tramite un adapter opzionale senza accoppiamento diretto tra crate.
+4. **Certificazione Soak Test Esteso (>= 30 minuti)**:
+   - Su richiesta esplicita dell'utente in questa sessione, il soak test prolungato da 30 minuti è stato omesso a favore della validazione immediata VVL e pubblicazione su GitHub del branch `feature/mandato-43-advanced-light-transport`; l'harness `RDE_SOAK_SECONDS=1805` in `dragon_graphics_production_showcase.rs` è pronto per l'esecuzione notturna prima del merge finale su `main`.

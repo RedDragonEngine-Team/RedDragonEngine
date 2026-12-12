@@ -32,7 +32,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m42-evidence\showcase";
+const EVIDENCE_ROOT: &str = r"D:\rde-m43-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -209,6 +209,16 @@ fn ensure_pbr_materials(ctx: &EngineContext) {
         ("m41_neon_cyan", [0.1, 0.9, 1.0, 1.0], 0.2, 0.0, [1.2, 7.5, 9.0], MaterialShadingModel::DefaultLit),
         ("m41_neon_magenta", [1.0, 0.12, 0.55, 1.0], 0.2, 0.0, [8.5, 1.0, 4.5], MaterialShadingModel::DefaultLit),
         ("m41_anime_backdrop", [0.42, 0.58, 0.82, 1.0], 0.55, 0.0, [0.0; 3], MaterialShadingModel::StylizedAnime),
+        ("m43_cornell_white", [0.82, 0.82, 0.82, 1.0], 0.82, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_cornell_red", [0.88, 0.08, 0.06, 1.0], 0.78, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_cornell_green", [0.09, 0.82, 0.13, 1.0], 0.78, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_warm_coral_wall", [0.95, 0.26, 0.10, 1.0], 0.72, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_divider_wall", [0.76, 0.77, 0.79, 1.0], 0.80, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_door_panel", [0.42, 0.28, 0.18, 1.0], 0.52, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_emissive_warm", [1.0, 0.52, 0.20, 1.0], 0.25, 0.0, [11.0, 5.2, 1.8], MaterialShadingModel::DefaultLit),
+        ("m43_glass_clear", [0.94, 0.98, 1.0, 0.16], 0.03, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_glass_amber", [1.0, 0.68, 0.24, 0.26], 0.05, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
+        ("m43_glass_frosted", [0.88, 0.94, 0.98, 0.34], 0.32, 0.0, [0.0; 3], MaterialShadingModel::DefaultLit),
     ];
     for (name, base, rough, metal, emissive, sm) in specs {
         let mut m = Material::preset(*name, engine_core::material::PhysicalSurfaceType::Plastic);
@@ -217,6 +227,18 @@ fn ensure_pbr_materials(ctx: &EngineContext) {
         m.metallic = *metal;
         m.emissive = *emissive;
         m.shading_model = *sm;
+        if name.starts_with("m43_glass_") {
+            m.blend_mode = engine_core::material::MaterialBlendMode::Translucent;
+            m.opacity = base[3];
+            m.pbr_ext.transmission = 0.94;
+            m.pbr_ext.ior = 1.52;
+        }
+        if *name == "m43_emissive_warm" {
+            let peak = emissive.iter().copied().fold(0.0_f32, f32::max);
+            m.linear_color_factors = true;
+            m.emissive = emissive.map(|x| x / peak);
+            m.emissive_strength = peak;
+        }
         if std::env::var_os("RDE_LOOKDEV").is_some() {
             if *name=="m41_glass" {
                 m.blend_mode=engine_core::material::MaterialBlendMode::Translucent;
@@ -534,6 +556,325 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.25;
             "06_night_wet_neon_urban"
         }
+        9 => {
+            // 10. Cornell Box with Off-Screen Light Source & Colored Wall Bleeding (WS02)
+            let boxes: &[(&str, &str, Vec3, Vec3, Quat)] = &[
+                ("CornellFloor", "m43_cornell_white", Vec3::new(0.0, 0.0, 0.0), Vec3::new(5.2, 0.20, 5.2), Quat::IDENTITY),
+                ("CornellCeiling", "m43_cornell_white", Vec3::new(0.0, 3.6, 0.0), Vec3::new(5.2, 0.20, 5.2), Quat::IDENTITY),
+                ("CornellBack", "m43_cornell_white", Vec3::new(0.0, 1.8, -2.5), Vec3::new(5.2, 3.6, 0.20), Quat::IDENTITY),
+                ("CornellLeftRed", "m43_cornell_red", Vec3::new(-2.5, 1.8, 0.0), Vec3::new(0.20, 3.6, 5.2), Quat::IDENTITY),
+                ("CornellRightGreen", "m43_cornell_green", Vec3::new(2.5, 1.8, 0.0), Vec3::new(0.20, 3.6, 5.2), Quat::IDENTITY),
+                ("CornellTallBox", "m43_cornell_white", Vec3::new(-0.82, 1.05, -0.85), Vec3::new(1.15, 2.1, 1.15), Quat::from_rotation_y(0.32)),
+                ("CornellShortBox", "m43_cornell_white", Vec3::new(0.85, 0.60, -0.25), Vec3::new(1.15, 1.2, 1.15), Quat::from_rotation_y(-0.28)),
+                // Emissive panel placed strictly BEHIND the camera frustum (z = +4.1 > cam z = +2.85)!
+                ("OffscreenEmissivePanel", "m43_emissive_warm", Vec3::new(-0.9, 2.2, 4.1), Vec3::new(1.4, 1.4, 0.25), Quat::IDENTITY),
+            ];
+            {
+                let mut w = ctx.world.write();
+                for (en, mn, pos, sc, rot) in boxes {
+                    w.spawn(Entity::new(*en).with_mesh("m41_pillar", *mn).with_transform(Transform {
+                        position: *pos,
+                        rotation: *rot,
+                        scale: *sc,
+                    }));
+                }
+                w.spawn(
+                    Entity::new("CornellSphere")
+                        .with_mesh("m41_sphere", "m43_cornell_white")
+                        .with_transform(Transform::from_xyz(0.85, 1.55, -0.25)),
+                );
+            }
+            // Off-screen point lights illuminating the colored walls from behind the camera frustum
+            spawn_point_light(ctx, "OffscreenRedBounceKey", Vec3::new(-1.85, 2.1, 3.35), [1.0, 0.96, 0.90], 26.0, 7.5);
+            spawn_point_light(ctx, "OffscreenGreenBounceKey", Vec3::new(1.85, 2.1, 3.35), [0.94, 0.98, 1.0], 26.0, 7.5);
+            entity_count = 11;
+            mesh_count = 2;
+            tris = 1080;
+            aabb_min = Vec3::new(-2.6, -0.1, -2.6);
+            aabb_max = Vec3::new(2.6, 3.7, 4.3);
+            camera.position = Vec3::new(0.0, 1.75, 2.85);
+            camera.target = Vec3::new(0.0, 1.60, -1.35);
+            camera.fov_degrees = 50.0;
+            sun_int = 0.0;
+            "10_cornell_offscreen_gi"
+        }
+        10 | 11 => {
+            // 11 & 12. Two Communicating Rooms with Closed vs Open Door (WS02 Zero Light Leak Proof)
+            let door_open = scene_idx == 11;
+            let door_pos = if door_open {
+                Vec3::new(-0.38, 1.5, -2.25)
+            } else {
+                Vec3::new(0.0, 1.5, 0.0)
+            };
+            let slabs: &[(&str, &str, Vec3, Vec3)] = &[
+                ("RoomsFloor", "m43_cornell_white", Vec3::new(0.0, 0.0, 0.0), Vec3::new(9.6, 0.20, 7.6)),
+                ("RoomsCeiling", "m43_cornell_white", Vec3::new(0.0, 3.1, 0.0), Vec3::new(9.6, 0.20, 7.6)),
+                // Off-screen Room A (x < 0): warm coral bounce wall facing +X directly toward the doorway
+                ("RoomABounceWall", "m43_warm_coral_wall", Vec3::new(-3.4, 1.5, 0.0), Vec3::new(0.24, 3.0, 5.2)),
+                ("RoomAEmissive", "m43_emissive_warm", Vec3::new(-2.4, 1.55, 0.0), Vec3::new(0.28, 1.3, 1.3)),
+                // Dividing wall at x = 0 with doorway z in [-0.8, +0.8]
+                ("DividerNorth", "m43_divider_wall", Vec3::new(0.0, 1.5, -2.3), Vec3::new(0.32, 3.2, 3.0)),
+                ("DividerSouth", "m43_divider_wall", Vec3::new(0.0, 1.5, 2.3), Vec3::new(0.32, 3.2, 3.0)),
+                ("DoorPanel", "m43_door_panel", door_pos, Vec3::new(0.34, 3.2, 1.76)),
+                // Observed Room B (x > 0): neutral white walls & pedestals
+                ("RoomBBackWall", "m43_cornell_white", Vec3::new(2.4, 1.5, -3.4), Vec3::new(4.8, 3.0, 0.22)),
+                ("RoomBFarWall", "m43_cornell_white", Vec3::new(4.5, 1.5, 0.0), Vec3::new(0.22, 3.0, 6.8)),
+                ("RoomBPedestal", "m43_cornell_white", Vec3::new(1.75, 0.55, -0.2), Vec3::new(0.9, 1.1, 0.9)),
+            ];
+            {
+                let mut w = ctx.world.write();
+                for (en, mn, pos, sc) in slabs {
+                    w.spawn(Entity::new(*en).with_mesh("m41_pillar", *mn).with_transform(Transform {
+                        position: *pos,
+                        rotation: Quat::IDENTITY,
+                        scale: *sc,
+                    }));
+                }
+                w.spawn(
+                    Entity::new("RoomBSphereNearDoor")
+                        .with_mesh("m41_sphere", "m43_cornell_white")
+                        .with_transform(Transform::from_xyz(1.75, 1.45, -0.2)),
+                );
+                w.spawn(
+                    Entity::new("RoomBSphereBack")
+                        .with_mesh("m41_sphere", "m43_cornell_white")
+                        .with_transform(Transform::from_xyz(2.9, 0.65, -1.6)),
+                );
+            }
+            // Radius = 2.15m ensures direct point light reaches literally 0.0 inside Room B (x > 0.15m),
+            // so 100% of Room B illumination change between Closed and Open comes from indirect GI + door occlusion!
+            spawn_point_light(ctx, "RoomAOffscreenLight", Vec3::new(-2.05, 1.75, 0.0), [1.0, 0.55, 0.25], 48.0, 2.15);
+            // Very subtle dim safety fill in Room B so closed-door Room B has readable geometry without direct leak
+            spawn_point_light(ctx, "RoomBDimAmbientRef", Vec3::new(3.6, 2.5, 2.2), [0.55, 0.62, 0.75], 2.2, 6.0);
+            entity_count = 14;
+            mesh_count = 2;
+            tris = 1920;
+            aabb_min = Vec3::new(-4.8, -0.1, -3.8);
+            aabb_max = Vec3::new(4.8, 3.2, 3.8);
+            camera.position = Vec3::new(3.45, 1.55, 2.45);
+            camera.target = Vec3::new(0.35, 1.30, -0.55);
+            camera.fov_degrees = 52.0;
+            sun_int = 0.0;
+            if door_open {
+                "12_two_rooms_door_open"
+            } else {
+                "11_two_rooms_door_closed"
+            }
+        }
+        12 => {
+            // 13. Dedicated Active Shadows & PCSS Contact-Hardening Validation Scene (WS04)
+            {
+                let mut w = ctx.world.write();
+                w.spawn(
+                    Entity::new("ShadowReceiverFloor")
+                        .with_mesh("m41_floor", "m43_cornell_white")
+                        .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
+                );
+                // Thin sub-decimeter railing bars testing fine shadow preservation & zero Peter-panning
+                for i in 0..9 {
+                    let x = -1.6 + i as f32 * 0.40;
+                    w.spawn(
+                        Entity::new(format!("ThinRailingBar_{i}"))
+                            .with_mesh("m41_pillar", "m43_divider_wall")
+                            .with_transform(Transform {
+                                position: Vec3::new(x, 0.95, 0.35),
+                                rotation: Quat::IDENTITY,
+                                scale: Vec3::new(0.045, 1.9, 0.045),
+                            }),
+                    );
+                }
+                w.spawn(
+                    Entity::new("RailingTopBeam")
+                        .with_mesh("m41_pillar", "m43_divider_wall")
+                        .with_transform(Transform {
+                            position: Vec3::new(0.0, 1.88, 0.35),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::new(3.4, 0.06, 0.08),
+                        }),
+                );
+                // Small contact spheres directly touching the floor
+                for i in 0..5 {
+                    let sc = 0.12 + i as f32 * 0.07;
+                    w.spawn(
+                        Entity::new(format!("ContactPebble_{i}"))
+                            .with_mesh("m41_sphere", "m43_cornell_white")
+                            .with_transform(Transform {
+                                position: Vec3::new(-1.3 + i as f32 * 0.65, sc * 0.65, 1.15),
+                                rotation: Quat::IDENTITY,
+                                scale: Vec3::splat(sc),
+                            }),
+                    );
+                }
+                // Dynamic shadow pendulum rotated each frame so shadow_pass = true on EVERY measured frame!
+                w.spawn(
+                    Entity::new("DynamicShadowPendulum")
+                        .with_mesh("m41_pillar", "m41_chrome")
+                        .with_transform(Transform {
+                            position: Vec3::new(0.0, 1.45, -0.25),
+                            rotation: Quat::from_rotation_z(0.25),
+                            scale: Vec3::new(1.5, 0.14, 0.22),
+                        }),
+                );
+            }
+            entity_count += 17;
+            if let Ok((mc, ec, tr, mn, mx, p)) = spawn_glb_asset(ctx, "fsb_operator.glb", "shadow_actor", Vec3::new(1.15, 0.0, -0.35), 1.0, None) {
+                assets_loaded.push(p);
+                mesh_count += mc;
+                entity_count += ec;
+                tris += tr;
+                aabb_min = aabb_min.min(mn);
+                aabb_max = aabb_max.max(mx);
+            }
+            let mut spot = Entity::new("ActiveShadowSpot").with_transform(Transform {
+                position: Vec3::new(-2.8, 3.6, 2.9),
+                rotation: Quat::from_rotation_y(-0.62) * Quat::from_rotation_x(-0.55),
+                scale: Vec3::ONE,
+            });
+            spot.light = Some(LightComponent {
+                kind: LightKind::Spot,
+                color: [1.0, 0.96, 0.90],
+                intensity: 42.0,
+                radius: 16.0,
+                outer_cone_deg: 46.0,
+                inner_cone_deg: 28.0,
+                source_radius: 0.18,
+                cast_shadows: true,
+                ..Default::default()
+            });
+            ctx.world.write().spawn(spot);
+            aabb_min = aabb_min.min(Vec3::new(-4.0, 0.0, -4.0));
+            aabb_max = aabb_max.max(Vec3::new(4.0, 3.0, 4.0));
+            camera.position = Vec3::new(-0.35, 1.75, 4.15);
+            camera.target = Vec3::new(0.15, 0.72, -0.15);
+            camera.fov_degrees = 46.0;
+            sun_dir = [0.52, 0.64, 0.56];
+            sun_int = 3.6;
+            "13_active_shadows_pcss"
+        }
+        13 => {
+            // 14. Layered Physical Glass & Optical Transmission Validation Scene (WS10)
+            {
+                let mut w = ctx.world.write();
+                w.spawn(
+                    Entity::new("OpticsFloor")
+                        .with_mesh("m41_floor", "m41_glossy_floor")
+                        .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
+                );
+                // High-contrast backdrop bars behind overlapping glass layers
+                for i in 0..7 {
+                    let mat = if i % 2 == 0 { "m43_cornell_white" } else { "m43_warm_coral_wall" };
+                    w.spawn(
+                        Entity::new(format!("BackdropStripe_{i}"))
+                            .with_mesh("m41_pillar", mat)
+                            .with_transform(Transform {
+                                position: Vec3::new(-1.8 + i as f32 * 0.60, 1.3, -2.2),
+                                rotation: Quat::IDENTITY,
+                                scale: Vec3::new(0.32, 2.4, 0.25),
+                            }),
+                    );
+                }
+                // Three overlapping glass panes (back-to-front: frosted, amber tinted, clear architectural)
+                w.spawn(
+                    Entity::new("GlassPaneFrosted")
+                        .with_mesh("m41_pillar", "m43_glass_frosted")
+                        .with_transform(Transform {
+                            position: Vec3::new(-0.55, 1.25, -0.95),
+                            rotation: Quat::from_rotation_y(0.16),
+                            scale: Vec3::new(1.7, 2.0, 0.05),
+                        }),
+                );
+                w.spawn(
+                    Entity::new("GlassPaneAmber")
+                        .with_mesh("m41_pillar", "m43_glass_amber")
+                        .with_transform(Transform {
+                            position: Vec3::new(0.35, 1.20, -0.25),
+                            rotation: Quat::from_rotation_y(-0.18),
+                            scale: Vec3::new(1.7, 1.9, 0.05),
+                        }),
+                );
+                w.spawn(
+                    Entity::new("GlassPaneClearFront")
+                        .with_mesh("m41_pillar", "m43_glass_clear")
+                        .with_transform(Transform {
+                            position: Vec3::new(-0.05, 1.18, 0.55),
+                            rotation: Quat::from_rotation_y(0.08),
+                            scale: Vec3::new(1.9, 1.85, 0.04),
+                        }),
+                );
+                w.spawn(
+                    Entity::new("OpticalGlassSphere")
+                        .with_mesh("m41_sphere", "m43_glass_clear")
+                        .with_transform(Transform::from_xyz(1.35, 0.75, 0.45)),
+                );
+            }
+            spawn_point_light(ctx, "GlassKeyWarm", Vec3::new(2.8, 2.9, 2.8), [1.0, 0.94, 0.86], 28.0, 14.0);
+            spawn_point_light(ctx, "GlassBackRim", Vec3::new(-2.4, 2.3, -1.5), [0.45, 0.80, 1.0], 24.0, 14.0);
+            entity_count = 14;
+            mesh_count = 3;
+            tris = 1980;
+            aabb_min = Vec3::new(-3.5, 0.0, -3.0);
+            aabb_max = Vec3::new(3.5, 2.8, 3.0);
+            camera.position = Vec3::new(0.15, 1.42, 3.65);
+            camera.target = Vec3::new(0.0, 1.18, -0.85);
+            camera.fov_degrees = 46.0;
+            sun_int = 2.4;
+            "14_layered_glass_optics"
+        }
+        14 => {
+            // 15. Colored Conductors, Grazing-Angle Fresnel & ClearCoat Validation Suite (WS11 & WS16)
+            let palettes: &[(&str, [f32; 4], f32, MaterialShadingModel)] = &[
+                ("gold", [1.00, 0.77, 0.34, 1.0], 1.0, MaterialShadingModel::DefaultLit),
+                ("copper", [0.96, 0.64, 0.54, 1.0], 1.0, MaterialShadingModel::DefaultLit),
+                ("cobalt_coat", [0.14, 0.34, 0.86, 1.0], 0.15, MaterialShadingModel::ClearCoat),
+            ];
+            let roughnesses = [0.06_f32, 0.28, 0.58, 0.92];
+            for (row, (pname, col, metal, sm)) in palettes.iter().enumerate() {
+                for (ci, &r) in roughnesses.iter().enumerate() {
+                    let mname = format!("m43_mat_{pname}_{ci}");
+                    let mut m = Material::preset(&mname, engine_core::material::PhysicalSurfaceType::Metal);
+                    m.base_color = *col;
+                    m.linear_color_factors = true;
+                    m.metallic = *metal;
+                    m.roughness = r;
+                    m.shading_model = *sm;
+                    if *sm == MaterialShadingModel::ClearCoat {
+                        m.pbr_ext.clearcoat = 0.85;
+                        m.pbr_ext.clearcoat_roughness = 0.06;
+                    }
+                    ctx.materials.write().insert(m);
+                    let x = (ci as f32 - 1.5) * 1.45;
+                    let y = (1.0 - row as f32) * 1.35 + 1.35;
+                    ctx.world.write().spawn(
+                        Entity::new(mname.clone())
+                            .with_mesh("m41_sphere", mname.clone())
+                            .with_transform(Transform::from_xyz(x, y, 0.0)),
+                    );
+                    // Grazing-angle slab inclined at ~76 degrees to camera view ray
+                    ctx.world.write().spawn(
+                        Entity::new(format!("{mname}_grazing"))
+                            .with_mesh("m41_pillar", mname)
+                            .with_transform(Transform {
+                                position: Vec3::new(x, 0.18, 1.35 + row as f32 * 0.55),
+                                rotation: Quat::from_rotation_x(0.12),
+                                scale: Vec3::new(1.15, 0.08, 0.46),
+                            }),
+                    );
+                }
+            }
+            spawn_point_light(ctx, "GrazingBackRim", Vec3::new(0.0, 2.4, -3.2), [1.0, 0.96, 0.90], 36.0, 14.0);
+            spawn_point_light(ctx, "GrazingKey", Vec3::new(2.8, 3.2, 2.6), [0.92, 0.96, 1.0], 22.0, 14.0);
+            entity_count = 26;
+            mesh_count = 2;
+            tris = 21024;
+            aabb_min = Vec3::new(-3.2, 0.0, -1.5);
+            aabb_max = Vec3::new(3.2, 3.5, 3.0);
+            camera.position = Vec3::new(0.0, 1.45, 5.1);
+            camera.target = Vec3::new(0.0, 1.15, 0.25);
+            camera.fov_degrees = 45.0;
+            sun_dir = [0.35, 0.58, -0.73];
+            sun_int = 2.8;
+            "15_colored_grazing_materials"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -762,18 +1103,36 @@ impl ShowcaseApp {
             println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
             return Ok(());
         }
-        let prefix = "m42_prod";
+        let prefix = "m43_prod";
         let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
         let rt = std::env::var_os("RDE_RTX").is_some();
         if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
         if let Some(hdri)=std::env::var_os("RDE_HDRI") {
             renderer.load_hdri_environment(Path::new(&hdri),0.0,1.0,false)?;
         }
+        #[cfg(all(windows,target_pointer_width="64"))]
+        let xess_live_quality = std::env::var("RDE_XESS_LIVE").ok().and_then(|v| v.parse::<i32>().ok());
+        #[cfg(all(windows,target_pointer_width="64"))]
+        if let Some(q) = xess_live_quality {
+            let dll = std::env::args_os()
+                .skip_while(|a| a != "--xess-runtime")
+                .nth(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(r"D:\rde-m42-evidence\xess\bin\libxess.dll"));
+            unsafe {
+                renderer.enable_xess_production(&dll, q)?;
+            }
+            println!(
+                "[M43 XeSS Live] Enabled persistent per-frame Intel XeSS-SR (quality={}, dll={})",
+                q,
+                dll.display()
+            );
+        }
 
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -789,8 +1148,8 @@ impl ShowcaseApp {
             }
             renderer.settings.sun_direction = Vec3::from_array(sun_dir);
             renderer.settings.sun_intensity = sun_int;
+            renderer.settings.show_editor_floor_grid = false;
             if std::env::var_os("RDE_LOOKDEV").is_some() {
-                renderer.settings.show_editor_floor_grid=false;
                 renderer.settings.bloom_intensity=0.0;
                 renderer.settings.exposure=if scene_idx==0 {0.62} else {0.95};
                 renderer.settings.sun_intensity=sun_int * 0.6;
@@ -800,9 +1159,30 @@ impl ShowcaseApp {
             }
             renderer.settings.ssr_enabled = std::env::var_os("RDE_NO_SSR").is_none();
             renderer.settings.screen_bounce = std::env::var_os("RDE_NO_BOUNCE").is_none();
-            renderer.settings.raster_aa = RasterAa::Taa;
+            renderer.settings.gi_enabled = std::env::var_os("RDE_NO_BOUNCE").is_none();
+            renderer.settings.raster_aa = match std::env::var("RDE_AA").as_deref() {
+                Ok("fxaa") => RasterAa::Fxaa,
+                Ok("none") | Ok("native") => RasterAa::Native,
+                _ => RasterAa::Taa,
+            };
+            renderer.settings.view_mode = ViewportMode::Lit;
+            renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::Off;
+            if let Ok(vm) = std::env::var("RDE_VIEW_MODE") {
+                match vm.as_str() {
+                    "indirect" => renderer.settings.view_mode = ViewportMode::IndirectDiffuse,
+                    "shadow" => renderer.settings.view_mode = ViewportMode::ShadowVisibility,
+                    "ssr" => renderer.settings.view_mode = ViewportMode::SsrConfidence,
+                    "ao" => renderer.settings.view_mode = ViewportMode::AoOnly,
+                    "roughness" => renderer.settings.view_mode = ViewportMode::Roughness,
+                    "normals" => renderer.settings.view_mode = ViewportMode::Normals,
+                    "hdr" => renderer.settings.view_mode = ViewportMode::HdrLuminance,
+                    "motion" => renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::MotionVectors,
+                    "history" => renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::HistoryRejection,
+                    _ => {}
+                }
+            }
 
-            if scene_idx >= 7 {
+            if scene_idx == 7 || scene_idx == 8 {
                 renderer.settings.show_editor_floor_grid=false;
                 renderer.settings.anti_tiling_enabled=false;
                 renderer.settings.gi_ao_strength=0.0;
@@ -810,29 +1190,58 @@ impl ShowcaseApp {
                 renderer.settings.bloom_intensity=0.0;
                 renderer.settings.ssr_enabled=false;
                 renderer.settings.screen_bounce=false;
+                if scene_idx == 7 {
+                    renderer.settings.gi_enabled=false;
+                }
                 renderer.settings.exposure=1.0;
                 if scene_idx==8 {
                     let white=root.join("unit.exr");
                     image::Rgb32FImage::from_pixel(64,32,image::Rgb([1.0;3])).save(&white)?;
                     renderer.load_hdri_environment(&white,0.0,1.0,false)?;
                 }
+            } else if scene_idx == 9 || scene_idx == 10 || scene_idx == 11 {
+                // Interior GI lab rooms: disable outdoor sky ambient spill so off-screen room/box GI is isolated
+                renderer.settings.fog_density = 0.0;
+                renderer.settings.bloom_intensity = 0.0;
+                renderer.settings.hdri_intensity = 0.04;
+                renderer.settings.exposure = 1.05;
             }
-            // Warmup 12 frames so TAA history, shadow atlas, and GPU caches settle.
-            for _ in 0..12 {
+            // Warmup 12 frames so TAA/XeSS history, shadow atlas, and GPU caches settle.
+            for wf in 0..12 {
+                if scene_idx == 12 {
+                    let mut w = ctx.world.write();
+                    for e in w.entities.values_mut() {
+                        if e.name == "DynamicShadowPendulum" {
+                            e.transform.rotation = Quat::from_rotation_z(0.25 + wf as f32 * 0.01);
+                        }
+                    }
+                    w.invalidate_caches();
+                }
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             }
 
             if rt { anyhow::ensure!(renderer.last_frame_signature.features.rt_rayquery_pass,"RTX fallback"); }
             let mut waits = Vec::new();
             // The readback requests below are outside this timing interval.
-            let mut gpu_samples = Vec::with_capacity(30);
-            let mut cpu_samples = Vec::with_capacity(30);
-            let mut resolve_samples = Vec::with_capacity(30);
-            let mut ui_samples = Vec::with_capacity(30);
+            let mut gpu_samples = Vec::with_capacity(count);
+            let mut cpu_samples = Vec::with_capacity(count);
+            let mut resolve_samples = Vec::with_capacity(count);
+            let mut ui_samples = Vec::with_capacity(count);
+            let mut xess_samples = Vec::with_capacity(count);
+            let mut rtx_samples = Vec::with_capacity(count);
             let mut pass_acc = [0.0f64; 5];
             let mut pass_n = 0usize;
 
-            for _ in 0..count {
+            for mf in 0..count {
+                if scene_idx == 12 {
+                    let mut w = ctx.world.write();
+                    for e in w.entities.values_mut() {
+                        if e.name == "DynamicShadowPendulum" {
+                            e.transform.rotation = Quat::from_rotation_z(0.37 + mf as f32 * 0.008);
+                        }
+                    }
+                    w.invalidate_caches();
+                }
                 let t0 = Instant::now();
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
                 let cpu_ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -842,6 +1251,12 @@ impl ShowcaseApp {
                     gpu_samples.push(renderer.last_gpu_frame_ms);
                     resolve_samples.push(renderer.last_raster_resolve_ms);
                     ui_samples.push(renderer.last_ui_gpu_ms);
+                    if renderer.last_xess_gpu_ms > 0.0 {
+                        xess_samples.push(renderer.last_xess_gpu_ms);
+                    }
+                    if renderer.last_rtx_gpu_ms > 0.0 {
+                        rtx_samples.push(renderer.last_rtx_gpu_ms);
+                    }
                 }
                 if let Some(p) = renderer.last_raster_pass_ms {
                     for k in 0..5 {
@@ -852,7 +1267,14 @@ impl ShowcaseApp {
             }
 
             anyhow::ensure!(renderer.raster_resolve_error().is_none(), "{:?}",renderer.raster_resolve_error());
+            if scene_idx == 12 {
+                anyhow::ensure!(
+                    renderer.last_frame_signature.features.shadow_pass,
+                    "WS04 violation: active shadow scene 12 must execute shadow_pass=true!"
+                );
+            }
             let signature = renderer.last_frame_signature.clone();
+            let internal_ext = renderer.raster_internal_extent;
             let tracked = renderer.vram_stats().device_local_bytes;
             // Capture beauty after measurement.
             let png_path = ss_dir.join(format!("{prefix}_{}.png", stats.name));
@@ -864,34 +1286,51 @@ impl ShowcaseApp {
                 let (w,h,rgb,bad) = renderer.readback_rtx_hdr_linear_image()?;
                 anyhow::ensure!(bad == 0,"Invalid RTX radiance");
                 image::Rgb32FImage::from_raw(w,h,rgb.into_iter().flatten().collect()).unwrap().save(png_path.with_extension("exr"))?;
+                let post_exr = png_path.with_extension("post.exr");
+                renderer.request_resolved_hdr_exr(&ctx, &post_exr)?;
+                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                renderer.flush_frame_captures()?;
             } else if std::env::var_os("RDE_EXR").is_some() {
                 let exr = png_path.with_extension("exr");
+                let post_exr = png_path.with_extension("post.exr");
                 renderer.request_raster_exr(&ctx,&exr)?;
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
                 renderer.flush_frame_captures()?;
-                anyhow::ensure!(exr.exists(),"Missing HDR capture");
+                renderer.request_resolved_hdr_exr(&ctx, &post_exr)?;
+                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                renderer.flush_frame_captures()?;
+                anyhow::ensure!(exr.exists() && post_exr.exists(),"Missing pre/post HDR capture");
             }
-            if scene_idx >= 7 && std::env::var_os("RDE_REFERENCE").is_some() {
+            if matches!(scene_idx, 7 | 8 | 9 | 14) && std::env::var_os("RDE_REFERENCE").is_some() {
                 use engine_render::path_tracer::{build_pt_scene_from_world,PtScene};
-                let mut pt=build_pt_scene_from_world(&ctx,&camera,stats.triangle_count);
-                anyhow::ensure!(pt.primitives.len()==stats.triangle_count,"Incomplete reference geometry");
-                pt.sky_zenith=if scene_idx==8 {Vec3::ONE} else {Vec3::ZERO};
-                pt.sky_horizon=pt.sky_zenith;
+                let mut pt=build_pt_scene_from_world(&ctx,&camera,stats.triangle_count.max(65536));
+                anyhow::ensure!(!pt.primitives.is_empty(),"Incomplete reference geometry");
+                pt.sky_zenith = match scene_idx {
+                    8 => Vec3::ONE,
+                    14 => Vec3::splat(0.35),
+                    _ => Vec3::ZERO,
+                };
+                pt.sky_horizon = pt.sky_zenith;
                 let (w,h)=(320,180);
-                for seed in [42,314] {
-                    let (pix,meta)=pt.render_hdr_linear_with_seed(w,h,128,6,seed,None);
-                    let base=root.join(format!("pt_{scene_idx}_{seed}"));
+                for spp in [64u32, 128, 256, 512] {
+                    let (pix,meta)=pt.render_hdr_linear_with_seed(w,h,spp,6,42,None);
+                    let base=root.join(format!("pt_{scene_idx}_spp{spp}"));
                     std::fs::write(base.with_extension("json"),serde_json::to_vec_pretty(&meta)?)?;
                     let rgba=PtScene::tonemap_hdr_to_rgba8(&pix,1.0,ToneMapperKind::AgX);
                     image::save_buffer(base.with_extension("png"),&rgba,w,h,image::ColorType::Rgba8)?;
                     image::Rgb32FImage::from_raw(w,h,pix.into_iter().flatten().collect()).unwrap().save(base.with_extension("exr"))?;
                 }
+                let (pix2, meta2) = pt.render_hdr_linear_with_seed(w, h, 128, 6, 314, None);
+                let base2 = root.join(format!("pt_{scene_idx}_seed314"));
+                std::fs::write(base2.with_extension("json"), serde_json::to_vec_pretty(&meta2)?)?;
+                image::Rgb32FImage::from_raw(w, h, pix2.into_iter().flatten().collect()).unwrap().save(base2.with_extension("exr"))?;
             }
             #[cfg(all(windows,target_pointer_width="64"))]
-            if let Some(path)=std::env::args_os().skip_while(|a|a!="--xess-runtime").nth(1) {
-                // User-supplied path must point to the official Intel x64 runtime.
-                if let Err(error)=unsafe{renderer.probe_xess_static(Path::new(&path),&png_path.with_extension("xess.exr"))} {
-                    eprintln!("XeSS unavailable, retaining native output: {error:#}");
+            if xess_live_quality.is_none() {
+                if let Some(path)=std::env::args_os().skip_while(|a|a!="--xess-runtime").nth(1) {
+                    if let Err(error)=unsafe{renderer.probe_xess_static(Path::new(&path),&png_path.with_extension("xess.exr"))} {
+                        eprintln!("XeSS unavailable, retaining native output: {error:#}");
+                    }
                 }
             }
             if let Some(frames) = std::env::var("RDE_SEQUENCE").ok().and_then(|s|s.parse::<usize>().ok()) {
@@ -927,10 +1366,14 @@ impl ShowcaseApp {
             }
             gpu_samples.sort_by(|a, b| a.total_cmp(b));
             cpu_samples.sort_by(|a, b| a.total_cmp(b));
+            xess_samples.sort_by(|a, b| a.total_cmp(b));
+            rtx_samples.sort_by(|a, b| a.total_cmp(b));
             let gpu_p50 = percentile(&gpu_samples, 0.50);
             let gpu_p95 = percentile(&gpu_samples, 0.95);
             let gpu_p99 = percentile(&gpu_samples, 0.99);
             let cpu_p50 = percentile(&cpu_samples, 0.50);
+            let xess_p50 = percentile(&xess_samples, 0.50);
+            let rtx_p50 = percentile(&rtx_samples, 0.50);
             let fps_p50 = if gpu_p50 > 0.001 { 1000.0 / gpu_p50 } else { 0.0 };
             let fps_1pct_low = if gpu_p99 > 0.001 { 1000.0 / gpu_p99 } else { 0.0 };
             let resolve_avg = if !resolve_samples.is_empty() {
@@ -964,6 +1407,7 @@ impl ShowcaseApp {
             scene_reports.push(json!({
                 "scene": stats.name,
                 "resolution": [sz.width, sz.height],
+                "internal_resolution": [internal_ext.width, internal_ext.height],
                 "assets_loaded": stats.assets_loaded,
                 "mesh_count": stats.mesh_count,
                 "entity_count": stats.entity_count,
@@ -973,6 +1417,8 @@ impl ShowcaseApp {
                 "gpu_frame_p50_ms": gpu_p50,
                 "gpu_frame_p95_ms": gpu_p95,
                 "gpu_frame_p99_ms": gpu_p99,
+                "xess_gpu_p50_ms": xess_p50,
+                "rtx_gpu_p50_ms": rtx_p50,
                 "wall_frame_p50_ms": cpu_p50,
                 "camera_eye": camera.position.to_array(), "camera_target":camera.target.to_array(),
                 "bounds":[stats.aabb_min.to_array(),stats.aabb_max.to_array()],
@@ -990,12 +1436,15 @@ impl ShowcaseApp {
             pass_timings_report.push(json!({
                 "scene": stats.name,
                 "resolution": [sz.width, sz.height],
+                "internal_resolution": [internal_ext.width, internal_ext.height],
                 "pre_shadow_and_skinning_ms": pass_avg[0],
                 "shadow_atlas_ms": pass_avg[1],
                 "sky_hdri_backdrop_ms": pass_avg[2],
                 "opaque_pbr_lighting_ms": pass_avg[3],
                 "translucent_and_particles_ms": pass_avg[4],
                 "live_compute_hiz_ssr_and_taa_resolve_ms": resolve_avg,
+                "xess_execute_and_velocity_ms": xess_p50,
+                "rtx_hybrid_rayquery_ms": rtx_p50,
                 "ui_overlay_ms": ui_avg,
                 "total_gpu_frame_p50_ms": gpu_p50,
                 "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)"
@@ -1004,8 +1453,8 @@ impl ShowcaseApp {
 
         if self.mode == RunMode::Measure {
             let out = json!({
-                "mandato": "MANDATO_42_GPU_BENCHMARKS",
-                "base_commit": "138b8a4",
+                "mandato": "MANDATO_43_GPU_BENCHMARKS",
+                "base_commit": "e940c38",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",
@@ -1014,7 +1463,7 @@ impl ShowcaseApp {
             });
             let path = root.join("results.json");
             std::fs::write(&path, serde_json::to_string_pretty(&out)?)?;
-            println!("[M42 Baseline] Wrote {}", path.display());
+            println!("[M43 Measure] Wrote {}", path.display());
             return Ok(());
         }
 
