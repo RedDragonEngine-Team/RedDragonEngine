@@ -8,7 +8,7 @@ use std::sync::Arc;
 const MAX_PENDING_SCREENSHOTS: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Capture { Display, Motion, Scene }
+enum Capture { Display, Raw, Motion, Scene }
 
 pub(super) struct ScreenshotRequest {
     path: PathBuf,
@@ -80,6 +80,10 @@ impl ScreenshotReadback {
         {
             std::fs::create_dir_all(parent)?;
         }
+        if self.request.kind == Capture::Raw {
+            std::fs::write(&self.request.path, pixels)?;
+            return Ok(());
+        }
         image::save_buffer_with_format(
             &self.request.path,
             &pixels,
@@ -96,6 +100,11 @@ impl VulkanRenderer {
     /// Queues a PNG from the next rendered image. Completion is reported to the engine logger.
     pub fn request_screenshot_png(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
         self.queue_frame_capture(ctx, path, Capture::Display)
+    }
+
+    /// Tightly packed display RGBA8 for continuous frame sequences without PNG compression.
+    pub fn request_display_rgba(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        self.queue_frame_capture(ctx,path,Capture::Raw)
     }
 
     /// Unexposed Lit raster attachment before screen-space effects, reconstruction and UI.
@@ -136,7 +145,7 @@ impl VulkanRenderer {
             "Screenshot queue is full"
         );
         anyhow::ensure!(
-            kind != Capture::Display
+            matches!(kind,Capture::Motion | Capture::Scene)
                 || matches!(
                     self.swapchain_format,
                     vk::Format::B8G8R8A8_UNORM
@@ -175,7 +184,7 @@ impl VulkanRenderer {
         motion_source: Option<(vk::Image, vk::Extent2D)>,
     ) -> Option<ScreenshotReadback> {
         let request = self.screenshot_requests.pop_front()?;
-        let (image, extent, layout, pixel_bytes) = if request.kind != Capture::Display {
+        let (image, extent, layout, pixel_bytes) = if matches!(request.kind,Capture::Motion | Capture::Scene) {
             let source = if request.kind == Capture::Scene { hdr_source } else { motion_source };
             let Some((image, extent)) = source else {
                 request.report(Err(anyhow::anyhow!(
@@ -226,7 +235,7 @@ impl VulkanRenderer {
         let to_transfer = image_barrier
             .old_layout(layout)
             .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-            .src_access_mask(if request.kind != Capture::Display {
+            .src_access_mask(if matches!(request.kind,Capture::Motion | Capture::Scene) {
                 vk::AccessFlags::COLOR_ATTACHMENT_WRITE | vk::AccessFlags::SHADER_READ
             } else {
                 vk::AccessFlags::empty()
@@ -265,7 +274,7 @@ impl VulkanRenderer {
             .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
             .new_layout(layout)
             .src_access_mask(vk::AccessFlags::TRANSFER_READ)
-            .dst_access_mask(if request.kind != Capture::Display {
+            .dst_access_mask(if matches!(request.kind,Capture::Motion | Capture::Scene) {
                 vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
             } else {
                 vk::AccessFlags::empty()
@@ -281,7 +290,7 @@ impl VulkanRenderer {
             cmd,
             vk::PipelineStageFlags::TRANSFER,
             vk::PipelineStageFlags::HOST
-                | if request.kind != Capture::Display {
+                | if matches!(request.kind,Capture::Motion | Capture::Scene) {
                     vk::PipelineStageFlags::FRAGMENT_SHADER
                         | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
                 } else {

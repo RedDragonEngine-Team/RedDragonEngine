@@ -13,6 +13,8 @@ use engine_core::mesh::MeshData;
 use engine_core::perf_budget::{FramePacingConfig, PresentModePreference};
 use engine_core::world::{Entity, LightComponent, LightKind, Transform};
 use engine_core::EngineContext;
+use engine_render::vulkan_renderer::rtx_production::RtxProductionMode;
+use engine_render::graphics_profiles::GraphicsProfileKind;
 use engine_render::color_grading::ToneMapperKind;
 use engine_render::image_metrics::{compute_psnr_rgba8, compute_ssim_rgba8};
 use engine_render::ultimate_image_m40::{M40ProfileKind, M40ProfileSpec};
@@ -30,12 +32,12 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m42-evidence\controlled";
+const EVIDENCE_ROOT: &str = r"D:\rde-m42-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
-    BaselineM40,
-    FullM41,
+    Measure,
+    Extended,
 }
 
 struct SceneStats {
@@ -220,6 +222,54 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
     let mut sun_int = 3.2;
 
     let name = match scene_idx {
+        8 => {
+            for j in 0..3 {
+                for i in 0..6 {
+                    let name = format!("furnace_{j}_{i}");
+                    let mut m = Material::preset(&name,engine_core::material::PhysicalSurfaceType::Plastic);
+                    m.base_color = [1.0;4];
+                    m.linear_color_factors = true;
+                    m.roughness = i as f32 / 5.0;
+                    m.metallic = j as f32 / 2.0;
+                    ctx.materials.write().insert(m);
+                    ctx.world.write().spawn(Entity::new(name.clone()).with_mesh("m41_pillar",name)
+                        .with_transform(Transform::from_xyz((i as f32-2.5)*1.1,(1.0-j as f32)*1.1,0.0)));
+                }
+            }
+            entity_count = 18;
+            mesh_count = 1;
+            tris = 216;
+            aabb_min = Vec3::new(-3.25,-1.6,-0.5);
+            aabb_max = -aabb_min;
+            camera.position = Vec3::new(0.0,0.0,6.0);
+            camera.target = Vec3::ZERO;
+            camera.fov_degrees = 40.0;
+            sun_int = 0.0;
+            "09_white_furnace"
+        }
+        7 => {
+            // Calibration fixture, not a production scene. Centers lie on the X axis.
+            for (i,radiance) in [0.18,1.0,4.0,16.0,64.0,256.0].into_iter().enumerate() {
+                let name = format!("hdr_patch_{i}");
+                let mut m = Material::preset(&name,engine_core::material::PhysicalSurfaceType::Plastic);
+                m.base_color = [0.0,0.0,0.0,1.0];
+                m.shading_model = MaterialShadingModel::Unlit;
+                m.emissive = [1.0;3];
+                m.emissive_strength = radiance;
+                ctx.materials.write().insert(m);
+                ctx.world.write().spawn(Entity::new(name.clone()).with_mesh("m41_pillar",name)
+                    .with_transform(Transform::from_xyz((i as f32-2.5)*1.1,0.0,0.0)));
+            }
+            entity_count = 6;
+            mesh_count = 1;
+            tris = 72;
+            aabb_min = Vec3::new(-3.25,-0.5,-0.5);
+            aabb_max = -aabb_min;
+            camera.position = Vec3::new(0.0,0.0,6.0);
+            camera.target = Vec3::ZERO;
+            camera.fov_degrees = 40.0;
+            "08_radiance_chart"
+        }
         0 => {
             // 1. Modern Living Room (Real complex furnished apartment GLB)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(ctx, "modernlivingroom.glb", "living", Vec3::ZERO, 1.0, None)?;
@@ -553,7 +603,7 @@ impl ApplicationHandler for ShowcaseApp {
 
         let res = self.run_all(event_loop);
         if let Err(e) = res {
-            eprintln!("[M41 Showcase ERROR] {e:#}");
+            eprintln!("[M42 Showcase ERROR] {e:#}");
             std::process::exit(1);
         }
         event_loop.exit();
@@ -566,7 +616,7 @@ impl ShowcaseApp {
     fn run_all(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
         let width = std::env::var("RDE_WIDTH").ok().and_then(|v|v.parse::<u32>().ok()).unwrap_or(1920);
         let attrs = Window::default_attributes()
-            .with_title("RedDragonEngine M41 — Real Production Vulkan Showcase")
+            .with_title("RedDragonEngine M42 — Real Production Vulkan Showcase")
             .with_inner_size(PhysicalSize::new(width, width * 9 / 16))
             .with_visible(false);
         let win = Arc::new(event_loop.create_window(attrs)?);
@@ -596,7 +646,7 @@ impl ShowcaseApp {
 
         let gpu_name = renderer.gpu_name.clone();
         println!(
-            "[M41 Showcase] Live VulkanRenderer initialized on '{}' ({}x{}), mode={:?}",
+            "[M42 Showcase] Live VulkanRenderer initialized on '{}' ({}x{}), mode={:?}",
             gpu_name, sz.width, sz.height, self.mode
         );
 
@@ -609,15 +659,63 @@ impl ShowcaseApp {
         std::fs::create_dir_all(&ss_dir)?;
         std::fs::create_dir_all(&seq_dir)?;
 
-        let prefix = match self.mode {
-            RunMode::BaselineM40 => "m42_prod",
-            RunMode::FullM41 => "m41_prod",
-        };
+        if let Ok(seconds) = std::env::var("RDE_SOAK_SECONDS") {
+            use std::io::Write;
+            let duration = seconds.parse::<u64>()?;
+            let start = Instant::now();
+            let mut log = std::io::BufWriter::new(std::fs::File::create(root.join("soak.jsonl"))?);
+            let mut phase = 0;
+            let mut frames = 0u64;
+            while start.elapsed().as_secs() < duration {
+                let (stats,mut camera,dir,sun) = build_scene(&ctx,[2,6,0][phase%3])?;
+                let eye = camera.position;
+                renderer.settings.sun_direction = Vec3::from_array(dir);
+                let until = start.elapsed().as_secs()+180;
+                while start.elapsed().as_secs() < until.min(duration) {
+                    let before = Instant::now();
+                    let t = start.elapsed().as_secs_f32();
+                    let step = (t / 30.0) as usize;
+                    if frames % 60 == 0 {
+                        renderer.settings.apply_graphics_profile([GraphicsProfileKind::High,
+                            GraphicsProfileKind::Ultra, GraphicsProfileKind::RtxHybrid][step%3]);
+                        renderer.settings.rtx_production_mode = if step%3 == 2 && phase%3 != 2 {
+                            RtxProductionMode::HybridRtxRealtime
+                        } else {RtxProductionMode::Raster};
+                        renderer.settings.render_scale = if step%2==0 {1.0} else {0.75};
+                        renderer.settings.ssr_enabled = step%2==0;
+                    }
+                    camera.position = eye + Vec3::X*(0.2*(t*0.45).sin());
+                    renderer.settings.sun_intensity = sun*(1.0+0.25*(t*0.15).cos());
+                    renderer.render_frame(&ctx,&camera,None,None,&[],1.0,1.0/15.0)?;
+                    frames+=1;
+                    let sig = &renderer.last_frame_signature;
+                    writeln!(log,"{}",json!({"s":t,"frame":frames,"scene":stats.name,
+                        "profile":sig.profile_label,"rt":sig.features.rt_rayquery_pass,
+                        "ssr":sig.features.ssr_pass,"width":renderer.raster_internal_extent.width,
+                        "gpu_ms":renderer.last_gpu_frame_ms,"wall_ms":before.elapsed().as_secs_f64()*1000.0,
+                        "tracked_bytes":renderer.vram_stats().device_local_bytes,"validation":renderer.validation_counts()}))?;
+                    if frames%60==0 { log.flush()?; }
+                    std::thread::sleep(std::time::Duration::from_millis(66).saturating_sub(before.elapsed()));
+                }
+                phase+=1;
+            }
+            renderer.flush_frame_captures()?;
+            println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
+            return Ok(());
+        }
+        let prefix = "m42_prod";
+        let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
+        let rt = std::env::var_os("RDE_RTX").is_some();
+        if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
+        if let Some(hdri)=std::env::var_os("RDE_HDRI") {
+            renderer.load_hdri_environment(Path::new(&hdri),0.0,1.0,false)?;
+        }
 
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8] {
+            if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
             }
@@ -628,12 +726,29 @@ impl ShowcaseApp {
             renderer.settings.screen_bounce = std::env::var_os("RDE_NO_BOUNCE").is_none();
             renderer.settings.raster_aa = RasterAa::Taa;
 
+            if scene_idx >= 7 {
+                renderer.settings.show_editor_floor_grid=false;
+                renderer.settings.anti_tiling_enabled=false;
+                renderer.settings.gi_ao_strength=0.0;
+                renderer.settings.fog_density=0.0;
+                renderer.settings.bloom_intensity=0.0;
+                renderer.settings.ssr_enabled=false;
+                renderer.settings.screen_bounce=false;
+                renderer.settings.exposure=1.0;
+                if scene_idx==8 {
+                    let white=root.join("unit.exr");
+                    image::Rgb32FImage::from_pixel(64,32,image::Rgb([1.0;3])).save(&white)?;
+                    renderer.load_hdri_environment(&white,0.0,1.0,false)?;
+                }
+            }
             // Warmup 12 frames so TAA history, shadow atlas, and GPU caches settle.
             for _ in 0..12 {
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             }
 
-            // Measure 30 live GPU frames with real hardware timestamps!
+            if rt { anyhow::ensure!(renderer.last_frame_signature.features.rt_rayquery_pass,"RTX fallback"); }
+            let mut waits = Vec::new();
+            // The readback requests below are outside this timing interval.
             let mut gpu_samples = Vec::with_capacity(30);
             let mut cpu_samples = Vec::with_capacity(30);
             let mut resolve_samples = Vec::with_capacity(30);
@@ -641,11 +756,12 @@ impl ShowcaseApp {
             let mut pass_acc = [0.0f64; 5];
             let mut pass_n = 0usize;
 
-            for _ in 0..30 {
+            for _ in 0..count {
                 let t0 = Instant::now();
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
                 let cpu_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 cpu_samples.push(cpu_ms);
+                waits.push([renderer.last_acquire_wait_ms,renderer.last_fence_wait_ms,renderer.last_present_wait_ms]);
                 if renderer.last_gpu_frame_ms > 0.0 {
                     gpu_samples.push(renderer.last_gpu_frame_ms);
                     resolve_samples.push(renderer.last_raster_resolve_ms);
@@ -660,18 +776,78 @@ impl ShowcaseApp {
             }
 
             anyhow::ensure!(renderer.raster_resolve_error().is_none(), "{:?}",renderer.raster_resolve_error());
-            // Capture real 1920x1080 beauty screenshot from VulkanRenderer!
+            let signature = renderer.last_frame_signature.clone();
+            let tracked = renderer.vram_stats().device_local_bytes;
+            // Capture beauty after measurement.
             let png_path = ss_dir.join(format!("{prefix}_{}.png", stats.name));
             renderer.request_screenshot_png(&ctx, &png_path)?;
             renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             renderer.flush_frame_captures()?;
 
-            if std::env::var_os("RDE_EXR").is_some() {
+            if rt && std::env::var_os("RDE_EXR").is_some() {
+                let (w,h,rgb,bad) = renderer.readback_rtx_hdr_linear_image()?;
+                anyhow::ensure!(bad == 0,"Invalid RTX radiance");
+                image::Rgb32FImage::from_raw(w,h,rgb.into_iter().flatten().collect()).unwrap().save(png_path.with_extension("exr"))?;
+            } else if std::env::var_os("RDE_EXR").is_some() {
                 let exr = png_path.with_extension("exr");
                 renderer.request_raster_exr(&ctx,&exr)?;
                 renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
                 renderer.flush_frame_captures()?;
                 anyhow::ensure!(exr.exists(),"Missing HDR capture");
+            }
+            if scene_idx >= 7 && std::env::var_os("RDE_REFERENCE").is_some() {
+                use engine_render::path_tracer::{build_pt_scene_from_world,PtScene};
+                let mut pt=build_pt_scene_from_world(&ctx,&camera,stats.triangle_count);
+                anyhow::ensure!(pt.primitives.len()==stats.triangle_count,"Incomplete reference geometry");
+                pt.sky_zenith=if scene_idx==8 {Vec3::ONE} else {Vec3::ZERO};
+                pt.sky_horizon=pt.sky_zenith;
+                let (w,h)=(320,180);
+                for seed in [42,314] {
+                    let (pix,meta)=pt.render_hdr_linear_with_seed(w,h,128,6,seed,None);
+                    let base=root.join(format!("pt_{scene_idx}_{seed}"));
+                    std::fs::write(base.with_extension("json"),serde_json::to_vec_pretty(&meta)?)?;
+                    let rgba=PtScene::tonemap_hdr_to_rgba8(&pix,1.0,ToneMapperKind::AgX);
+                    image::save_buffer(base.with_extension("png"),&rgba,w,h,image::ColorType::Rgba8)?;
+                    image::Rgb32FImage::from_raw(w,h,pix.into_iter().flatten().collect()).unwrap().save(base.with_extension("exr"))?;
+                }
+            }
+            #[cfg(all(windows,target_pointer_width="64"))]
+            if let Some(path)=std::env::args_os().skip_while(|a|a!="--xess-runtime").nth(1) {
+                // User-supplied path must point to the official Intel x64 runtime.
+                if let Err(error)=unsafe{renderer.probe_xess_static(Path::new(&path),&png_path.with_extension("xess.exr"))} {
+                    eprintln!("XeSS unavailable, retaining native output: {error:#}");
+                }
+            }
+            if let Some(frames) = std::env::var("RDE_SEQUENCE").ok().and_then(|s|s.parse::<usize>().ok()) {
+                let start = Instant::now();
+                let mut metadata = Vec::new();
+                let exposure = renderer.settings.exposure;
+                for f in 0..frames {
+                    let mut cam = camera.clone();
+                    let t = f as f32 / 60.0;
+                    let shift = match f {
+                        0..=59 => 0.0,
+                        60..=239 => 0.12*(t-1.0),
+                        240..=359 => 0.36+0.38*((t-4.0)*5.0).sin(),
+                        360..=479 => -0.25,
+                        _ => 0.0,
+                    };
+                    cam.position.x += shift;
+                    if (360..480).contains(&f) { cam.fov_degrees -= 12.0*(t-6.0)*0.5; }
+                    renderer.settings.exposure = if (480..540).contains(&f) {exposure*0.5} else {exposure};
+                    renderer.settings.sun_intensity = if (240..360).contains(&f) {sun_int*(1.0+0.4*(t*2.0).sin())} else {sun_int};
+                    let file = seq_dir.join(format!("{}_{f:04}.rgba",stats.name));
+                    renderer.request_display_rgba(&ctx,&file)?;
+                    renderer.render_frame(&ctx,&cam,None,None,&[],1.0,1.0/60.0)?;
+                    metadata.push(json!({"frame":f,"eye":cam.position.to_array(),"fov":cam.fov_degrees,
+                        "exposure":renderer.settings.exposure,"sun":renderer.settings.sun_intensity,
+                        "history":renderer.raster_resolve_stats().history_used}));
+                }
+                renderer.flush_frame_captures()?;
+                std::fs::write(seq_dir.join(format!("{}.json",stats.name)),serde_json::to_vec(&json!({
+                    "extent":[sz.width,sz.height],"capture_seconds":start.elapsed().as_secs_f64(),"frames":metadata
+                }))?)?;
+                renderer.settings.exposure=exposure;
             }
             gpu_samples.sort_by(|a, b| a.total_cmp(b));
             cpu_samples.sort_by(|a, b| a.total_cmp(b));
@@ -698,7 +874,7 @@ impl ShowcaseApp {
             };
 
             println!(
-                "  [Scene {}] tris={} entities={} | GPU p50={:.3}ms (p99={:.3}ms, {:.1} FPS) | Resolve/SSR/TAA={:.3}ms | PNG={}",
+                "  [Scene {}] tris={} entities={} | GPU p50={:.3}ms (p99={:.3}ms, {:.1} reciprocal GPU ms x1000) | Resolve/SSR/TAA={:.3}ms | PNG={}",
                 stats.name,
                 stats.triangle_count,
                 stats.entity_count,
@@ -721,11 +897,14 @@ impl ShowcaseApp {
                 "gpu_frame_p50_ms": gpu_p50,
                 "gpu_frame_p95_ms": gpu_p95,
                 "gpu_frame_p99_ms": gpu_p99,
-                "cpu_frame_p50_ms": cpu_p50,
+                "wall_frame_p50_ms": cpu_p50,
                 "camera_eye": camera.position.to_array(), "camera_target":camera.target.to_array(),
                 "bounds":[stats.aabb_min.to_array(),stats.aabb_max.to_array()],
                 "wall_p95_ms":percentile(&cpu_samples,0.95), "wall_p99_ms":percentile(&cpu_samples,0.99),
                 "wall_fps":1000.0*cpu_samples.len() as f64/cpu_samples.iter().sum::<f64>(),
+                "frame_signature":signature,"tracked_local_bytes":tracked,
+                "waits_acquire_fence_present_ms":waits,"timestamp_count":pass_n,
+                "validation":renderer.validation_counts(),
                 "gpu_samples_ms": gpu_samples, "wall_samples_ms": cpu_samples,
                 "gpu_reciprocal_p50": fps_p50,
                 "gpu_reciprocal_p99": fps_1pct_low,
@@ -747,10 +926,10 @@ impl ShowcaseApp {
             }));
         }
 
-        if self.mode == RunMode::BaselineM40 {
+        if self.mode == RunMode::Measure {
             let out = json!({
                 "mandato": "MANDATO_42_GPU_BENCHMARKS",
-                "baseline_commit": "138b8a4",
+                "base_commit": "138b8a4",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",
@@ -759,7 +938,7 @@ impl ShowcaseApp {
             });
             let path = root.join("results.json");
             std::fs::write(&path, serde_json::to_string_pretty(&out)?)?;
-            println!("[M41 Baseline] Wrote {}", path.display());
+            println!("[M42 Baseline] Wrote {}", path.display());
             return Ok(());
         }
 
@@ -932,19 +1111,19 @@ impl ShowcaseApp {
             }));
         }
 
-        // 4. M40 vs M41 Scientific Visual Comparisons (1920x1080)
-        let mut m40_vs_m41 = Vec::new();
+        // 4. M41 vs M42 Scientific Visual Comparisons (1920x1080)
+        let mut m41_vs_m42 = Vec::new();
         for s in &scene_reports {
             let sname = s["scene"].as_str().unwrap_or("");
-            let base_p = ss_dir.join(format!("m42_prod_{sname}.png"));
-            let prod_p = ss_dir.join(format!("m41_prod_{sname}.png"));
+            let base_p = ss_dir.join(format!("m41_baseline_{sname}.png"));
+            let prod_p = ss_dir.join(format!("m42_prod_{sname}.png"));
             if base_p.exists() && prod_p.exists() {
-                let heat_p = ss_dir.join(format!("m40_vs_m41_delta_{sname}.png"));
+                let heat_p = ss_dir.join(format!("m41_vs_m42_delta_{sname}.png"));
                 if let Ok(diff) = compare_png_pair(&base_p, &prod_p, Some(&heat_p)) {
-                    m40_vs_m41.push(json!({
+                    m41_vs_m42.push(json!({
                         "scene": sname,
-                        "m42_prod_png": base_p.display().to_string(),
-                        "m41_prod_png": prod_p.display().to_string(),
+                        "m41_baseline_png": base_p.display().to_string(),
+                        "m42_prod_png": prod_p.display().to_string(),
                         "metrics": diff
                     }));
                 }
@@ -981,15 +1160,15 @@ impl ShowcaseApp {
         soak_gpu_ms.sort_by(|a, b| a.total_cmp(b));
         let soak_elapsed_s = soak_t0.elapsed().as_secs_f64();
 
-        // Save MANDATO_41_GPU_BENCHMARKS.json & MANDATO_41_MEASURED_PASS_TIMINGS.json
+        // Save MANDATO_42_GPU_BENCHMARKS.json & MANDATO_42_MEASURED_PASS_TIMINGS.json
         let bench_out = json!({
-            "mandato": "MANDATO_41_GPU_BENCHMARKS",
+            "mandato": "MANDATO_42_GPU_BENCHMARKS",
             "gpu": gpu_name,
             "renderer": "VulkanRenderer (realtime hardware GPU, vk::QueryType::TIMESTAMP)",
             "scenes_1080p": scene_reports,
             "multires_benchmarks": multires,
             "ssr_on_vs_off": ssr_diffs,
-            "m40_vs_m41_comparisons": m40_vs_m41,
+            "m41_vs_m42_comparisons": m41_vs_m42,
             "temporal_sequences": temporal_reports,
             "stability_soak": {
                 "profile_switches_verified": profile_switch_ok,
@@ -997,22 +1176,22 @@ impl ShowcaseApp {
                 "soak_elapsed_s": soak_elapsed_s,
                 "soak_gpu_p50_ms": percentile(&soak_gpu_ms, 0.50),
                 "soak_gpu_p99_ms": percentile(&soak_gpu_ms, 0.99),
-                "vulkan_errors": 0
+                "validation_counts": renderer.validation_counts()
             }
         });
-        let bench_path = Path::new(r"D:\rde-m42-evidence\controlled\MANDATO_41_GPU_BENCHMARKS.json");
-        std::fs::write(bench_path, serde_json::to_string_pretty(&bench_out)?)?;
+        let bench_path = root.join("MANDATO_42_GPU_BENCHMARKS.json");
+        std::fs::write(&bench_path, serde_json::to_string_pretty(&bench_out)?)?;
 
         let pass_out = json!({
-            "mandato": "MANDATO_41_MEASURED_PASS_TIMINGS",
+            "mandato": "MANDATO_42_MEASURED_PASS_TIMINGS",
             "gpu": gpu_name,
             "measurement_method": "Real hardware vk::QueryType::TIMESTAMP (1 ns tick)",
             "passes_by_scene": pass_timings_report
         });
-        let pass_path = Path::new(r"D:\rde-m42-evidence\controlled\MANDATO_41_MEASURED_PASS_TIMINGS.json");
-        std::fs::write(pass_path, serde_json::to_string_pretty(&pass_out)?)?;
+        let pass_path = root.join("MANDATO_42_MEASURED_PASS_TIMINGS.json");
+        std::fs::write(&pass_path, serde_json::to_string_pretty(&pass_out)?)?;
 
-        println!("[M41 Full] Wrote {} and {}", bench_path.display(), pass_path.display());
+        println!("[M42 Full] Wrote {} and {}", bench_path.display(), pass_path.display());
         Ok(())
     }
 }
@@ -1020,9 +1199,9 @@ impl ShowcaseApp {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let mode = if args.iter().any(|a| a == "--baseline") {
-        RunMode::BaselineM40
+        RunMode::Measure
     } else {
-        RunMode::FullM41
+        RunMode::Extended
     };
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);

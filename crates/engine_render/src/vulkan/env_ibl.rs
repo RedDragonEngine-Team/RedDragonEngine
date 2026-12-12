@@ -73,27 +73,11 @@ impl super::VulkanRenderer {
         self.raster_env.source = Some(path.display().to_string());
         self.settings.hdri_rotation_deg = rotation_deg;
         self.settings.hdri_intensity = intensity;
-        if self.rt_hw_enabled {
-            if self.prod_rtx.is_none() {
-                self.prod_rtx = Some(super::rtx_production::PersistentRtxEngine::new(
-                    &self.device,
-                    self.command_pool,
-                    &mut self.mem_mgr,
-                    self.pbr_albedo_view,
-                )?);
-            }
-            if let Some(p) = self.prod_rtx.as_mut() {
-                p.load_hdri_environment_image(
-                    &self.instance,
-                    self.physical_device,
-                    &self.device,
-                    self.command_pool,
-                    self.graphics_queue,
-                    &mut self.mem_mgr,
-                    &bake.pyramid[0],
-                )?;
-            }
-        }
+        // A raster-only load must not create persistent RTX objects. Retain the exact
+        // linear base level for first use by either of the production RTX entry points.
+        self.pending_rt_environment = if self.rt_hw_enabled {
+            bake.pyramid.into_iter().next()
+        } else { None };
         let mut report = bake.report;
         report.upload_ms = t_up.elapsed().as_secs_f64() * 1e3;
         report.total_ms = t0.elapsed().as_secs_f64() * 1e3;
@@ -101,8 +85,19 @@ impl super::VulkanRenderer {
         Ok(report)
     }
 
+    pub(super) fn upload_pending_rt_environment(&mut self) -> Result<()> {
+        if let Some(img) = &self.pending_rt_environment {
+            self.prod_rtx.as_mut().ok_or_else(||anyhow::anyhow!("RTX engine not initialized"))?
+                .load_hdri_environment_image(&self.instance,self.physical_device,&self.device,
+                    self.command_pool,self.graphics_queue,&mut self.mem_mgr,img)?;
+            self.pending_rt_environment = None;
+        }
+        Ok(())
+    }
+
     /// Unbinds the HDRI from raster (back to the analytic sky/ambient) and RTX (procedural sky).
     pub fn clear_hdri_environment(&mut self) {
+        self.pending_rt_environment = None;
         self.raster_env.loaded = false;
         self.raster_env.source = None;
         self.raster_env_info = None;

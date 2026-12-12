@@ -19,6 +19,9 @@ use std::num::NonZeroU64;
 pub(crate) const SHADOW_MAP_SIZE: u32 = 2048;
 #[path = "vulkan/async_upload.rs"]
 pub mod async_upload;
+#[cfg(all(windows,target_pointer_width="64"))]
+#[path = "vulkan/xess_probe.rs"]
+mod xess_probe;
 #[path = "vulkan/compute_skinning.rs"]
 mod compute_skinning;
 #[path = "vulkan/dragon_fluid_pass.rs"]
@@ -305,10 +308,12 @@ pub struct VulkanRenderer {
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
     pub rt_hw_enabled: bool,
+    xess_capable: bool,
     /// Opt-in until animated RTX coverage is qualified beyond the native diagnostic.
     rtx_dynamic_geometry: bool,
     rtx_force_blas_rebuild: bool,
     viewport_rtx_fallback: Option<String>,
+    pending_rt_environment: Option<crate::ibl::HdriImage>,
     pub prod_rtx: Option<rtx_production::PersistentRtxEngine>,
     device: ash::Device,
     graphics_queue: vk::Queue,
@@ -819,13 +824,32 @@ impl VulkanRenderer {
             });
             let mdi_ok = supported_feats.multi_draw_indirect == vk::TRUE;
             let first_inst_ok = supported_feats.draw_indirect_first_instance == vk::TRUE;
+            // Opt-in requirements queried from Intel XeSS-SR 2.0.2 on Vulkan 1.3.
+            let mut mutable = vk::PhysicalDeviceMutableDescriptorTypeFeaturesEXT::default();
+            let mut en_vk13 = vk::PhysicalDeviceVulkan13Features::default();
+            let mut xess_capable = false;
+            if cfg!(all(windows,target_pointer_width="64")) && std::env::var_os("RDE_XESS_PROBE").is_some()
+                && rt_hw_enabled && has_ext(ash::ext::mutable_descriptor_type::NAME) {
+                let mut query=vk::PhysicalDeviceFeatures2::default().push_next(&mut mutable).push_next(&mut en_vk13);
+                instance.get_physical_device_features2(physical_device,&mut query);
+                xess_capable=mutable.mutable_descriptor_type==vk::TRUE && en_vk13.shader_integer_dot_product==vk::TRUE
+                    && q_vk12.shader_int8==vk::TRUE && q_vk12.scalar_block_layout==vk::TRUE
+                    && supported_feats.shader_storage_image_write_without_format==vk::TRUE;
+                if xess_capable {
+                    device_exts.push(ash::ext::mutable_descriptor_type::NAME.as_ptr());
+                    en_vk13=vk::PhysicalDeviceVulkan13Features::default().shader_integer_dot_product(true);
+                    mutable=vk::PhysicalDeviceMutableDescriptorTypeFeaturesEXT::default().mutable_descriptor_type(true);
+                }
+            }
             let features = vk::PhysicalDeviceFeatures::default()
+                .shader_storage_image_write_without_format(xess_capable)
                 .fill_mode_non_solid(true)
                 .sampler_anisotropy(aniso_ok)
                 .texture_compression_bc(bc_textures)
                 .multi_draw_indirect(mdi_ok)
                 .draw_indirect_first_instance(first_inst_ok);
             let mut en_vk12 = vk::PhysicalDeviceVulkan12Features::default()
+                .shader_int8(xess_capable).scalar_block_layout(xess_capable)
                 .buffer_device_address(true)
                 .descriptor_indexing(true)
                 .shader_sampled_image_array_non_uniform_indexing(true);
@@ -841,6 +865,9 @@ impl VulkanRenderer {
                     .push_next(&mut en_vk12)
                     .push_next(&mut en_as)
                     .push_next(&mut en_rq);
+            }
+            if xess_capable {
+                device_info = device_info.push_next(&mut mutable).push_next(&mut en_vk13);
             }
             let device = instance.create_device(physical_device, &device_info, None)?;
             let graphics_queue = device.get_device_queue(queue_family_index, 0);
@@ -1479,11 +1506,13 @@ impl VulkanRenderer {
                 physical_device,
                 gpu_name,
                 rt_hw_enabled,
+                xess_capable,
                 rtx_force_blas_rebuild: std::env::var_os("RDE_RTX_FORCE_BLAS_REBUILD")
                     .is_some_and(|value| value == "1"),
                 rtx_dynamic_geometry: rt_hw_enabled
                     && std::env::var_os("RDE_RTX_DYNAMIC_GEOMETRY")
                         .is_some_and(|value| value == "1"),
+                pending_rt_environment: None,
                 prod_rtx: None,
                 last_dragon_geometry: Default::default(),
                 dragon_geometry_enabled: std::env::var_os("RDE_DRAGON_GEOMETRY")
@@ -1804,6 +1833,7 @@ impl VulkanRenderer {
                 self.pbr_albedo_view,
             )?);
         }
+        self.pending_rt_environment = None;
         let p = self.prod_rtx.as_mut().unwrap();
         p.load_hdri_environment(
             &self.instance,
@@ -1818,6 +1848,7 @@ impl VulkanRenderer {
 
     /// Clears any bound `.hdr` equirectangular environment and returns to procedural Rayleigh/Mie sky.
     pub fn clear_rtx_hdri_environment(&mut self) {
+        self.pending_rt_environment=None;
         if let Some(ref mut p) = self.prod_rtx {
             p.clear_hdri_environment(&self.device, &mut self.mem_mgr);
         }
@@ -1893,6 +1924,7 @@ impl VulkanRenderer {
                 self.pbr_albedo_view,
             )?);
         }
+        self.upload_pending_rt_environment()?;
         let skinning = skin_slot
             .filter(|_| self.uses_rtx_dynamic_geometry())
             .and_then(|slot| {
@@ -1953,6 +1985,7 @@ impl VulkanRenderer {
                 self.pbr_albedo_view,
             )?);
         }
+        self.upload_pending_rt_environment()?;
         let eng = self.prod_rtx.as_mut().unwrap();
         eng.render_frame_tsr_reconstructed(
             &self.instance,
