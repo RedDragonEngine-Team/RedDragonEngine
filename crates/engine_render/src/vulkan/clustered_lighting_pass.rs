@@ -86,11 +86,11 @@ struct GiOccluder {
 @group(0) @binding(6) var<storage, read> probes: array<GiProbe>;
 @group(0) @binding(7) var<storage, read> occluders: array<GiOccluder>;
 @group(0) @binding(8) var out_hdr: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(9) var<storage, read_write> tile_light_indices: array<u32>;
 
 var<workgroup> wg_min_z: atomic<u32>;
 var<workgroup> wg_max_z: atomic<u32>;
 var<workgroup> wg_light_count: atomic<u32>;
-var<workgroup> wg_light_indices: array<u32, 128>;
 
 fn decode_oct(e: vec2<f32>) -> vec3<f32> {
     let f = e * 2.0 - 1.0;
@@ -172,6 +172,8 @@ fn cs_tiled_clustered_lighting(
     workgroupBarrier();
 
     let dims = textureDimensions(out_hdr);
+    let tiles_x = (dims.x + 15u) / 16u;
+    let tile_base = (wid.y * tiles_x + wid.x) * 128u;
     let in_bounds = gid.x < dims.x && gid.y < dims.y;
     let pix = vec2<i32>(i32(min(gid.x, dims.x - 1u)), i32(min(gid.y, dims.y - 1u)));
     var z = 1.0;
@@ -228,7 +230,7 @@ fn cs_tiled_clustered_lighting(
             if (dot(d, d) <= rad * rad) {
                 let slot = atomicAdd(&wg_light_count, 1u);
                 if (slot < 128u) {
-                    wg_light_indices[slot] = li;
+                    tile_light_indices[tile_base + slot] = li;
                 }
             }
         }
@@ -254,7 +256,7 @@ fn cs_tiled_clustered_lighting(
     // Step 3: Evaluate ONLY this tile's culled lights (scales to 1,024+ scene lights!)
     let tile_lights = min(atomicLoad(&wg_light_count), 128u);
     for (var ti = 0u; ti < tile_lights; ti = ti + 1u) {
-        let lg = lights[wg_light_indices[ti]];
+        let lg = lights[tile_light_indices[tile_base + ti]];
         let to_l = lg.pos_radius.xyz - wpos;
         let rad = max(lg.pos_radius.w, 0.1);
         let d2 = dot(to_l, to_l);
@@ -337,6 +339,7 @@ pub struct ClusteredLightingPass {
     lights_ssbo: (vk::Buffer, vk::DeviceMemory),
     probes_ssbo: (vk::Buffer, vk::DeviceMemory),
     occs_ssbo: (vk::Buffer, vk::DeviceMemory),
+    tile_indices_ssbo: (vk::Buffer, vk::DeviceMemory),
     out_image: vk::Image,
     out_memory: vk::DeviceMemory,
     out_view: vk::ImageView,
@@ -403,6 +406,11 @@ impl ClusteredLightingPass {
                 .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::COMPUTE),
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(9)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .descriptor_count(1)
+                .stage_flags(vk::ShaderStageFlags::COMPUTE),
         ];
         let set_layout = device.create_descriptor_set_layout(
             &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
@@ -425,7 +433,7 @@ impl ClusteredLightingPass {
                 .descriptor_count(4),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::STORAGE_BUFFER)
-                .descriptor_count(3),
+                .descriptor_count(4),
             vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::STORAGE_IMAGE)
                 .descriptor_count(1),
@@ -464,6 +472,16 @@ impl ClusteredLightingPass {
             std::mem::size_of::<ScalableGiOccluderPod>() * MAX_SCALABLE_GI_OCCLUDERS,
             vk::BufferUsageFlags::STORAGE_BUFFER,
         )?;
+        let tile_count = (w.div_ceil(16) as usize) * (h.div_ceil(16) as usize);
+        let tile_gb = create_buffer_with_memory(
+            instance,
+            pd,
+            device,
+            (tile_count.max(1) * 128 * 4) as u64,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+            vk::MemoryPropertyFlags::DEVICE_LOCAL,
+        )?;
+        let tile_indices_ssbo = (tile_gb.buffer, tile_gb.memory);
 
         let img_info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
@@ -525,6 +543,9 @@ impl ClusteredLightingPass {
         let out_i = [vk::DescriptorImageInfo::default()
             .image_view(out_view)
             .image_layout(vk::ImageLayout::GENERAL)];
+        let t_i = [vk::DescriptorBufferInfo::default()
+            .buffer(tile_indices_ssbo.0)
+            .range(vk::WHOLE_SIZE)];
         device.update_descriptor_sets(
             &[
                 vk::WriteDescriptorSet::default()
@@ -552,6 +573,11 @@ impl ClusteredLightingPass {
                     .dst_binding(8)
                     .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
                     .image_info(&out_i),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(set)
+                    .dst_binding(9)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&t_i),
             ],
             &[],
         );
@@ -571,6 +597,7 @@ impl ClusteredLightingPass {
             lights_ssbo,
             probes_ssbo,
             occs_ssbo,
+            tile_indices_ssbo,
             out_image,
             out_memory,
             out_view,
@@ -608,10 +635,16 @@ impl ClusteredLightingPass {
     ) -> Result<()> {
         let views = [depth_view, surface_view, diffuse_view, specular_view];
         if self.bound_views != Some(views) {
-            let infos = views.map(|v| {
+            let layouts = [
+                vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            ];
+            let infos: [[vk::DescriptorImageInfo; 1]; 4] = std::array::from_fn(|i| {
                 [vk::DescriptorImageInfo::default()
-                    .image_view(v)
-                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]
+                    .image_view(views[i])
+                    .image_layout(layouts[i])]
             });
             let writes = [
                 vk::WriteDescriptorSet::default()
@@ -762,7 +795,13 @@ impl ClusteredLightingPass {
         self.device.destroy_image_view(self.out_view, None);
         self.device.destroy_image(self.out_image, None);
         self.device.free_memory(self.out_memory, None);
-        for (buf, mem) in [self.ubo, self.lights_ssbo, self.probes_ssbo, self.occs_ssbo] {
+        for (buf, mem) in [
+            self.ubo,
+            self.lights_ssbo,
+            self.probes_ssbo,
+            self.occs_ssbo,
+            self.tile_indices_ssbo,
+        ] {
             self.device.destroy_buffer(buf, None);
             self.device.free_memory(mem, None);
         }

@@ -38,3 +38,8 @@ L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pann
 - **Gameplay Creation Suite / `main` Isolation:** Zero edits to `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `MetallariVsTruzzi`, or original assets.
 - **Modified Graphics Files Only:** `crates/engine_render/src/{scene_uniforms.wgsl, vulkan_renderer.rs, shaders.rs, reflections.rs}`, `crates/engine_render/src/vulkan/{render_frame.rs, rtx_production.rs, raster_resolve.wgsl}`, `crates/engine_cli/examples/dragon_graphics_production_showcase.rs`.
 - **Merge Strategy:** Clean fast-forward / additive merge onto `main` when authorized; no conflicts with Marco's gameplay crates.
+
+## MANDATO 45 (`feature/mandato-45-next-generation-rendering`)
+- **Gameplay Creation Suite / `main` Isolation:** Zero edits to `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `MetallariVsTruzzi`, or original assets.
+- **Modified Graphics Files Only:** `crates/engine_render/src/{shaders.rs, vulkan_renderer.rs}`, `crates/engine_render/src/vulkan_helpers/mod.rs`, `crates/engine_render/src/vulkan/{clustered_lighting_pass.rs, raster_resolve.rs, raster_resolve.wgsl, render_frame.rs, scene_cache.rs}`, `crates/engine_cli/examples/dragon_graphics_production_showcase.rs`.
+- **Merge Strategy:** Additive graphics-only evolution; ready for clean fast-forward merge onto `main` upon user authorization.
