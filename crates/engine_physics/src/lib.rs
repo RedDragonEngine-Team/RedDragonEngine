@@ -16,6 +16,7 @@ pub mod character;
 pub mod collider_baking;
 pub mod collision_system;
 pub mod destruction;
+pub mod dragon_physics;
 pub mod fluids_thermal;
 pub mod hair_cloth;
 pub mod impact;
