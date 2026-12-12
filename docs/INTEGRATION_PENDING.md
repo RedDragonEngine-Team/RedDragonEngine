@@ -62,3 +62,21 @@ L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pann
 
 ## M47 · checkpoint parziale
 Il lavoro grafico isolato parte da 77d87de sul branch feature/mandato-47-unified-light-transport. Consultare MANDATO_47_HANDOFF.md e MANDATO_47_FINAL_TECHNOLOGY_MATRIX.md prima di integrare. Riesaminare insieme ABI SceneUniforms, layout shader, firma RenderGraph, nuovi campi delle metriche RTX e del pannello Studio. Nessun aggiornamento gameplay o modifica agli asset originali è richiesto. Evitare merge automatici.
+
+---
+
+## MANDATO 48 — Global Illumination, ReSTIR, Unified Light Transport & Physical Rendering (`main`)
+
+- **Stato integrazione**: Allineato su `main` su esplicita direttiva utente, con zero modifiche a `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `projects/MetallariVsTruzzi` e agli asset originali in `D:\materiale-per-engine`.
+- **Sistemi consolidati e live su Vulkan 1.3 (RTX 3060)**:
+  - **DragonGI**: DDGI con probe relocation, classificazione 6 stati, 3 livelli toroidal clipmap, multi-volume OBB, scheduler adattivo, Shared Radiance Cache 65.536 celle, light leaking ridotto da 20,5% a 0,0008%.
+  - **ReSTIR DI**: 2-pass temporal/spatial reuse (`restir_di.wgsl`) con CSR `LightGrid` + Vose `AliasTable`, visibilità hardware `rayQuery`, composizione post-SVGF, proxy emissivi planari con offset sulla superficie esposta verso il ricevitore e filtro NEE anti double-count.
+  - **Clustered Lighting Overflow**: budget adattivo per tile (`128..512`) + modalità `RDE_TILE_CAP=reference` zero-drop.
+  - **DragonPathTracer & Confronti HDR**: AOV separati (`total`, `emission`, `direct`, `indirect`), `image_metrics::compare_hdr_linear`, White Furnace `<= +1,5%`, sweep 64–4.096 SPP.
+  - **RTX Internal Scaling / TSR**: `PersistentRtxEngine` collegato a `render_scale < 0.995` tramite `render_production_rtx_tsr_reconstructed_frame` → `tsr_output_buffer()`.
+  - **Dragon Graphics Studio**: pannello Trasporto luce collegato ai parametri Vulkan reali, preset e serializzazione.
+- **Elementi opzionali / bloccati documentati**:
+  - **NVIDIA NRD**: `BLOCKED` (SDK locale e C++ Build Tools non presenti; fallback attivo su SVGF nativo).
+  - **ReSTIR GI**: `CPU_REFERENCE_ONLY` / sperimentale (non sostituito al percorso DragonGI stabile).
+  - **Intel XeSS 2.0**: caricamento dinamico opzionale di `libxess.dll` (fallback automatico a `DragonTemporal` / TSR).
+- **Documenti di riferimento**: [MANDATO_48_HANDOFF.md](MANDATO_48_HANDOFF.md), [MANDATO_48_FEATURE_MATRIX.md](MANDATO_48_FEATURE_MATRIX.md), [MANDATO_48_VALIDATION.md](MANDATO_48_VALIDATION.md).
