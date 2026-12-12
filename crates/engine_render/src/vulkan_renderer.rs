@@ -433,6 +433,8 @@ pub struct VulkanRenderer {
     pub last_ui_gpu_ms: f64,
     pub profile_gpu_passes: bool,
     /// GPU milliseconds for setup/culling, shadows, sky, scene geometry and particles.
+    pub last_shadow_atlas_status: &'static str,
+    shadow_status_by_slot: [&'static str; MAX_FRAMES_IN_FLIGHT],
     pub last_raster_pass_ms: Option<[f64; 5]>,
     pub last_raster_resolve_ms: f64,
     pub last_fence_wait_ms: f64,
@@ -1629,6 +1631,8 @@ impl VulkanRenderer {
                 last_ui_gpu_ms: 0.0,
                 profile_gpu_passes: std::env::var("RDE_PROFILE_GPU_PASSES").as_deref() == Ok("1"),
                 last_raster_pass_ms: None,
+                last_shadow_atlas_status: "NOT_APPLICABLE",
+                shadow_status_by_slot: ["NOT_APPLICABLE"; MAX_FRAMES_IN_FLIGHT],
                 last_raster_resolve_ms: 0.0,
                 last_fence_wait_ms: 0.0,
                 last_acquire_wait_ms: 0.0,

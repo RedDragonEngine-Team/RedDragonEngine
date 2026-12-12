@@ -32,7 +32,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m46-evidence\showcase";
+const EVIDENCE_ROOT: &str = r"D:\rde-m47-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -1550,7 +1550,7 @@ impl ShowcaseApp {
             println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
             return Ok(());
         }
-        let prefix = "m46_prod";
+        let prefix = "m47_prod";
         let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
         let rt = std::env::var_os("RDE_RTX").is_some();
         if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
@@ -1678,6 +1678,8 @@ impl ShowcaseApp {
             let mut rtx_samples = Vec::with_capacity(count);
             let mut pass_acc = [0.0f64; 5];
             let mut pass_n = 0usize;
+            let mut shadow_counts = std::collections::BTreeMap::new();
+            let mut shadow_samples = Vec::new();
 
             for mf in 0..count {
                 if scene_idx == 12 {
@@ -1705,7 +1707,11 @@ impl ShowcaseApp {
                         rtx_samples.push(renderer.last_rtx_gpu_ms);
                     }
                 }
+                *shadow_counts.entry(renderer.last_shadow_atlas_status).or_insert(0usize) += 1;
                 if let Some(p) = renderer.last_raster_pass_ms {
+                    if renderer.last_shadow_atlas_status == "EXECUTED" {
+                        shadow_samples.push(p[1]);
+                    }
                     for k in 0..5 {
                         pass_acc[k] += p[k];
                     }
@@ -1903,7 +1909,9 @@ impl ShowcaseApp {
                 "resolution": [sz.width, sz.height],
                 "internal_resolution": [internal_ext.width, internal_ext.height],
                 "pre_shadow_and_skinning_ms": pass_avg[0],
-                "shadow_atlas_ms": pass_avg[1],
+                "shadow_atlas_ms": (!shadow_samples.is_empty()).then(|| shadow_samples.iter().sum::<f64>() / shadow_samples.len() as f64),
+                "shadow_status_counts": shadow_counts,
+                "shadow_executed_ms": shadow_samples,
                 "sky_hdri_backdrop_ms": pass_avg[2],
                 "opaque_pbr_lighting_ms": pass_avg[3],
                 "translucent_and_particles_ms": pass_avg[4],
@@ -1912,14 +1920,14 @@ impl ShowcaseApp {
                 "rtx_hybrid_rayquery_ms": rtx_p50,
                 "ui_overlay_ms": ui_avg,
                 "total_gpu_frame_p50_ms": gpu_p50,
-                "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)"
+                "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, device timestampPeriod)"
             }));
         }
 
         if self.mode == RunMode::Measure {
             let out = json!({
-                "mandato": "MANDATO_46_GPU_BENCHMARKS",
-                "base_commit": "cd0dcb7",
+                "mandato": "MANDATO_47_GPU_BENCHMARKS",
+                "base_commit": "77d87de",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",

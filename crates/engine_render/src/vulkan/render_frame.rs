@@ -755,6 +755,11 @@ impl VulkanRenderer {
             let completed_frame = self.frames[slot].submission_frame;
             let mut completed_gpu_ms = None;
             self.last_raster_pass_ms = None;
+            self.last_shadow_atlas_status = if !self.profile_gpu_passes || completed_frame == 0 {
+                "NOT_APPLICABLE"
+            } else {
+                "INVALID_MEASUREMENT"
+            };
             self.last_gpu_frame_ms = 0.0;
             self.last_raster_resolve_ms = 0.0;
             self.last_ui_gpu_ms = 0.0;
@@ -820,6 +825,10 @@ impl VulkanRenderer {
                             self.last_raster_resolve_ms =
                                 ts[1].saturating_sub(boundaries[4]) as f64 * ns_per_tick
                                     / 1_000_000.0;
+                            self.last_shadow_atlas_status = match self.shadow_status_by_slot[slot] {
+                                "EXECUTED" if boundaries[1] <= boundaries[0] => "INVALID_MEASUREMENT",
+                                state => state,
+                            };
                             self.last_raster_pass_ms = Some(std::array::from_fn(|i| {
                                 ticks[i + 1].saturating_sub(ticks[i]) as f64 * ns_per_tick
                                     / 1_000_000.0
@@ -2209,7 +2218,17 @@ impl VulkanRenderer {
             self.scene_cache.last_shadow_tiles_drawn = 0;
             self.scene_cache.last_shadow_draw_calls = 0;
             let mut shadow_triangles = 0u64;
-            if dirty_tiles.iter().any(|&dirty| dirty) {
+            let redraw = dirty_tiles.iter().any(|&dirty| dirty);
+            self.shadow_status_by_slot[slot] = if render_rtx {
+                "NOT_APPLICABLE"
+            } else if redraw {
+                "EXECUTED"
+            } else if self.shadow_cache.initialized {
+                "CACHED"
+            } else {
+                "SKIPPED"
+            };
+            if redraw {
                 let mut render_area = vk::Rect2D::default().extent(vk::Extent2D {
                     width: SHADOW_MAP_SIZE,
                     height: SHADOW_MAP_SIZE,
