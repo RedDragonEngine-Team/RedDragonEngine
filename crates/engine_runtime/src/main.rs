@@ -291,7 +291,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) action_rpg: Option<engine_gameplay::action_rpg_runtime::ActionRpgSession>,
     pub(crate) m50_session: Option<engine_gameplay::m50_unified_session::UnifiedGameplaySession>,
     pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
-    pub(crate) prev_keys: HashSet<KeyCode>,
+    pending_key_presses: HashSet<KeyCode>,
     pub(crate) lmb_just_pressed: bool,
     rmb_just_pressed: bool,
     pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
@@ -1042,7 +1042,7 @@ impl StandaloneGame {
             action_rpg,
             m50_session,
             m50_ui_backend,
-            prev_keys: HashSet::new(),
+            pending_key_presses: HashSet::new(),
             lmb_just_pressed: false,
             rmb_just_pressed: false,
             dragon_input: engine_core::dragon_input::DragonInput::new(),
@@ -1325,7 +1325,7 @@ impl ApplicationHandler for StandaloneGame {
                 self.window_focused = focused;
                 if !focused {
                     self.keys.clear();
-                    self.prev_keys.clear();
+                    self.pending_key_presses.clear();
                     self.lmb_just_pressed = false;
                     self.rmb_just_pressed = false;
                     self.mouse_down = false;
@@ -1349,6 +1349,9 @@ impl ApplicationHandler for StandaloneGame {
             } => {
                 if state == ElementState::Pressed {
                     self.keys.insert(code);
+                    if !repeat && self.m50_session.is_some() {
+                        self.pending_key_presses.insert(code);
+                    }
                     let key_str = format!("{:?}", code);
                     let short = key_str.strip_prefix("Key").unwrap_or(&key_str);
                     self.blueprints
@@ -2166,11 +2169,11 @@ impl ApplicationHandler for StandaloneGame {
                         let mut m50_ui_blocks = false;
                         let camera_snap = self.camera.clone();
                         let ctx_clone = self.ctx.clone();
-                        let keys_now = self.keys.clone();
-                        let prev_keys_snap = self.prev_keys.clone();
+                        // Keep taps released between redraws for one input tick.
+                        let mut keys_now = self.keys.clone();
+                        keys_now.extend(self.pending_key_presses.drain());
                         let lmb_edge = std::mem::take(&mut self.lmb_just_pressed);
                         let rmb_edge = std::mem::take(&mut self.rmb_just_pressed);
-                        self.prev_keys = keys_now.clone();
 
                         // Mirror 3D animated enemy rigs (`self.zombies`) into `m50_session` when present
                         if let Some(ref mut sess) = self.m50_session {
@@ -2230,7 +2233,6 @@ impl ApplicationHandler for StandaloneGame {
                                 {
                                     let mut di = ctx_clone.dragon_input.write();
                                     di.begin_frame();
-                                    let _ = &prev_keys_snap;
                                     di.feed_digital_action(
                                         "Attack",
                                         lmb_edge || keys_now.contains(&KeyCode::KeyJ),
