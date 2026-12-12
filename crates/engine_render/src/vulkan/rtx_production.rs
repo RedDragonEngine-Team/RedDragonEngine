@@ -1124,6 +1124,9 @@ fn trace_glass_transmission(
     }
     tdir_out = normalize(tdir_out);
     // Mandato 46 WS06: Cauchy Wavelength-Dependent RGB Chromatic Dispersion on solid crystal/glass (`ior > 1.25 && roughness < 0.25`)!
+    var red_dir = tdir_out;
+    var blue_dir = tdir_out;
+    var channel_count = 1u;
     if (ior > 1.25 && mat_s.roughness < 0.25) {
         // Fit n(lambda) = A + B/lambda^2 at the Fraunhofer C, d, F lines (micrometres).
         var red = ior - 0.024;
@@ -1140,20 +1143,32 @@ fn trace_glass_transmission(
         let t_b_raw = refract(tdir_in, n_inward, min(blue, 2.50));
         let t_r = select(tdir_out, normalize(t_r_raw), dot(t_r_raw, t_r_raw) > 1e-5);
         let t_b = select(tdir_out, normalize(t_b_raw), dot(t_b_raw, t_b_raw) > 1e-5);
-        let c_g = trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
         // Reuse green only when both spectral offsets fit within the ray footprint.
         // Keep full sampling near the critical angle and for the reference override.
         let footprint = max(cone_spread, params.cam_pos.w / f32(max(params.dims_flags.y, 1u)));
         let split2 = max(dot(t_r - tdir_out, t_r - tdir_out), dot(t_b - tdir_out, t_b - tdir_out));
-        if ((params.dims_flags.w & 128u) != 0u && split2 < footprint * footprint &&
-            dot(t_b_raw, t_b_raw) > 1e-5 && dot(t_r_raw, t_r_raw) > 1e-5) {
-            return c_g * beer_solid;
+        let unresolved = (params.dims_flags.w & 128u) != 0u && split2 < footprint * footprint &&
+            dot(t_b_raw, t_b_raw) > 1e-5 && dot(t_r_raw, t_r_raw) > 1e-5;
+        if (!unresolved) {
+            channel_count = 3u;
+            red_dir = t_r;
+            blue_dir = t_b;
         }
-        let c_r = trace_secondary(int_pos + n_outward * 0.006, t_r, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
-        let c_b = trace_secondary(int_pos + n_outward * 0.006, t_b, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
-        return vec3<f32>(c_r.r, c_g.g, c_b.b) * beer_solid;
     }
-    return trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays) * beer_solid;
+
+    // One trace site keeps the full material and direct-light code out of
+    // three independent branches. Preserve the reference RNG order G,R,B.
+    var transmitted = vec3<f32>(0.0);
+    for (var channel = 0u; channel < channel_count; channel++) {
+        let dir = select(select(tdir_out, red_dir, channel == 1u), blue_dir, channel == 2u);
+        let sample_rgb = trace_secondary(int_pos + n_outward * 0.006, dir, 110.0,
+            cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2,
+            enable_ibl, seed, local_rays);
+        if (channel == 0u) { transmitted = sample_rgb; }
+        else if (channel == 1u) { transmitted.r = sample_rgb.r; }
+        else { transmitted.b = sample_rgb.b; }
+    }
+    return transmitted * beer_solid;
 }
 
 // 8 x 4 x 8 camera-relative probes. Six cosine lobes per probe.
