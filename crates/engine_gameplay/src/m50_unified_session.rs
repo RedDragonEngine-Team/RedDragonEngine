@@ -211,6 +211,8 @@ pub struct UnifiedGameplaySession {
     pub playtime_s: f64,
 
     pub abilities: Vec<AttackData>,
+    /// First numbered skill after the basic attack(s).
+    pub first_skill: usize,
     pub ability_icons: HashMap<String, String>,
     pub ability_cooldowns: HashMap<String, f32>,
     pub active_swept_window: Option<SweptAttackWindow>,
@@ -323,6 +325,7 @@ impl UnifiedGameplaySession {
         let mut district_title = "Settore Principale".to_string();
         let mut street_subtitle = String::new();
         let mut ability_icons = HashMap::new();
+        let mut first_skill = 1;
         let mut player_level = 1u32;
         let mut player_xp = 0u64;
         let mut player_xp_to_next = 100u64;
@@ -335,6 +338,9 @@ impl UnifiedGameplaySession {
 
         if let Ok(raw) = std::fs::read_to_string(data_dir.join("protagonist.json")) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if v.get("dedicated_heavy_attack").and_then(|x| x.as_bool()) == Some(true) {
+                    first_skill = 2;
+                }
                 if let Some(s) = v.get("name").and_then(|x| x.as_str()) {
                     protagonist_name = s.to_string();
                 }
@@ -417,7 +423,7 @@ impl UnifiedGameplaySession {
             }
         }
 
-        let special_skills: Vec<&AttackData> = abilities.iter().skip(1).take(4).collect();
+        let special_skills: Vec<&AttackData> = abilities.iter().skip(first_skill).take(4).collect();
         let mut skill_names = [
             "Skill 1".to_string(),
             "Skill 2".to_string(),
@@ -1141,6 +1147,7 @@ impl UnifiedGameplaySession {
             playtime_s: 0.0,
             abilities,
             ability_icons,
+            first_skill,
             ability_cooldowns: HashMap::new(),
             active_swept_window: None,
             active_attack_remaining_s: 0.0,
@@ -2038,8 +2045,8 @@ impl UnifiedGameplaySession {
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.25);
 
-        if ability_idx >= 1 {
-            let hint = format!("[{}]", ability_idx);
+        if ability_idx >= self.first_skill {
+            let hint = format!("[{}]", ability_idx - self.first_skill + 1);
             self.trigger_special_ability_banner(ab.display_name.to_uppercase(), hint);
             let wq = self.build_world_query();
             self.quests.notify_objective_event(
@@ -2409,14 +2416,18 @@ impl UnifiedGameplaySession {
             &candidates,
             physics.as_deref_mut(),
         );
-        if lock_pressed {
+        // The modal may have opened during this tick, after the input snapshot.
+        let combat_allowed = !gameplay_blocked
+            && !self.ui.blocks_gameplay_input()
+            && !self.dialogues.blocks_player_combat();
+        if combat_allowed && lock_pressed {
             if self.targeting.hard_locked_target.is_some() {
                 self.targeting.hard_locked_target = None;
             } else {
                 self.targeting.hard_locked_target = self.targeting.soft_target;
             }
         }
-        if switch_pressed && self.targeting.hard_locked_target.is_some() {
+        if combat_allowed && switch_pressed && self.targeting.hard_locked_target.is_some() {
             if let Some(next_cand) = self
                 .targeting
                 .last_scored_candidates
@@ -2427,15 +2438,15 @@ impl UnifiedGameplaySession {
             }
         }
 
-        if run_internal_combat && !gameplay_blocked && !self.dialogues.blocks_player_combat() {
+        if run_internal_combat && combat_allowed {
             if attack_pressed {
                 let _ = self.trigger_combat_attack(0, player_pos, player_yaw_rad);
             } else if heavy_pressed && self.abilities.len() > 1 {
                 let _ = self.trigger_combat_attack(1, player_pos, player_yaw_rad);
             }
             for (idx, &trig) in ab_triggers.iter().enumerate() {
-                if trig && idx + 1 < self.abilities.len() {
-                    let _ = self.trigger_combat_attack(idx + 1, player_pos, player_yaw_rad);
+                if trig && idx + self.first_skill < self.abilities.len() {
+                    let _ = self.trigger_combat_attack(idx + self.first_skill, player_pos, player_yaw_rad);
                 }
             }
 
@@ -2589,8 +2600,11 @@ impl UnifiedGameplaySession {
                 }
             }
             UiGameplayCommand::ActivateAbilitySlot { slot_index } => {
+                if slot_index >= 4 || self.ui.blocks_gameplay_input() || self.dialogues.blocks_player_combat() {
+                    return;
+                }
                 let _ = self.trigger_combat_attack(
-                    (slot_index as usize) + 1,
+                    (slot_index as usize) + self.first_skill,
                     player_pos,
                     player_yaw_rad,
                 );
@@ -3540,7 +3554,7 @@ impl UnifiedGameplaySession {
         };
         self.ui.viewmodel.set_text("Player.PortraitMood", mood);
 
-        let special_abs: Vec<AttackData> = self.abilities.iter().skip(1).take(4).cloned().collect();
+        let special_abs: Vec<AttackData> = self.abilities.iter().skip(self.first_skill).take(4).cloned().collect();
         for i in 0..4 {
             let (cd_frac, cd_rem, cd_tot, en_cost, is_ready, dname, icon) =
                 if let Some(ab) = special_abs.get(i) {
@@ -4052,6 +4066,11 @@ mod tests {
 
                 let ctx = EngineContext::new();
                 let mut sess = UnifiedGameplaySession::load_from_project_dir(&tmp, &ctx, false);
+
+                assert_eq!(sess.first_skill, 1);
+                std::fs::write(data_dir.join("protagonist.json"), r#"{"dedicated_heavy_attack":true}"#).unwrap();
+                let configured = UnifiedGameplaySession::load_from_project_dir(&tmp, &ctx, false);
+                assert_eq!(configured.first_skill, 2);
 
                 assert!(sess.start_dialogue_by_id("dlg.giver", None));
                 assert!(sess.ui.is_layer_open("NpcDialogue"));

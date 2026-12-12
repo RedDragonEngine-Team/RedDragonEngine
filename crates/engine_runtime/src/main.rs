@@ -293,6 +293,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
     pub(crate) prev_keys: HashSet<KeyCode>,
     pub(crate) lmb_just_pressed: bool,
+    rmb_just_pressed: bool,
     pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
     pub(crate) tick_ctrl: engine_core::lifecycle::EngineTickController,
     pub(crate) action_rpg_rtx: bool,
@@ -1043,6 +1044,7 @@ impl StandaloneGame {
             m50_ui_backend,
             prev_keys: HashSet::new(),
             lmb_just_pressed: false,
+            rmb_just_pressed: false,
             dragon_input: engine_core::dragon_input::DragonInput::new(),
             tick_ctrl: engine_core::lifecycle::EngineTickController::default(),
             action_rpg_rtx: false,
@@ -1321,6 +1323,14 @@ impl ApplicationHandler for StandaloneGame {
             }
             WindowEvent::Focused(focused) => {
                 self.window_focused = focused;
+                if !focused {
+                    self.keys.clear();
+                    self.prev_keys.clear();
+                    self.lmb_just_pressed = false;
+                    self.rmb_just_pressed = false;
+                    self.mouse_down = false;
+                    self.last_mouse = None;
+                }
             }
             WindowEvent::Resized(size) => {
                 if let Some(r) = self.renderer.as_mut() {
@@ -1466,7 +1476,11 @@ impl ApplicationHandler for StandaloneGame {
                     .m50_session
                     .as_ref()
                     .is_some_and(|s| s.ui.blocks_gameplay_input());
-                if button == MouseButton::Right && !m50_blocks {
+                if button == MouseButton::Right && self.m50_session.is_some() {
+                    if state == ElementState::Pressed && !m50_blocks {
+                        self.rmb_just_pressed = true;
+                    }
+                } else if button == MouseButton::Right {
                     self.mouse_down = state == ElementState::Pressed;
                     if !self.mouse_down {
                         self.last_mouse = None;
@@ -2155,6 +2169,7 @@ impl ApplicationHandler for StandaloneGame {
                         let keys_now = self.keys.clone();
                         let prev_keys_snap = self.prev_keys.clone();
                         let lmb_edge = std::mem::take(&mut self.lmb_just_pressed);
+                        let rmb_edge = std::mem::take(&mut self.rmb_just_pressed);
                         self.prev_keys = keys_now.clone();
 
                         // Mirror 3D animated enemy rigs (`self.zombies`) into `m50_session` when present
@@ -2221,8 +2236,12 @@ impl ApplicationHandler for StandaloneGame {
                                         lmb_edge || keys_now.contains(&KeyCode::KeyJ),
                                         0.12,
                                     );
+                                    di.feed_digital_action(
+                                        "HeavyAttack",
+                                        rmb_edge || keys_now.contains(&KeyCode::KeyK),
+                                        0.12,
+                                    );
                                     for (kc, act) in [
-                                        (KeyCode::KeyK, "HeavyAttack"),
                                         (KeyCode::KeyE, "Interact"),
                                         (KeyCode::KeyF, "Examine"),
                                         (KeyCode::Digit1, "Ability1"),
