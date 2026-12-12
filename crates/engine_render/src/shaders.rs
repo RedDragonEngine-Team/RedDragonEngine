@@ -138,6 +138,9 @@ pub const SCENE_WGSL: &str = concat!(
     include_str!("scene_uniforms.wgsl"),
     r#"
 const HDR_TARGET: bool = false;
+"#,
+    include_str!("surface_output.wgsl"),
+    r#"
 
 
 @group(0) @binding(0)
@@ -378,9 +381,24 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
     );
 
     let taps = select(select(4u, 8u, quality >= 1.5), 12u, quality >= 2.5);
-    // Mandato 41 WS05: PCSS contact-hardening penumbra scaling (tight at contact, softer with distance)
-    let pcss_scale = clamp(1.0 + pcss_penumbra_radius(depth, max(depth - slope_bias * 6.0, 0.001), 0.35), 0.65, 2.4);
-    let spread = select(1.6, 2.2, quality >= 1.5) * texel * pcss_scale;
+    // Directional depth is orthographic. Estimate blocker separation in atlas depth
+    // and map to a bounded filter radius (artist-calibrated texels per depth unit).
+    var spread = 1.6 * texel;
+    if quality >= 1.5 {
+        var blockers = 0.0;
+        var depth_sum = 0.0;
+        let size = vec2<f32>(textureDimensions(shadow_map));
+        for (var k = 0u; k < 8u; k++) {
+            let at = clamp(uv + poisson[k] * (5.0 / size), 1.0 / size, 0.5 - 1.0 / size);
+            let d = textureLoad(shadow_map, vec2<i32>(at * size), 0);
+            if d < ref_z {
+                blockers += 1.0;
+                depth_sum += d;
+            }
+        }
+        let separation = select(0.0, ref_z - depth_sum / max(blockers,1.0), blockers > 0.0);
+        spread = clamp(0.85 + separation * 48.0, 0.85, 6.0) * texel;
+    }
     var vis = 0.0;
     var wide_vis = 0.0;
     for (var i: u32 = 0u; i < taps; i = i + 1u) {
@@ -477,8 +495,25 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
     return vis * 0.25;
 }
 
+var<private> surface: SurfaceOutput;
+
+@fragment
+fn fs_hdr(in: VsOut, @builtin(front_facing) front: bool) -> SurfaceOutput {
+    surface.normal_rough = vec4<f32>(0.5,0.5,1.0,1.0);
+    surface.environment = vec4<f32>(0.0,0.0,0.0,1.0);
+    surface.specular = surface.environment;
+    surface.diffuse = surface.environment;
+    let color = shade_surface(in, front);
+    surface.color = color;
+    return surface;
+}
+
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    return shade_surface(in, front_facing);
+}
+
+fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let mode = u32(scene.mode_snap.x + 0.5);
     let normal_scale = max(max(abs(in.world_normal.x), abs(in.world_normal.y)), abs(in.world_normal.z));
     var n_geom = vec3<f32>(0.0, 1.0, 0.0);
@@ -889,14 +924,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
     // Mandato 41 WS10: Disney/Burley roughness-aware diffuse BRDF (eliminates flat Lambertian plastic look)
     let burley_factor = burley_diffuse_brdf(ndv, max(ndl, 0.001), hdv, eff_roughness);
     var diff_sun = kd_sun * base_albedo * burley_factor * ndl * sheen_atten;
-    // WS42 / Mandato 41 WS08: Transmissive glass attenuates diffuse & applies physical R/G/B chromatic dispersion Fresnel
-    if (is_transmissive) {
-        let disp_ior = chromatic_dispersion_ior(1.52, 55.0);
-        let disp_f0 = pow((disp_ior - vec3<f32>(1.0)) / (disp_ior + vec3<f32>(1.0)), vec3<f32>(2.0));
-        let disp_f = disp_f0 + (vec3<f32>(1.0) - disp_f0) * pow(1.0 - ndv, 5.0);
-        spec_sun = spec_sun * mix(vec3<f32>(1.0), disp_f * 18.0, 0.35);
-        diff_sun = diff_sun * 0.15;
-    }
+    // The GGX lobe already contains Fresnel. Avoid amplifying it again at grazing angles.
+    if (is_transmissive) { diff_sun *= 0.15; }
 
     // Subsurface Scattering dermis wrap & warm blood-scatter terminator (shading_model == 3)
     if (is_skin) {
@@ -1179,6 +1208,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale;
     }
 
+    var spec_response = vec3<f32>(0.0);
     var ibl_spec = vec3<f32>(0.0);
     if (enable_environment_reflections && !is_ab_legacy_left) {
         let refl = reflect(-v, n);
@@ -1201,7 +1231,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let env_brdf = f0 * split_ab.x + vec3<f32>(split_ab.y);
         let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
         let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
-        let ibl_spec_raw = ibl_env * env_brdf * ibl_scale * spec_occ * rt_refl_mult;
+        spec_response = clamp(env_brdf * spec_occ, vec3<f32>(0.0), vec3<f32>(1.0));
+        let ibl_spec_raw = ibl_env * spec_response * ibl_scale * rt_refl_mult;
 
         // Mandato 35 WS16/WS17: Physically plausible Snell refraction with front/backface orientation,
         // exact dielectric Fresnel + Total Internal Reflection guard & Beer-Lambert tint attenuation.
@@ -1288,6 +1319,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
 
     // Mandato 22.01 Final Fase I (§43–§46): Physical Beer-Lambert Transmittance + Dual-Lobe Henyey-Greenstein Volumetric Scattering!
     let fog_d = scene.gi_nx.w;
+    var fog_visibility = 1.0;
     var vol_scatter_vis = vec3<f32>(0.0);
     if (gi_quality >= 1.5 && fog_d > 0.0002 && (mode == 0u || mode == 17u)) {
         let ray_length = length(scene.cam_pos_exp.xyz - in.world_pos);
@@ -1302,6 +1334,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let aerial = aerial_perspective_inscatter(optical_length, cos_th, sun_vol_col, sky_vol_col, 0.62, fog_d);
         let transmittance = clamp(aerial.w, 0.35, 1.0);
         vol_scatter_vis = aerial.xyz;
+        fog_visibility = transmittance;
         color = color * transmittance + vol_scatter_vis;
     }
     if (mode == 17u) {
@@ -1330,6 +1363,17 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let line = 1.0 - smoothstep(0.015, 0.035, min(gx, gz));
         let fade = clamp(1.0 - length(in.world_pos.xz - scene.cam_pos_exp.xz) / 38.0, 0.0, 1.0);
         color = mix(color, vec3<f32>(0.18, 0.21, 0.26), line * fade * 0.32);
+    }
+    if (linear_target && alpha >= 0.999 && !is_transmissive && !is_foliage) {
+        let q = n / max(dot(abs(n), vec3<f32>(1.0)), 1e-6);
+        let signs = select(vec2<f32>(-1.0), vec2<f32>(1.0), q.xy >= vec2<f32>(0.0));
+        let oct = select(q.xy, (1.0 - abs(q.yx)) * signs, q.z < 0.0);
+        surface.normal_rough = vec4<f32>(oct * 0.5 + 0.5, eff_roughness, 1.0);
+        surface.environment = vec4<f32>(ibl_spec * anti_tile_mod * fog_visibility, 1.0);
+        surface.specular = vec4<f32>(spec_response * fog_visibility, 1.0);
+        if (enable_gi_bounce && !is_ab_legacy_left) {
+            surface.diffuse = vec4<f32>(kd_ibl * base_albedo * fog_visibility, 1.0);
+        }
     }
     if (linear_target) {
         return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(65504.0)), alpha);
@@ -1401,6 +1445,9 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
 pub const SKY_WGSL: &str = concat!(
     r#"
 const HDR_TARGET: bool = false;
+"#,
+    include_str!("surface_output.wgsl"),
+    r#"
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -1464,7 +1511,17 @@ fn vs_sky(@builtin(vertex_index) vid: u32) -> SkyOut {
 }
 
 @fragment
+fn fs_sky_hdr(in: SkyOut) -> SurfaceOutput {
+    let zero = vec4<f32>(0.0,0.0,0.0,1.0);
+    return SurfaceOutput(shade_sky(in),vec4<f32>(0.5,0.5,1.0,1.0),zero,zero,zero);
+}
+
+@fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
+    return shade_sky(in);
+}
+
+fn shade_sky(in: SkyOut) -> vec4<f32> {
     let far_h = sky_pc.inv_view_proj * vec4<f32>(in.ndc, 1.0, 1.0);
     let world_far = far_h.xyz / max(abs(far_h.w), 0.0001);
     let dir = normalize(world_far - scene.cam_pos_exp.xyz);

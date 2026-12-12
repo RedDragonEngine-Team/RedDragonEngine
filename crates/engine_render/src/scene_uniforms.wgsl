@@ -29,4 +29,5 @@ struct SceneUniforms {
     env_sh: array<vec4<f32>, 9>,          // Mandato 34 WS21: SH9 irradiance of the bound HDRI
     env_params: vec4<f32>,                // x=enabled, y=lighting intensity, z=rotation rad, w=max mip
     env_params2: vec4<f32>,               // x=background, y=specular, z=diffuse intensity, w=sun extracted
+    inverse_vp: mat4x4<f32>,
 };

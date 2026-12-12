@@ -12,6 +12,10 @@ var<immediate> params: Resolve;
 @group(0) @binding(1) var depth: texture_depth_2d;
 @group(0) @binding(2) var history: texture_2d<f32>;
 @group(0) @binding(3) var object_motion: texture_2d<f32>;
+@group(0) @binding(8) var normal_rough: texture_2d<f32>;
+@group(0) @binding(9) var environment: texture_2d<f32>;
+@group(0) @binding(10) var specular: texture_2d<f32>;
+@group(0) @binding(11) var diffuse: texture_2d<f32>;
 @group(0) @binding(4) var ssr_tex: texture_2d<f32>;
 @group(0) @binding(5) var hybrid_tex: texture_2d<f32>;
 @group(0) @binding(6) var vfx_upsampled_tex: texture_2d<f32>;
@@ -52,13 +56,61 @@ fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
                    textureLoad(scene, clamp(base + vec2<i32>(1,1), lo, hi), 0).rgb, f.x), f.y);
 }
 
+fn world_at(p: vec2<i32>, z: f32) -> vec3<f32> {
+    let uv = (vec2<f32>(p) + 0.5 - params.viewport.xy) / params.viewport.zw;
+    let h = settings.inverse_vp * vec4<f32>(uv * 2.0 - 1.0, z, 1.0);
+    return h.xyz / max(h.w, 1e-6);
+}
+
+fn surface_normal(p: vec2<i32>) -> vec3<f32> {
+    let xy = textureLoad(normal_rough, p, 0).rg * 2.0 - 1.0;
+    let z = 1.0 - abs(xy.x) - abs(xy.y);
+    let s = select(vec2<f32>(-1.0), vec2<f32>(1.0), xy >= vec2<f32>(0.0));
+    return normalize(vec3<f32>(select(xy, (1.0 - abs(xy.yx)) * s, z < 0.0), z));
+}
+
+// Local diffuse transfer from visible surfaces. Fixed quadrature avoids frame-varying noise.
+// Reject foreground silhouettes at the segment midpoint and fall back to probe light off screen.
+fn local_bounce(p: vec2<i32>) -> vec3<f32> {
+    let rho = textureLoad(diffuse,p,0).rgb;
+    if max(rho.r,max(rho.g,rho.b)) < 0.001 { return vec3<f32>(0.0); }
+    let origin = world_at(p,textureLoad(depth,p,0));
+    let n = surface_normal(p);
+    var sum = vec3<f32>(0.0);
+    let taps = select(8,16,settings.gi_px.w > 2.5);
+    for (var i = 0; i < taps; i++) {
+        let angle = f32(i) * 2.399963;
+        let radius = (0.008 + 0.078 * f32(i) / f32(taps)) * params.viewport.w;
+        let q = p + vec2<i32>(round(vec2<f32>(cos(angle),sin(angle)) * radius));
+        if any(q < vec2<i32>(params.viewport.xy)) || any(q >= vec2<i32>(params.viewport.xy + params.viewport.zw)) { continue; }
+        let z = textureLoad(depth,q,0);
+        if z >= 1.0 { continue; }
+        let delta = world_at(q,z) - origin;
+        let d2 = dot(delta,delta);
+        if d2 < 0.0001 || d2 > 4.0 { continue; }
+        let wi = delta * inverseSqrt(d2);
+        let form = max(dot(n,wi)-0.035,0.0) * max(dot(surface_normal(q),-wi),0.0);
+        if form <= 0.0 { continue; }
+        let mid = (p+q)/2;
+        let blocker = world_at(mid,textureLoad(depth,mid,0));
+        let eye = settings.cam_pos_exp.xyz;
+        if distance(eye,blocker)+0.04 < min(distance(eye,origin),distance(eye,origin+delta)) { continue; }
+        let incoming = max(textureLoad(scene,q,0).rgb - textureLoad(environment,q,0).rgb,vec3<f32>(0.0));
+        sum += incoming * (form / (1.0 + d2));
+    }
+    return rho * sum * (clamp(settings.gi_pz.w,0.0,1.0) / f32(taps));
+}
+
 fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     var composed = base;
-    // Mandato 41 WS06: Energy-conserving real SSR beauty compositing (Fresnel + edge/distance weighted)
     if params.options.w > 0.001 && params.options.z != 5.0 {
         let ssr = textureLoad(ssr_tex, pixel, 0);
-        let ssr_w = clamp(ssr.a * params.options.w, 0.0, 0.65);
-        composed = mix(composed, ssr.rgb, ssr_w);
+        let fallback = textureLoad(environment, pixel, 0).rgb;
+        let reflected = textureLoad(specular, pixel, 0).rgb * ssr.rgb;
+        composed = max(base + ssr.a * (reflected - fallback), vec3<f32>(0.0));
+    }
+    if (u32(settings.grading_gain_flags.w) & 128u) != 0u && settings.gi_px.w >= 1.5 {
+        composed += local_bounce(pixel);
     }
     if params.internal.z > 0.001 {
         let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;

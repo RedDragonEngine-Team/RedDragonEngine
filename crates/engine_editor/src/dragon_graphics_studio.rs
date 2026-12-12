@@ -291,6 +291,7 @@ pub struct DragonGraphicsStudioState {
     pub vfx_temperature_k: f32,
     // 3. Live indirect lighting controls
     live_gi_enabled: bool,
+    live_screen_bounce: bool,
     live_gi_intensity: f32,
     // 4. Atmosphere, Weather & Moving Fronts
     pub weather: DynamicWeatherController,
@@ -476,6 +477,7 @@ impl Default for DragonGraphicsStudioState {
             vfx_sim_gpu_ms: 1.45,
             vfx_temperature_k: 1200.0,
             live_gi_enabled: true,
+            live_screen_bounce: true,
             live_gi_intensity: 0.95,
             weather: DynamicWeatherController::default(),
             weather_front: DynamicWeatherFront::default(),
@@ -613,6 +615,7 @@ impl DragonGraphicsStudioState {
         }
         settings.rtx_production_mode = self.live_rtx_mode;
         settings.rtx_ray_budget = self.live_rtx_budget;
+        settings.screen_bounce = self.live_screen_bounce;
         settings.gi_enabled = self.live_gi_enabled;
         settings.gi_intensity = self.live_gi_intensity;
         settings.show_editor_floor_grid = if self.compare_scientific_mode {
@@ -664,6 +667,7 @@ impl DragonGraphicsStudioState {
         self.live_tone_mapper = s.tone_mapper;
         self.live_rtx_mode = s.rtx_production_mode;
         self.live_rtx_budget = s.rtx_ray_budget;
+        self.live_screen_bounce = s.screen_bounce;
         self.live_gi_enabled = s.gi_enabled;
         self.live_gi_intensity = s.gi_intensity;
         self.show_editor_floor_grid = s.show_editor_floor_grid;
@@ -1263,6 +1267,8 @@ impl DragonGraphicsStudioState {
 
     fn draw_lighting_ddgi_tab(&mut self, ui: &mut egui::Ui) {
         ui.heading("DragonLighting — Illuminazione indiretta");
+        ui.checkbox(&mut self.live_screen_bounce, "Rimbalzo locale in spazio schermo (GI High/Ultra)");
+        ui.checkbox(&mut self.live_ssr_enabled, "Riflessi SSR su superfici lucide");
         ui.checkbox(&mut self.live_gi_enabled, "Illuminazione diffusa indiretta");
         ui.add(egui::Slider::new(&mut self.live_gi_intensity, 0.0..=4.0).text("Intensità GI di fallback"))
             .on_hover_text("Uno Skylight di scena può sovrascrivere questo valore. Il Raster può usare irradiance HDRI.");

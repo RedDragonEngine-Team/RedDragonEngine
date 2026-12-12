@@ -624,7 +624,8 @@ impl ShowcaseApp {
             let (stats, camera, sun_dir, sun_int) = build_scene(&ctx, scene_idx)?;
             renderer.settings.sun_direction = Vec3::from_array(sun_dir);
             renderer.settings.sun_intensity = sun_int;
-            renderer.settings.ssr_enabled = true;
+            renderer.settings.ssr_enabled = std::env::var_os("RDE_NO_SSR").is_none();
+            renderer.settings.screen_bounce = std::env::var_os("RDE_NO_BOUNCE").is_none();
             renderer.settings.raster_aa = RasterAa::Taa;
 
             // Warmup 12 frames so TAA history, shadow atlas, and GPU caches settle.

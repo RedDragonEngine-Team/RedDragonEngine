@@ -56,6 +56,8 @@ struct SsrUniforms {
 @group(0) @binding(0) var<uniform> u: SsrUniforms;
 @group(0) @binding(2) var normal_rough_tex: texture_2d<f32>;
 @group(0) @binding(3) var depth_tex: texture_depth_2d;
+@group(0) @binding(5) var surface_tex: texture_2d<f32>;
+@group(0) @binding(6) var environment_tex: texture_2d<f32>;
 @group(0) @binding(4) var ssr_out: texture_storage_2d<rgba16float, write>;
 
 fn reconstruct_view_pos(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
@@ -91,32 +93,6 @@ fn edge_fade(uv: vec2<f32>, margin: f32) -> f32 {
     return clamp(d / max(margin, 1e-4), 0.0, 1.0);
 }
 
-fn reconstruct_depth_normal(pix: vec2<i32>, pixel: vec2<f32>, center_pos: vec3<f32>, max_pix: vec2<i32>) -> vec3<f32> {
-    let p_r = clamp(pix + vec2<i32>(1, 0), vec2<i32>(0), max_pix);
-    let p_l = clamp(pix - vec2<i32>(1, 0), vec2<i32>(0), max_pix);
-    let p_u = clamp(pix + vec2<i32>(0, 1), vec2<i32>(0), max_pix);
-    let p_d = clamp(pix - vec2<i32>(0, 1), vec2<i32>(0), max_pix);
-    let d_r = textureLoad(depth_tex, p_r, 0);
-    let d_l = textureLoad(depth_tex, p_l, 0);
-    let d_u = textureLoad(depth_tex, p_u, 0);
-    let d_d = textureLoad(depth_tex, p_d, 0);
-    let pos_r = reconstruct_view_pos(pixel + vec2<f32>(1.0, 0.0), d_r);
-    let pos_l = reconstruct_view_pos(pixel - vec2<f32>(1.0, 0.0), d_l);
-    let pos_u = reconstruct_view_pos(pixel + vec2<f32>(0.0, 1.0), d_u);
-    let pos_d = reconstruct_view_pos(pixel - vec2<f32>(0.0, 1.0), d_d);
-    let dx_r = pos_r - center_pos;
-    let dx_l = center_pos - pos_l;
-    let dy_u = pos_u - center_pos;
-    let dy_d = center_pos - pos_d;
-    let ddx = select(dx_r, dx_l, abs(dx_l.z) < abs(dx_r.z));
-    let ddy = select(dy_u, dy_d, abs(dy_d.z) < abs(dy_u.z));
-    var vn = normalize(cross(ddx, ddy));
-    if (dot(vn, -center_pos) < 0.0) {
-        vn = -vn;
-    }
-    return vn;
-}
-
 @compute @workgroup_size(8, 8, 1)
 fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let w = u32(u.screen_size.x);
@@ -136,23 +112,15 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let is_beauty_mode = u.quality_params.z < 0.0;
     let view_pos = reconstruct_view_pos(pixel, depth);
-    var view_n: vec3<f32>;
-    var roughness = 0.22;
+    var nr = textureLoad(normal_rough_tex, pix, 0);
+    if is_beauty_mode { nr = textureLoad(surface_tex, pix, 0); }
+    let roughness = clamp(nr.b, 0.0, 1.0);
     let max_rough = u.ray_params.z;
-
-    if (is_beauty_mode) {
-        view_n = reconstruct_depth_normal(pix, pixel, view_pos, max_pix);
-    } else {
-        let nr = textureLoad(normal_rough_tex, pix, 0);
-        roughness = clamp(nr.b, 0.0, 1.0);
-        if (roughness > max_rough) {
-            textureStore(ssr_out, pix, vec4<f32>(0.0, 0.0, 0.0, 0.0));
-            return;
-        }
-        let world_n = decode_oct(nr.rg);
-        view_n = normalize((u.view * vec4<f32>(world_n, 0.0)).xyz);
+    if roughness >= max_rough {
+        textureStore(ssr_out, pix, vec4<f32>(0.0));
+        return;
     }
-
+    let view_n = normalize((u.view * vec4<f32>(decode_oct(nr.rg), 0.0)).xyz);
     let view_dir = normalize(view_pos);
     let refl_dir = reflect(view_dir, view_n);
 
@@ -215,15 +183,13 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let screen_fade = edge_fade(hit_uv, u.ray_params.w);
     let confidence = rough_fade * screen_fade;
     if (is_beauty_mode) {
-        // Mandato 41 WS06: Sample real reflected scene radiance with Fresnel + distance fade for beauty compositing.
-        let hit_pix_i = clamp(vec2<i32>(hit_pixel), vec2<i32>(0), max_pix);
-        let hit_rgb = textureLoad(normal_rough_tex, hit_pix_i, 0).rgb;
-        let ndv = clamp(dot(-view_dir, view_n), 0.0, 1.0);
-        let fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-        let dist_fade = clamp(1.0 - (hit_t / max_dist), 0.0, 1.0);
-        let facing_cam = clamp(1.0 - max(refl_dir.z, 0.0), 0.0, 1.0);
-        let beauty_conf = clamp(screen_fade * dist_fade * facing_cam * (0.12 + fresnel * 0.88), 0.0, 0.72);
-        textureStore(ssr_out, pix, vec4<f32>(hit_rgb, beauty_conf));
+        // A hit supplies incoming radiance. Remove the hit's own environment reflection.
+        let hp = clamp(vec2<i32>(hit_pixel), vec2<i32>(0), max_pix);
+        let hit_rgb = max(textureLoad(normal_rough_tex, hp, 0).rgb -
+                          textureLoad(environment_tex, hp, 0).rgb, vec3<f32>(0.0));
+        let distance_weight = 1.0 - smoothstep(0.65 * max_dist, max_dist, hit_t);
+        let facing = 1.0 - smoothstep(0.0, 1.0, refl_dir.z);
+        textureStore(ssr_out, pix, vec4<f32>(hit_rgb, confidence * distance_weight * facing));
     } else {
         // Diagnostic only: hit UV + material fade + confidence.
         textureStore(ssr_out, pix, vec4<f32>(hit_uv, rough_fade, confidence));

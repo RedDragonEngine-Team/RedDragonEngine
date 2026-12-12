@@ -183,6 +183,8 @@ pub struct RenderSettings {
     pub ssr_enabled: bool,
     #[serde(default = "default_true")]
     pub gi_enabled: bool,
+    #[serde(default = "default_true")]
+    pub screen_bounce: bool,
     #[serde(default)]
     pub rt_enabled: bool,
     #[serde(default = "default_true")]
@@ -265,6 +267,7 @@ impl Default for RenderSettings {
             contact_shadows_enabled: true,
             ssr_enabled: true,
             gi_enabled: true,
+            screen_bounce: true,
             rt_enabled: false,
             anti_tiling_enabled: true,
             rtx_production_mode: crate::vulkan_renderer::rtx_production::RtxProductionMode::Raster,
@@ -321,7 +324,7 @@ impl RenderSettings {
         if self.contact_shadows_enabled {
             mask |= 1 << 1;
         }
-        if self.ssr_enabled && self.raster_detail.reflections {
+        if self.raster_detail.reflections {
             mask |= 1 << 2;
         }
         if self.gi_enabled {
@@ -336,6 +339,7 @@ impl RenderSettings {
         if self.show_editor_floor_grid && !self.photometric_calibration_mode {
             mask |= 1 << 6;
         }
+        if self.screen_bounce && self.gi_enabled { mask |= 1 << 7; }
         mask
     }
     pub fn apply_video_effects(&mut self, effects: &VideoEffects) {

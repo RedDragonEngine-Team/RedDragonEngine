@@ -107,6 +107,7 @@ pub(crate) struct SceneUniforms {
     env_params: [f32; 4],
     /// x = background intensity, y = specular intensity, z = diffuse intensity, w = reserved.
     env_params2: [f32; 4],
+    inverse_vp: [[f32;4];4],
 }
 
 #[repr(C)]
