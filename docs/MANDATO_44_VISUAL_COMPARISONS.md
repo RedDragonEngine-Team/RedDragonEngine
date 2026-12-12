@@ -1,0 +1,9 @@
+# MANDATO 44 — Visual Comparisons & Direct Inspection Log
+
+All key 1920×1080 PNG renders were directly inspected via `read_file`:
+1. **`01_modern_living_room` (RTX Hybrid Optimized, `11.82 ms` / `84.6 FPS`):** `D:\rde-m44-evidence\benchmarks\m44_final_rtx\screenshots\m44_prod_01_modern_living_room.png` — Clean photorealistic interior, soft RT table shadows, fireplace bounce, crisp curtains, Docklands HDRI through window, zero checkerboard artifacts.
+2. **`01_modern_living_room` (Raster Full, `17.41 ms` median):** `D:\rde-m44-evidence\benchmarks\m44_final_raster\screenshots\m44_prod_01_modern_living_room.png` — Crisp multi-bounce GTAO grounding, sharp materials, clean specular response.
+3. **`01_modern_living_room` (Live XeSS-SR UQ 104, `11.88 ms` / `84.2 FPS`):** `D:\rde-m44-evidence\benchmarks\m44_xess_uq104\screenshots\m44_prod_01_modern_living_room.png` — Visually near-indistinguishable from native 1080p at 44% fewer shaded pixels.
+4. **`17_omnidirectional_point_shadows` (`deg000` vs `deg180`, `4.71 ms` / `212.3 FPS`):** `D:\rde-m44-evidence\benchmarks\m44_final_raster\screenshots\m44_prod_17_omnidirectional_point_shadows_deg000.png` & `deg180.png` — Radial 360° shadows behind all 8 pillars and 8 spheres remain 100% locked in world space across full 180°/360° camera rotation.
+5. **`16_many_lights_32_clustered` (`10.79 ms` / `92.7 FPS`):** `D:\rde-m44-evidence\benchmarks\m44_final_raster\screenshots\m44_prod_16_many_lights_32_clustered.png` — 28 simultaneous colored Point/Spot/Rect/Disk/Sphere/Tube lights with distinct shaped specular highlights and SSR floor reflections.
+6. **`18_multistory_scalable_gi` (`6.18 ms` / `161.9 FPS`):** `D:\rde-m44-evidence\benchmarks\m44_final_raster\screenshots\m44_prod_18_multistory_scalable_gi.png` — 2-story 6-room corridor demonstrating 32-probe / 16-occluder 3-bounce indirect lighting isolated by floor slab and partition dividers.

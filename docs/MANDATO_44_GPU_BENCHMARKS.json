@@ -1,0 +1,397 @@
+{
+  "mandato": "MANDATO_44_GPU_BENCHMARKS",
+  "hardware": "NVIDIA GeForce RTX 3060 12 GB | Intel Core i7-8700K | 32 GB DDR4 | Windows 11 | Vulkan 1.4.341 (Driver 610.88)",
+  "baseline_commit": "d32085b",
+  "m44_commit": "f2ef48b",
+  "m43_plus_baseline_1080p_living_room": {
+    "raster_p50_ms": 15.989856,
+    "xess_uq104_p50_ms": 11.617888,
+    "rtx_hybrid_total_p50_ms": 33.060192,
+    "rtx_hybrid_rayquery_p50_ms": 19.699168
+  },
+  "m44_alternating_5x_1080p_living_room": {
+    "raster_samples_ms": [
+      17.621568,
+      15.902784,
+      15.801504,
+      17.412192,
+      18.147424
+    ],
+    "raster_median_ms": 17.412192,
+    "rtx_hybrid_total_samples_ms": [
+      11.690176,
+      11.734336,
+      11.671968,
+      11.702976000000001,
+      11.775968
+    ],
+    "rtx_hybrid_total_median_ms": 11.702976000000001,
+    "rtx_hybrid_rayquery_samples_ms": [
+      11.45984,
+      11.495392,
+      11.433344,
+      11.471232,
+      11.542112
+    ],
+    "rtx_hybrid_rayquery_median_ms": 11.471232,
+    "rtx_total_reduction_pct": 64.6,
+    "rtx_rayquery_reduction_pct": 41.77,
+    "xess_uq104_samples_ms": [
+      11.717568,
+      11.939008,
+      11.436896,
+      12.067904,
+      11.881728
+    ],
+    "xess_uq104_median_ms": 11.881728
+  },
+  "m44_multires_raster_living_room": [
+    {
+      "label": "720p",
+      "resolution": [
+        1280,
+        720
+      ],
+      "gpu_p50_ms": 9.705312,
+      "gpu_p99_ms": 10.290016,
+      "gpu_fps_p50": 103.03635782136628,
+      "resolve_ms": 0.9486336000000003
+    },
+    {
+      "label": "1080p",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "gpu_p50_ms": 16.405056,
+      "gpu_p99_ms": 17.187712,
+      "gpu_fps_p50": 60.95681721537556,
+      "resolve_ms": 1.9122995199999997
+    },
+    {
+      "label": "1440p",
+      "resolution": [
+        2560,
+        1440
+      ],
+      "gpu_p50_ms": 28.736352,
+      "gpu_p99_ms": 28.976832,
+      "gpu_fps_p50": 34.79912829575584,
+      "resolve_ms": 3.3016217599999993
+    },
+    {
+      "label": "4K",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "gpu_p50_ms": 65.97152,
+      "gpu_p99_ms": 66.316384,
+      "gpu_fps_p50": 15.158056082382217,
+      "resolve_ms": 7.1708672
+    }
+  ],
+  "m44_raster_12_scenes_1080p": [
+    {
+      "scene": "01_modern_living_room",
+      "tris": 2439918,
+      "gpu_p50_ms": 21.120576,
+      "gpu_p99_ms": 21.41248,
+      "gpu_fps_p50": 47.34719356138772
+    },
+    {
+      "scene": "05_reflective_glass_showroom",
+      "tris": 2000160,
+      "gpu_p50_ms": 8.058112,
+      "gpu_p99_ms": 8.96096,
+      "gpu_fps_p50": 124.09854814626553
+    },
+    {
+      "scene": "06_night_wet_neon_urban",
+      "tris": 3004756,
+      "gpu_p50_ms": 6.236928,
+      "gpu_p99_ms": 6.747392,
+      "gpu_fps_p50": 160.33534457989575
+    },
+    {
+      "scene": "10_cornell_offscreen_gi",
+      "tris": 1080,
+      "gpu_p50_ms": 7.118848,
+      "gpu_p99_ms": 7.38288,
+      "gpu_fps_p50": 140.47216628308402
+    },
+    {
+      "scene": "11_two_rooms_door_closed",
+      "tris": 1920,
+      "gpu_p50_ms": 8.243616,
+      "gpu_p99_ms": 8.55152,
+      "gpu_fps_p50": 121.30598999274106
+    },
+    {
+      "scene": "12_two_rooms_door_open",
+      "tris": 1920,
+      "gpu_p50_ms": 6.71808,
+      "gpu_p99_ms": 6.728928,
+      "gpu_fps_p50": 148.85205296751454
+    },
+    {
+      "scene": "13_active_shadows_pcss",
+      "tris": 114266,
+      "gpu_p50_ms": 3.88752,
+      "gpu_p99_ms": 4.40256,
+      "gpu_fps_p50": 257.233403300819
+    },
+    {
+      "scene": "14_layered_glass_optics",
+      "tris": 1980,
+      "gpu_p50_ms": 7.02944,
+      "gpu_p99_ms": 7.330688,
+      "gpu_fps_p50": 142.25884280966903
+    },
+    {
+      "scene": "15_colored_grazing_materials",
+      "tris": 21024,
+      "gpu_p50_ms": 5.775616,
+      "gpu_p99_ms": 5.844064,
+      "gpu_fps_p50": 173.14170471167057
+    },
+    {
+      "scene": "16_many_lights_32_clustered",
+      "tris": 48000,
+      "gpu_p50_ms": 10.78976,
+      "gpu_p99_ms": 11.221312,
+      "gpu_fps_p50": 92.68046740613323
+    },
+    {
+      "scene": "17_omnidirectional_point_shadows",
+      "tris": 24000,
+      "gpu_p50_ms": 4.71072,
+      "gpu_p99_ms": 5.19136,
+      "gpu_fps_p50": 212.2817743359826
+    },
+    {
+      "scene": "18_multistory_scalable_gi",
+      "tris": 18000,
+      "gpu_p50_ms": 6.178272,
+      "gpu_p99_ms": 6.206976,
+      "gpu_fps_p50": 161.8575549927229
+    }
+  ],
+  "m44_rtx_hybrid_6_scenes_1080p": [
+    {
+      "scene": "01_modern_living_room",
+      "tris": 2439918,
+      "gpu_p50_ms": 11.821536,
+      "gpu_p99_ms": 12.171808,
+      "gpu_fps_p50": 84.59137628139017
+    },
+    {
+      "scene": "05_reflective_glass_showroom",
+      "tris": 2000160,
+      "gpu_p50_ms": 5.252576,
+      "gpu_p99_ms": 5.366272,
+      "gpu_fps_p50": 190.3827759941027
+    },
+    {
+      "scene": "10_cornell_offscreen_gi",
+      "tris": 1080,
+      "gpu_p50_ms": 8.560576,
+      "gpu_p99_ms": 9.026976000000001,
+      "gpu_fps_p50": 116.81456948691304
+    },
+    {
+      "scene": "11_two_rooms_door_closed",
+      "tris": 1920,
+      "gpu_p50_ms": 8.587104,
+      "gpu_p99_ms": 9.109248,
+      "gpu_fps_p50": 116.45369614715275
+    },
+    {
+      "scene": "12_two_rooms_door_open",
+      "tris": 1920,
+      "gpu_p50_ms": 7.79408,
+      "gpu_p99_ms": 8.213248,
+      "gpu_fps_p50": 128.30250651776734
+    },
+    {
+      "scene": "17_omnidirectional_point_shadows",
+      "tris": 24000,
+      "gpu_p50_ms": 6.529152,
+      "gpu_p99_ms": 6.955008,
+      "gpu_fps_p50": 153.1592464074967
+    }
+  ],
+  "m44_xess_uq104_7_scenes_1080p": [
+    {
+      "scene": "01_modern_living_room",
+      "gpu_p50_ms": 14.244992,
+      "gpu_fps_p50": 70.20010962449119
+    },
+    {
+      "scene": "05_reflective_glass_showroom",
+      "gpu_p50_ms": 5.415616,
+      "gpu_fps_p50": 184.65120126685497
+    },
+    {
+      "scene": "06_night_wet_neon_urban",
+      "gpu_p50_ms": 5.512512,
+      "gpu_fps_p50": 181.4055007952817
+    },
+    {
+      "scene": "13_active_shadows_pcss",
+      "gpu_p50_ms": 4.863584,
+      "gpu_fps_p50": 205.60969030246005
+    },
+    {
+      "scene": "16_many_lights_32_clustered",
+      "gpu_p50_ms": 5.08496,
+      "gpu_fps_p50": 196.65838079355592
+    },
+    {
+      "scene": "17_omnidirectional_point_shadows",
+      "gpu_p50_ms": 4.799904,
+      "gpu_fps_p50": 208.33750008333502
+    },
+    {
+      "scene": "18_multistory_scalable_gi",
+      "gpu_p50_ms": 4.430848,
+      "gpu_fps_p50": 225.69043217009474
+    }
+  ],
+  "m44_xess_q103_3_scenes_1080p": [
+    {
+      "scene": "01_modern_living_room",
+      "gpu_p50_ms": 10.994816,
+      "gpu_fps_p50": 90.95195408454312
+    },
+    {
+      "scene": "05_reflective_glass_showroom",
+      "gpu_p50_ms": 5.239168,
+      "gpu_fps_p50": 190.87000073294078
+    },
+    {
+      "scene": "06_night_wet_neon_urban",
+      "gpu_p50_ms": 5.287776,
+      "gpu_fps_p50": 189.11542395139278
+    }
+  ],
+  "temporal_600f": {
+    "dragon_temporal_m44": {
+      "static": {
+        "mean": 153.0947847366333,
+        "mad": 0.513370635608832,
+        "p99": 12.520789480606737,
+        "above8": 0.01593523943865741,
+        "from59": 0.5750112060147027,
+        "history": 1.0
+      },
+      "slow": {
+        "mean": 148.5999065823025,
+        "mad": 3.0421418259541193,
+        "p99": 62.25449555439431,
+        "above8": 0.07792390046296296,
+        "from59": 33.450431023372545,
+        "history": 1.0
+      },
+      "fast": {
+        "mean": 169.3735190073649,
+        "mad": 58.68881396651268,
+        "p99": 168.66268375364947,
+        "above8": 0.6571613859953704,
+        "from59": 57.127726487318675,
+        "history": 1.0
+      },
+      "fov": {
+        "mean": 70.02086325252758,
+        "mad": 3.1330777186305583,
+        "p99": 63.574160108165735,
+        "above8": 0.06314232463818861,
+        "from59": 101.41912412242729,
+        "history": 1.0
+      },
+      "dim": {
+        "mean": 131.84843031565347,
+        "mad": 0.4952598437666893,
+        "p99": 11.621482146581059,
+        "above8": 0.015107783564814814,
+        "from59": 21.2629257440567,
+        "history": 1.0
+      },
+      "return": {
+        "mean": 153.12360382080078,
+        "mad": 0.5144320645680031,
+        "p99": 12.534928287863757,
+        "above8": 0.01596851490162037,
+        "from59": 0.7678232180575529,
+        "history": 1.0
+      }
+    },
+    "xess_uq104_m44": {
+      "static": {
+        "mean": 142.07195250193277,
+        "mad": 0.5130633420000473,
+        "p99": 8.43853233238062,
+        "above8": 0.01081814236111111,
+        "from59": 0.46901696144292754,
+        "history": 1.0
+      },
+      "slow": {
+        "mean": 135.33758265177408,
+        "mad": 2.66490876144833,
+        "p99": 44.25173069837364,
+        "above8": 0.08250385802469135,
+        "from59": 32.378456158770454,
+        "history": 1.0
+      },
+      "fast": {
+        "mean": 153.2680331548055,
+        "mad": 60.91705869436264,
+        "p99": 152.947910692215,
+        "above8": 0.6890973307291667,
+        "from59": 55.51841887235641,
+        "history": 1.0
+      },
+      "fov": {
+        "mean": 139.2046793448825,
+        "mad": 2.724307747448192,
+        "p99": 36.556963910495604,
+        "above8": 0.07401482989028946,
+        "from59": 73.48657935006278,
+        "history": 1.0
+      },
+      "dim": {
+        "mean": 123.55271911621094,
+        "mad": 0.5034354285647472,
+        "p99": 7.972767389019363,
+        "above8": 0.009999186197916668,
+        "from59": 18.55693594614665,
+        "history": 1.0
+      },
+      "return": {
+        "mean": 142.06329981486002,
+        "mad": 0.5361622131119171,
+        "p99": 8.724736635883684,
+        "above8": 0.01136013454861111,
+        "from59": 0.5192651545318464,
+        "history": 1.0
+      }
+    }
+  },
+  "vvl_validation_counts": {
+    "raster_and_omni_16": [
+      0,
+      0,
+      0
+    ],
+    "rtx_hybrid": [
+      0,
+      0,
+      0
+    ],
+    "xess_uq104": [
+      0,
+      0,
+      0
+    ]
+  }
+}
