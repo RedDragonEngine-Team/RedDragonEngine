@@ -33,3 +33,8 @@ L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pann
    - Quando `feature/mandato-43-advanced-light-transport` verrà integrato in `main`, il selettore upscaler di `DragonSettingsManager` potrà esporre direttamente `VulkanRenderer::enable_xess_production` / `disable_xess_production` tramite un adapter opzionale senza accoppiamento diretto tra crate.
 4. **Certificazione Soak Test Esteso (>= 30 minuti)**:
    - Su richiesta esplicita dell'utente in questa sessione, il soak test prolungato da 30 minuti è stato omesso a favore della validazione immediata VVL e pubblicazione su GitHub del branch `feature/mandato-43-advanced-light-transport`; l'harness `RDE_SOAK_SECONDS=1805` in `dragon_graphics_production_showcase.rs` è pronto per l'esecuzione notturna prima del merge finale su `main`.
+
+## MANDATO 44 (`feature/mandato-44-advanced-rtx-visual-fidelity`)
+- **Gameplay Creation Suite / `main` Isolation:** Zero edits to `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `MetallariVsTruzzi`, or original assets.
+- **Modified Graphics Files Only:** `crates/engine_render/src/{scene_uniforms.wgsl, vulkan_renderer.rs, shaders.rs, reflections.rs}`, `crates/engine_render/src/vulkan/{render_frame.rs, rtx_production.rs, raster_resolve.wgsl}`, `crates/engine_cli/examples/dragon_graphics_production_showcase.rs`.
+- **Merge Strategy:** Clean fast-forward / additive merge onto `main` when authorized; no conflicts with Marco's gameplay crates.

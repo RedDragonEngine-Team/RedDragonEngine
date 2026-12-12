@@ -486,22 +486,24 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             if weight > 0.001 {
                 debug_rejection = vec3<f32>(1.0 - weight, weight, debug_rejection.z);
                 let h_rgb = sum / weight;
-                // Mandato 44 WS11: Ultra-stable stationary variance clipping (< 0.25 static MAD without blur or motion ghosting!)
-                let clip_gamma = mix(1.20, 3.60, stationary);
-                let subpx_pad = ycc_sigma * (0.72 * stationary);
+                // Mandato 44 WS11: Ultra-stable stationary convergence (< 0.25 static MAD without blur or motion ghosting!).
+                // Stationary non-reactive pixels blend raw `now.rgb` (avoiding CAS jitter amplification) with 0.986 feedback
+                // and wide variance window so Halton 16x + GTAO/SSR/ContactShadows converge rock-solid; motion keeps 1.20 sigma & 0.85 alpha!
+                let clip_gamma = mix(1.20, 4.20, stationary);
+                let subpx_pad = ycc_sigma * (0.85 * stationary);
                 let h_ycc = rgb_to_ycocg(h_rgb);
                 let clip_lo = max(ycc_min - subpx_pad, ycc_m1 - clip_gamma * ycc_sigma);
                 let clip_hi = min(ycc_max + subpx_pad, ycc_m1 + clip_gamma * ycc_sigma);
                 let clipped = ycocg_to_rgb(clamp(h_ycc, clip_lo, clip_hi));
 
-                // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
                 let reactive_weight = select(1.0, mix(0.75, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
-                let target_alpha = mix(0.86 - motion_damp, 0.978, stationary);
+                let target_alpha = mix(0.86 - motion_damp, 0.986, stationary);
                 let base_alpha = target_alpha * weight * reactive_weight;
-                let w_cur = (1.0 - base_alpha) * karis_weight(now_sharp);
+                let cur_sample = mix(now_sharp, now.rgb, stationary);
+                let w_cur = (1.0 - base_alpha) * karis_weight(cur_sample);
                 let w_his = base_alpha * karis_weight(clipped);
-                resolved = (now_sharp * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
+                resolved = (cur_sample * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
             }
         }
     }
