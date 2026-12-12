@@ -1362,10 +1362,10 @@ impl VulkanRenderer {
                         || mname.contains("partition")
                         || mname.contains("occluder")
                         || mname.contains("slab");
-                    let is_vertical_slab = sy >= 1.1
-                        && ((sx <= 0.65 && sz >= 0.85) || (sz <= 0.65 && sx >= 0.85))
+                    let is_vertical_slab = sy >= 2.1
+                        && ((sx <= 0.50 && sz >= 2.0) || (sz <= 0.50 && sx >= 2.0))
                         && sx.max(sz) <= 24.0;
-                    let is_floor_slab = sy <= 0.55 && sx >= 2.0 && sz >= 2.0 && sx.max(sz) <= 24.0 && item.world_center.y > 1.5;
+                    let is_floor_slab = sy <= 0.55 && sx >= 3.0 && sz >= 3.0 && sx.max(sz) <= 24.0 && item.world_center.y > 2.2;
                     if is_named_occ || is_vertical_slab || is_floor_slab {
                         let half = Vec3::new(sx * 0.5, sy * 0.5, sz * 0.5).max(Vec3::splat(0.04));
                         let prio = if mname.contains("door") {
@@ -1385,11 +1385,20 @@ impl VulkanRenderer {
                     }
                 }
                 occ_candidates.sort_by_key(|c| c.0);
-                let active_occs: Vec<(Vec3, Vec3)> = occ_candidates
-                    .into_iter()
-                    .take(16)
-                    .map(|(_, mn, mx)| (mn, mx))
-                    .collect();
+                let mut active_occs: Vec<(Vec3, Vec3)> = Vec::with_capacity(16);
+                for (_, mn, mx) in occ_candidates {
+                    if active_occs.len() >= 16 {
+                        break;
+                    }
+                    let c = (mn + mx) * 0.5;
+                    if active_occs
+                        .iter()
+                        .any(|&(omn, omx)| ((omn + omx) * 0.5).distance_squared(c) < 0.25)
+                    {
+                        continue;
+                    }
+                    active_occs.push((mn, mx));
+                }
                 for (oi, (mn, mx)) in active_occs.iter().enumerate() {
                     gi_occ_min[oi] = [mn.x, mn.y, mn.z, 1.0];
                     gi_occ_max[oi] = [mx.x, mx.y, mx.z, 0.0];
@@ -1539,7 +1548,30 @@ impl VulkanRenderer {
                     probe_cands.push((power, probe_pos, rad, bounce, axis_code, albedo));
                 }
                 probe_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
-                probe_cands.truncate(32);
+                // Mandato 44 WS01: Spatial deduplication (1.25 m minimum spacing per orientation) prevents
+                // 32 overlapping furniture items in a single room from saturating fragment shader loops,
+                // while allowing full 32-probe coverage across multi-room / multi-story environments!
+                let min_probe_sep2 = if self.scene_cache.cached_draw_items.len() > 256 {
+                    6.25 // 2.5 m spacing in dense single-room scenes keeps ~8-10 strongest probes for 60+ FPS
+                } else {
+                    1.56 // 1.25 m spacing in multi-room / multi-story architectural scenes
+                };
+                let mut dedup_probes: Vec<(f32, Vec3, f32, Vec3, f32, Vec3)> = Vec::with_capacity(32);
+                for cand in probe_cands {
+                    if dedup_probes.len() >= 32 {
+                        break;
+                    }
+                    let pos_c = cand.1;
+                    let ax_c = cand.4;
+                    if dedup_probes
+                        .iter()
+                        .any(|p| (p.4 - ax_c).abs() < 0.5 && p.1.distance_squared(pos_c) < min_probe_sep2)
+                    {
+                        continue;
+                    }
+                    dedup_probes.push(cand);
+                }
+                let probe_cands = dedup_probes;
 
                 // 3. Mandato 44 WS02: 3-Bounce Convergent Inter-Probe Radiosity Exchange (O(32x32) visibility-checked!):
                 // Strictly energy-conserving (albedo clamped <= 0.82, zero arbitrary white-point hack) with 2 iterative
