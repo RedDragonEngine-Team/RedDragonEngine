@@ -1,6 +1,6 @@
-//! Mandato 21–35 — Production Realtime `DEVICE_LOCAL` Hybrid/Full RTX Engine (Shared BLAS + Multi-Instance TLAS).
+//! Mandato 21â€“35 â€” Production Realtime `DEVICE_LOCAL` Hybrid/Full RTX Engine (Shared BLAS + Multi-Instance TLAS).
 //!
-//! Mandato 35 Fase E (`WS07`, `WS09`, `WS10`, `WS12`, `WS15`–`WS17`, `WS20`–`WS26`, `WS39`) Architecture:
+//! Mandato 35 Fase E (`WS07`, `WS09`, `WS10`, `WS12`, `WS15`â€“`WS17`, `WS20`â€“`WS26`, `WS39`) Architecture:
 //! 1. **Shared Per-Mesh Compacted BLAS Cache (`WS21`, `WS23`)**: Each unique `MeshData` is uploaded, built with
 //!    `PREFER_FAST_TRACE | ALLOW_COMPACTION`, queried via `ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR`, compacted
 //!    on GPU via `CopyAccelerationStructureModeKHR::COMPACT`, and its temporary build inputs are freed immediately.
@@ -10,8 +10,8 @@
 //!    canonical `ProdMatGpu` (`CanonicalMaterialSemantic`), and `RtxLightGpu` (up to 64 punctual/area lights).
 //! 3. **4-Tier Incremental Update Engine (`WS24`, `WS26`)**:
 //!    - Tier 0/1 (Camera / Light / Settings): 0 BLAS builds, 0 TLAS builds, 0 buffer uploads.
-//!    - Tier 2 (Material / Texture edit): updates `ProdMatGpu` & textures only — 0 BLAS builds, 0 TLAS builds.
-//!    - Tier 3 (Transform / Instance spawn / despawn / opacity flag toggle): fast TLAS-only rebuild — 0 BLAS builds.
+//!    - Tier 2 (Material / Texture edit): updates `ProdMatGpu` & textures only â€” 0 BLAS builds, 0 TLAS builds.
+//!    - Tier 3 (Transform / Instance spawn / despawn / opacity flag toggle): fast TLAS-only rebuild â€” 0 BLAS builds.
 //!    - Tier 4 (New unique mesh geometry): builds & hardware-compacts only uncached meshes, reusing cached BLASes.
 //!    Fast decoupled world/material signatures detect direct ECS, Editor, Script, and `EngineCommand` mutations
 //!    with zero stale cache risk.
@@ -133,7 +133,7 @@ pub struct SceneParityDiagnostics {
     pub material_parity_100_percent: bool,
 }
 
-/// Mandato 35 WS20–WS25 & WS39: Real hardware RTX acceleration-structure & memory profiler telemetry.
+/// Mandato 35 WS20â€“WS25 & WS39: Real hardware RTX acceleration-structure & memory profiler telemetry.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RtxProfilerTelemetry {
     pub blas_unique_count: u32,
@@ -1513,14 +1513,42 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let prev_u = prev_pixel.x;
             let prev_v = prev_pixel.y;
             if (prev_u >= 0.0 && prev_u < f32(w) && prev_v >= 0.0 && prev_v < f32(h)) {
-                let pidx = u32(prev_v) * w + u32(prev_u);
-                let pg = gbuf_prev[pidx];
-                if (svgf_history_matches(curr_g, pg, cn, hit_pos, params.prev_cam_pos.xyz)) {
-                    let prev_hw = unpack_hdr16_w(history_in[pidx]);
-                    prev_c = prev_hw.xyz;
-                    hist_len = min(max(prev_hw.w, 1.0) + 1.0, 48.0);
-                    moving = svgf_is_moving(svgf_motion_px(prev_pixel, gid.xy));
-                    has_history = true;
+                moving = svgf_is_moving(svgf_motion_px(prev_pixel, gid.xy));
+                if (!moving) {
+                    let pidx = u32(prev_v) * w + u32(prev_u);
+                    if (svgf_history_matches(curr_g, gbuf_prev[pidx], cn, hit_pos, params.prev_cam_pos.xyz)) {
+                        let prev_hw = unpack_hdr16_w(history_in[pidx]);
+                        prev_c = prev_hw.xyz;
+                        hist_len = clamp(prev_hw.w + 1.0, 2.0, 48.0);
+                        has_history = true;
+                    }
+                } else {
+                    // Reproject at texel centres. Reject invalid taps before normalising
+                    // to prevent history from crossing disocclusions and entity boundaries.
+                    let at = prev_pixel - vec2<f32>(0.5);
+                    let corner = vec2<i32>(floor(at));
+                    let frac = fract(at);
+                    var weighted = vec4<f32>(0.0);
+                    var support = 0.0;
+                    for (var k = 0u; k < 4u; k++) {
+                        let offset = vec2<i32>(i32(k & 1u), i32(k >> 1u));
+                        let q = corner + offset;
+                        let bilinear = select(1.0 - frac, frac, offset != vec2<i32>(0));
+                        let weight = bilinear.x * bilinear.y;
+                        if (weight < 0.001 || any(q < vec2<i32>(0)) || any(q >= vec2<i32>(i32(w), i32(h)))) {
+                            continue;
+                        }
+                        let pidx = u32(q.y) * w + u32(q.x);
+                        if (svgf_history_matches(curr_g, gbuf_prev[pidx], cn, hit_pos, params.prev_cam_pos.xyz)) {
+                            weighted += unpack_hdr16_w(history_in[pidx]) * weight;
+                            support += weight;
+                        }
+                    }
+                    if (support >= 0.25) {
+                        prev_c = weighted.xyz / support;
+                        hist_len = clamp(weighted.w + 1.0, 2.0, 48.0);
+                        has_history = true;
+                    }
                 }
             }
         }
@@ -1590,14 +1618,20 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    let mean = m1 / moments_w;
-    let sigma = sqrt(max(m2 / moments_w - mean * mean, vec3<f32>(0.0)));
+    let mean = pre_mean;
+    let sigma = pre_sigma;
     let filtered = clamp(spatial_sum / max(spatial_w, 0.0001), max(mean - sigma * 2.2, vec3<f32>(0.0)), mean + sigma * 2.2);
 
     var accum = filtered;
     if (has_history) {
         let clamp_k = select(2.4, 1.45, moving);
-        let clamped_prev = clamp(prev_c, max(mean - sigma * clamp_k, vec3<f32>(0.0)), mean + sigma * clamp_k);
+        // Clip the history vector along its colour direction instead of
+        // clipping RGB components independently around bright glass highlights.
+        let delta = prev_c - mean;
+        let excursion = abs(delta) / max(sigma * clamp_k, vec3<f32>(0.0001));
+        let scale = max(1.0, max(excursion.x, max(excursion.y, excursion.z)));
+        let clamped_prev = select(clamp(prev_c, max(mean - sigma * clamp_k, vec3<f32>(0.0)),
+            mean + sigma * clamp_k), mean + delta / scale, moving);
         let static_alpha = max(1.0 / hist_len, 0.045);
         let alpha = select(static_alpha, max(static_alpha, 0.24), moving);
         accum = mix(clamped_prev, filtered, alpha);
@@ -1718,7 +1752,7 @@ fn cs_prod_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         col = col + b_acc * (bloom_int * 0.16);
     }
 
-    // WS09: Unified Color Management — honor dynamic ToneMapperKind (`params.geometry_bases.w`) + Saturation (`params.prev_cam_pos.w`)!
+    // WS09: Unified Color Management â€” honor dynamic ToneMapperKind (`params.geometry_bases.w`) + Saturation (`params.prev_cam_pos.w`)!
     let tm_id = params.geometry_bases.w;
     col = max(col * params.grading_wb_con.xyz * params.grading_gain_tm.xyz + params.grading_lift_vib.xyz, vec3<f32>(0.0));
     col = pow(col, vec3<f32>(1.0) / max(params.grading_gam_vig.xyz, vec3<f32>(0.25)));
@@ -3599,7 +3633,7 @@ impl PersistentRtxEngine {
         Ok(())
     }
 
-    /// 4-Tier Incremental Scene & Acceleration Structure Synchronizer (`WS21`–`WS24`).
+    /// 4-Tier Incremental Scene & Acceleration Structure Synchronizer (`WS21`â€“`WS24`).
     /// Returns `(tier_label, blas_built_this_frame, tlas_scheduled_this_frame)`.
     #[allow(clippy::too_many_arguments)]
     fn sync_scene_incremental(
