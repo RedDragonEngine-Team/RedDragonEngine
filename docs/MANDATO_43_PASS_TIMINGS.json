@@ -1,0 +1,412 @@
+{
+  "mandato": "MANDATO_43_PASS_TIMINGS",
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "timestamp_period_ns": 1.0,
+  "measurement_method": "Hardware vk::QueryType::TIMESTAMP across Vulkan main graphics command buffer, dedicated XeSS query pool, and RTX Hybrid compute submit",
+  "alternating_5x_pass_medians_1080p": {
+    "full_taa": {
+      "shadow_atlas_ms": 0.0,
+      "opaque_pbr_lighting_ms": 6.2544,
+      "translucent_and_particles_ms": 2.7159,
+      "hiz_ssr_gi_and_taa_resolve_ms": 1.3414,
+      "xess_execute_and_velocity_ms": 0.0,
+      "rtx_hybrid_rayquery_ms": 0.0
+    },
+    "xess_uq104": {
+      "shadow_atlas_ms": 0.0,
+      "opaque_pbr_lighting_ms": 3.3969,
+      "translucent_and_particles_ms": 1.6094,
+      "hiz_ssr_gi_and_taa_resolve_ms": 2.8505,
+      "xess_execute_and_velocity_ms": 1.5436,
+      "rtx_hybrid_rayquery_ms": 0.0
+    },
+    "xess_q103": {
+      "shadow_atlas_ms": 0.0,
+      "opaque_pbr_lighting_ms": 2.2368,
+      "translucent_and_particles_ms": 1.4246,
+      "hiz_ssr_gi_and_taa_resolve_ms": 2.7372,
+      "xess_execute_and_velocity_ms": 1.5314,
+      "rtx_hybrid_rayquery_ms": 0.0
+    },
+    "base_taa": {
+      "shadow_atlas_ms": 0.0,
+      "opaque_pbr_lighting_ms": 5.2659,
+      "translucent_and_particles_ms": 2.2024,
+      "hiz_ssr_gi_and_taa_resolve_ms": 0.78,
+      "xess_execute_and_velocity_ms": 0.0,
+      "rtx_hybrid_rayquery_ms": 0.0
+    },
+    "active_shadows": {
+      "shadow_atlas_ms": 0.1212,
+      "opaque_pbr_lighting_ms": 3.0049,
+      "translucent_and_particles_ms": 0.0153,
+      "hiz_ssr_gi_and_taa_resolve_ms": 1.8094,
+      "xess_execute_and_velocity_ms": 0.0,
+      "rtx_hybrid_rayquery_ms": 0.0
+    },
+    "rtx_hybrid": {
+      "shadow_atlas_ms": 0.0,
+      "opaque_pbr_lighting_ms": 6.3004,
+      "translucent_and_particles_ms": 2.8146,
+      "hiz_ssr_gi_and_taa_resolve_ms": 0.0,
+      "xess_execute_and_velocity_ms": 0.0,
+      "rtx_hybrid_rayquery_ms": 19.569
+    }
+  },
+  "multires_passes_living_room": {
+    "720p": {
+      "internal_resolution": [
+        1280,
+        720
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.7111338666666667,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.3904867555555573,
+      "pre_shadow_and_skinning_ms": 0.033921422222222206,
+      "resolution": [
+        1280,
+        720
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.4933333333333333e-05,
+      "sky_hdri_backdrop_ms": 0.09589759999999996,
+      "total_gpu_frame_p50_ms": 5.800672,
+      "translucent_and_particles_ms": 1.545966933333333,
+      "ui_overlay_ms": 0.0008647111111111109,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    "1080p": {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.410184533333333,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 7.049181866666666,
+      "pre_shadow_and_skinning_ms": 0.03635200000000001,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.7066666666666667e-05,
+      "sky_hdri_backdrop_ms": 0.2081088,
+      "total_gpu_frame_p50_ms": 11.471392,
+      "translucent_and_particles_ms": 2.7998207999999996,
+      "ui_overlay_ms": 0.001809066666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    "1440p": {
+      "internal_resolution": [
+        2560,
+        1440
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.3511040000000007,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 10.248283022222221,
+      "pre_shadow_and_skinning_ms": 0.03542471111111111,
+      "resolution": [
+        2560,
+        1440
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.8488888888888886e-05,
+      "sky_hdri_backdrop_ms": 0.3614684444444444,
+      "total_gpu_frame_p50_ms": 17.29936,
+      "translucent_and_particles_ms": 4.31051662222222,
+      "ui_overlay_ms": 0.004642133333333334,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    "4K": {
+      "internal_resolution": [
+        3840,
+        2160
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 6.345819022222222,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 22.45279288888889,
+      "pre_shadow_and_skinning_ms": 0.050569244444444425,
+      "resolution": [
+        3840,
+        2160
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 4.977777777777778e-06,
+      "sky_hdri_backdrop_ms": 0.8354304000000002,
+      "total_gpu_frame_p50_ms": 38.51232,
+      "translucent_and_particles_ms": 8.849294222222225,
+      "ui_overlay_ms": 0.010513066666666675,
+      "xess_execute_and_velocity_ms": 0.0
+    }
+  },
+  "per_scene_pass_timings_1080p": [
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.410184533333333,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 7.049181866666666,
+      "pre_shadow_and_skinning_ms": 0.03635200000000001,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.7066666666666667e-05,
+      "sky_hdri_backdrop_ms": 0.2081088,
+      "total_gpu_frame_p50_ms": 11.471392,
+      "translucent_and_particles_ms": 2.7998207999999996,
+      "ui_overlay_ms": 0.001809066666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.9934549333333336,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.5517781333333343,
+      "pre_shadow_and_skinning_ms": 8.64e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "05_reflective_glass_showroom",
+      "shadow_atlas_ms": 8.533333333333331e-05,
+      "sky_hdri_backdrop_ms": 0.21478186666666665,
+      "total_gpu_frame_p50_ms": 5.89712,
+      "translucent_and_particles_ms": 0.20824746666666663,
+      "ui_overlay_ms": 0.0018432000000000001,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.1474986666666664,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.7545599999999997,
+      "pre_shadow_and_skinning_ms": 8.213333333333333e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "06_night_wet_neon_urban",
+      "shadow_atlas_ms": 8.746666666666669e-05,
+      "sky_hdri_backdrop_ms": 0.21781013333333335,
+      "total_gpu_frame_p50_ms": 5.029216,
+      "translucent_and_particles_ms": 3.4133333333333334e-05,
+      "ui_overlay_ms": 0.0019456000000000007,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.059946666666667,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.1520042666666668,
+      "pre_shadow_and_skinning_ms": 0.006990933333333332,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "03_fsb_operator_studio",
+      "shadow_atlas_ms": 1.6e-05,
+      "sky_hdri_backdrop_ms": 0.2163765333333333,
+      "total_gpu_frame_p50_ms": 4.381952,
+      "translucent_and_particles_ms": 0.021230933333333337,
+      "ui_overlay_ms": 0.0020480000000000008,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.2365824,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 1.645636266666667,
+      "pre_shadow_and_skinning_ms": 0.007504,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "07_anime_cinematic_stylized",
+      "shadow_atlas_ms": 7.466666666666666e-06,
+      "sky_hdri_backdrop_ms": 0.2261824,
+      "total_gpu_frame_p50_ms": 2.987264,
+      "translucent_and_particles_ms": 0.012629333333333334,
+      "ui_overlay_ms": 0.001911466666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.8105642666666666,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 12.249531733333333,
+      "pre_shadow_and_skinning_ms": 0.018881066666666665,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "02_cozy_stone_house",
+      "shadow_atlas_ms": 1.1733333333333333e-05,
+      "sky_hdri_backdrop_ms": 0.20887786666666666,
+      "total_gpu_frame_p50_ms": 13.340512,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0018432000000000001,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.2537173333333336,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.0110677333333333,
+      "pre_shadow_and_skinning_ms": 0.006901333333333333,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "13_active_shadows_pcss",
+      "shadow_atlas_ms": 0.07401173333333334,
+      "sky_hdri_backdrop_ms": 0.23422293333333322,
+      "total_gpu_frame_p50_ms": 3.484224,
+      "translucent_and_particles_ms": 0.007133866666666668,
+      "ui_overlay_ms": 0.002116266666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.878528,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 1.1873280000000002,
+      "pre_shadow_and_skinning_ms": 8.213333333333331e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "14_layered_glass_optics",
+      "shadow_atlas_ms": 8.426666666666666e-05,
+      "sky_hdri_backdrop_ms": 0.20152213333333335,
+      "total_gpu_frame_p50_ms": 5.531264,
+      "translucent_and_particles_ms": 2.3592277333333334,
+      "ui_overlay_ms": 0.001877333333333334,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.1914581333333334,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.7540821333333336,
+      "pre_shadow_and_skinning_ms": 8.32e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "15_colored_grazing_materials",
+      "shadow_atlas_ms": 8.426666666666668e-05,
+      "sky_hdri_backdrop_ms": 0.20121386666666666,
+      "total_gpu_frame_p50_ms": 4.090848,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.001911466666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.2152832000000002,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.0506367999999995,
+      "pre_shadow_and_skinning_ms": 7.84e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "10_cornell_offscreen_gi",
+      "shadow_atlas_ms": 8.64e-05,
+      "sky_hdri_backdrop_ms": 0.20787360000000002,
+      "total_gpu_frame_p50_ms": 5.593504,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.001996800000000001,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.3932543999999998,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 5.124198399999999,
+      "pre_shadow_and_skinning_ms": 8.319999999999999e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "11_two_rooms_door_closed",
+      "shadow_atlas_ms": 8.479999999999997e-05,
+      "sky_hdri_backdrop_ms": 0.21296480000000004,
+      "total_gpu_frame_p50_ms": 6.578304,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0019456000000000005,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.18016,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.0832,
+      "pre_shadow_and_skinning_ms": 8.319999999999999e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "12_two_rooms_door_open",
+      "shadow_atlas_ms": 8.159999999999999e-05,
+      "sky_hdri_backdrop_ms": 0.20282879999999998,
+      "total_gpu_frame_p50_ms": 5.381184,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0018944000000000005,
+      "xess_execute_and_velocity_ms": 0.0
+    }
+  ]
+}

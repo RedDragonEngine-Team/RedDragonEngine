@@ -1,0 +1,825 @@
+{
+  "mandato": "MANDATO_43_GPU_BENCHMARKS",
+  "branch": "feature/mandato-43-advanced-light-transport",
+  "base_m42_commit": "e940c38",
+  "gpu": "NVIDIA GeForce RTX 3060 (12 GB VRAM, Vulkan 1.4.341, driver 610.88)",
+  "cpu": "Intel Core i7-8700K (6C/12T), 32 GB DDR4",
+  "build_profile": "cargo --release (optimized)",
+  "gbuffer_mrt_footprint": "24 bytes/pixel (5 MRTs: RGBA16F + RGB10A2 + RG11B10F + RGBA8 + RGBA8; -25% vs M42 32 B/px)",
+  "alternating_5x_repetitions_1080p": {
+    "full_taa": {
+      "variant": "full_taa",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "rep_gpu_p50_ms": [
+        10.5651,
+        10.8024,
+        10.3461,
+        11.1932,
+        10.5466
+      ],
+      "gpu_p50_median_ms": 10.5651,
+      "gpu_p50_mean_ms": 10.6907,
+      "gpu_p50_std_ms": 0.2899,
+      "gpu_p99_median_ms": 11.1358,
+      "gpu_reciprocal_fps_median": 94.65,
+      "wall_p50_median_ms": 12.7808,
+      "wall_fps_median": 77.81,
+      "vram_device_local_mib": 146.24,
+      "shadow_pass_active_all_reps": false,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.0,
+        "opaque_pbr_lighting_ms": 6.2544,
+        "translucent_and_particles_ms": 2.7159,
+        "hiz_ssr_gi_and_taa_resolve_ms": 1.3414,
+        "xess_execute_and_velocity_ms": 0.0,
+        "rtx_hybrid_rayquery_ms": 0.0
+      }
+    },
+    "xess_uq104": {
+      "variant": "xess_uq104",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1280,
+        720
+      ],
+      "rep_gpu_p50_ms": [
+        7.3609,
+        8.1441,
+        8.0663,
+        7.8976,
+        8.0348
+      ],
+      "gpu_p50_median_ms": 8.0348,
+      "gpu_p50_mean_ms": 7.9007,
+      "gpu_p50_std_ms": 0.2814,
+      "gpu_p99_median_ms": 8.4888,
+      "gpu_reciprocal_fps_median": 124.46,
+      "wall_p50_median_ms": 9.9868,
+      "wall_fps_median": 100.28,
+      "vram_device_local_mib": 146.24,
+      "shadow_pass_active_all_reps": false,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.0,
+        "opaque_pbr_lighting_ms": 3.3969,
+        "translucent_and_particles_ms": 1.6094,
+        "hiz_ssr_gi_and_taa_resolve_ms": 2.8505,
+        "xess_execute_and_velocity_ms": 1.5436,
+        "rtx_hybrid_rayquery_ms": 0.0
+      }
+    },
+    "xess_q103": {
+      "variant": "xess_q103",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1130,
+        636
+      ],
+      "rep_gpu_p50_ms": [
+        6.7813,
+        6.5622,
+        6.3516,
+        6.5584,
+        6.6035
+      ],
+      "gpu_p50_median_ms": 6.5622,
+      "gpu_p50_mean_ms": 6.5714,
+      "gpu_p50_std_ms": 0.1369,
+      "gpu_p99_median_ms": 6.9848,
+      "gpu_reciprocal_fps_median": 152.39,
+      "wall_p50_median_ms": 8.7259,
+      "wall_fps_median": 115.93,
+      "vram_device_local_mib": 146.24,
+      "shadow_pass_active_all_reps": false,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.0,
+        "opaque_pbr_lighting_ms": 2.2368,
+        "translucent_and_particles_ms": 1.4246,
+        "hiz_ssr_gi_and_taa_resolve_ms": 2.7372,
+        "xess_execute_and_velocity_ms": 1.5314,
+        "rtx_hybrid_rayquery_ms": 0.0
+      }
+    },
+    "base_taa": {
+      "variant": "base_taa",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "rep_gpu_p50_ms": [
+        8.2999,
+        8.4588,
+        8.8406,
+        8.358,
+        8.6559
+      ],
+      "gpu_p50_median_ms": 8.4588,
+      "gpu_p50_mean_ms": 8.5227,
+      "gpu_p50_std_ms": 0.1998,
+      "gpu_p99_median_ms": 9.0945,
+      "gpu_reciprocal_fps_median": 118.22,
+      "wall_p50_median_ms": 10.4705,
+      "wall_fps_median": 95.45,
+      "vram_device_local_mib": 146.24,
+      "shadow_pass_active_all_reps": false,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.0,
+        "opaque_pbr_lighting_ms": 5.2659,
+        "translucent_and_particles_ms": 2.2024,
+        "hiz_ssr_gi_and_taa_resolve_ms": 0.78,
+        "xess_execute_and_velocity_ms": 0.0,
+        "rtx_hybrid_rayquery_ms": 0.0
+      }
+    },
+    "active_shadows": {
+      "variant": "active_shadows",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "rep_gpu_p50_ms": [
+        3.4492,
+        3.4802,
+        3.3614,
+        3.404,
+        3.4596
+      ],
+      "gpu_p50_median_ms": 3.4492,
+      "gpu_p50_mean_ms": 3.4309,
+      "gpu_p50_std_ms": 0.0428,
+      "gpu_p99_median_ms": 14.2285,
+      "gpu_reciprocal_fps_median": 289.92,
+      "wall_p50_median_ms": 3.8398,
+      "wall_fps_median": 182.39,
+      "vram_device_local_mib": 123.62,
+      "shadow_pass_active_all_reps": true,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.1212,
+        "opaque_pbr_lighting_ms": 3.0049,
+        "translucent_and_particles_ms": 0.0153,
+        "hiz_ssr_gi_and_taa_resolve_ms": 1.8094,
+        "xess_execute_and_velocity_ms": 0.0,
+        "rtx_hybrid_rayquery_ms": 0.0
+      }
+    },
+    "rtx_hybrid": {
+      "variant": "rtx_hybrid",
+      "repetitions": 5,
+      "output_resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "rep_gpu_p50_ms": [
+        29.258,
+        28.7648,
+        29.7893,
+        29.1939,
+        28.8506
+      ],
+      "gpu_p50_median_ms": 29.1939,
+      "gpu_p50_mean_ms": 29.1713,
+      "gpu_p50_std_ms": 0.3628,
+      "gpu_p99_median_ms": 29.5986,
+      "gpu_reciprocal_fps_median": 34.25,
+      "wall_p50_median_ms": 33.8806,
+      "wall_fps_median": 29.51,
+      "vram_device_local_mib": 679.2,
+      "shadow_pass_active_all_reps": false,
+      "passes_median_ms": {
+        "shadow_atlas_ms": 0.0,
+        "opaque_pbr_lighting_ms": 6.3004,
+        "translucent_and_particles_ms": 2.8146,
+        "hiz_ssr_gi_and_taa_resolve_ms": 0.0,
+        "xess_execute_and_velocity_ms": 0.0,
+        "rtx_hybrid_rayquery_ms": 19.569
+      }
+    }
+  },
+  "multires_native_living_room": {
+    "720p": {
+      "resolution": [
+        1280,
+        720
+      ],
+      "internal_resolution": [
+        1280,
+        720
+      ],
+      "gpu_frame_p50_ms": 5.8007,
+      "gpu_frame_p95_ms": 6.0878,
+      "gpu_frame_p99_ms": 6.1758,
+      "gpu_reciprocal_fps": 172.39,
+      "wall_frame_p50_ms": 7.5859,
+      "wall_fps": 131.77,
+      "vram_device_local_mib": 146.24,
+      "passes_ms": {
+        "internal_resolution": [
+          1280,
+          720
+        ],
+        "live_compute_hiz_ssr_and_taa_resolve_ms": 0.7111338666666667,
+        "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+        "opaque_pbr_lighting_ms": 3.3904867555555573,
+        "pre_shadow_and_skinning_ms": 0.033921422222222206,
+        "resolution": [
+          1280,
+          720
+        ],
+        "rtx_hybrid_rayquery_ms": 0.0,
+        "scene": "01_modern_living_room",
+        "shadow_atlas_ms": 1.4933333333333333e-05,
+        "sky_hdri_backdrop_ms": 0.09589759999999996,
+        "total_gpu_frame_p50_ms": 5.800672,
+        "translucent_and_particles_ms": 1.545966933333333,
+        "ui_overlay_ms": 0.0008647111111111109,
+        "xess_execute_and_velocity_ms": 0.0
+      }
+    },
+    "1080p": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "gpu_frame_p50_ms": 11.4714,
+      "gpu_frame_p95_ms": 12.0022,
+      "gpu_frame_p99_ms": 12.0184,
+      "gpu_reciprocal_fps": 87.17,
+      "wall_frame_p50_ms": 13.5686,
+      "wall_fps": 72.67,
+      "vram_device_local_mib": 146.24,
+      "passes_ms": {
+        "internal_resolution": [
+          1920,
+          1080
+        ],
+        "live_compute_hiz_ssr_and_taa_resolve_ms": 1.410184533333333,
+        "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+        "opaque_pbr_lighting_ms": 7.049181866666666,
+        "pre_shadow_and_skinning_ms": 0.03635200000000001,
+        "resolution": [
+          1920,
+          1080
+        ],
+        "rtx_hybrid_rayquery_ms": 0.0,
+        "scene": "01_modern_living_room",
+        "shadow_atlas_ms": 1.7066666666666667e-05,
+        "sky_hdri_backdrop_ms": 0.2081088,
+        "total_gpu_frame_p50_ms": 11.471392,
+        "translucent_and_particles_ms": 2.7998207999999996,
+        "ui_overlay_ms": 0.001809066666666667,
+        "xess_execute_and_velocity_ms": 0.0
+      }
+    },
+    "1440p": {
+      "resolution": [
+        2560,
+        1440
+      ],
+      "internal_resolution": [
+        2560,
+        1440
+      ],
+      "gpu_frame_p50_ms": 17.2994,
+      "gpu_frame_p95_ms": 17.409,
+      "gpu_frame_p99_ms": 17.5249,
+      "gpu_reciprocal_fps": 57.81,
+      "wall_frame_p50_ms": 19.4592,
+      "wall_fps": 50.89,
+      "vram_device_local_mib": 146.24,
+      "passes_ms": {
+        "internal_resolution": [
+          2560,
+          1440
+        ],
+        "live_compute_hiz_ssr_and_taa_resolve_ms": 2.3511040000000007,
+        "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+        "opaque_pbr_lighting_ms": 10.248283022222221,
+        "pre_shadow_and_skinning_ms": 0.03542471111111111,
+        "resolution": [
+          2560,
+          1440
+        ],
+        "rtx_hybrid_rayquery_ms": 0.0,
+        "scene": "01_modern_living_room",
+        "shadow_atlas_ms": 1.8488888888888886e-05,
+        "sky_hdri_backdrop_ms": 0.3614684444444444,
+        "total_gpu_frame_p50_ms": 17.29936,
+        "translucent_and_particles_ms": 4.31051662222222,
+        "ui_overlay_ms": 0.004642133333333334,
+        "xess_execute_and_velocity_ms": 0.0
+      }
+    },
+    "4K": {
+      "resolution": [
+        3840,
+        2160
+      ],
+      "internal_resolution": [
+        3840,
+        2160
+      ],
+      "gpu_frame_p50_ms": 38.5123,
+      "gpu_frame_p95_ms": 38.8765,
+      "gpu_frame_p99_ms": 38.9297,
+      "gpu_reciprocal_fps": 25.97,
+      "wall_frame_p50_ms": 43.2456,
+      "wall_fps": 23.31,
+      "vram_device_local_mib": 146.24,
+      "passes_ms": {
+        "internal_resolution": [
+          3840,
+          2160
+        ],
+        "live_compute_hiz_ssr_and_taa_resolve_ms": 6.345819022222222,
+        "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+        "opaque_pbr_lighting_ms": 22.45279288888889,
+        "pre_shadow_and_skinning_ms": 0.050569244444444425,
+        "resolution": [
+          3840,
+          2160
+        ],
+        "rtx_hybrid_rayquery_ms": 0.0,
+        "scene": "01_modern_living_room",
+        "shadow_atlas_ms": 4.977777777777778e-06,
+        "sky_hdri_backdrop_ms": 0.8354304000000002,
+        "total_gpu_frame_p50_ms": 38.51232,
+        "translucent_and_particles_ms": 8.849294222222225,
+        "ui_overlay_ms": 0.010513066666666675,
+        "xess_execute_and_velocity_ms": 0.0
+      }
+    }
+  },
+  "scenes_1080p": [
+    {
+      "scene": "01_modern_living_room",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 2439918,
+      "entity_count": 1637,
+      "gpu_frame_p50_ms": 11.4714,
+      "gpu_frame_p99_ms": 12.0184,
+      "gpu_reciprocal_fps": 87.17,
+      "wall_frame_p50_ms": 13.5686,
+      "wall_fps": 72.67,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 146.24,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_01_modern_living_room.png"
+    },
+    {
+      "scene": "05_reflective_glass_showroom",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 2000160,
+      "entity_count": 7,
+      "gpu_frame_p50_ms": 5.8971,
+      "gpu_frame_p99_ms": 6.4202,
+      "gpu_reciprocal_fps": 169.57,
+      "wall_frame_p50_ms": 6.902,
+      "wall_fps": 143.82,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 474.85,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_05_reflective_glass_showroom.png"
+    },
+    {
+      "scene": "06_night_wet_neon_urban",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 3004756,
+      "entity_count": 6,
+      "gpu_frame_p50_ms": 5.0292,
+      "gpu_frame_p99_ms": 5.492,
+      "gpu_reciprocal_fps": 198.84,
+      "wall_frame_p50_ms": 5.4574,
+      "wall_fps": 179.85,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 962.87,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_06_night_wet_neon_urban.png"
+    },
+    {
+      "scene": "03_fsb_operator_studio",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 114266,
+      "entity_count": 42,
+      "gpu_frame_p50_ms": 4.382,
+      "gpu_frame_p99_ms": 4.6637,
+      "gpu_reciprocal_fps": 228.21,
+      "wall_frame_p50_ms": 4.8492,
+      "wall_fps": 203.64,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1081.1,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_03_fsb_operator_studio.png"
+    },
+    {
+      "scene": "07_anime_cinematic_stylized",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 114266,
+      "entity_count": 42,
+      "gpu_frame_p50_ms": 2.9873,
+      "gpu_frame_p99_ms": 3.9983,
+      "gpu_reciprocal_fps": 334.75,
+      "wall_frame_p50_ms": 3.2204,
+      "wall_fps": 300.32,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1081.1,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_07_anime_cinematic_stylized.png"
+    },
+    {
+      "scene": "02_cozy_stone_house",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 14270408,
+      "entity_count": 483,
+      "gpu_frame_p50_ms": 13.3405,
+      "gpu_frame_p99_ms": 13.8728,
+      "gpu_reciprocal_fps": 74.96,
+      "wall_frame_p50_ms": 14.5593,
+      "wall_fps": 68.88,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1788.81,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_02_cozy_stone_house.png"
+    },
+    {
+      "scene": "13_active_shadows_pcss",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 114266,
+      "entity_count": 58,
+      "gpu_frame_p50_ms": 3.4842,
+      "gpu_frame_p99_ms": 4.8151,
+      "gpu_reciprocal_fps": 287.01,
+      "wall_frame_p50_ms": 3.941,
+      "wall_fps": 244.25,
+      "shadow_pass": true,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1788.81,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_13_active_shadows_pcss.png"
+    },
+    {
+      "scene": "14_layered_glass_optics",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 1980,
+      "entity_count": 14,
+      "gpu_frame_p50_ms": 5.5313,
+      "gpu_frame_p99_ms": 6.0516,
+      "gpu_reciprocal_fps": 180.79,
+      "wall_frame_p50_ms": 6.0182,
+      "wall_fps": 165.54,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1788.81,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_14_layered_glass_optics.png"
+    },
+    {
+      "scene": "15_colored_grazing_materials",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 21024,
+      "entity_count": 26,
+      "gpu_frame_p50_ms": 4.0908,
+      "gpu_frame_p99_ms": 4.5243,
+      "gpu_reciprocal_fps": 244.45,
+      "wall_frame_p50_ms": 4.4603,
+      "wall_fps": 223.22,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 1788.81,
+      "screenshot_png": "D:\\rde-m43-evidence\\full_m43\\screenshots\\m43_prod_15_colored_grazing_materials.png"
+    },
+    {
+      "scene": "10_cornell_offscreen_gi",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 1080,
+      "entity_count": 11,
+      "gpu_frame_p50_ms": 5.5935,
+      "gpu_frame_p99_ms": 5.6007,
+      "gpu_reciprocal_fps": 178.78,
+      "wall_frame_p50_ms": 6.0811,
+      "wall_fps": 164.66,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 5.39,
+      "screenshot_png": "D:\\rde-m43-evidence\\gi_on\\screenshots\\m43_prod_10_cornell_offscreen_gi.png"
+    },
+    {
+      "scene": "11_two_rooms_door_closed",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 1920,
+      "entity_count": 14,
+      "gpu_frame_p50_ms": 6.5783,
+      "gpu_frame_p99_ms": 7.0866,
+      "gpu_reciprocal_fps": 152.01,
+      "wall_frame_p50_ms": 7.6048,
+      "wall_fps": 131.79,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 5.39,
+      "screenshot_png": "D:\\rde-m43-evidence\\gi_on\\screenshots\\m43_prod_11_two_rooms_door_closed.png"
+    },
+    {
+      "scene": "12_two_rooms_door_open",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "triangle_count": 1920,
+      "entity_count": 14,
+      "gpu_frame_p50_ms": 5.3812,
+      "gpu_frame_p99_ms": 5.6712,
+      "gpu_reciprocal_fps": 185.83,
+      "wall_frame_p50_ms": 5.7213,
+      "wall_fps": 174.03,
+      "shadow_pass": false,
+      "ssr_pass": true,
+      "vram_device_local_mib": 5.39,
+      "screenshot_png": "D:\\rde-m43-evidence\\gi_on\\screenshots\\m43_prod_12_two_rooms_door_open.png"
+    }
+  ],
+  "xess_vs_native_taa_image_metrics": {
+    "taa_vs_xess_uq104": {
+      "a": "D:\\rde-m43-evidence\\benchmarks\\rep1_full_taa\\screenshots\\m43_prod_01_modern_living_room.png",
+      "b": "D:\\rde-m43-evidence\\benchmarks\\rep1_xess_uq104\\screenshots\\m43_prod_01_modern_living_room.png",
+      "mean_luma_a": 146.698,
+      "mean_luma_b": 131.132,
+      "luma_mad_0_255": 18.1039,
+      "pct_delta_gt_4": 70.252,
+      "pct_delta_gt_8": 53.381,
+      "psnr_db": 18.213,
+      "horiz_grad_a": 3.1077,
+      "horiz_grad_b": 1.9801
+    },
+    "taa_vs_xess_q103": {
+      "a": "D:\\rde-m43-evidence\\benchmarks\\rep1_full_taa\\screenshots\\m43_prod_01_modern_living_room.png",
+      "b": "D:\\rde-m43-evidence\\benchmarks\\rep1_xess_q103\\screenshots\\m43_prod_01_modern_living_room.png",
+      "mean_luma_a": 146.698,
+      "mean_luma_b": 129.193,
+      "luma_mad_0_255": 20.167,
+      "pct_delta_gt_4": 76.82,
+      "pct_delta_gt_8": 63.438,
+      "psnr_db": 19.011,
+      "horiz_grad_a": 3.1077,
+      "horiz_grad_b": 1.7828
+    }
+  },
+  "temporal_600_frame_summary": {
+    "dragon_temporal_m43": {
+      "windows": {
+        "static": {
+          "mean": 146.93482748667398,
+          "mad": 0.30564631583789986,
+          "p99": 6.297558233539292,
+          "above8": 0.00854248046875,
+          "from59": 0.35747634060680866,
+          "history": 1.0
+        },
+        "slow": {
+          "mean": 145.21262944539387,
+          "mad": 2.4033571885691747,
+          "p99": 48.43215202320961,
+          "above8": 0.0526970486111111,
+          "from59": 34.5094251036644,
+          "history": 1.0
+        },
+        "fast": {
+          "mean": 140.1180206298828,
+          "mad": 30.288319024940332,
+          "p99": 134.41707526683817,
+          "above8": 0.36701251446759264,
+          "from59": 53.033834636211395,
+          "history": 1.0
+        },
+        "fov": {
+          "mean": 140.2019437902114,
+          "mad": 2.932359791603409,
+          "p99": 66.98680127889185,
+          "above8": 0.06415926266339868,
+          "from59": 55.007929409251496,
+          "history": 1.0
+        },
+        "dim": {
+          "mean": 119.58777538935344,
+          "mad": 0.27877539427330095,
+          "p99": 5.401613870163783,
+          "above8": 0.007579390914351852,
+          "from59": 27.401245673497517,
+          "history": 1.0
+        },
+        "return": {
+          "mean": 146.95418485005698,
+          "mad": 0.3062214081486066,
+          "p99": 6.358629300991738,
+          "above8": 0.008573314525462963,
+          "from59": 0.4369864958183219,
+          "history": 1.0
+        }
+      },
+      "frame_359": {
+        "frame": 359,
+        "mean": 144.50906372070312,
+        "mad": 12.300795555114746,
+        "p99": 126.92779541015625,
+        "above8": 0.2740798611111111,
+        "from59": 39.05679702758789,
+        "history": true
+      },
+      "frame_360_camera_cut": {
+        "frame": 360,
+        "mean": 148.57057189941406,
+        "mad": 51.89263153076172,
+        "p99": 182.8303985595703,
+        "above8": 0.7691536458333333,
+        "from59": 50.41254425048828,
+        "history": false
+      },
+      "frame_361": {
+        "frame": 361,
+        "mean": 148.92825317382812,
+        "mad": 3.7680110931396484,
+        "p99": 77.1192017364502,
+        "above8": 0.07345052083333334,
+        "from59": 50.33858871459961,
+        "history": true
+      },
+      "frame_480_exposure_cut": {
+        "frame": 480,
+        "mean": 108.47720336914062,
+        "mad": 63.61768341064453,
+        "p99": 184.09929275512704,
+        "above8": 0.9533246527777778,
+        "from59": 39.893253326416016,
+        "history": false
+      },
+      "frame_540_exposure_restore": {
+        "frame": 540,
+        "mean": 146.8721466064453,
+        "mad": 27.691192626953125,
+        "p99": 44.545680885315015,
+        "above8": 0.9920616319444444,
+        "from59": 1.3477048873901367,
+        "history": false
+      }
+    },
+    "xess_live_uq104": {
+      "windows": {
+        "static": {
+          "mean": 136.4481086730957,
+          "mad": 0.43854292420049507,
+          "p99": 6.790694365898787,
+          "above8": 0.00783718532986111,
+          "from59": 0.45254930450270575,
+          "history": 1.0
+        },
+        "slow": {
+          "mean": 134.18816180759006,
+          "mad": 2.0572416096925736,
+          "p99": 33.746669846005,
+          "above8": 0.0566267361111111,
+          "from59": 31.571357897586292,
+          "history": 1.0
+        },
+        "fast": {
+          "mean": 115.55790433883666,
+          "mad": 37.09937137762706,
+          "p99": 139.17444226964324,
+          "above8": 0.46548759403935186,
+          "from59": 51.584612182776134,
+          "history": 1.0
+        },
+        "fov": {
+          "mean": 101.50621526381549,
+          "mad": 2.9873925237094654,
+          "p99": 45.88214760948639,
+          "above8": 0.07548450630252104,
+          "from59": 68.98192801595737,
+          "history": 1.0
+        },
+        "dim": {
+          "mean": 111.2732679049174,
+          "mad": 0.4282655244072278,
+          "p99": 6.293547782897956,
+          "above8": 0.007112539785879629,
+          "from59": 25.290780782699585,
+          "history": 1.0
+        },
+        "return": {
+          "mean": 136.4275862375895,
+          "mad": 0.4703102111816406,
+          "p99": 7.451259911457736,
+          "above8": 0.008634078414351853,
+          "from59": 0.8599301042656103,
+          "history": 1.0
+        }
+      },
+      "frame_359": {
+        "frame": 359,
+        "mean": 133.8897705078125,
+        "mad": 10.94659423828125,
+        "p99": 112.04705261230473,
+        "above8": 0.25798611111111114,
+        "from59": 35.8835563659668,
+        "history": true
+      },
+      "frame_360_camera_cut": {
+        "frame": 360,
+        "mean": 138.68711853027344,
+        "mad": 48.38344955444336,
+        "p99": 174.03379837036132,
+        "above8": 0.753359375,
+        "from59": 46.79411315917969,
+        "history": false
+      },
+      "frame_361": {
+        "frame": 361,
+        "mean": 139.05262756347656,
+        "mad": 3.2132198810577393,
+        "p99": 49.854373550415566,
+        "above8": 0.08112847222222222,
+        "from59": 46.456295013427734,
+        "history": true
+      },
+      "frame_480_exposure_cut": {
+        "frame": 480,
+        "mean": 80.58929443359375,
+        "mad": 60.22135925292969,
+        "p99": 178.48141479492188,
+        "above8": 0.9052300347222222,
+        "from59": 63.09123992919922,
+        "history": false
+      },
+      "frame_540_exposure_restore": {
+        "frame": 540,
+        "mean": 136.29348754882812,
+        "mad": 25.89543914794922,
+        "p99": 62.12333137512219,
+        "above8": 0.9839887152777778,
+        "from59": 3.115067481994629,
+        "history": false
+      }
+    }
+  }
+}

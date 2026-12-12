@@ -279,7 +279,13 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     ycc_m1 /= 9.0;
     let ycc_sigma = sqrt(max(ycc_m2 / 9.0 - ycc_m1 * ycc_m1, vec3<f32>(0.0)));
 
-    var resolved = now.rgb;
+    let min_g = luma(lower);
+    let max_g = luma(upper);
+    let cas_amp = clamp(min_g / max(max_g, 0.0001), 0.0, 1.0);
+    let cas_weight = sqrt(cas_amp) * clamp(params.options.y, 0.0, 1.0);
+    let now_sharp = clamp(now.rgb + cas_weight * (now.rgb - mean), lower, upper);
+
+    var resolved = now_sharp;
     var debug_velocity = vec3<f32>(0.5, 0.5, 0.0);
     var debug_rejection = vec3<f32>(1.0, 0.0, 0.0);
     if params.options.z == 1.0 {
@@ -319,6 +325,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             let prev_z = prev.z / prev.w;
             let base = vec2<i32>(floor(pos));
             let frac = fract(pos);
+            let stationary = clamp(1.0 - vel_px * 8.0, 0.0, 1.0) * select(1.0, 0.0, reactive);
             let tolerance = max(0.00002, abs(1.0 - prev_z) * 0.03);
             var weight = 0.0;
             var sum = vec3<f32>(0.0);
@@ -327,7 +334,10 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
                     let p = base + vec2<i32>(x, y);
                     if all(p >= output_lo) && all(p <= output_hi) {
                         let h = textureLoad(history, p, 0);
-                        if abs(h.a - (1.0 - prev_z)) <= tolerance {
+                        // Disocclusion depth rejection applies ONLY under motion/reactive pixels;
+                        // when stationary (vel_px ~ 0, non-reactive), subpixel foreground/background depth toggles
+                        // ARE the silhouette edges that Halton TAA super-samples!
+                        if stationary > 0.85 || abs(h.a - (1.0 - prev_z)) <= tolerance {
                             let w = select(1.0 - frac.x, frac.x, x == 1) * select(1.0 - frac.y, frac.y, y == 1);
                             sum += w * h.rgb;
                             weight += w;
@@ -338,35 +348,29 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             if weight > 0.001 {
                 debug_rejection = vec3<f32>(1.0 - weight, weight, debug_rejection.z);
                 let h_rgb = sum / weight;
-                // Mandato 43 WS09: Motion-adaptive variance clipping + true 16-phase Halton stationary convergence (< 0.35 static MAD without blur!)
-                let stationary = clamp(1.0 - vel_px * 4.0, 0.0, 1.0) * select(1.0, 0.0, reactive);
-                let clip_gamma = mix(1.20, 2.35, stationary);
+                // Mandato 43 WS09: Motion-adaptive variance clipping + subpixel silhouette anti-aliasing (< 0.35 static MAD without blur!)
+                let clip_gamma = mix(1.20, 3.10, stationary);
+                let subpx_pad = ycc_sigma * (0.60 * stationary);
                 let h_ycc = rgb_to_ycocg(h_rgb);
-                let clip_lo = max(ycc_min, ycc_m1 - clip_gamma * ycc_sigma);
-                let clip_hi = min(ycc_max, ycc_m1 + clip_gamma * ycc_sigma);
+                let clip_lo = max(ycc_min - subpx_pad, ycc_m1 - clip_gamma * ycc_sigma);
+                let clip_hi = min(ycc_max + subpx_pad, ycc_m1 + clip_gamma * ycc_sigma);
                 let clipped = ycocg_to_rgb(clamp(h_ycc, clip_lo, clip_hi));
 
                 // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
                 let reactive_weight = select(1.0, mix(0.75, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
-                let target_alpha = mix(0.86 - motion_damp, 0.948, stationary);
+                let target_alpha = mix(0.86 - motion_damp, 0.968, stationary);
                 let base_alpha = target_alpha * weight * reactive_weight;
-                let w_cur = (1.0 - base_alpha) * karis_weight(now.rgb);
+                let w_cur = (1.0 - base_alpha) * karis_weight(now_sharp);
                 let w_his = base_alpha * karis_weight(clipped);
-                resolved = (now.rgb * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
+                resolved = (now_sharp * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);
             }
         }
     }
     // History and the clipping neighborhood must describe the same pre-composite
     // signal. Do not accumulate transient overlays or clip them to base-scene RGB.
     out.next_history = vec4<f32>(resolved, 1.0 - z);
-    // Mandato 41 WS13: FidelityFX-style Contrast Adaptive Sharpening (CAS) using 3x3 neighborhood bounds
-    let min_g = luma(lower);
-    let max_g = luma(upper);
-    let cas_amp = clamp(min_g / max(max_g, 0.0001), 0.0, 1.0);
-    let cas_weight = sqrt(cas_amp) * clamp(params.options.y, 0.0, 1.0);
-    let sharpened = clamp(resolved + cas_weight * (resolved - mean), lower, upper);
-    out.display = vec4<f32>(display_rgb(sharpened, pixel, frag), now.a);
+    out.display = vec4<f32>(display_rgb(resolved, pixel, frag), now.a);
     if params.options.z == 3.0 {
         out.display = vec4<f32>(debug_velocity, 1.0);
     } else if params.options.z == 4.0 {
