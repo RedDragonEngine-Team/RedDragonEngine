@@ -281,7 +281,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         }
     } else if params.options.x > 0.5 {
         let ndc = 2.0 * (sample_pos - params.viewport.xy) / params.viewport.zw - 1.0;
-        var prev = params.clip_to_previous * vec4<f32>(ndc, closest_z, 1.0);
+        var prev = params.clip_to_previous * vec4<f32>(ndc, z, 1.0);
         let motion = textureLoad(object_motion, closest_px, 0);
         let center_motion = textureLoad(object_motion, pixel, 0);
         let reactive = max(motion.a, center_motion.a) > 1.5;
@@ -327,7 +327,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
 
                 // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
-                let reactive_weight = select(1.0, 0.12, reactive);
+                let reactive_weight = select(1.0, mix(0.65, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
                 let base_alpha = (0.86 - motion_damp) * weight * reactive_weight;
                 let w_cur = (1.0 - base_alpha) * karis_weight(now.rgb);
                 let w_his = base_alpha * karis_weight(clipped);

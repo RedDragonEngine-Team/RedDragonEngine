@@ -19,6 +19,7 @@ type Image = (vk::Image, vk::DeviceMemory, vk::ImageView);
 #[derive(Clone, Copy)]
 pub(super) struct HistoryCamera {
     pub matrix: Mat4,
+    pub stable: Mat4,
     pub viewport: [f32; 4],
     pub eye: Vec3,
     pub direction: Vec3,
@@ -30,6 +31,15 @@ pub(super) struct HistoryCamera {
 }
 
 impl HistoryCamera {
+    // History is stored on the output pixel grid, independent of the sampling phase.
+    fn reproject(&self, previous: Self) -> Mat4 {
+        if self.stable == previous.stable {
+            Mat4::IDENTITY
+        } else {
+            previous.stable * self.stable.inverse()
+        }
+    }
+
     fn continuous(&self, current: &Self) -> bool {
         self.world == current.world
             && self.configuration == current.configuration
@@ -552,7 +562,7 @@ impl RasterResolve {
         let has_translucent =
             self.contains_translucent || items.iter().any(|item| item.translucent);
         let push = Push {
-            clip_to_previous: (prev.unwrap_or(current).matrix * current.matrix.inverse())
+            clip_to_previous: current.reproject(prev.unwrap_or(current))
                 .to_cols_array_2d(),
             viewport: current.viewport,
             output_viewport,
@@ -910,6 +920,7 @@ mod tests {
     fn cuts_resize_and_scene_changes_reset_history_but_jitter_does_not() {
         let camera = HistoryCamera {
             matrix: Mat4::IDENTITY,
+            stable: Mat4::IDENTITY,
             viewport: [0., 0., 640., 360.],
             eye: Vec3::ZERO,
             direction: Vec3::Z,
@@ -919,6 +930,10 @@ mod tests {
             asset_versions: [1; 2],
             lighting: [1.; 4],
         };
+        assert_eq!(camera.reproject(HistoryCamera {
+            matrix: jitter(camera.matrix, 4, 640., 360.),
+            ..camera
+        }), Mat4::IDENTITY);
         assert!(camera.continuous(&HistoryCamera {
             matrix: jitter(camera.matrix, 4, 640., 360.),
             ..camera

@@ -91,6 +91,39 @@ fn spawn_glb_asset(
             }
         }
     }
+    // Per-session look development. Only touch imported materials of the selected asset.
+    let look = std::env::var_os("RDE_LOOKDEV").is_some();
+    if look && override_shading.is_none() {
+        let mut mats=ctx.materials.write();
+        for src in &bundle.materials {
+            let Some(m)=mats.get_mut(&src.name) else { continue; };
+            let name=m.name.to_ascii_lowercase();
+            if prefix=="living" && name.contains("window_surface_57") {
+                m.blend_mode=engine_core::material::MaterialBlendMode::Translucent;
+                m.shading_model=MaterialShadingModel::DefaultLit;
+                m.base_color=[0.89,0.96,1.0,0.14];
+                m.opacity=0.14;
+                m.pbr_ext.transmission=0.92;
+                m.roughness=0.08;
+            } else if name.contains("fabric") || name.contains("carpet") || name=="uniform" || name=="gloves" {
+                m.pbr_ext.sheen_color=[0.25,0.23,0.20];
+                m.roughness=m.roughness.max(0.7);
+                m.metallic=0.0;
+            } else if name.contains("table_coffee_wood") || name=="eyes" {
+                m.shading_model=MaterialShadingModel::ClearCoat;
+                m.pbr_ext.clearcoat=0.45;
+                m.roughness=if name=="eyes" {0.12} else {0.37};
+            } else if name.contains("decor_metal") {
+                m.pbr_ext.anisotropy=0.45;
+                m.roughness=0.32;
+            } else if name=="face" {
+                m.shading_model=MaterialShadingModel::Subsurface;
+                m.roughness=0.58;
+                m.metallic=0.0;
+            } else { continue; }
+            println!("Look material {} -> {}",m.name,engine_render::unified_scene::CanonicalMaterialSemantic::from_material(m).shading_model_code);
+        }
+    }
     let (mut bmin, mut bmax, tris) = compute_bundle_aabb(&bundle.meshes);
     let mut w = ctx.world.write();
     let mut spawned = 0usize;
@@ -116,6 +149,9 @@ fn spawn_glb_asset(
                     .map(|mm| mm.material_name.clone())
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| "default".to_string());
+                // Replace the embedded environment shell with the bound sky for HDRI shots.
+                if look && prefix=="living" && std::env::var_os("RDE_HDRI").is_some()
+                    && mat_name.contains("HDRI_") {continue;}
                 let ent = Entity::new(format!("{prefix}_inst_{idx}_{mi}"))
                     .with_mesh(mesh_name.clone(), mat_name)
                     .with_transform(Transform {
@@ -181,6 +217,20 @@ fn ensure_pbr_materials(ctx: &EngineContext) {
         m.metallic = *metal;
         m.emissive = *emissive;
         m.shading_model = *sm;
+        if std::env::var_os("RDE_LOOKDEV").is_some() {
+            if *name=="m41_glass" {
+                m.blend_mode=engine_core::material::MaterialBlendMode::Translucent;
+                m.opacity=0.32;
+                m.pbr_ext.transmission=0.94;
+                m.pbr_ext.ior=1.5;
+            }
+            if name.contains("neon") {
+                let peak=emissive.iter().copied().fold(0.0_f32,f32::max);
+                m.linear_color_factors=true;
+                m.emissive=emissive.map(|x|x/peak);
+                m.emissive_strength=peak;
+            }
+        }
         mats.insert(m);
     }
 }
@@ -195,6 +245,15 @@ fn spawn_point_light(ctx: &EngineContext, name: &str, pos: Vec3, color: [f32; 3]
         cast_shadows: true,
         ..Default::default()
     });
+    if std::env::var_os("RDE_LOOKDEV").is_some() && (name=="WindowFill" || name=="KeyLight") {
+        let light = e.light.as_mut().unwrap();
+        light.kind=LightKind::Rect;
+        light.rect_width=2.2;
+        light.rect_height=1.6;
+        light.two_sided=true;
+        light.intensity*=0.45;
+        e.transform.rotation=Quat::from_rotation_y(0.65);
+    }
     ctx.world.write().spawn(e);
 }
 
@@ -719,9 +778,26 @@ impl ShowcaseApp {
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
             }
-            let (stats, camera, sun_dir, sun_int) = build_scene(&ctx, scene_idx)?;
+            let (stats, mut camera, sun_dir, sun_int) = build_scene(&ctx, scene_idx)?;
+            if std::env::var_os("RDE_CLOSE").is_some() {
+                if scene_idx == 2 || scene_idx == 6 {
+                    let h = stats.aabb_max.y - stats.aabb_min.y;
+                    let head = Vec3::new(camera.target.x,stats.aabb_max.y-0.155*h,camera.target.z);
+                    camera.target=head;
+                    camera.position=head+Vec3::new(0.12*h,0.025*h,0.54*h);
+                } else {camera.fov_degrees*=0.65;}
+            }
             renderer.settings.sun_direction = Vec3::from_array(sun_dir);
             renderer.settings.sun_intensity = sun_int;
+            if std::env::var_os("RDE_LOOKDEV").is_some() {
+                renderer.settings.show_editor_floor_grid=false;
+                renderer.settings.bloom_intensity=0.0;
+                renderer.settings.exposure=if scene_idx==0 {0.62} else {0.95};
+                renderer.settings.sun_intensity=sun_int * 0.6;
+                renderer.settings.hdri_intensity=0.65;
+                renderer.settings.hdri_background_intensity=1.15;
+                renderer.settings.temporal_sharpen=0.16;
+            }
             renderer.settings.ssr_enabled = std::env::var_os("RDE_NO_SSR").is_none();
             renderer.settings.screen_bounce = std::env::var_os("RDE_NO_BOUNCE").is_none();
             renderer.settings.raster_aa = RasterAa::Taa;
@@ -1198,7 +1274,7 @@ impl ShowcaseApp {
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    let mode = if args.iter().any(|a| a == "--baseline") {
+    let mode = if !args.iter().any(|a| a == "--extended") {
         RunMode::Measure
     } else {
         RunMode::Extended
