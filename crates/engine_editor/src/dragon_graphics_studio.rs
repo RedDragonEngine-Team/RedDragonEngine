@@ -244,7 +244,11 @@ impl StudioTab {
     }
 }
 
+#[path = "studio_transport.rs"]
+mod studio_transport;
+
 pub struct DragonGraphicsStudioState {
+    transport: studio_transport::Transport,
     pub open: bool,
     pub tab: StudioTab,
     // Global WS23/WS24 UX: Debug Views, A/B Split Compare, Search, Favorites, JSON Preset Import/Export
@@ -448,6 +452,7 @@ impl Default for DragonGraphicsStudioState {
             ab_split_x: 0.5,
             hdri_rotation_deg: 0.0,
             hdri_intensity: 1.0,
+            transport: Default::default(),
             rtx_half_res_gi: false,
             paged_sun_enabled: false,
             sun_page_counts: None,
@@ -611,6 +616,7 @@ impl DragonGraphicsStudioState {
         settings.hdri_background_intensity = self.hdri_background_intensity.clamp(0.0, 4.0);
         settings.hdri_specular_intensity = self.hdri_specular_intensity.clamp(0.0, 4.0);
         settings.hdri_diffuse_intensity = self.hdri_diffuse_intensity.clamp(0.0, 4.0);
+        self.transport.apply(settings);
         settings.rtx_half_res_gi = self.rtx_half_res_gi;
         settings.raster_target_fps = self.adaptive_target_fps;
         if let (true, Some((locked_exp, locked_tm))) =
@@ -669,6 +675,7 @@ impl DragonGraphicsStudioState {
         self.hdri_background_intensity = s.hdri_background_intensity;
         self.hdri_specular_intensity = s.hdri_specular_intensity;
         self.hdri_diffuse_intensity = s.hdri_diffuse_intensity;
+        self.transport = studio_transport::Transport::read(s, renderer.restir_di_config());
         self.rtx_half_res_gi = s.rtx_half_res_gi;
         self.paged_sun_enabled = renderer.paged_sun_enabled;
         self.sun_page_counts = renderer.sun_page_counts();
@@ -704,6 +711,11 @@ impl DragonGraphicsStudioState {
         renderer: &mut engine_render::vulkan_renderer::VulkanRenderer,
     ) {
         self.sync_to_render_settings(&mut renderer.settings);
+        if self.transport.changed {
+            renderer.set_restir_di_config(self.transport.di.clone());
+            renderer.reset_rtx_temporal_history();
+            self.transport.changed = false;
+        }
         renderer.paged_sun_enabled = self.paged_sun_enabled;
         if self.pending_hdri_clear {
             self.pending_hdri_clear = false;
@@ -842,6 +854,7 @@ impl DragonGraphicsStudioState {
                                 ui.selectable_value(&mut self.live_rtx_budget, b, b.label());
                             }
                         });
+                    self.transport.draw(ui, camera_pos, &mut self.status_banner);
                     ui.checkbox(&mut self.show_editor_floor_grid, "Floor Grid")
                         .on_hover_text("Disattiva la griglia 1m del pavimento durante confronti scientifici e showcase");
                     ui.checkbox(&mut self.photometric_calibration_mode, "Photometric Calib")
