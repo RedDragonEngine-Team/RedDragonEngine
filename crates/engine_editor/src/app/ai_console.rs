@@ -1063,12 +1063,20 @@ impl EditorApp {
                                         );
                                     }
                                     "start_dialogue" => {
-                                        let did = act
+                                        let req_id = act
                                             .get("dialogue_id")
                                             .and_then(|v| v.as_str())
-                                            .map(String::from)
-                                            .or_else(|| sess.compiled_dialogues.keys().next().cloned())
-                                            .unwrap_or_default();
+                                            .unwrap_or("");
+                                        let did = if sess.compiled_dialogues.contains_key(req_id) {
+                                            req_id.to_string()
+                                        } else {
+                                            sess.compiled_dialogues
+                                                .keys()
+                                                .find(|k| k.contains("dario"))
+                                                .or_else(|| sess.compiled_dialogues.keys().next())
+                                                .cloned()
+                                                .unwrap_or_default()
+                                        };
                                         let node = act.get("entry_node").and_then(|v| v.as_u64());
                                         let _ = sess.start_dialogue_by_id(&did, node);
                                     }

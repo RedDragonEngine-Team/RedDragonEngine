@@ -1857,6 +1857,61 @@ impl DragonUiEguiBackend {
                 }
             }
 
+            WidgetKind::ListView {
+                items,
+                selected_index,
+                ..
+            } => {
+                paint_styled_surface(painter, r, &cmd.style, op, scale, is_hovered, is_focused);
+                let clipped = painter.with_clip_rect(r.shrink(2.0 * scale));
+                let row_pitch = 28.0 * scale;
+                let top_pad = 6.0 * scale;
+                let max_rows = ((r.height() - top_pad) / row_pitch.max(1.0)).ceil().max(1.0) as usize;
+                for (idx, item_txt) in items.iter().take(max_rows).enumerate() {
+                    let ry = r.top() + top_pad + idx as f32 * row_pitch;
+                    let row_r = Rect::from_min_size(
+                        Pos2::new(r.left() + 6.0 * scale, ry),
+                        Vec2::new((r.width() - 12.0 * scale).max(24.0), (25.0 * scale).max(14.0)),
+                    );
+                    let is_sel = idx == *selected_index;
+                    let row_bg = if is_sel {
+                        Color32::from_rgba_unmultiplied(84, 28, 145, (225.0 * op) as u8)
+                    } else if idx % 2 == 0 {
+                        Color32::from_rgba_unmultiplied(22, 24, 38, (185.0 * op) as u8)
+                    } else {
+                        Color32::from_rgba_unmultiplied(16, 18, 28, (165.0 * op) as u8)
+                    };
+                    clipped.rect_filled(row_r, 3.0 * scale, row_bg);
+                    if is_sel {
+                        clipped.rect_stroke(
+                            row_r,
+                            3.0 * scale,
+                            Stroke::new(1.4 * scale, Color32::from_rgb(54, 223, 255)),
+                        );
+                    }
+                    clipped.text(
+                        Pos2::new(row_r.left() + 8.0 * scale, row_r.center().y),
+                        Align2::LEFT_CENTER,
+                        item_txt,
+                        FontId::proportional((12.0 * scale).max(8.0)),
+                        if is_sel {
+                            Color32::from_rgb(255, 215, 64)
+                        } else {
+                            Color32::from_rgb(236, 238, 248)
+                        },
+                    );
+                }
+                if items.is_empty() {
+                    clipped.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        "(Nessun elemento disponibile)",
+                        FontId::proportional((11.5 * scale).max(8.0)),
+                        Color32::from_rgb(130, 136, 156),
+                    );
+                }
+            }
+
             _ => {
                 paint_styled_surface(painter, r, &cmd.style, op, scale, is_hovered, is_focused);
             }

@@ -1774,6 +1774,7 @@ fn apply_mvvm_to_tree(
                                     .map(|m| {
                                         let desc = m
                                             .get("description")
+                                            .or_else(|| m.get("label"))
                                             .and_then(|v| v.as_str())
                                             .unwrap_or("")
                                             .to_string();
