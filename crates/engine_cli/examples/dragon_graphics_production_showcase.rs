@@ -1325,6 +1325,117 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 4.2;
             "20_optical_glass_caustics_lab"
         }
+        20 => {
+            // WS50. A wet shopping street with luminous signs and moving headlights.
+            let blocks = 16usize;
+            {
+                use engine_core::material::PhysicalSurfaceType;
+                let mut mats = ctx.materials.write();
+                for (id, color, roughness, metallic, emission) in [
+                    ("m47_window", [1.0,0.61,0.29],0.3,0.0,0.55),
+                    ("m47_stone", [0.23,0.27,0.35],0.74,0.0,0.0),
+                    ("m47_paint", [0.62,0.08,0.04],0.18,0.35,0.0),
+                    ("m47_steel", [0.24,0.26,0.31],0.26,0.82,0.0),
+                    ("m47_pink", [1.0,0.045,0.23],0.3,0.0,3.8),
+                    ("m47_blue", [0.03,0.58,1.0],0.3,0.0,3.8),
+                    ("m47_lamp", [1.0,0.79,0.54],0.2,0.0,5.0),
+                ] {
+                    let mut m = Material::preset(id, PhysicalSurfaceType::Plastic);
+                    m.base_color = [color[0],color[1],color[2],1.0];
+                    m.roughness = roughness;
+                    m.metallic = metallic;
+                    if id == "m47_paint" {
+                        m.shading_model = MaterialShadingModel::ClearCoat;
+                        m.pbr_ext.clearcoat = 0.9;
+                    }
+                    if emission > 0.0 {
+                        m.linear_color_factors = true;
+                        m.emissive = color;
+                        m.emissive_strength = emission;
+                    }
+                    mats.insert(m);
+                }
+            }
+            let mut world = ctx.world.write();
+            let mut boxes = 0usize;
+            {
+                let mut cuboid = |kind: &str, material: &str, pos: Vec3, scale: Vec3| {
+                    let name = format!("{kind}_{boxes}");
+                    world.spawn(Entity::new(name).with_mesh("m41_pillar", material)
+                        .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale }));
+                    boxes += 1;
+                };
+                cuboid("Road", "m41_wet_asphalt", Vec3::new(0.,-0.1,-48.), Vec3::new(16.,0.2,128.));
+                for k in 0..blocks {
+                    let z = 6.0 - k as f32 * 7.0;
+                    cuboid("Lane", "m43_cornell_white", Vec3::new(0.,0.01,z), Vec3::new(0.1,0.02,3.2));
+                    for side in [-1.0, 1.0] {
+                        let neon = if (k % 2 == 0) == (side > 0.) { "m47_blue" } else { "m47_pink" };
+                        let height = 11.0 + ((k*7)%5) as f32 * 2.8;
+                        cuboid("Tower","m47_stone",Vec3::new(10.*side,height*0.5,z),Vec3::new(6.,height,6.8));
+                        cuboid("Sidewalk","m47_stone",Vec3::new(6.*side,0.08,z),Vec3::new(2.,0.16,7.));
+                        cuboid("Shop","m43_glass_clear",Vec3::new(6.88*side,1.58,z),Vec3::new(0.08,2.7,5.9));
+                        cuboid("Sign",neon,Vec3::new(6.8*side,3.4,z),Vec3::new(0.35,0.35,5.9));
+                        for j in 0..3 {
+                            for bay in 0..4 {
+                                let lit = (k*11 + j*7 + bay*3 + usize::from(side>0.0)) % 5 <= 1;
+                                let pane = if lit { "m47_window" } else { "m43_glass_clear" };
+                                cuboid("Window",pane,Vec3::new(6.94*side,5.0+j as f32*2.35,z+bay as f32*1.5-2.25),Vec3::new(0.1,1.35,1.1));
+                            }
+                        }
+                        cuboid("Pole","m47_steel",Vec3::new(5.1*side,2.,z+2.6),Vec3::new(0.1,4.,0.1));
+                        cuboid("Lamp","m47_lamp",Vec3::new(4.65*side,4.,z+2.6),Vec3::new(1.05,0.14,0.28));
+                    }
+                }
+                for k in 0..6 {
+                    let x = if k%2==0 { -2.5 } else { 2.5 };
+                    let z = -5.0 - k as f32 * 8.0;
+                    cuboid("Car","m47_paint",Vec3::new(x,0.55,z),Vec3::new(1.8,0.65,4.0));
+                    cuboid("Bumper","m47_steel",Vec3::new(x,0.35,z+2.01),Vec3::new(1.82,0.13,0.12));
+                    cuboid("Roof","m47_paint",Vec3::new(x,1.42,z-0.2),Vec3::new(1.56,0.09,2.1));
+                    for side in [-1.,1.] {
+                        for dz in [-1.25,1.25] {
+                            cuboid("Wheel","m47_steel",Vec3::new(x+side*0.82,0.21,z+dz),Vec3::new(0.24,0.42,0.59));
+                        }
+                    }
+                    cuboid("Canopy","m43_glass_clear",Vec3::new(x,1.1,z-0.2),Vec3::new(1.55,0.6,2.15));
+                    for side in [-1.,1.] {
+                        cuboid("Headlight","m47_blue",Vec3::new(x+side*0.62,0.68,z+2.02),Vec3::new(0.39,0.12,0.05));
+                    }
+                }
+            }
+            let count = std::env::var("RDE_LIGHT_COUNT").ok().and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(1024).clamp(128,8192);
+            for k in 0..count {
+                let side = if k%2==0 { -1.0 } else { 1.0 };
+                let z = 6.0 - ((k/2)%blocks) as f32 * 7.0;
+                let row = k/(2*blocks);
+                let lamp = row == 0;
+                let position = if k < 12 {
+                    Vec3::new(if k/2%2==0 {-2.5} else {2.5} + side*0.62,0.68,-2.8-(k/2) as f32*8.)
+                } else if lamp { Vec3::new(side*4.65,3.84,z+2.6) }
+                else { Vec3::new(side*6.4,1.2+(row%13) as f32*0.8,z+((row*7)%19) as f32*0.3-2.7) };
+                let color = if lamp { [1.0,0.85,0.68] } else if (k/2%2==0)==(side>0.) {
+                    [0.12,0.72,1.0]
+                } else { [1.0,0.13,0.52] };
+                let name = if k < 12 { format!("MovingBeam_{k}") } else { format!("Facade_{k}") };
+                world.spawn(Entity::new(name).with_transform(Transform::from_xyz(position.x,position.y,position.z))
+                    .with_light(LightComponent { kind:LightKind::Point, color,
+                        intensity:if k<12 {0.8} else if lamp {8.0} else {420.0/count as f32},
+                        radius:if lamp {7.0} else {3.8}, cast_shadows:k==0, ..Default::default() }));
+            }
+            entity_count = world.entities.len();
+            tris = boxes*12;
+            mesh_count = 1;
+            aabb_min = Vec3::new(-13.,-0.2,-112.);
+            aabb_max = Vec3::new(13.,22.2,16.);
+            camera.position = Vec3::new(2.8,1.7,7.5);
+            camera.target = Vec3::new(-0.4,2.1,-15.);
+            camera.fov_degrees = 61.;
+            sun_dir = [-0.35,0.75,-0.5];
+            sun_int = 0.06;
+            "21_urban_night_street"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1588,7 +1699,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1662,6 +1773,11 @@ impl ShowcaseApp {
                 renderer.settings.hdri_intensity = 0.04;
                 renderer.settings.exposure = 1.05;
             }
+            if scene_idx == 20 {
+                renderer.settings.sky_color = [0.06, 0.09, 0.18];
+                renderer.settings.bloom_intensity = 0.12;
+                renderer.settings.exposure = 0.7;
+            }
             // Warmup 12 frames so TAA/XeSS history, shadow atlas, and GPU caches settle.
             for wf in 0..12 {
                 if scene_idx == 12 {
@@ -1691,6 +1807,15 @@ impl ShowcaseApp {
             let mut shadow_samples = Vec::new();
 
             for mf in 0..count {
+                if scene_idx == 20 {
+                    let mut w = ctx.world.write();
+                    for entity in w.entities.values_mut() {
+                        if let Some(i) = entity.name.strip_prefix("MovingBeam_").and_then(|s|s.parse::<usize>().ok()) {
+                            entity.transform.position.z = -2.8 - (i/2) as f32*8.0 + 0.6*(mf as f32*0.05).sin();
+                        }
+                    }
+                    w.invalidate_caches();
+                }
                 if scene_idx == 12 {
                     let mut w = ctx.world.write();
                     for e in w.entities.values_mut() {
@@ -1739,7 +1864,7 @@ impl ShowcaseApp {
             let rt_metrics = if signature.features.rt_rayquery_pass {
                 renderer.last_rtx_production_metrics().cloned()
             } else { None };
-            let cluster_counts = if scene_idx == 18 { renderer.read_cluster_counts()? } else { None };
+            let cluster_counts = if matches!(scene_idx, 18 | 20) { renderer.read_cluster_counts()? } else { None };
             let internal_ext = renderer.raster_internal_extent;
             let tracked = renderer.vram_stats().device_local_bytes;
             // Capture beauty after measurement.
