@@ -33,6 +33,7 @@ pub struct LiveHiZObjectPod {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 struct LiveHiZUniformsPod {
+    viewport: [f32; 4],
     view_proj: [[f32; 4]; 4],
     hiz_size_and_bias: [f32; 4], // x = hiz_w, y = hiz_h, z = src_w, w = depth_bias
     counts_and_flags: [u32; 4],  // x = obj_count, y = skip_occlusion, z = src_h, w = 0
@@ -74,6 +75,7 @@ fn live_hiz_downsample(@builtin(global_invocation_id) gid: vec3<u32>) {
 /// Live Hi-Z conservative occlusion culling against the live GPU `R32_SFLOAT` depth pyramid.
 const LIVE_HIZ_CULL_TEX_WGSL: &str = r#"
 struct LiveHiZUniforms {
+    viewport: vec4<f32>,
     view_proj: mat4x4<f32>,
     hiz_size_and_bias: vec4<f32>,
     counts_and_flags: vec4<u32>,
@@ -105,34 +107,54 @@ fn live_hiz_cull(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     atomicAdd(&counters.total_tested, 1u);
     let obj = objects[idx];
-    let clip = u.view_proj * vec4<f32>(obj.sphere_world.xyz, 1.0);
-    let r = max(obj.sphere_world.w, 0.1);
-    if (clip.w <= 0.001) {
-        visibility[idx] = 1u;
-        atomicAdd(&counters.visible_count, 1u);
-        return;
+    // Project all 8 corners of the sphere's enclosing world cube for conservative screen footprint!
+    let center = obj.sphere_world.xyz;
+    let radius = max(obj.sphere_world.w, 0.1);
+    var lo = vec3<f32>(1e20);
+    var hi = vec3<f32>(-1e20);
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        let signs = select(
+            vec3<f32>(-1.0),
+            vec3<f32>(1.0),
+            (vec3<u32>(k) & vec3<u32>(1u, 2u, 4u)) != vec3<u32>(0u),
+        );
+        let clip = u.view_proj * vec4<f32>(center + signs * radius, 1.0);
+        if (clip.w <= 0.001 || clip.z <= 0.0) {
+            visibility[idx] = 1u;
+            atomicAdd(&counters.visible_count, 1u);
+            return;
+        }
+        let ndc = clip.xyz / clip.w;
+        lo = min(lo, ndc);
+        hi = max(hi, ndc);
     }
-    let ndc = clip.xyz / clip.w;
-    let margin = r / max(clip.w, 0.25);
-    if (abs(ndc.x) > 1.0 + margin || abs(ndc.y) > 1.0 + margin || ndc.z > 1.0 + margin) {
+    if (any(lo.xy > vec2<f32>(1.01)) || any(hi.xy < vec2<f32>(-1.01)) || lo.z > 1.0) {
         visibility[idx] = 0u;
         atomicAdd(&counters.culled_frustum, 1u);
         return;
     }
-    let is_dynamic = obj.object_id_and_flags.y != 0u;
-    let skip_occ = u.counts_and_flags.y != 0u;
-    if (!is_dynamic && !skip_occ) {
-        let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-        let hw = i32(max(u.hiz_size_and_bias.x, 1.0));
-        let hh = i32(max(u.hiz_size_and_bias.y, 1.0));
-        let px = clamp(i32(uv.x * f32(hw)), 0, hw - 1);
-        let py = clamp(i32(uv.y * f32(hh)), 0, hh - 1);
-        let hiz_max = textureLoad(hiz_tex, vec2<i32>(px, py), 0).x;
-        let obj_min_z = clamp(ndc.z - margin * 0.15, 0.0, 1.0);
-        if (obj_min_z > hiz_max + u.hiz_size_and_bias.w) {
-            visibility[idx] = 0u;
-            atomicAdd(&counters.culled_occluded, 1u);
-            return;
+    if (obj.object_id_and_flags.y == 0u && u.counts_and_flags.y == 0u) {
+        let limit = vec2<i32>(textureDimensions(hiz_tex)) - vec2<i32>(1);
+        let a = u.viewport.xy + (lo.xy * 0.5 + 0.5) * u.viewport.zw;
+        let b = u.viewport.xy + (hi.xy * 0.5 + 0.5) * u.viewport.zw;
+        let first = clamp(vec2<i32>(floor((a - 1.0) * 0.5)), vec2<i32>(0), limit);
+        let last = clamp(vec2<i32>(floor((b + 1.0) * 0.5)), vec2<i32>(0), limit);
+        let span = last - first + vec2<i32>(1);
+        if (span.x * span.y <= 4096) {
+            var hidden = true;
+            for (var y = first.y; y <= last.y && hidden; y = y + 1) {
+                for (var x = first.x; x <= last.x; x = x + 1) {
+                    if (lo.z <= textureLoad(hiz_tex, vec2<i32>(x, y), 0).x + u.hiz_size_and_bias.w) {
+                        hidden = false;
+                        break;
+                    }
+                }
+            }
+            if (hidden) {
+                visibility[idx] = 0u;
+                atomicAdd(&counters.culled_occluded, 1u);
+                return;
+            }
         }
     }
     visibility[idx] = 1u;
@@ -328,6 +350,8 @@ pub struct LiveFrameComputePasses {
     pub last_hiz_visibility: Vec<u32>,
     pub last_dispatched_hiz_count: u32,
     pub last_hiz_valid: bool,
+    pub(super) last_hiz_viewport: [f32; 4],
+    pub(super) last_hiz_frame: u64,
 
     ssr_out: StorageImage2D,
     ssr_layout: vk::DescriptorSetLayout,
@@ -363,8 +387,8 @@ impl LiveFrameComputePasses {
         extent: vk::Extent2D,
         cache: vk::PipelineCache,
     ) -> Result<Self> {
-        let half_w = (extent.width / 2).max(1);
-        let half_h = (extent.height / 2).max(1);
+        let half_w = extent.width.div_ceil(2).max(1);
+        let half_h = extent.height.div_ceil(2).max(1);
         let hiz_pyramid =
             StorageImage2D::create(instance, pd, device, vk::Format::R32_SFLOAT, half_w, half_h)?;
         let ssr_out = StorageImage2D::create(
@@ -703,6 +727,8 @@ impl LiveFrameComputePasses {
             last_hiz_visibility: Vec::new(),
             last_dispatched_hiz_count: 0,
             last_hiz_valid: false,
+            last_hiz_viewport: [0.0; 4],
+            last_hiz_frame: 0,
             ssr_out,
             ssr_layout,
             ssr_pipe_layout,
@@ -1036,7 +1062,9 @@ impl LiveFrameComputePasses {
         let hiz_valid = self
             .hiz_guard
             .evaluate_and_update(cam_pos, cam_fwd, view_proj, false);
+        self.last_hiz_viewport = viewport;
         let ubo = LiveHiZUniformsPod {
+            viewport,
             view_proj: view_proj.to_cols_array_2d(),
             hiz_size_and_bias: [
                 self.hiz_pyramid.extent.width as f32,
@@ -1163,10 +1191,12 @@ impl LiveFrameComputePasses {
                 &[self.ssr_set],
                 &[],
             );
+            let ssr_w = ((viewport[0] + viewport[2]).ceil().max(1.0) as u32).min(self.extent.width);
+            let ssr_h = ((viewport[1] + viewport[3]).ceil().max(1.0) as u32).min(self.extent.height);
             self.device.cmd_dispatch(
                 cmd,
-                self.extent.width.div_ceil(8),
-                self.extent.height.div_ceil(8),
+                ssr_w.div_ceil(8),
+                ssr_h.div_ceil(8),
                 1,
             );
             // Transition ssr_out for live fragment sampling in raster_resolve.wgsl (Mandato 27 Phase A2)
@@ -1218,10 +1248,12 @@ impl LiveFrameComputePasses {
                 &[self.vfx_set],
                 &[],
             );
+            let ssr_w = ((viewport[0] + viewport[2]).ceil().max(1.0) as u32).min(self.extent.width);
+            let ssr_h = ((viewport[1] + viewport[3]).ceil().max(1.0) as u32).min(self.extent.height);
             self.device.cmd_dispatch(
                 cmd,
-                self.extent.width.div_ceil(8),
-                self.extent.height.div_ceil(8),
+                ssr_w.div_ceil(8),
+                ssr_h.div_ceil(8),
                 1,
             );
             self.vfx_upsampled.transition_layout(
@@ -1265,10 +1297,12 @@ impl LiveFrameComputePasses {
                 &[self.hybrid_set],
                 &[],
             );
+            let ssr_w = ((viewport[0] + viewport[2]).ceil().max(1.0) as u32).min(self.extent.width);
+            let ssr_h = ((viewport[1] + viewport[3]).ceil().max(1.0) as u32).min(self.extent.height);
             self.device.cmd_dispatch(
                 cmd,
-                self.extent.width.div_ceil(8),
-                self.extent.height.div_ceil(8),
+                ssr_w.div_ceil(8),
+                ssr_h.div_ceil(8),
                 1,
             );
             self.hybrid_hdr_out.transition_layout(

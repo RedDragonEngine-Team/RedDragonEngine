@@ -170,14 +170,20 @@ impl LightCullingSystem {
             .max_visible_lights
             .min(max_shader_slots)
             .min(MAX_SCALABLE_LIGHTS);
+        let cmp_light = |a: &(f32, GpuLightRecord, bool), b: &(f32, GpuLightRecord, bool)| {
+            b.0.total_cmp(&a.0)
+                .then_with(|| a.1.pos_radius[2].total_cmp(&b.1.pos_radius[2]))
+                .then_with(|| a.1.pos_radius[0].total_cmp(&b.1.pos_radius[0]))
+                .then_with(|| a.1.pos_radius[1].total_cmp(&b.1.pos_radius[1]))
+                .then_with(|| a.1.dir_type[3].total_cmp(&b.1.dir_type[3]))
+        };
         if visible_lights > cap {
             self.scratch_visible
-                .select_nth_unstable_by(cap, |a, b| b.0.total_cmp(&a.0));
+                .select_nth_unstable_by(cap, cmp_light);
             self.scratch_visible.truncate(cap);
         }
-        // Keep lighting slots in descending importance, independent of the shadow budget.
-        self.scratch_visible
-            .sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+        // Keep lighting slots in deterministic descending importance, independent of HashMap order or shadow budget.
+        self.scratch_visible.sort_unstable_by(cmp_light);
 
         for (index, &(_, rec, casts)) in self.scratch_visible.iter().enumerate() {
             self.gpu_records.push(rec);

@@ -244,22 +244,14 @@ pub fn select_present_mode(
                     (vk::PresentModeKHR::FIFO, None)
                 }
             } else {
-                // V-Sync OFF: prefer uncapped/low-latency supported modes.
-                let order = if cfg.low_latency {
-                    [
-                        vk::PresentModeKHR::MAILBOX,
-                        vk::PresentModeKHR::IMMEDIATE,
-                        vk::PresentModeKHR::FIFO_RELAXED,
-                        vk::PresentModeKHR::FIFO,
-                    ]
-                } else {
-                    [
-                        vk::PresentModeKHR::IMMEDIATE,
-                        vk::PresentModeKHR::MAILBOX,
-                        vk::PresentModeKHR::FIFO_RELAXED,
-                        vk::PresentModeKHR::FIFO,
-                    ]
-                };
+                // V-Sync OFF: always prefer MAILBOX before IMMEDIATE on Windows WDDM so `vkQueuePresentKHR`
+                // queues flips asynchronously on the GPU semaphore rather than stalling the CPU thread for a full GPU frame!
+                let order = [
+                    vk::PresentModeKHR::MAILBOX,
+                    vk::PresentModeKHR::IMMEDIATE,
+                    vk::PresentModeKHR::FIFO_RELAXED,
+                    vk::PresentModeKHR::FIFO,
+                ];
                 for m in order {
                     if has(m) {
                         let note = if m == vk::PresentModeKHR::FIFO {

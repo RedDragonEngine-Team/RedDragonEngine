@@ -677,18 +677,8 @@ impl RasterResolve {
                 .clear_values(&clear),
             vk::SubpassContents::INLINE,
         );
-        if mode == RasterAa::Taa
-            && (scene_changed || self.contains_skinned || has_translucent || prev.is_none())
-        {
-            d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.motion_pipeline);
-            d.cmd_bind_descriptor_sets(
-                cmd,
-                vk::PipelineBindPoint::GRAPHICS,
-                self.motion_layout,
-                0,
-                &[self.sets[self.output_side]],
-                &[scene_offset],
-            );
+        let need_model_scan = scene_changed || self.contains_skinned || prev.is_none();
+        if mode == RasterAa::Taa && (need_model_scan || has_translucent) {
             let [x, y, width, height] = current.viewport;
             d.cmd_set_viewport(
                 cmd,
@@ -703,97 +693,110 @@ impl RasterResolve {
                 }],
             );
             d.cmd_set_scissor(cmd, 0, &[rect]);
-            if prev.is_none() {
-                self.models.clear();
-            }
-            self.next_models.clear();
-            self.contains_skinned = false;
-            self.contains_translucent = false;
-            let mut packed_bound = false;
-            for item in items {
-                self.contains_translucent |= item.translucent;
-                self.stats.translucent_items += u32::from(item.translucent);
-                let Some(mesh) = meshes.get(&item.mesh_name) else {
-                    continue;
-                };
-                self.contains_skinned |= mesh.skin.is_some();
-                self.next_models.insert(item.entity_id, item.model);
-                let Some(camera) = prev else {
-                    continue;
-                };
-                if snap || item.translucent {
-                    continue;
-                }
-                let previous_model = self.models.get(&item.entity_id).copied().filter(|old| {
-                    if mesh
-                        .skin
-                        .as_ref()
-                        .is_some_and(|skin| skin.backend_history_cut)
-                    {
-                        return false;
-                    }
-                    // Treat hard transform jumps as a local history cut.
-                    old.w_axis
-                        .truncate()
-                        .distance_squared(item.model.w_axis.truncate())
-                        < 9.0
-                });
-                let model_changed = previous_model != Some(item.model);
-                if !model_changed && mesh.skin.is_none() {
-                    continue;
-                }
-                let vb = mesh.vertex_buffer(slot);
-                let (previous_vb, packed) = mesh.previous_motion_buffer(slot, frame);
-                if vb == previous_vb && !model_changed {
-                    continue;
-                }
-                self.stats.moving_draws += u32::from(previous_model.is_some());
-                self.stats.skinned_draws +=
-                    u32::from(previous_model.is_some() && vb != previous_vb);
-                if packed != packed_bound {
-                    let pipeline = if packed {
-                        self.packed_motion_pipeline
-                    } else {
-                        self.motion_pipeline
-                    };
-                    // Both motion pipelines have identical descriptor and push constant layouts.
-                    d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
-                    packed_bound = packed;
-                }
-                let matrices = [
-                    (current.matrix * item.model).to_cols_array_2d(),
-                    previous_model
-                        .map_or(Mat4::ZERO, |model| camera.matrix * model)
-                        .to_cols_array_2d(),
-                ];
-                d.cmd_push_constants(
+            if need_model_scan {
+                d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, self.motion_pipeline);
+                d.cmd_bind_descriptor_sets(
                     cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
                     self.motion_layout,
-                    vk::ShaderStageFlags::VERTEX,
                     0,
-                    bytemuck::bytes_of(&matrices),
+                    &[self.sets[self.output_side]],
+                    &[scene_offset],
                 );
-                d.cmd_bind_vertex_buffers(cmd, 0, &[vb, previous_vb], &[0, 0]);
-                d.cmd_bind_index_buffer(cmd, mesh.ib.buffer, 0, mesh.index_type);
-                let count = mesh
-                    .lod_ranges
-                    .first()
-                    .map_or(mesh.index_count, |lod| lod.index_count);
-                d.cmd_draw_indexed(
-                    cmd,
-                    count,
-                    1,
-                    mesh.lod_ranges.first().map_or(0, |lod| lod.first_index),
-                    0,
-                    0,
-                );
+                if prev.is_none() {
+                    self.models.clear();
+                }
+                self.next_models.clear();
+                self.contains_skinned = false;
+                self.contains_translucent = false;
+                let mut packed_bound = false;
+                for item in items {
+                    self.contains_translucent |= item.translucent;
+                    self.stats.translucent_items += u32::from(item.translucent);
+                    let Some(mesh) = meshes.get(&item.mesh_name) else {
+                        continue;
+                    };
+                    self.contains_skinned |= mesh.skin.is_some();
+                    self.next_models.insert(item.entity_id, item.model);
+                    let Some(camera) = prev else {
+                        continue;
+                    };
+                    if snap || item.translucent {
+                        continue;
+                    }
+                    let previous_model = self.models.get(&item.entity_id).copied().filter(|old| {
+                        if mesh
+                            .skin
+                            .as_ref()
+                            .is_some_and(|skin| skin.backend_history_cut)
+                        {
+                            return false;
+                        }
+                        // Treat hard transform jumps as a local history cut.
+                        old.w_axis
+                            .truncate()
+                            .distance_squared(item.model.w_axis.truncate())
+                            < 9.0
+                    });
+                    let model_changed = previous_model != Some(item.model);
+                    if !model_changed && mesh.skin.is_none() {
+                        continue;
+                    }
+                    let vb = mesh.vertex_buffer(slot);
+                    let (previous_vb, packed) = mesh.previous_motion_buffer(slot, frame);
+                    if vb == previous_vb && !model_changed {
+                        continue;
+                    }
+                    self.stats.moving_draws += u32::from(previous_model.is_some());
+                    self.stats.skinned_draws +=
+                        u32::from(previous_model.is_some() && vb != previous_vb);
+                    if packed != packed_bound {
+                        let pipeline = if packed {
+                            self.packed_motion_pipeline
+                        } else {
+                            self.motion_pipeline
+                        };
+                        // Both motion pipelines have identical descriptor and push constant layouts.
+                        d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                        packed_bound = packed;
+                    }
+                    let matrices = [
+                        (current.matrix * item.model).to_cols_array_2d(),
+                        previous_model
+                            .map_or(Mat4::ZERO, |model| camera.matrix * model)
+                            .to_cols_array_2d(),
+                    ];
+                    d.cmd_push_constants(
+                        cmd,
+                        self.motion_layout,
+                        vk::ShaderStageFlags::VERTEX,
+                        0,
+                        bytemuck::bytes_of(&matrices),
+                    );
+                    d.cmd_bind_vertex_buffers(cmd, 0, &[vb, previous_vb], &[0, 0]);
+                    d.cmd_bind_index_buffer(cmd, mesh.ib.buffer, 0, mesh.index_type);
+                    let count = mesh
+                        .lod_ranges
+                        .first()
+                        .map_or(mesh.index_count, |lod| lod.index_count);
+                    d.cmd_draw_indexed(
+                        cmd,
+                        count,
+                        1,
+                        mesh.lod_ranges.first().map_or(0, |lod| lod.first_index),
+                        0,
+                        0,
+                    );
+                }
+                std::mem::swap(&mut self.models, &mut self.next_models);
+            } else {
+                self.contains_translucent = has_translucent;
             }
-            std::mem::swap(&mut self.models, &mut self.next_models);
 
             // Transparent color is blended into the current frame but has no reliable
-            // opaque-surface velocity. Mark only visible translucent fragments so the
-            // temporal resolve favors current color in those pixels.
+            // opaque-surface velocity. Mark only visible frustum-culled translucent fragments!
             if self.contains_translucent {
+                let planes = super::extract_frustum_planes(current.stable);
                 d.cmd_bind_pipeline(
                     cmd,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -808,9 +811,13 @@ impl RasterResolve {
                     &[scene_offset],
                 );
                 for item in items.iter().filter(|item| item.translucent) {
+                    if !super::sphere_in_frustum(&planes, item.world_center, item.world_radius) {
+                        continue;
+                    }
                     let Some(mesh) = meshes.get(&item.mesh_name) else {
                         continue;
                     };
+                    self.stats.translucent_items += u32::from(!need_model_scan);
                     let current_model = current.matrix * item.model;
                     let matrices = [
                         current_model.to_cols_array_2d(),

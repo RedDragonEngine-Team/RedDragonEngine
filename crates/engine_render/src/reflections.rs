@@ -111,15 +111,19 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let is_beauty_mode = u.quality_params.z < 0.0;
-    let view_pos = reconstruct_view_pos(pixel, depth);
-    var nr = textureLoad(normal_rough_tex, pix, 0);
-    if is_beauty_mode { nr = textureLoad(surface_tex, pix, 0); }
+    var nr: vec4<f32>;
+    if is_beauty_mode {
+        nr = textureLoad(surface_tex, pix, 0);
+    } else {
+        nr = textureLoad(normal_rough_tex, pix, 0);
+    }
     let roughness = clamp(nr.b, 0.0, 1.0);
     let max_rough = u.ray_params.z;
     if roughness >= max_rough {
         textureStore(ssr_out, pix, vec4<f32>(0.0));
         return;
     }
+    let view_pos = reconstruct_view_pos(pixel, depth);
     let view_n = normalize((u.view * vec4<f32>(decode_oct(nr.rg), 0.0)).xyz);
     let view_dir = normalize(view_pos);
     let refl_dir = reflect(view_dir, view_n);

@@ -209,6 +209,15 @@ pub struct RenderSceneCache {
     /// Monotonic version for ShadowAtlasCache (replaces hashing 100k matrices every frame!).
     pub shadow_caster_version: u64,
 
+    // ── Mandato 48 WS02 Cached 3-Bounce World-Space GI Radiosity State ──
+    pub(super) cached_world_gi_sig: Option<(u64, u64, u64, [u32; 4], u32)>,
+    pub(super) cached_gi_occ_min: [[f32; 4]; 16],
+    pub(super) cached_gi_occ_max: [[f32; 4]; 16],
+    pub(super) cached_gi_probe_pos_rad: [[f32; 4]; 32],
+    pub(super) cached_gi_probe_col_nrm: [[f32; 4]; 32],
+    pub(super) cached_overflow_gi_probes: Vec<super::clustered_lighting_pass::ScalableGiProbePod>,
+    pub(super) cached_all_gi_occs: Vec<super::clustered_lighting_pass::ScalableGiOccluderPod>,
+
     // ── Mandato 11E §25 Profiling Telemetry ──
     pub full_rebuilds: u64,
     pub incremental_updates: u64,
@@ -267,6 +276,7 @@ impl RenderSceneCache {
         self.entity_to_draw_slot.clear();
         self.entity_to_gpu_slot.clear();
         self.dirty_gpu_slots.clear();
+        self.cached_world_gi_sig = None;
     }
 
     pub fn push_gpu_instance(

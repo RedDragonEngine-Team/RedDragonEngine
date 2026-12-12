@@ -125,6 +125,8 @@ pub struct DynamicGiSystem {
     cached_cube: GiAmbientCube,
     #[serde(skip)]
     grid_anchor: Option<(u64, Vec3)>,
+    #[serde(skip)]
+    mesh_aabb_cache: std::collections::HashMap<String, Aabb>,
 }
 
 impl DynamicGiSystem {
@@ -141,6 +143,7 @@ impl DynamicGiSystem {
             frame_counter: 0,
             cached_cube: GiAmbientCube::default(),
             grid_anchor: None,
+            mesh_aabb_cache: std::collections::HashMap::new(),
         }
     }
 
@@ -225,7 +228,14 @@ impl DynamicGiSystem {
                     if mesh.vertices.is_empty() {
                         continue;
                     }
-                    let (center, extent) = world_bounds(mesh.aabb(), world.world_matrix(ent.id));
+                    let local_aabb = if let Some(&cached) = self.mesh_aabb_cache.get(mesh_name) {
+                        cached
+                    } else {
+                        let computed = mesh.aabb();
+                        self.mesh_aabb_cache.insert(mesh_name.to_string(), computed);
+                        computed
+                    };
+                    let (center, extent) = world_bounds(local_aabb, world.world_matrix(ent.id));
                     if !center.is_finite() || !extent.is_finite() {
                         continue;
                     }

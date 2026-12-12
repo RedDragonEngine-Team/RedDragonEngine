@@ -77,7 +77,7 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
     let origin = world_at(p,textureLoad(depth,p,0));
     let n = surface_normal(p);
     var sum = vec3<f32>(0.0);
-    let taps = select(6, 10, settings.gi_px.w > 2.5);
+    let taps = select(select(6, 10, settings.gi_px.w > 2.5), 6, params.viewport.w > 1500.0);
     for (var i = 0; i < taps; i++) {
         let angle = f32(i) * 2.399963;
         let radius = (0.008 + 0.078 * f32(i) / f32(taps)) * params.viewport.w;
@@ -358,20 +358,20 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let output_lo = clamp(vec2<i32>(ceil(params.output_viewport.xy - 0.5)), vec2<i32>(0), output_dimensions - 1);
     let output_hi = clamp(vec2<i32>(ceil(params.output_viewport.xy + params.output_viewport.zw - 0.5)) - 1, output_lo, output_dimensions - 1);
     let z = textureLoad(depth, pixel, 0);
-    let raw_center = textureLoad(scene, pixel, 0);
-    let pre_composed_center = compose_pre_temporal(raw_center.rgb, pixel);
-    let pre_extra_hdr = pre_composed_center - raw_center.rgb;
-    var now = vec4<f32>(pre_composed_center, raw_center.a);
     var out: Resolved;
-    out.next_history = vec4<f32>(now.rgb, 1.0 - z);
-    out.display = now;
     if params.options.z == 5.0 {
         let confidence = select(0.0, textureLoad(ssr_tex, pixel, 0).a, params.options.w > 0.0);
+        out.next_history = vec4<f32>(vec3<f32>(confidence), 1.0 - z);
         out.display = vec4<f32>(vec3<f32>(confidence), 1.0);
         return out;
     }
-    if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) { return out; }
+    if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) {
+        out.next_history = vec4<f32>(0.0);
+        out.display = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        return out;
+    }
     // Mode 6.0 = Intel XeSS-SR Live Upscaled Linear HDR Output bound at `hybrid_tex` (@binding 5)!
+    // Evaluated once (avoiding duplicate pre-temporal GTAO/contact/bounce work on 4K upscaled frames).
     if params.options.z == 6.0 {
         let xess_scene = textureLoad(hybrid_tex, vec2<i32>(frag.xy), 0).rgb;
         let composed_xess = compose_pre_temporal(xess_scene, pixel);
@@ -379,8 +379,15 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         out.display = vec4<f32>(display_rgb(composed_xess, pixel, frag), 1.0);
         return out;
     }
+    let raw_center = textureLoad(scene, pixel, 0);
+    let pre_composed_center = compose_pre_temporal(raw_center.rgb, pixel);
+    let pre_extra_hdr = pre_composed_center - raw_center.rgb;
+    var now = vec4<f32>(pre_composed_center, raw_center.a);
+    out.next_history = vec4<f32>(now.rgb, 1.0 - z);
+    out.display = now;
     if any(dimensions != output_dimensions) {
-        now = vec4<f32>(fxaa_sample(sample_pos - 0.5, lo, hi), now.a);
+        let upsampled_hdr = max(fxaa_sample(sample_pos - 0.5, lo, hi) + pre_extra_hdr, vec3<f32>(0.0));
+        now = vec4<f32>(upsampled_hdr, now.a);
         out.display = now;
         out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }

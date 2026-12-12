@@ -247,7 +247,11 @@ impl VulkanRenderer {
                     self.scene_cache
                         .entity_to_draw_slot
                         .reserve(world.entities.len());
-                    for ent in world.entities.values() {
+                    // Mandato 48 WS02: Sort entities deterministically by `EntityId` so draw-item slots
+                    // and light extraction never vary with randomized per-process HashMap SipHash seeds!
+                    let mut sorted_entities: Vec<_> = world.entities.values().collect();
+                    sorted_entities.sort_unstable_by_key(|e| e.id);
+                    for ent in sorted_entities {
                         if let Some(ref lc) = ent.light {
                             if lc.kind == engine_core::world::LightKind::Directional {
                                 lights.has_any_directional = true;
@@ -682,8 +686,14 @@ impl VulkanRenderer {
         let environment = cached_lights.environment(&self.settings);
         let sun_cast_shadows = environment.sun_cast_shadows;
 
-        // Update Dynamic 6-Axis Global Illumination probes (amortized by GiQuality for low-end GPUs!)
-        {
+        // Update Dynamic 6-Axis Global Illumination probes ONLY when consumed by the active raster sky path!
+        // Mandato 48 WS02: Skip CPU probe ray-tracing when RTX mode or loaded HDRI SH9 irradiance supersedes `ambient_cube`.
+        let need_cpu_ambient_cube = self.settings.gi_enabled
+            && !(self.raster_env.loaded && self.settings.raster_hdri_enabled)
+            && !(self.rt_hw_enabled
+                && self.settings.rtx_production_mode
+                    != super::rtx_production::RtxProductionMode::Raster);
+        if need_cpu_ambient_cube {
             let _scope = ctx.profiler.scope("vulkan.gi_probes", "Render");
             self.gi.update_probes_with_world(
                 ctx,
@@ -1378,7 +1388,27 @@ impl VulkanRenderer {
                 Vec::new();
             let mut all_gi_occs: Vec<super::clustered_lighting_pass::ScalableGiOccluderPod> =
                 Vec::new();
-            if self.settings.gi_enabled && self.settings.screen_bounce {
+            if self.settings.gi_enabled && self.settings.screen_bounce && !render_rtx {
+                let world_gi_sig = (
+                    self.scene_cache.synced_world_instance_id,
+                    self.scene_cache.synced_world_revision,
+                    self.scene_cache.synced_material_revision,
+                    [
+                        environment.sun_direction.x.to_bits(),
+                        environment.sun_direction.y.to_bits(),
+                        environment.sun_direction.z.to_bits(),
+                        environment.sun_intensity.to_bits(),
+                    ],
+                    self.settings.gi_bounce_strength.to_bits(),
+                );
+                if scene_unchanged && self.scene_cache.cached_world_gi_sig == Some(world_gi_sig) {
+                    gi_occ_min = self.scene_cache.cached_gi_occ_min;
+                    gi_occ_max = self.scene_cache.cached_gi_occ_max;
+                    gi_probe_pos_rad = self.scene_cache.cached_gi_probe_pos_rad;
+                    gi_probe_col_nrm = self.scene_cache.cached_gi_probe_col_nrm;
+                    overflow_gi_probes.clone_from(&self.scene_cache.cached_overflow_gi_probes);
+                    all_gi_occs.clone_from(&self.scene_cache.cached_all_gi_occs);
+                } else {
                 use glam::Vec3;
                 // 1. Collect up to 16 dynamic / interior wall, floor-slab & door occluders (supports multi-room & multi-story!)
                 let mut occ_candidates: Vec<(i32, Vec3, Vec3)> = Vec::new();
@@ -1710,6 +1740,16 @@ impl VulkanRenderer {
                     gi_probe_pos_rad[pi] = [pos_i.x, pos_i.y, pos_i.z, rad_i];
                     gi_probe_col_nrm[pi] = [smoothed.x, smoothed.y, smoothed.z, axis_i];
                 }
+                self.scene_cache.cached_world_gi_sig = Some(world_gi_sig);
+                self.scene_cache.cached_gi_occ_min = gi_occ_min;
+                self.scene_cache.cached_gi_occ_max = gi_occ_max;
+                self.scene_cache.cached_gi_probe_pos_rad = gi_probe_pos_rad;
+                self.scene_cache.cached_gi_probe_col_nrm = gi_probe_col_nrm;
+                self.scene_cache
+                    .cached_overflow_gi_probes
+                    .clone_from(&overflow_gi_probes);
+                self.scene_cache.cached_all_gi_occs.clone_from(&all_gi_occs);
+                }
             }
 
             let paged_sun = !render_rtx && !self.prerendered_mode
@@ -1988,6 +2028,14 @@ impl VulkanRenderer {
             // Rebuilds batches ONLY on structural scene change (0 ms on static & transform-only incremental frames!)
             let batch_t0 = std::time::Instant::now();
             let mut gpu_driven_active = false;
+            let reusable_hiz = scene_unchanged
+                && std::env::var_os("RDE_HIZ_REFERENCE").is_none()
+                && self.live_compute_passes.as_ref().is_some_and(|lp| {
+                    lp.last_hiz_valid
+                        && lp.hiz_guard.prev_view_proj == stable_view_proj
+                        && lp.last_hiz_viewport == [vp_x, vp_y, vp_w, vp_h]
+                        && lp.last_hiz_frame.wrapping_add(1) == self.frame_counter
+                });
             if want_gpu_instanced {
                 if self.scene_cache.batches_dirty || self.scene_cache.cached_batches.is_empty() {
                     let mut bucket_map: std::collections::HashMap<(String, String, bool), usize> =
@@ -2136,7 +2184,9 @@ impl VulkanRenderer {
                                     batch_id,
                                     material_id: mat_id,
                                     skin_offset: 0,
-                                    flags: 1 | (lod_count << 1),
+                                    flags: 1
+                                        | (lod_count.min(32767) << 1)
+                                        | ((draw_idx.saturating_add(1).min(65535) as u32) << 16),
                                 },
                             );
                         }
@@ -2149,7 +2199,7 @@ impl VulkanRenderer {
 
                 if let Some(ref mut gdp) = self.gpu_driven_pass {
                     let _ = gdp.readback_completed_slot(&self.device, slot);
-                    let gpu_hiz_vis = if scene_unchanged {
+                    let gpu_hiz_vis = if reusable_hiz {
                         self.live_compute_passes
                             .as_ref()
                             .and_then(|lp| lp.gpu_hiz_visibility_binding())
@@ -2840,7 +2890,7 @@ impl VulkanRenderer {
                 let prev_hiz_vis: &[u32] = self
                     .live_compute_passes
                     .as_ref()
-                    .filter(|_| scene_unchanged)
+                    .filter(|_| reusable_hiz)
                     .map(|lp| lp.last_hiz_visibility.as_slice())
                     .unwrap_or(&[]);
                 let draws = if pass == 0 { count } else { transparent.len() };
@@ -3067,7 +3117,12 @@ impl VulkanRenderer {
                             ],
                             object_id_and_flags: [
                                 i as u32,
-                                if item.translucent || item.world_radius > 1.25 {
+                                if item.translucent
+                                    || self
+                                        .mesh_cache
+                                        .get(&item.mesh_name)
+                                        .is_some_and(|m| m.skin.is_some())
+                                {
                                     1
                                 } else {
                                     0
@@ -3099,6 +3154,7 @@ impl VulkanRenderer {
                         self.frame_counter as u32,
                     ) {
                         live_hiz_ran = h_ok;
+                        lp.last_hiz_frame = self.frame_counter;
                         live_ssr_ran = s_ok;
                         live_half_res_vfx_ran = v_ok;
                         live_hybrid_compose_ran = hyb_ok;

@@ -399,6 +399,33 @@ fn sun_compare(uv: vec2<f32>, depth: f32) -> f32 {
     return textureSampleCompareLevel(shadow_map, shadow_sampler, addr.xy, depth);
 }
 
+// Mandato 48 WS02/WS44: Lightweight 4-tap rotated Vogel PCF for thin sheer glass & translucent overlays.
+// Cuts 24 redundant shadow-atlas fetches per overdrawn glass fragment while keeping crisp window-frame shadows.
+fn sample_shadow_pcf_translucent(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
+    let ndl_s = clamp(dot(normal, sun_dir), 0.0, 1.0);
+    let bias_pos = world_pos + normal * (0.0055 + 0.019 * (1.0 - ndl_s));
+    let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
+    let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
+    let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
+    let depth = ndc.z;
+    if (uv01.x < 0.004 || uv01.x > 0.996 || uv01.y < 0.004 || uv01.y > 0.996 || depth <= 0.0 || depth >= 1.0) {
+        return vec2<f32>(1.0, 1.0);
+    }
+    let uv = uv01 * 0.5;
+    let ref_z = depth - max(0.0017 * (1.0 - ndl_s), 0.00045);
+    let spread = (1.0 / 2048.0) * 1.45;
+    let base_angle = ign_noise(clip_xy) * 6.2831853;
+    var vis = 0.0;
+    for (var i: u32 = 0u; i < 4u; i = i + 1u) {
+        let r_v = sqrt((f32(i) + 0.5) * 0.25);
+        let th_v = f32(i) * 2.3999632 + base_angle;
+        let suv = clamp(uv + vec2<f32>(cos(th_v), sin(th_v)) * (r_v * spread), vec2<f32>(0.001), vec2<f32>(0.499));
+        vis = vis + sun_compare(suv, ref_z);
+    }
+    let v4 = vis * 0.25;
+    return vec2<f32>(v4, mix(0.65, 1.0, v4));
+}
+
 fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
     // Tile 0 of the 2x2 2048x2048 Shadow Atlas: UV in [0.0..0.5, 0.0..0.5]
     // Tighter contact normal-offset bias + receiver-plane slope guard (zero Peter-panning + zero grazing acne).
@@ -704,7 +731,11 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         let q2 = clamp(dist2 / (max_r * max_r), 0.0, 1.0);
         let one_m_q2 = 1.0 - q2;
         let atten = (one_m_q2 * one_m_q2) / (1.0 + dist2 * 0.35);
-        let w_unocc = ndl_gi * emitter_cos * atten;
+        // Mandato 48 WS03: Complementary near-field fade when screen-space `local_bounce` (bit 128) is active
+        // so near-field bounce (`0..1.55m`) is never double-counted between screen-space and world probes.
+        let screen_bounce_on = (u32(scene.grading_gain_flags.w + 0.5) & 128u) != 0u && scene.gi_px.w >= 1.5;
+        let far_w = select(1.0, smoothstep(0.45, 1.55, dist2 * inv_dist), screen_bounce_on);
+        let w_unocc = ndl_gi * emitter_cos * atten * far_w;
         let peak = max(cn.x, max(cn.y, cn.z));
         if (peak * w_unocc <= 0.008) {
             continue;
@@ -1158,7 +1189,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     }
     let f_sun = f_schlick(hdv, f0);
     let split_ab = approx_ggx_directional_albedo(ndv, eff_roughness);
-    let ms_comp = turquin_multiscatter_from_ab(split_ab, f0);
+    let ms_comp = turquin_multiscatter_comp(ndv, eff_roughness, f0);
     var spec_sun: vec3<f32>;
     if (is_aniso) {
         // Mandato 35 WS08/WS10: Continuous UV-derived tangent frame + height-correlated anisotropic Smith visibility.
@@ -1183,8 +1214,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         spec_sun = (d_aniso * v_aniso * f_sun) * ms_comp;
     } else {
         let d_term = d_ggx(ndh, eff_roughness);
-        let g_term = g_smith(ndv, max(ndl, 0.001), eff_roughness);
-        spec_sun = ((d_term * g_term * f_sun) / max(4.0 * ndv * max(ndl, 0.001), 0.001)) * ms_comp;
+        let v_term = v_smith_ggx_correlated(ndv, max(ndl, 0.001), eff_roughness);
+        spec_sun = (d_term * v_term * f_sun) * ms_comp;
     }
     // Mandato 34 WS07: Estevez & Kulla Charlie sheen lobe live in Raster for velvet/cloth (shading_model 8).
     var sheen_atten = 1.0;
@@ -1195,10 +1226,15 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         spec_sun = spec_sun * 0.85 + sheen_tint * (sheen_d * sheen_vis * 0.35);
         sheen_atten = 0.82;
     }
-    let kd_sun = (vec3<f32>(1.0) - f_schlick(hdv, dielectric)) * (1.0 - metallic);
-    // Mandato 41 WS10: Disney/Burley roughness-aware diffuse BRDF (eliminates flat Lambertian plastic look)
+    // Mandato 48 WS04: Kulla & Conty (2017) reciprocal hemispherical specular-diffuse energy coupling!
+    let e_spec_v = compensated_ibl(split_ab, dielectric);
+    let e_spec_l = compensated_ibl(approx_ggx_directional_albedo(max(ndl, 0.001), eff_roughness), dielectric);
+    let e_avg_diel = dielectric + (vec3<f32>(1.0) - dielectric) * (1.0 / 21.0);
+    let kd_sun = ((vec3<f32>(1.0) - e_spec_v) * (vec3<f32>(1.0) - e_spec_l) / max(vec3<f32>(1.0) - e_avg_diel, vec3<f32>(0.05))) * (1.0 - metallic);
+    // Mandato 48 WS04: Energy-normalized Frostbite/Burley diffuse BRDF
     let burley_factor = burley_diffuse_brdf(ndv, max(ndl, 0.001), hdv, eff_roughness);
     var diff_sun = kd_sun * base_albedo * burley_factor * ndl * sheen_atten;
+    var sss_contrib = vec3<f32>(0.0);
     // The GGX lobe already contains Fresnel. Avoid amplifying it again at grazing angles.
     if (is_transmissive) { diff_sun *= 0.15; }
 
@@ -1209,7 +1245,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let terminator = smoothstep(-0.38, 0.12, raw_ndl) * (1.0 - smoothstep(0.08, 0.55, raw_ndl));
         let sss_warm = vec3<f32>(0.96, 0.32, 0.20) * terminator * 0.28;
         let back_scatter = pow(max(dot(v, -l), 0.0), 3.0) * vec3<f32>(0.92, 0.28, 0.18) * 0.22;
-        diff_sun = kd_sun * base_albedo * (1.0 / PI) * (vec3<f32>(wrap) + sss_warm + back_scatter);
+        sss_contrib = kd_sun * base_albedo * (1.0 / PI) * (sss_warm + back_scatter);
+        diff_sun = kd_sun * base_albedo * (1.0 / PI) * vec3<f32>(wrap) + sss_contrib;
     }
     // Mandato 34 WS18: Dedicated TwoSidedFoliage backlit subsurface leaf transmission (shading_model == 11).
     if (is_foliage) {
@@ -1217,24 +1254,37 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let wrap_leaf = max((raw_ndl + 0.35) / 1.35, 0.0);
         let trans_lobe = pow(max(dot(v, -l), 0.0), 4.0) * 0.55 + max(-raw_ndl, 0.0) * 0.25;
         let leaf_tint = min(base_albedo * vec3<f32>(0.92, 1.0, 0.68), vec3<f32>(1.0));
-        diff_sun = kd_sun * (base_albedo * wrap_leaf * 0.75 + leaf_tint * trans_lobe * 0.55) * (1.0 / PI);
+        sss_contrib = kd_sun * (leaf_tint * trans_lobe * 0.55) * (1.0 / PI);
+        diff_sun = kd_sun * (base_albedo * wrap_leaf * 0.75) * (1.0 / PI) + sss_contrib;
     }
 
     let sun_casts_sh = (scene.sun_color_sh.w - f32(tm_id) * 10.0) > 0.5;
-    let sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
+    let is_thin_translucent_sh = alpha < 0.88 && !masked && (is_transmissive || metallic < 0.25);
+    var sh_res: vec2<f32>;
+    if (is_thin_translucent_sh) {
+        sh_res = sample_shadow_pcf_translucent(in.world_pos, n_geom, l, in.clip_pos.xy);
+    } else {
+        sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
+    }
     let micro_sun = eval_micro_shadow(ndl, mat_ao);
     let shadow_vis = select(1.0, sh_res.x, sun_casts_sh) * mix(1.0, micro_sun, 0.85);
     let macro_ao = select(1.0, sh_res.y, sun_casts_sh);
     let horizon_fade = smoothstep(-0.08, 0.08, l.y);
     let sun_col = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0)));
     let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
-    var direct = (diff_sun + spec_sun * ndl) * sun_radiance * shadow_vis;
+    var direct_diff_acc = diff_sun * sun_radiance * shadow_vis;
+    var direct_spec_acc = (spec_sun * ndl) * sun_radiance * shadow_vis;
+    sss_contrib = sss_contrib * sun_radiance * shadow_vis;
+    var direct = direct_diff_acc + direct_spec_acc;
 
     // ClearCoat secondary dielectric GGX lobe (shading_model == 2 or 12) with base-layer Fresnel attenuation.
     if (shading_model == 2u || shading_model == 12u) {
         let coat = clear_coat_specular(ndh, hdv, ndv, max(ndl, 0.001));
         let f_coat = 0.04 + 0.96 * pow(1.0 - hdv, 5.0);
-        direct = direct * (1.0 - f_coat) + coat * ndl * sun_radiance * shadow_vis;
+        let coat_rad = coat * ndl * sun_radiance * shadow_vis;
+        direct_diff_acc = direct_diff_acc * (1.0 - f_coat);
+        direct_spec_acc = direct_spec_acc * (1.0 - f_coat) + coat_rad;
+        direct = direct_diff_acc + direct_spec_acc;
     }
 
     // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Mandato 41 WS22 Multi-Band Cel Ramp + Anisotropic Hair + Ink Edge
@@ -1408,14 +1458,16 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                 // - Otherwise perspective PCSS Vogel shadow map from Atlas Tile 1, 2, or 3!
                 var local_vis = 1.0;
                 let fi = f32(i);
-                if (omni_light_idx >= -0.25 && abs(omni_light_idx - fi) < 0.25) {
-                    local_vis = sample_point_omnidirectional_shadow(in.world_pos, n_geom, lp, rad, in.clip_pos.xy);
-                } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.x - fi) < 0.25) {
-                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 0u, in.clip_pos.xy);
-                } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.y - fi) < 0.25) {
-                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 1u, in.clip_pos.xy);
-                } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
-                    local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
+                if (!is_thin_translucent_sh) {
+                    if (omni_light_idx >= -0.25 && abs(omni_light_idx - fi) < 0.25) {
+                        local_vis = sample_point_omnidirectional_shadow(in.world_pos, n_geom, lp, rad, in.clip_pos.xy);
+                    } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.x - fi) < 0.25) {
+                        local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 0u, in.clip_pos.xy);
+                    } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.y - fi) < 0.25) {
+                        local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 1u, in.clip_pos.xy);
+                    } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
+                        local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
+                    }
                 }
                 let l_w = clamp(att * scene.point_col_int[i].w * 0.45, 0.0, 1.0);
                 local_shadow_acc = local_shadow_acc + (1.0 - local_vis) * l_w;
@@ -1430,9 +1482,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
                 let eff_r = select(eff_roughness, max(eff_roughness, 0.10), ltype >= 2u);
-                // Full Multi-Scattering GGX (`ms_comp`) + Burley Diffuse + Sheen + Skin SSS + ClearCoat parity on ALL local & area lights!
-                var p_spec = ((d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
-                    / max(4.0 * ndv * max(p_ndl, 0.001), 0.001)) * ms_comp;
+                // Full Multi-Scattering GGX (`ms_comp`) + Height-Correlated Smith + Burley Diffuse + Sheen + Skin SSS + ClearCoat parity!
+                var p_spec = (d_ggx(p_ndh, eff_r) * v_smith_ggx_correlated(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm) * ms_comp;
                 var p_sheen_atten = 1.0;
                 if (is_sheen) {
                     let sh_d = d_charlie_sheen(p_ndh, clamp(eff_r * 0.75, 0.15, 0.85));
@@ -1441,15 +1492,17 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                     p_spec = p_spec * 0.85 + sh_tint * (sh_d * sh_v * 0.35);
                     p_sheen_atten = 0.82;
                 }
-                let p_kd = (vec3<f32>(1.0) - f_schlick(p_hdv, dielectric)) * (1.0 - metallic);
+                let p_espec_l = compensated_ibl(approx_ggx_directional_albedo(max(p_ndl, 0.001), eff_r), dielectric);
+                let p_kd = ((vec3<f32>(1.0) - e_spec_v) * (vec3<f32>(1.0) - p_espec_l) / max(vec3<f32>(1.0) - e_avg_diel, vec3<f32>(0.05))) * (1.0 - metallic);
                 let p_burley = burley_diffuse_brdf(ndv, max(p_ndl, 0.001), p_hdv, eff_r);
                 var p_diff = p_kd * base_albedo * p_burley * p_ndl * p_sheen_atten;
+                var p_sss = vec3<f32>(0.0);
                 if (is_skin) {
                     let raw_p = dot(n, ldir);
                     let wrap_p = max((raw_p + 0.42) / 1.42, 0.0);
                     let term_p = smoothstep(-0.38, 0.12, raw_p) * (1.0 - smoothstep(0.08, 0.55, raw_p));
-                    let sss_p = vec3<f32>(0.96, 0.32, 0.20) * term_p * 0.26;
-                    p_diff = p_kd * base_albedo * (1.0 / PI) * (vec3<f32>(wrap_p) + sss_p);
+                    p_sss = p_kd * base_albedo * (1.0 / PI) * (vec3<f32>(0.96, 0.32, 0.20) * term_p * 0.26);
+                    p_diff = p_kd * base_albedo * (1.0 / PI) * vec3<f32>(wrap_p) + p_sss;
                 }
                 if (is_glass_like) {
                     p_diff *= trans_diff_scale;
@@ -1460,13 +1513,18 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                     scene.point_col_int[i].xyz * scene.point_col_int[i].w * att * eff_local_vis,
                     is_physical
                 );
-                var p_contrib = (p_diff + p_spec * p_ndl) * p_col;
+                var p_diff_rad = p_diff * p_col;
+                var p_spec_rad = (p_spec * p_ndl) * p_col;
+                sss_contrib = sss_contrib + p_sss * p_col;
                 if (shading_model == 2u || shading_model == 12u) {
                     let p_coat = clear_coat_specular(p_ndh, p_hdv, ndv, max(p_ndl, 0.001)) * area_spec_norm;
                     let pf_coat = 0.04 + 0.96 * pow(1.0 - p_hdv, 5.0);
-                    p_contrib = p_contrib * (1.0 - pf_coat) + p_coat * p_ndl * p_col;
+                    p_diff_rad = p_diff_rad * (1.0 - pf_coat);
+                    p_spec_rad = p_spec_rad * (1.0 - pf_coat) + p_coat * p_ndl * p_col;
                 }
-                direct = direct + p_contrib;
+                direct_diff_acc = direct_diff_acc + p_diff_rad;
+                direct_spec_acc = direct_spec_acc + p_spec_rad;
+                direct = direct + p_diff_rad + p_spec_rad;
             }
         }
     }
@@ -1522,6 +1580,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
     let is_sheer_translucent = alpha < 0.96 && !masked;
+    var env_diff_contrib = kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale;
+    var indirect_bounce_diff = vec3<f32>(0.0);
     var ambient_gi = vec3<f32>(0.0);
     if (enable_gi_bounce && !is_ab_legacy_left) {
         // Mandato 46 WS08: Skip heavy 32-probe AABB-occluded GI on multi-layer sheer curtains/translucent overlays (-30% transparency cost!)
@@ -1530,11 +1590,14 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             vec3<f32>(0.0),
             is_sheer_translucent,
         );
-        ambient_gi = kd_ibl * base_albedo * (gi_irrad + world_dyn_gi) * colored_ao * trans_diff_scale;
+        indirect_bounce_diff = kd_ibl * base_albedo * world_dyn_gi * colored_ao * trans_diff_scale;
+        ambient_gi = env_diff_contrib + indirect_bounce_diff;
     }
 
     var spec_response = vec3<f32>(0.0);
     var ibl_spec = vec3<f32>(0.0);
+    var trans_contrib = vec3<f32>(0.0);
+    var env_spec_contrib = vec3<f32>(0.0);
     if (enable_environment_reflections && !is_ab_legacy_left) {
         let refl = reflect(-v, n);
         var ibl_env: vec3<f32>;
@@ -1553,6 +1616,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             let probe_env = sample_ambient_cube(refl);
             ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
         }
+        let pure_sky_env = ibl_env;
         if (enable_gi_bounce && !is_ab_legacy_left && !is_sheer_translucent && (eff_roughness < 0.70 || metallic > 0.12)) {
             let world_spec_cone = eval_world_specular_gi_cone(in.world_pos, refl, eff_roughness);
             if (world_spec_cone.w > 0.005) {
@@ -1561,10 +1625,11 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         }
         let env_brdf = select(mix(f_ibl, compensated_ibl(split_ab, base_albedo), metallic),
                               compensated_ibl(split_ab, f0), is_iridescent);
-        let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
+        // Mandato 48 WS03/WS04: Remove fake 1.35x `rt_enabled` specular multiplier that violated White Furnace energy conservation!
         let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
         spec_response = clamp(env_brdf * spec_occ, vec3<f32>(0.0), vec3<f32>(1.0));
-        let ibl_spec_raw = ibl_env * spec_response * ibl_scale * rt_refl_mult;
+        let ibl_spec_raw = ibl_env * spec_response * ibl_scale;
+        env_spec_contrib = pure_sky_env * spec_response * ibl_scale;
 
         // Mandato 46 WS06: Physically plausible Snell refraction + Cauchy RGB Chromatic Dispersion + Beer-Lambert tint!
         var trans_ibl = vec3<f32>(0.0);
@@ -1603,6 +1668,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             let beer_tint = pow(clamp(base_albedo, vec3<f32>(0.04), vec3<f32>(1.0)), vec3<f32>(0.65));
             trans_ibl = refr_env * beer_tint * (1.0 - f_diel);
         }
+        trans_contrib = trans_ibl;
         ibl_spec = ibl_spec_raw + trans_ibl;
     }
 
@@ -1640,6 +1706,27 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (mode == 15u) {
         let loc_sh = select(1.0, 1.0 - clamp(local_shadow_acc / max(local_weight_acc, 0.001), 0.0, 1.0), local_weight_acc > 0.01);
         return vec4<f32>(vec3<f32>(min(shadow_vis, loc_sh)), 1.0);
+    }
+    // Mandato 48 WS03 & WS47: Explicit Separated Light Transport Channel Debug Views (modes 21..25)
+    if (mode == 21u) {
+        let dd_vis = linear_to_srgb(apply_tonemap(direct_diff_acc * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(dd_vis, 1.0);
+    }
+    if (mode == 22u) {
+        let ds_vis = linear_to_srgb(apply_tonemap(direct_spec_acc * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(ds_vis, 1.0);
+    }
+    if (mode == 23u) {
+        let tr_vis = linear_to_srgb(apply_tonemap(trans_contrib * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(tr_vis, 1.0);
+    }
+    if (mode == 24u) {
+        let ss_vis = linear_to_srgb(apply_tonemap(sss_contrib * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(ss_vis, 1.0);
+    }
+    if (mode == 25u) {
+        let env_vis = linear_to_srgb(apply_tonemap((env_diff_contrib + env_spec_contrib) * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+        return vec4<f32>(env_vis, 1.0);
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex) — NEVER attenuated by AO (§42)!

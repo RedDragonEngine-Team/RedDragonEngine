@@ -37,7 +37,7 @@ pub struct GpuObjectData {
     pub batch_id: u32,
     pub material_id: u32,
     pub skin_offset: u32,
-    pub flags: u32, // bit 0 = enabled, bits 1..31 = total LOD count
+    pub flags: u32, // bit 0 enabled, bits 1..15 LOD count, high 16 bits draw index + 1
 }
 
 /// The Vulkan indirect command occupies the first 20 bytes. The culling
@@ -109,9 +109,12 @@ fn cs_cull_compact(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (obj.flags & 1u) == 0u {
         return;
     }
-    // Mandato 30 §2: Direct GPU-to-GPU Hi-Z occlusion culling before atomic indirect command compaction!
-    if u_cull._pad > 0u && idx < u_cull._pad {
-        if hiz_visibility[idx] == 0u {
+    // Mandato 30 §2 / M48 WS02: Direct GPU-to-GPU Hi-Z occlusion culling before atomic indirect command compaction!
+    // Visibility is emitted in draw-item order, whereas `objects[]` is compacted in indirect batch order.
+    let encoded = obj.flags >> 16u;
+    let draw_idx = select(idx, encoded - 1u, encoded != 0u);
+    if draw_idx < u_cull._pad {
+        if hiz_visibility[draw_idx] == 0u {
             return;
         }
     }
@@ -123,7 +126,7 @@ fn cs_cull_compact(@builtin(global_invocation_id) gid: vec3<u32>) {
             return;
         }
     }
-    let lod_count = max(obj.flags >> 1u, 1u);
+    let lod_count = max((obj.flags >> 1u) & 32767u, 1u);
     let distance = length(center - u_cull.cam_pos_hiz.xyz) * u_cull.cam_pos_hiz.w;
     var batch = obj.batch_id;
     for (var level = 1u; level < lod_count; level += 1u) {

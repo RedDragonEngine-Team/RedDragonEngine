@@ -308,32 +308,51 @@ fn cs_tiled_clustered_lighting(
         if (ndl <= 0.001) { continue; }
 
         let ltype = lg.dir_type.w;
-        let base_type = select(ltype, ltype - 10.0, ltype >= 10.0);
+        let is_physical = ltype >= 10.0;
+        let base_type = select(ltype, ltype - 10.0, is_physical);
         var shape_att = 1.0;
         if (abs(base_type - 1.0) < 0.25) {
             // Spot cone falloff
             let cos_a = dot(-ldir, normalize(lg.dir_type.xyz));
             shape_att = smoothstep(lg.shape_params.y, max(lg.shape_params.x, lg.shape_params.y + 0.01), cos_a);
         } else if (base_type >= 1.75 && base_type <= 3.25) {
-            // Rect / Disk emitter facing
+            // Rect / Disk emitter facing (match `shaders.rs` smoothstep(0.0, 0.25, front))
             let facing = dot(-ldir, normalize(lg.dir_type.xyz));
-            shape_att = select(max(facing, 0.0), abs(facing), lg.shape_params.y > 0.5);
+            let front = select(max(facing, 0.0), abs(facing), lg.shape_params.y > 0.5);
+            let area_boost = select(1.0, 1.25, !is_physical && abs(base_type - 2.0) < 0.25);
+            shape_att = smoothstep(0.0, 0.25, front) * area_boost;
         }
         if (shape_att <= 0.001) { continue; }
 
-        let q = clamp(dist / rad, 0.0, 1.0);
-        let win = (1.0 - q * q) * (1.0 - q * q);
-        let att = (win / (1.0 + d2 * 0.5)) * shape_att;
+        var base_att: f32;
+        if (is_physical) {
+            let sr = max(select(lg.shape_params.x, lg.shape_params.w, abs(base_type - 1.0) < 0.25), 0.05);
+            let q2 = (dist / rad) * (dist / rad);
+            let win = clamp(1.0 - q2 * q2, 0.0, 1.0);
+            base_att = (win * win) / max(d2, sr * sr);
+        } else {
+            let q = clamp(1.0 - dist / rad, 0.0, 1.0);
+            base_att = (q * q) / (1.0 + d2 * 0.16);
+        }
+        let att = base_att * shape_att;
         let h = normalize(v + ldir);
         let ndh = max(dot(n, h), 0.0);
         let hdv = max(dot(h, v), 0.0);
+        // `specular_tex.rgb` stores pre-integrated split-sum response, while `diffuse_tex.rgb` already stores `kd_ibl * albedo`.
         let fres = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - hdv, 5.0);
         let ms = multiscatter_comp(ndv, roughness, f0);
-        let eff_r = select(roughness, max(roughness, 0.08), base_type >= 2.75);
+        let eff_r = select(roughness, max(roughness, 0.10), base_type >= 1.75);
         let spec = (d_ggx(ndh, eff_r) * g_schlick_ggx(ndv, ndl, eff_r) * fres * ms) / max(4.0 * ndv * ndl, 0.001);
         let b_diff = burley_diffuse(ndv, ndl, hdv, eff_r);
-        let diff = albedo * (vec3<f32>(1.0) - fres) * (b_diff * 0.318309886);
-        total_hdr += (diff + spec) * lg.color_intensity.xyz * (lg.color_intensity.w * att * ndl);
+        let diff = albedo * (b_diff * 0.318309886);
+        let raw_c = clamp(lg.color_intensity.xyz, vec3<f32>(0.0), vec3<f32>(65504.0));
+        let srgb_decoded = select(
+            pow((min(raw_c, vec3<f32>(1.0)) + 0.055) / 1.055, vec3<f32>(2.4)),
+            min(raw_c, vec3<f32>(1.0)) / 12.92,
+            min(raw_c, vec3<f32>(1.0)) <= vec3<f32>(0.04045),
+        );
+        let light_rgb = select(srgb_decoded * (3.14159265 * 1.35), raw_c, is_physical);
+        total_hdr += (diff + spec) * light_rgb * (lg.color_intensity.w * att * ndl);
     }
 
     // Step 4: Evaluate overflow Scalable GI Probes (up to 256 probes / 64 occluders!)

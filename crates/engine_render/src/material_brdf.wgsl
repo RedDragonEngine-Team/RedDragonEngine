@@ -19,6 +19,19 @@ fn g_smith(ndv: f32, ndl: f32, roughness: f32) -> f32 {
     return g_schlick_ggx(ndv, roughness) * g_schlick_ggx(ndl, roughness);
 }
 
+// Mandato 48 WS04: Exact Height-Correlated Smith GGX visibility V = G2 / (4 * ndv * ndl).
+// Matches `v_smith_ggx_aniso` continuously at `anisotropy = 0.0`.
+fn v_smith_ggx_correlated(ndv: f32, ndl: f32, roughness: f32) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
+    let a2 = a * a;
+    let nv = clamp(ndv, 1e-4, 1.0);
+    let nl = clamp(ndl, 1e-4, 1.0);
+    let gv = nl * sqrt(nv * nv * (1.0 - a2) + a2);
+    let gl = nv * sqrt(nl * nl * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-5);
+}
+
 fn f_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
     let t = clamp(1.0 - cos_theta, 0.0, 1.0);
     let t2 = t * t;
@@ -98,9 +111,10 @@ fn eval_thin_film_iridescence(cos_theta: f32, film_nm: f32, film_ior: f32) -> ve
 // multi-scatter compensation factor (`F_ss_albedo + F_ms_albedo <= 1.0` strictly!).
 fn approx_ggx_directional_albedo(ndv: f32, roughness: f32) -> vec2<f32> {
     let r = clamp(roughness, 0.045, 1.0);
+    let a = r * r;
     let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
     let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
-    let r4 = r * c0 + c1;
+    let r4 = a * c0 + c1;
     let a004 = min(r4.x * r4.x, exp2(-9.28 * clamp(ndv, 0.001, 1.0))) * r4.x + r4.y;
     return clamp(vec2<f32>(-1.04, 1.04) * a004 + r4.zw, vec2<f32>(0.0), vec2<f32>(1.0));
 }
@@ -108,12 +122,16 @@ fn approx_ggx_directional_albedo(ndv: f32, roughness: f32) -> vec2<f32> {
 // Directional single-scattering albedo is A+B for a unit reflector.
 // Including material F0 in this denominator would amplify smooth dielectrics twice.
 fn turquin_multiscatter_from_ab(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
-    let ess = clamp(ab.x + ab.y, 0.02, 1.0);
+    let ess = clamp(ab.x + ab.y, 0.25, 1.0);
     return 1.0 + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * (1.0 / ess - 1.0);
 }
 
 fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f32> {
-    return turquin_multiscatter_from_ab(approx_ggx_directional_albedo(ndv, roughness), f0);
+    let r = clamp(roughness, 0.045, 1.0);
+    let nv = clamp(ndv, 0.001, 1.0);
+    let e_loss_r1 = nv * log(1.0 + 1.0 / nv);
+    let ess = clamp(1.0 - pow(r, 2.70) * e_loss_r1, 0.25, 1.0);
+    return 1.0 + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * (1.0 / ess - 1.0);
 }
 
 fn compensated_ibl(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {
@@ -255,15 +273,19 @@ fn pcss_penumbra_radius(receiver_depth: f32, avg_blocker_depth: f32, light_radiu
     return max(((d_rec - d_blk) / d_blk) * max(light_radius, 0.0), 0.0);
 }
 
-// Mandato 40 WS09: Disney / Burley diffuse roughness BRDF (eliminates flat Lambertian look on rough surfaces).
+// Mandato 48 WS04: Frostbite / Lagarde energy-normalized Disney Burley diffuse BRDF.
+// Renormalizes grazing retro-reflection so hemispherical White Furnace reflectance never exceeds 1.0.
 fn burley_diffuse_brdf(ndv: f32, ndl: f32, ldh: f32, roughness: f32) -> f32 {
+    let r = clamp(roughness, 0.045, 1.0);
     let nv = clamp(ndv, 0.0, 1.0);
     let nl = clamp(ndl, 0.0, 1.0);
     let lh = clamp(ldh, 0.0, 1.0);
-    let fd90 = 0.5 + 2.0 * lh * lh * clamp(roughness, 0.045, 1.0);
+    let energy_bias = 0.5 * r;
+    let energy_factor = 1.0 + r * (1.0 / 1.51 - 1.0);
+    let fd90 = energy_bias + 2.0 * lh * lh * r;
     let light_scatter = 1.0 + (fd90 - 1.0) * pow(1.0 - nl, 5.0);
     let view_scatter = 1.0 + (fd90 - 1.0) * pow(1.0 - nv, 5.0);
-    return (light_scatter * view_scatter) / PI;
+    return (light_scatter * view_scatter * energy_factor) / PI;
 }
 
 // Mandato 40 WS11: Toksvig normal-variance specular anti-aliasing (suppresses specular shimmering on distant mips).

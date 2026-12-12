@@ -15,6 +15,7 @@ pub mod graphics_profiles;
 pub mod hdri_studio;
 pub mod ibl;
 pub mod image_metrics;
+pub mod light_transport;
 pub mod lighting_library;
 pub mod lighting_presets;
 pub mod material_graph;
