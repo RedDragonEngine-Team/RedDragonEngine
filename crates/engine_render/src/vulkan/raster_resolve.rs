@@ -2,7 +2,7 @@
 use crate::shaders::ShaderStage;
 use crate::view_mode::{RasterAa, RasterTemporalDebug};
 use crate::vulkan_helpers::{
-    create_attachment, create_framebuffers, create_fullscreen_pipeline, create_sampled_scene_pass,
+    create_attachment, create_fullscreen_pipeline, create_sampled_scene_pass,
 };
 use anyhow::Result;
 use ash::vk;
@@ -111,6 +111,10 @@ impl RasterResolve {
         self.motion_dump_supported.then(||self.images[0].0)
     }
 
+    pub fn surface_views(&self) -> [vk::ImageView;2] {
+        [self.images[5].2,self.images[6].2]
+    }
+
     pub fn scene_color_view(&self) -> vk::ImageView {
         self.images[0].2
     }
@@ -177,6 +181,8 @@ impl RasterResolve {
         inst_layout: Option<vk::DescriptorSetLayout>,
         ubo: vk::Buffer,
     ) -> Result<Self> {
+        anyhow::ensure!(instance.get_physical_device_properties(pd).limits.max_color_attachments >= 5,
+            "Lit HDR requires five color attachments");
         let color =
             vk::FormatFeatureFlags::COLOR_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
         for (fmt, features) in [
@@ -253,6 +259,10 @@ impl RasterResolve {
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
             (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
             (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (vk::Format::R8G8B8A8_UNORM, color_usage, vk::ImageAspectFlags::COLOR),
+            (vk::Format::R8G8B8A8_UNORM, color_usage, vk::ImageAspectFlags::COLOR),
         ] {
             r.images.push(create_attachment(
                 instance, pd, device, extent, fmt, usage, aspect,
@@ -268,13 +278,10 @@ impl RasterResolve {
             device, r.scene_pass, scene_layout, pipeline_cache, true)?;
         device.destroy_pipeline_layout(sky_layout, None);
         r.hdr_sky = sky;
-        r.scene_fb = create_framebuffers(
-            device,
-            r.scene_pass,
-            &[r.images[0].2],
-            r.images[1].2,
-            extent,
-        )?[0];
+        let views_hdr = [0,1,5,6,7,8].map(|i|r.images[i].2);
+        r.scene_fb = device.create_framebuffer(&vk::FramebufferCreateInfo::default()
+            .render_pass(r.scene_pass).attachments(&views_hdr)
+            .width(extent.width).height(extent.height).layers(1),None)?;
         let attachment = |fmt, final_layout| {
             vk::AttachmentDescription::default()
                 .format(fmt)
@@ -357,7 +364,7 @@ impl RasterResolve {
                 .layers(1),
             None,
         )?;
-        let bindings = [0, 1, 2, 3, 4, 5, 6, 7].map(|binding| {
+        let bindings = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|binding| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(binding)
                 .descriptor_type(if binding == 7 { vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC } else { vk::DescriptorType::SAMPLED_IMAGE })
@@ -370,7 +377,7 @@ impl RasterResolve {
         )?;
         let sizes = [vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(14), vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).descriptor_count(2)];
+            .descriptor_count(22), vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).descriptor_count(2)];
         r.pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
                 .max_sets(2)
@@ -395,6 +402,10 @@ impl RasterResolve {
                 (4, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (5, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (6, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (8, 5, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (9, 6, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (10, 7, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+                (11, 8, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
             ] {
                 let info = [vk::DescriptorImageInfo::default()
                     .image_view(r.images[image].2)
@@ -467,7 +478,7 @@ impl RasterResolve {
             | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS;
         self.device.cmd_pipeline_barrier(
             cmd,
-            vk::PipelineStageFlags::FRAGMENT_SHADER | stages,
+            vk::PipelineStageFlags::COMPUTE_SHADER | vk::PipelineStageFlags::FRAGMENT_SHADER | stages,
             stages,
             vk::DependencyFlags::empty(),
             &[vk::MemoryBarrier::default()

@@ -755,6 +755,9 @@ impl VulkanRenderer {
             let completed_frame = self.frames[slot].submission_frame;
             let mut completed_gpu_ms = None;
             self.last_raster_pass_ms = None;
+            self.last_gpu_frame_ms = 0.0;
+            self.last_raster_resolve_ms = 0.0;
+            self.last_ui_gpu_ms = 0.0;
             if completed_frame != 0 && self.timestamp_period_ns > 0.0 {
                 self.last_compute_skinning_gpu_ms = None;
                 if self.frames[slot].compute_skinning_dispatched {
@@ -1296,6 +1299,7 @@ impl VulkanRenderer {
                     self.settings.hdri_rotation_deg.to_radians(),
                     (super::env_ibl::ENV_LEVELS - 1) as f32,
                 ],
+                inverse_vp: view_proj.inverse().to_cols_array_2d(),
                 env_params2: [
                     self.settings.hdri_background_intensity.max(0.0),
                     self.settings.hdri_specular_intensity.max(0.0),
@@ -2502,12 +2506,13 @@ impl VulkanRenderer {
                         })
                         .collect();
                     // Mandato 41 WS06: Run SSR both in diagnostic mode (SsrConfidence) and in real beauty mode when enabled!
-                    let run_ssr_live = ssr_diagnostic || (self.settings.ssr_enabled && raster_3d);
+                    let run_ssr_live = ssr_diagnostic || (self.settings.ssr_enabled && self.settings.raster_detail.reflections && raster_3d && self.settings.view_mode == ViewportMode::Lit);
                     let ssr_beauty_mode = run_ssr_live && !ssr_diagnostic;
                     if let Ok((h_ok, s_ok, v_ok, hyb_ok)) = lp.record_live_passes(
                         cmd,
                         resolve.scene_color_view(),
                         resolve.scene_depth_view(),
+                        resolve.surface_views(),
                         stable_view_proj,
                         camera.view_matrix(),
                         camera.projection_matrix_vulkan(vp_w / vp_h.max(1.0)),
@@ -2563,7 +2568,7 @@ impl VulkanRenderer {
                     ],
                 };
                 let ssr_weight = if live_ssr_ran {
-                    if ssr_diagnostic { 1.0 } else { 0.58 }
+                    1.0
                 } else {
                     0.0
                 };

@@ -541,9 +541,18 @@ unsafe fn scene_render_pass(
                 vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL
             }),
     ];
-    let color_ref = [vk::AttachmentReference::default()
-        .attachment(0)
-        .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)];
+    let mut attachments = attachments.to_vec();
+    // Extra Lit targets: normal/roughness, environment specular, specular and diffuse response.
+    let mut colors = vec![0];
+    if sampled {
+        for format in [vk::Format::R16G16B16A16_SFLOAT,color_fmt,
+                       vk::Format::R8G8B8A8_UNORM,vk::Format::R8G8B8A8_UNORM] {
+            colors.push(attachments.len() as u32);
+            attachments.push(attachments[0].format(format).load_op(vk::AttachmentLoadOp::DONT_CARE));
+        }
+    }
+    let color_ref: Vec<_> = colors.into_iter().map(|index|vk::AttachmentReference::default()
+        .attachment(index).layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)).collect();
     let depth_ref = vk::AttachmentReference::default()
         .attachment(1)
         .layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
@@ -633,7 +642,7 @@ pub(crate) unsafe fn create_scene_pipelines(
         "const HDR_TARGET: bool = false;"
     });
     let vs_spv = compile_wgsl_to_spirv(&source, "vs_main", naga::ShaderStage::Vertex)?;
-    let fs_spv = compile_wgsl_to_spirv(&source, "fs_main", naga::ShaderStage::Fragment)?;
+    let fs_spv = compile_wgsl_to_spirv(&source, if hdr {"fs_hdr"} else {"fs_main"}, naga::ShaderStage::Fragment)?;
     let vs_mod =
         device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
     let fs_mod =
@@ -647,7 +656,7 @@ pub(crate) unsafe fn create_scene_pipelines(
         vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::FRAGMENT)
             .module(fs_mod)
-            .name(c"fs_main"),
+            .name(if hdr {c"fs_hdr"} else {c"fs_main"}),
     ];
 
     let binding = [vk::VertexInputBindingDescription::default()
@@ -694,8 +703,8 @@ pub(crate) unsafe fn create_scene_pipelines(
         .src_alpha_blend_factor(vk::BlendFactor::ONE)
         .dst_alpha_blend_factor(vk::BlendFactor::ZERO)
         .alpha_blend_op(vk::BlendOp::ADD)
-        .color_write_mask(vk::ColorComponentFlags::RGBA)];
-    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att);
+        .color_write_mask(vk::ColorComponentFlags::RGBA);5];
+    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att[..if hdr {5} else {1}]);
     let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
@@ -754,8 +763,8 @@ pub(crate) unsafe fn create_scene_pipelines(
         .src_alpha_blend_factor(vk::BlendFactor::ONE)
         .dst_alpha_blend_factor(vk::BlendFactor::ONE)
         .alpha_blend_op(vk::BlendOp::ADD)
-        .color_write_mask(vk::ColorComponentFlags::RGBA)];
-    let cb_add = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_add_att);
+        .color_write_mask(vk::ColorComponentFlags::RGBA);5];
+    let cb_add = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_add_att[..if hdr {5} else {1}]);
 
     let info_vfx_alpha = info_fill.depth_stencil_state(&depth_vfx);
     let info_vfx_additive = info_fill
@@ -800,9 +809,9 @@ pub(crate) unsafe fn create_sky_pipeline(
         pipeline_cache,
         &source,
         c"vs_sky",
-        c"fs_sky",
+        if hdr {c"fs_sky_hdr"} else {c"fs_sky"},
         64,
-        1,
+        if hdr {5} else {1},
         None,
     )
 }
@@ -880,7 +889,7 @@ pub(crate) unsafe fn create_fullscreen_pipeline(
         .depth_write_enable(false);
     let blend_att = [vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(false)
-        .color_write_mask(vk::ColorComponentFlags::RGBA); 2];
+        .color_write_mask(vk::ColorComponentFlags::RGBA); 5];
     let cb =
         vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att[..attachments]);
     let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];

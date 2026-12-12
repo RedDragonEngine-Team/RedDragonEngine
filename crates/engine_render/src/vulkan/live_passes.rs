@@ -502,6 +502,10 @@ impl LiveFrameComputePasses {
                 .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
                 .descriptor_count(1)
                 .stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(5)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
+            vk::DescriptorSetLayoutBinding::default().binding(6)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).descriptor_count(1).stage_flags(cs),
         ];
         let ssr_layout = device.create_descriptor_set_layout(
             &vk::DescriptorSetLayoutCreateInfo::default().bindings(&ssr_bindings),
@@ -751,7 +755,7 @@ impl LiveFrameComputePasses {
         }
     }
 
-    unsafe fn ensure_descriptors(&mut self, color_view: vk::ImageView, depth_view: vk::ImageView) {
+    unsafe fn ensure_descriptors(&mut self, color_view: vk::ImageView, depth_view: vk::ImageView, surfaces:[vk::ImageView;2]) {
         if self.bound_color_view == color_view && self.bound_depth_view == depth_view {
             return;
         }
@@ -770,6 +774,8 @@ impl LiveFrameComputePasses {
         let hiz_sampled = [vk::DescriptorImageInfo::default()
             .image_view(self.hiz_pyramid.view)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+        let [normal, environment] = surfaces.map(|view|[vk::DescriptorImageInfo::default()
+            .image_view(view).image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)]);
         let ssr_storage = [vk::DescriptorImageInfo::default()
             .image_view(self.ssr_out.view)
             .image_layout(vk::ImageLayout::GENERAL)];
@@ -858,6 +864,10 @@ impl LiveFrameComputePasses {
                 .dst_binding(4)
                 .descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
                 .image_info(&ssr_storage),
+            vk::WriteDescriptorSet::default().dst_set(self.ssr_set).dst_binding(5)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&normal),
+            vk::WriteDescriptorSet::default().dst_set(self.ssr_set).dst_binding(6)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE).image_info(&environment),
             vk::WriteDescriptorSet::default()
                 .dst_set(self.vfx_set)
                 .dst_binding(0)
@@ -964,6 +974,7 @@ impl LiveFrameComputePasses {
         cmd: vk::CommandBuffer,
         color_view: vk::ImageView,
         depth_view: vk::ImageView,
+        surfaces:[vk::ImageView;2],
         view_proj: Mat4,
         view: Mat4,
         proj: Mat4,
@@ -977,7 +988,7 @@ impl LiveFrameComputePasses {
         run_hybrid_compose: bool,
         frame_index: u32,
     ) -> Result<(bool, bool, bool, bool)> {
-        self.ensure_descriptors(color_view, depth_view);
+        self.ensure_descriptors(color_view, depth_view,surfaces);
 
         let old_hiz = if self.hiz_pyramid.initialized {
             vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
