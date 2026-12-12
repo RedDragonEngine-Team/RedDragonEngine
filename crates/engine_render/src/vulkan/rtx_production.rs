@@ -973,8 +973,8 @@ fn eval_direct_split(
         let hdv = max(dot(h, v), 0.0);
         let f = f_schlick(hdv, f0);
         let spec = d_ggx(ndh, roughness) * v_smith_ggx_correlated(ndv, ndl, roughness) * f * ms_comp;
-        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
-        let diff_brdf = burley_diffuse_brdf(ndv, ndl, hdv, roughness);
+        let kd = (1.0 - metallic) * (1.0 - transmission);
+        let diff_brdf = coupled_lambert_m48(ndv, ndl, roughness, f0);
         var cc_spec = vec3<f32>(0.0);
         var coat_atten = 1.0;
         if (clearcoat > 0.02) {
@@ -1057,7 +1057,7 @@ fn eval_direct_split(
             att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
         } else {
             let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
-            att = ((fall * fall) / (0.25 + dist * dist * 0.20)) * cone * ecos;
+            att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;
         }
 
         let h = normalize(ldir + v);
@@ -1066,9 +1066,9 @@ fn eval_direct_split(
         let f = f_schlick(hdv, f0);
         let eff_r = select(roughness, max(roughness, 0.06), kind >= 3u);
         let spec = d_ggx(ndh, eff_r) * v_smith_ggx_correlated(ndv, l_ndl, eff_r) * f * ms_comp;
-        let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
-        let diff_brdf = burley_diffuse_brdf(ndv, l_ndl, hdv, eff_r);
-        let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
+        let kd = (1.0 - metallic) * (1.0 - transmission);
+        let diff_brdf = coupled_lambert_m48(ndv, l_ndl, eff_r, f0);
+        let scale = select(PI * 1.35, 1.0, is_phys);
         let li_base = lg.col_int.xyz * (lint * att * l_ndl * scale);
         let unsh_diff = kd * albedo * diff_brdf * li_base;
         let diffuse_only = (lflags & 8u) != 0u;
@@ -1950,9 +1950,9 @@ fn eval_probe_direct(
         }
         let h = normalize(sun_dir + v);
         let f = f_schlick(max(dot(h, v), 0.0), f0);
-        let diff_brdf = burley_diffuse_brdf(ndv, ndl, max(dot(h, v), 0.0), roughness);
+        let diff_brdf = coupled_lambert_m48(ndv, ndl, roughness, f0);
         let li_sun = params.sun_col_rad.xyz * (sun_int * PI * 1.15) * sun_vis * ndl;
-        total += (vec3<f32>(1.0) - f) * kd_base * albedo * diff_brdf * li_sun;
+        total += kd_base * albedo * diff_brdf * li_sun;
     }
 
     let light_count = min(params.geometry_bases.x, 64u);
@@ -2004,10 +2004,10 @@ fn eval_probe_direct(
             att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
         } else {
             let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
-            att = ((fall * fall) / (0.25 + dist * dist * 0.20)) * cone * ecos;
+            att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;
         }
-        let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
-        let unsh = kd_base * albedo * (1.0 / PI) * lg.col_int.xyz * (lint * att * l_ndl * scale);
+        let scale = select(PI * 1.35, 1.0, is_phys);
+        let unsh = kd_base * albedo * coupled_lambert_m48(ndv, l_ndl, roughness, f0) * lg.col_int.xyz * (lint * att * l_ndl * scale);
         var vis = vec3<f32>(1.0);
         if (casts_sh && max(unsh.r, max(unsh.g, unsh.b)) > 0.003) {
             vis = probe_shadow_vis(pos + n * 0.006, ldir, 0.003, max(dist - 0.03, 0.01), local_rays);

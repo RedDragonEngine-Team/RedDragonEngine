@@ -5,7 +5,7 @@
 //! hardware `vk::QueryType::TIMESTAMP` queries, real imported GLB assets from `D:\materiale-per-engine`,
 //! and real 1920x1080 / 2560x1440 / 3840x2160 GPU renders.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use engine_assets::{import_model_into_context, spawn_imported_gltf_lights};
 use engine_core::camera::Camera;
 use engine_core::material::{Material, MaterialShadingModel};
@@ -1609,6 +1609,175 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.0;
             "24_dynamic_interior_gi_invalidation"
         }
+        25 => {
+            // 26. M48 WS27 reference scene: closed room, ONE window; the only illumination is an exterior emissive patch.
+            {
+                let mut w = ctx.world.write();
+                let mut slab = |n: &str, mat: &str, p: Vec3, s: Vec3| {
+                    w.spawn(Entity::new(n).with_mesh("m41_pillar", mat).with_transform(Transform { position: p, rotation: Quat::IDENTITY, scale: s }));
+                };
+                slab("RwFloor", "m43_cornell_white", Vec3::new(0.0, -0.1, 0.0), Vec3::new(6.4, 0.2, 5.4));
+                slab("RwCeil", "m43_cornell_white", Vec3::new(0.0, 3.1, 0.0), Vec3::new(6.4, 0.2, 5.4));
+                slab("RwBack", "m43_cornell_white", Vec3::new(0.0, 1.5, -2.6), Vec3::new(6.4, 3.2, 0.2));
+                slab("RwLeft", "m43_warm_coral_wall", Vec3::new(-3.1, 1.5, 0.0), Vec3::new(0.2, 3.2, 5.4));
+                slab("RwRight", "m43_cornell_green", Vec3::new(3.1, 1.5, 0.0), Vec3::new(0.2, 3.2, 5.4));
+                // front wall with a 2.0 x 1.2 m window (x in [-1,1], y in [1.0,2.2])
+                slab("RwFrontL", "m43_cornell_white", Vec3::new(-2.05, 1.5, 2.6), Vec3::new(2.1, 3.2, 0.2));
+                slab("RwFrontR", "m43_cornell_white", Vec3::new(2.05, 1.5, 2.6), Vec3::new(2.1, 3.2, 0.2));
+                slab("RwFrontLow", "m43_cornell_white", Vec3::new(0.0, 0.5, 2.6), Vec3::new(2.0, 1.0, 0.2));
+                slab("RwFrontHigh", "m43_cornell_white", Vec3::new(0.0, 2.7, 2.6), Vec3::new(2.0, 1.0, 0.2));
+                // exterior bright patch (flat emissive panel facing the window)
+                slab("RwSkyPatch", "m43_emissive_warm", Vec3::new(0.0, 1.6, 4.6), Vec3::new(5.0, 3.0, 0.05));
+                slab("RwBox", "m43_cornell_white", Vec3::new(-1.2, 0.4, -0.6), Vec3::new(0.8, 0.8, 0.8));
+            }
+            entity_count = 11;
+            mesh_count = 1;
+            tris = 11 * 12;
+            aabb_min = Vec3::new(-3.3, 0.0, -2.7);
+            aabb_max = Vec3::new(3.3, 3.2, 4.7);
+            camera.position = Vec3::new(0.0, 1.5, -2.3);
+            camera.target = Vec3::new(0.6, 1.0, 1.4);
+            camera.fov_degrees = 62.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "26_ref_window_room"
+        }
+        26 => {
+            // 27. M48 WS27 reference scene: ceiling rectangular area light, colored boxes (color bleeding, soft shadows).
+            {
+                let mut w = ctx.world.write();
+                let mut slab = |n: &str, mat: &str, p: Vec3, s: Vec3| {
+                    w.spawn(Entity::new(n).with_mesh("m41_pillar", mat).with_transform(Transform { position: p, rotation: Quat::IDENTITY, scale: s }));
+                };
+                slab("RaFloor", "m43_cornell_white", Vec3::new(0.0, -0.1, 0.0), Vec3::new(5.4, 0.2, 5.4));
+                slab("RaCeil", "m43_cornell_white", Vec3::new(0.0, 3.1, 0.0), Vec3::new(5.4, 0.2, 5.4));
+                slab("RaBack", "m43_cornell_white", Vec3::new(0.0, 1.5, -2.6), Vec3::new(5.4, 3.2, 0.2));
+                slab("RaLeft", "m43_warm_coral_wall", Vec3::new(-2.6, 1.5, 0.0), Vec3::new(0.2, 3.2, 5.4));
+                slab("RaRight", "m43_cornell_green", Vec3::new(2.6, 1.5, 0.0), Vec3::new(0.2, 3.2, 5.4));
+                slab("RaTallBox", "m43_cornell_white", Vec3::new(-0.9, 0.9, -0.9), Vec3::new(0.9, 1.8, 0.9));
+                slab("RaShortBox", "m43_cornell_white", Vec3::new(0.9, 0.4, 0.5), Vec3::new(0.8, 0.8, 0.8));
+            }
+            {
+                let mut e = Entity::new("RaCeilingAreaLight").with_transform(Transform {
+                    position: Vec3::new(0.0, 2.95, 0.0),
+                    rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                    scale: Vec3::ONE,
+                });
+                e.light = Some(LightComponent {
+                    kind: LightKind::Rect,
+                    color: [1.0, 0.95, 0.88],
+                    intensity: 60.0,
+                    radius: 9.0,
+                    cast_shadows: true,
+                    rect_width: 1.6,
+                    rect_height: 1.2,
+                    ..Default::default()
+                });
+                ctx.world.write().spawn(e);
+            }
+            entity_count = 8;
+            mesh_count = 1;
+            tris = 7 * 12;
+            aabb_min = Vec3::new(-2.8, 0.0, -2.7);
+            aabb_max = Vec3::new(2.8, 3.2, 2.7);
+            camera.position = Vec3::new(0.0, 1.5, 2.4);
+            camera.target = Vec3::new(0.0, 1.2, -1.0);
+            camera.fov_degrees = 60.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "27_ref_area_light_room"
+        }
+        27 => {
+            // 28. M48 WS27 reference scene: metallic / roughness sweep (5 gold metals + 5 red dielectrics), area + point light.
+            {
+                let mut mats = ctx.materials.write();
+                for (i, r) in [0.08_f32, 0.25, 0.45, 0.65, 0.9].into_iter().enumerate() {
+                    let mut m = Material::preset(format!("ref_gold_{i}"), engine_core::material::PhysicalSurfaceType::Plastic);
+                    m.linear_color_factors = true;
+                    m.base_color = [1.0, 0.78, 0.34, 1.0];
+                    m.metallic = 1.0;
+                    m.roughness = r;
+                    mats.insert(m);
+                    let mut d = Material::preset(format!("ref_red_{i}"), engine_core::material::PhysicalSurfaceType::Plastic);
+                    d.linear_color_factors = true;
+                    d.base_color = [0.75, 0.08, 0.06, 1.0];
+                    d.metallic = 0.0;
+                    d.roughness = r;
+                    mats.insert(d);
+                }
+            }
+            {
+                let mut w = ctx.world.write();
+                w.spawn(Entity::new("RmFloor").with_mesh("m41_floor", "m43_cornell_white").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
+                w.spawn(Entity::new("RmBack").with_mesh("m41_pillar", "m43_cornell_white").with_transform(Transform {
+                    position: Vec3::new(0.0, 2.0, -2.2),
+                    rotation: Quat::IDENTITY,
+                    scale: Vec3::new(9.0, 4.0, 0.2),
+                }));
+                for i in 0..5usize {
+                    let x = -2.4 + i as f32 * 1.2;
+                    w.spawn(Entity::new(format!("RmMetal{i}")).with_mesh("m41_sphere", &format!("ref_gold_{i}")).with_transform(Transform {
+                        position: Vec3::new(x, 0.55, -0.9),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(0.8),
+                    }));
+                    w.spawn(Entity::new(format!("RmDiel{i}")).with_mesh("m41_sphere", &format!("ref_red_{i}")).with_transform(Transform {
+                        position: Vec3::new(x, 0.55, 0.5),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::splat(0.8),
+                    }));
+                }
+            }
+            {
+                let mut e = Entity::new("RmAreaLight").with_transform(Transform {
+                    position: Vec3::new(0.0, 3.2, -0.2),
+                    rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                    scale: Vec3::ONE,
+                });
+                e.light = Some(LightComponent {
+                    kind: LightKind::Rect,
+                    color: [1.0, 0.96, 0.9],
+                    intensity: 55.0,
+                    radius: 12.0,
+                    cast_shadows: true,
+                    rect_width: 3.0,
+                    rect_height: 1.0,
+                    ..Default::default()
+                });
+                ctx.world.write().spawn(e);
+            }
+            spawn_point_light(ctx, "RmPoint", Vec3::new(2.8, 1.6, 1.6), [0.7, 0.8, 1.0], 22.0, 9.0);
+            entity_count = 15;
+            mesh_count = 2;
+            tris = 6000;
+            aabb_min = Vec3::new(-4.5, 0.0, -2.3);
+            aabb_max = Vec3::new(4.5, 4.0, 3.0);
+            camera.position = Vec3::new(0.0, 1.5, 3.4);
+            camera.target = Vec3::new(0.0, 0.5, -0.4);
+            camera.fov_degrees = 52.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "28_ref_metal_roughness_sweep"
+        }
+        28 => {
+            // 29. M48 WS27 analytic calibration: infinite white floor + ONE point light (no walls => zero indirect).
+            {
+                let mut w = ctx.world.write();
+                w.spawn(Entity::new("AnFloor").with_mesh("m41_floor", "m43_cornell_white").with_transform(Transform::from_xyz(0.0, 0.0, 0.0)));
+            }
+            spawn_point_light(ctx, "AnLight", Vec3::new(0.0, 2.0, 0.0), [1.0, 1.0, 1.0], 40.0, 12.0);
+            entity_count = 2;
+            mesh_count = 1;
+            tris = 8;
+            aabb_min = Vec3::new(-14.0, 0.0, -14.0);
+            aabb_max = Vec3::new(14.0, 2.0, 14.0);
+            camera.position = Vec3::new(0.0, 4.0, 0.001);
+            camera.target = Vec3::new(0.0, 0.0, 0.0);
+            camera.fov_degrees = 50.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "29_ref_analytic_floor"
+        }
         24 => {
             // 25. Mandato 48 WS21 calibration: ONLY emissive geometry lights the scene (flat panel + bulb), no other lights.
             {
@@ -1761,6 +1930,135 @@ fn compare_png_pair(a_path: &Path, b_path: &Path, heatmap_out: Option<&Path>) ->
     }))
 }
 
+/// M48 WS26-WS28: renders the SAME world with the real-time RTX renderer and the DragonPathTracer reference, then
+/// writes physical/perceptual error metrics, heatmaps, AOV (direct / indirect / emission) comparisons and the
+/// sampling-convergence ladder. Real-time frames are box-downsampled to the reference resolution (x4).
+fn reference_compare(
+    renderer: &mut VulkanRenderer,
+    ctx: &engine_core::EngineContext,
+    camera: &Camera,
+    name: &str,
+    out_root: &Path,
+) -> Result<()> {
+    use engine_render::image_metrics::{box_downsample, compare_hdr_linear, error_heatmap_rgba8, HeatmapKind};
+    use engine_render::path_tracer::{build_pt_scene_from_world, PtScene};
+    let dir = out_root.join("reference").join(name);
+    std::fs::create_dir_all(&dir)?;
+    let ds = 4u32;
+    let mut grab = |renderer: &mut VulkanRenderer, vm: ViewportMode| -> Result<(Vec<[f32; 3]>, u32, u32)> {
+        renderer.settings.view_mode = vm;
+        for _ in 0..28 {
+            renderer.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        }
+        let (w, h, rgb, bad) = renderer.readback_rtx_hdr_linear_image()?;
+        anyhow::ensure!(bad == 0, "Invalid RTX radiance in view {vm:?}");
+        Ok(box_downsample(&rgb, w, h, ds))
+    };
+    let add = |a: &[[f32; 3]], b: &[[f32; 3]]| -> Vec<[f32; 3]> {
+        a.iter().zip(b).map(|(x, y)| [x[0] + y[0], x[1] + y[1], x[2] + y[2]]).collect()
+    };
+    let (rt_lit, w, h) = grab(renderer, ViewportMode::Lit)?;
+    let (dd, _, _) = grab(renderer, ViewportMode::DirectDiffuse)?;
+    let (ds_, _, _) = grab(renderer, ViewportMode::DirectSpecular)?;
+    let (id, _, _) = grab(renderer, ViewportMode::IndirectDiffuse)?;
+    let (is_, _, _) = grab(renderer, ViewportMode::IndirectSpecular)?;
+    let (em, _, _) = grab(renderer, ViewportMode::EmissiveOnly)?;
+    renderer.settings.view_mode = ViewportMode::Lit;
+    let rt_direct = add(&dd, &ds_);
+    let rt_indirect = add(&id, &is_);
+
+    let mut pt = build_pt_scene_from_world(ctx, camera, 6_000_000);
+    anyhow::ensure!(!pt.primitives.is_empty(), "Incomplete reference geometry");
+    pt.sky_zenith = Vec3::ZERO;
+    pt.sky_horizon = Vec3::ZERO;
+    let max_bounces = 8u32;
+    let mut report = serde_json::Map::new();
+    report.insert("scene".into(), json!(name));
+    report.insert("reference_resolution".into(), json!([w, h]));
+    report.insert("max_bounces".into(), json!(max_bounces));
+    report.insert("realtime_downsample".into(), json!(ds));
+    let mut ladder = Vec::new();
+    let mut prev: Option<(u32, Vec<[f32; 3]>)> = None;
+    let mut final_aov = None;
+    let spp_ladder: Vec<u32> = std::env::var("RDE_PT_SPP")
+        .ok()
+        .map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect())
+        .unwrap_or_else(|| vec![64, 256, 1024]);
+    for spp in spp_ladder {
+        let t0 = Instant::now();
+        let aov = pt.render_hdr_aov(w, h, spp, max_bounces, 42 + spp, None);
+        let secs = t0.elapsed().as_secs_f64();
+        let mut entry = json!({"spp": spp, "seconds": secs});
+        if let Some((pspp, ref pimg)) = prev {
+            let c = compare_hdr_linear(&aov.total, pimg, w, h, 1.0);
+            entry["delta_vs_previous_spp"] = json!({"previous_spp": pspp, "rel_rmse": c.rel_rmse, "bias_pct": c.bias_pct, "ssim_windowed": c.ssim_windowed});
+        }
+        ladder.push(entry);
+        let base = dir.join(format!("pt_spp{spp}"));
+        let rgba = PtScene::tonemap_hdr_to_rgba8(&aov.total, 1.0, ToneMapperKind::AgX);
+        image::save_buffer(base.with_extension("png"), &rgba, w, h, image::ColorType::Rgba8)?;
+        prev = Some((spp, aov.total.clone()));
+        final_aov = Some(aov);
+    }
+    report.insert("convergence_ladder".into(), json!(ladder));
+    let aov = final_aov.context("empty SPP ladder")?;
+    let save_f32 = |path: PathBuf, img: &[[f32; 3]]| -> Result<()> {
+        let mut bytes = Vec::with_capacity(8 + img.len() * 12);
+        bytes.extend_from_slice(&w.to_le_bytes());
+        bytes.extend_from_slice(&h.to_le_bytes());
+        for px in img {
+            for c in px {
+                bytes.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        std::fs::write(path, bytes)?;
+        Ok(())
+    };
+    let pairs: [(&str, &Vec<[f32; 3]>, &Vec<[f32; 3]>); 4] = [
+        ("final", &rt_lit, &aov.total),
+        ("direct", &rt_direct, &aov.direct),
+        ("indirect", &rt_indirect, &aov.indirect),
+        ("emission", &em, &aov.emission),
+    ];
+    let mut comps = serde_json::Map::new();
+    for (label, rt_img, ref_img) in pairs {
+        save_f32(dir.join(format!("rt_{label}.f32")), rt_img)?;
+        save_f32(dir.join(format!("pt_{label}.f32")), ref_img)?;
+        let c = compare_hdr_linear(rt_img, ref_img, w, h, 1.0);
+        for (kind, suffix) in [(HeatmapKind::Absolute, "abs"), (HeatmapKind::SignedRelative, "rel")] {
+            let heat = error_heatmap_rgba8(rt_img, ref_img, kind);
+            image::save_buffer(dir.join(format!("heat_{label}_{suffix}.png")), &heat, w, h, image::ColorType::Rgba8)?;
+        }
+        let rgba_rt = PtScene::tonemap_hdr_to_rgba8(rt_img, 1.0, ToneMapperKind::AgX);
+        let rgba_pt = PtScene::tonemap_hdr_to_rgba8(ref_img, 1.0, ToneMapperKind::AgX);
+        image::save_buffer(dir.join(format!("rt_{label}.png")), &rgba_rt, w, h, image::ColorType::Rgba8)?;
+        image::save_buffer(dir.join(format!("pt_{label}.png")), &rgba_pt, w, h, image::ColorType::Rgba8)?;
+        let centre = |img: &[[f32; 3]]| -> [f32; 3] {
+            let (cx, cy) = (w / 2, h / 2);
+            let mut acc = [0.0f32; 3];
+            let mut n = 0.0;
+            for y in cy - 2..=cy + 2 {
+                for x in cx - 2..=cx + 2 {
+                    let p = img[(y * w + x) as usize];
+                    for k in 0..3 {
+                        acc[k] += p[k];
+                    }
+                    n += 1.0;
+                }
+            }
+            [acc[0] / n, acc[1] / n, acc[2] / n]
+        };
+        let mut cv = serde_json::to_value(&c)?;
+        cv["centre_pixel_realtime_rgb"] = json!(centre(rt_img));
+        cv["centre_pixel_reference_rgb"] = json!(centre(ref_img));
+        comps.insert(label.into(), cv);
+    }
+    report.insert("comparison_realtime_vs_path_tracer".into(), Value::Object(comps));
+    std::fs::write(dir.join("comparison.json"), serde_json::to_vec_pretty(&Value::Object(report))?)?;
+    println!("[M48 reference] {name}: wrote {}", dir.display());
+    Ok(())
+}
+
 struct ShowcaseApp {
     mode: RunMode,
     done: bool,
@@ -1910,7 +2208,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -2251,7 +2549,10 @@ impl ShowcaseApp {
                 renderer.flush_frame_captures()?;
                 anyhow::ensure!(exr.exists() && post_exr.exists(),"Missing pre/post HDR capture");
             }
-            if matches!(scene_idx, 7 | 8 | 9 | 14) && std::env::var_os("RDE_REFERENCE").is_some() {
+                        if rt && std::env::var("RDE_REFERENCE").as_deref() == Ok("compare") {
+                reference_compare(&mut renderer, &ctx, &camera, &stats.name, &root)?;
+            }
+            if matches!(scene_idx, 7 | 8 | 9 | 14) && std::env::var("RDE_REFERENCE").as_deref() != Ok("compare") && std::env::var_os("RDE_REFERENCE").is_some() {
                 use engine_render::path_tracer::{build_pt_scene_from_world,PtScene};
                 let mut pt=build_pt_scene_from_world(&ctx,&camera,stats.triangle_count.max(65536));
                 anyhow::ensure!(!pt.primitives.is_empty(),"Incomplete reference geometry");

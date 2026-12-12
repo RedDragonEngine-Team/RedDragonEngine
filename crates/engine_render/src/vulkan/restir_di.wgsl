@@ -181,9 +181,9 @@ fn eval_light(lg: RtxLight, pos: vec3<f32>, sample_p: vec3<f32>) -> LightSample 
         att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
     } else {
         let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
-        att = ((fall * fall) / (0.25 + dist * dist * 0.20)) * cone * ecos;
+        att = ((fall * fall) / (1.0 + dist * dist * 0.16)) * cone * ecos;
     }
-    let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
+    let scale = select(PI * 1.35, 1.0, is_phys);
     out.dir = ldir;
     out.dist = dist;
     out.radiance = lg.col_int.xyz * (lint * att * scale);

@@ -325,3 +325,13 @@ fn chromatic_dispersion_ior(base_ior: f32, abbe_number: f32) -> vec3<f32> {
     let delta = (n - 1.0) / (2.0 * v);
     return vec3<f32>(n - delta, n, n + delta);
 }
+
+// Reciprocal diffuse coupling shared with light_transport::eval_standard_surface_bsdf.
+// Return a BRDF (1/sr), leaving cosine and source units to the caller.
+fn coupled_lambert_m48(nv: f32, nl: f32, r: f32, f0: vec3<f32>) -> vec3<f32> {
+    let one = vec3<f32>(1.0);
+    let ev = directional_specular_reflectance_m48(nv, r, f0);
+    let el = directional_specular_reflectance_m48(nl, r, f0);
+    let avg = hemispherical_average_specular_reflectance_m48(r, f0);
+    return (one - ev) * (one - el) / max(one - avg, vec3<f32>(0.05)) / 3.14159265359;
+}
