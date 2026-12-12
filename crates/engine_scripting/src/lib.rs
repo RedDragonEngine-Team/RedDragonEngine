@@ -20,6 +20,7 @@ pub mod blueprint_ext;
 pub mod blueprint_suite;
 pub mod components;
 pub mod dragonscript_lang;
+pub mod m50_subsystem_nodes;
 pub mod math_transform;
 pub mod nodes;
 mod nodes_rust;

@@ -361,7 +361,7 @@ pub fn draw_blueprint_editor(
     // Dispatch to dedicated UE5 Asset Editors based on Blueprint asset type!
     match graph.parent_class.as_str() {
         "UserDefinedEnum" => {
-            asset_editors::draw_enum_editor(ui, graph, ctx);
+            asset_editors::draw_enum_editor(ui, graph, state, ctx);
             return;
         }
         "UserDefinedStruct" => {
@@ -835,22 +835,41 @@ pub fn draw_blueprint_editor(
                         ui.horizontal(|ui| {
                             let (badge, col) = match graph.compile_report.status {
                                 CompileStatus::UpToDate => {
-                                    ("✓ Compiler Results", theme::UE5_PLAY_GREEN)
+                                    ("✓ Compiler & Live Debugger", theme::UE5_PLAY_GREEN)
                                 }
                                 CompileStatus::Dirty => (
-                                    "⚠ Compiler Results (Modified)",
+                                    "⚠ Compiler & Live Debugger (Modified)",
                                     Color32::from_rgb(235, 180, 50),
                                 ),
                                 CompileStatus::Error => {
-                                    ("✕ Compiler Results (Error)", theme::UE5_AXIS_X)
+                                    ("✕ Compiler & Live Debugger (Error)", theme::UE5_AXIS_X)
                                 }
                             };
                             ui.colored_label(col, egui::RichText::new(badge).small().strong());
+                            if ui.small_button("⏸ Pause").clicked() {
+                                graph.debugger.pause_requested = true;
+                            }
+                            if ui.small_button("⏭ Step").clicked() {
+                                graph.debugger.step_over();
+                            }
+                            if ui.small_button("▶ Continue").clicked() {
+                                graph.debugger.resume();
+                            }
+                            ui.small(format!(
+                                "BP:{} | Steps:{} / Budget:{} | Vars:{} | Err:{}",
+                                graph.debugger.breakpoints.len(),
+                                graph.profiler.total_exec_steps,
+                                graph.execution_budget.max_exec_steps,
+                                graph.variables.len(),
+                                graph.debugger.error_trace.len() + graph.profiler.violations.len()
+                            ));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     if ui.small_button("CLEAR").clicked() {
                                         graph.compile_report.messages.clear();
+                                        graph.debugger.execution_history.clear();
+                                        graph.debugger.error_trace.clear();
                                     }
                                 },
                             );
@@ -859,10 +878,45 @@ pub fn draw_blueprint_editor(
                             .id_salt("ue5_bp_compiler_log")
                             .max_height(36.0)
                             .show(ui, |ui| {
-                                if graph.compile_report.messages.is_empty() {
+                                for err in &graph.debugger.error_trace {
+                                    ui.colored_label(Color32::from_rgb(255, 95, 95), format!("✕ {err}"));
+                                }
+                                for v in &graph.profiler.violations {
+                                    ui.colored_label(
+                                        Color32::from_rgb(255, 120, 80),
+                                        format!("⚠ {:?}: {}", v.kind, v.detail),
+                                    );
+                                }
+                                if !graph.debugger.call_stack.is_empty() {
+                                    ui.small(format!(
+                                        "CallStack: {}",
+                                        graph.debugger.call_stack.join(" -> ")
+                                    ));
+                                }
+                                if !graph.debugger.execution_history.is_empty() {
+                                    let recent: Vec<String> = graph
+                                        .debugger
+                                        .execution_history
+                                        .iter()
+                                        .rev()
+                                        .take(5)
+                                        .map(|(_, t)| t.clone())
+                                        .collect();
+                                    ui.small(format!("Trace: {}", recent.join(" <- ")));
+                                }
+                                if !graph.debugger.watch_variables.is_empty() {
+                                    for w in &graph.debugger.watch_variables {
+                                        let val = graph.variables.get(w);
+                                        ui.small(format!("Watch {w} = {:?}", val));
+                                    }
+                                }
+                                if graph.compile_report.messages.is_empty()
+                                    && graph.debugger.execution_history.is_empty()
+                                    && graph.debugger.error_trace.is_empty()
+                                {
                                     ui.small(
                                         egui::RichText::new(
-                                            "Ready — click Compile to validate nodes & interfaces.",
+                                            "Ready — click Compile or set Breakpoints (F9) to step-debug nodes across all 18 subsystems.",
                                         )
                                         .color(Color32::from_rgb(130, 138, 152)),
                                     );

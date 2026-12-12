@@ -1,0 +1,6 @@
+# MANDATO 50 — UNIFIED VERSIONED SAVE/LOAD ARCHITECTURE (`WS67`)
+
+## 1. Salvataggio Atomico Checksummed Condiviso tra PIE e Standalone
+`UnifiedM50SavePayload` (`crates/engine_gameplay/src/dragon_rpg_systems.rs`) utilizza il sistema canonico `engine_core::save_system::WorldSavePackage` (`CURRENT_SAVE_SCHEMA_VERSION = 2`) senza introdurre formati paralleli:
+- **Stato Salvato**: posizione e rotazione giocatore, livello/XP/HP/energia, abilità sbloccate, `Wallet` multi-valuta, `InventoryContainer`, `EquipmentComponent`, `PersistentNpcRecord` di tutti gli NPC persistenti, reputazione globale e locale per quartiere, `NarrativeMemory` dei dialoghi (inclusi checkpoint a metà conversazione), `DragonQuestRuntime` (incluse le transazioni reward già erogate), `WorldStateStore`, `InteractionPersistenceDelta`, celle mappa scoperte e tema/impostazioni UI.
+- **Scrittura Atomica & Ripristino Corruzione**: `save_atomic_verified` scrive su `.sav.tmp` con `sync_all()`, calcola il checksum `blake3`, ruota il salvataggio valido precedente in `.sav.bak` ed esegue il rename atomico; `load_verified_with_recovery` verifica il checksum, applica le migrazioni di schema e ripristina automaticamente `.sav.bak` se il file primario risulta corrotto.

@@ -211,6 +211,12 @@ pub struct GraphDebuggerState {
     pub watch_variables: Vec<String>,
     /// Bounded recent execution trace `(node_id, node_title)` for visual call/event inspection.
     pub execution_history: Vec<(NodeId, String)>,
+    #[serde(default)]
+    pub call_stack: Vec<String>,
+    #[serde(default)]
+    pub error_trace: Vec<String>,
+    #[serde(default)]
+    pub pause_requested: bool,
 }
 
 impl GraphDebuggerState {
@@ -238,6 +244,23 @@ impl GraphDebuggerState {
             self.execution_history.remove(0);
         }
         self.execution_history.push((node_id, title.to_string()));
+    }
+
+    pub fn push_call_frame(&mut self, frame: &str) {
+        if self.call_stack.len() < 64 {
+            self.call_stack.push(frame.to_string());
+        }
+    }
+
+    pub fn pop_call_frame(&mut self) {
+        self.call_stack.pop();
+    }
+
+    pub fn push_error(&mut self, msg: impl Into<String>) {
+        if self.error_trace.len() >= 64 {
+            self.error_trace.remove(0);
+        }
+        self.error_trace.push(msg.into());
     }
 }
 

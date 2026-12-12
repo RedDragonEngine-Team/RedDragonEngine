@@ -19,12 +19,18 @@ use engine_scripting::{BlueprintGraph, BlueprintVariable, CompileStatus, PinType
 use serde_json::json;
 use std::path::Path;
 
-fn save_bp_to_disk(graph: &BlueprintGraph, ctx: &EngineContext) {
+fn save_bp_to_disk(graph: &BlueprintGraph, content_dir: &Path, ctx: &EngineContext) {
     if let Ok(text) = serde_json::to_string_pretty(graph) {
-        let _ = std::fs::create_dir_all("blueprints");
-        let path = format!("blueprints/{}.bp.json", graph.name);
-        let _ = std::fs::write(Path::new(&path), text);
-        ctx.logger.info("Blueprint", format!("Saved {}", path));
+        let dir = if !content_dir.as_os_str().is_empty() {
+            content_dir.join("Blueprints")
+        } else {
+            std::path::PathBuf::from("blueprints")
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join(format!("{}.bp.json", graph.name));
+        let _ = std::fs::write(&path, text);
+        ctx.logger
+            .info("Blueprint", format!("Saved {}", path.display()));
     }
 }
 
@@ -96,7 +102,12 @@ fn draw_io_param_editor(
 }
 
 /// 1. UE5 **Enumeration Editor** (matches Screenshot 2: `E_NavigationArea` style!).
-pub(super) fn draw_enum_editor(ui: &mut egui::Ui, graph: &mut BlueprintGraph, ctx: &EngineContext) {
+pub(super) fn draw_enum_editor(
+    ui: &mut egui::Ui,
+    graph: &mut BlueprintGraph,
+    state: &BlueprintEditorState,
+    ctx: &EngineContext,
+) {
     // Top UE5 Toolbar: Save + "+ Add Enumerator"
     egui::Frame::none()
         .fill(Color32::from_rgb(24, 26, 31))
@@ -106,7 +117,7 @@ pub(super) fn draw_enum_editor(ui: &mut egui::Ui, graph: &mut BlueprintGraph, ct
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("💾 Save").clicked() {
-                    save_bp_to_disk(graph, ctx);
+                    save_bp_to_disk(graph, &state.project_content_dir, ctx);
                 }
                 ui.separator();
                 if ui
@@ -255,7 +266,7 @@ pub(super) fn draw_struct_editor(
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("💾 Save").clicked() {
-                    save_bp_to_disk(graph, ctx);
+                    save_bp_to_disk(graph, &state.project_content_dir, ctx);
                     state.save_requested = true;
                 }
                 ui.separator();
@@ -441,7 +452,7 @@ pub(super) fn draw_interface_editor(
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("💾 Save").clicked() {
-                    save_bp_to_disk(graph, ctx);
+                    save_bp_to_disk(graph, &state.project_content_dir, ctx);
                     state.save_requested = true;
                 }
                 if ui
