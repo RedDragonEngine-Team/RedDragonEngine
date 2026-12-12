@@ -1,0 +1,112 @@
+{
+  "normal_m47_prod_10_cornell_offscreen_gi.hdr": {
+    "filtered_luma": 1.0517525120088265,
+    "raw_luma": 1.1283342033771977,
+    "delta_pct": -6.787146143328449,
+    "rmse_vs_normal": 0.0
+  },
+  "normal_m47_prod_11_two_rooms_door_closed.hdr": {
+    "filtered_luma": 0.03168942036491784,
+    "raw_luma": 0.03525009616808945,
+    "delta_pct": -10.10118039449478,
+    "rmse_vs_normal": 0.0
+  },
+  "normal_m47_prod_20_optical_glass_caustics_lab.hdr": {
+    "filtered_luma": 4.150854182980361,
+    "raw_luma": 4.185579962755328,
+    "delta_pct": -0.829652762197064,
+    "rmse_vs_normal": 0.0
+  },
+  "repeat_m47_prod_10_cornell_offscreen_gi.hdr": {
+    "filtered_luma": 1.0515604704354644,
+    "raw_luma": 1.1262850912830564,
+    "delta_pct": -6.634609782720846,
+    "rmse_vs_normal": 0.02883106362901761
+  },
+  "repeat_m47_prod_11_two_rooms_door_closed.hdr": {
+    "filtered_luma": 0.03233683023115865,
+    "raw_luma": 0.03548587731912841,
+    "delta_pct": -8.874085483782835,
+    "rmse_vs_normal": 0.006366479473201011
+  },
+  "repeat_m47_prod_20_optical_glass_caustics_lab.hdr": {
+    "filtered_luma": 4.150980406621216,
+    "raw_luma": 4.177793117812594,
+    "delta_pct": -0.6417912624025801,
+    "rmse_vs_normal": 0.046341369668850184
+  },
+  "no_probes_m47_prod_10_cornell_offscreen_gi.hdr": {
+    "filtered_luma": 0.8672548650185522,
+    "raw_luma": 0.9415766985163804,
+    "delta_pct": -7.89333822883842,
+    "rmse_vs_normal": 0.32410820216773056
+  },
+  "no_probes_m47_prod_11_two_rooms_door_closed.hdr": {
+    "filtered_luma": 0.023243652877935648,
+    "raw_luma": 0.024870880941778053,
+    "delta_pct": -6.54270376530568,
+    "rmse_vs_normal": 0.014877426639395086
+  },
+  "no_probes_m47_prod_20_optical_glass_caustics_lab.hdr": {
+    "filtered_luma": 3.9818990102406993,
+    "raw_luma": 4.005255560085696,
+    "delta_pct": -0.5831475543722098,
+    "rmse_vs_normal": 0.2658438450523442
+  },
+  "ultra_m47_prod_10_cornell_offscreen_gi.hdr": {
+    "filtered_luma": 1.0507596589882533,
+    "raw_luma": 1.128869769305105,
+    "delta_pct": -6.919319875571983,
+    "rmse_vs_normal": 0.028524938696575425
+  },
+  "ultra_m47_prod_11_two_rooms_door_closed.hdr": {
+    "filtered_luma": 0.030666727750427905,
+    "raw_luma": 0.03472989009914886,
+    "delta_pct": -11.699323945803485,
+    "rmse_vs_normal": 0.004807835133190269
+  },
+  "ultra_m47_prod_20_optical_glass_caustics_lab.hdr": {
+    "filtered_luma": 4.15213943126462,
+    "raw_luma": 4.187078728873118,
+    "delta_pct": -0.834455234088749,
+    "rmse_vs_normal": 0.04537012339562925
+  },
+  "motion_m47_prod_20_optical_glass_caustics_lab.hdr": {
+    "filtered_luma": 4.162013383729428,
+    "raw_luma": 4.195259428673474,
+    "delta_pct": -0.7924669620385849,
+    "rmse_vs_normal": 0.06960791826106748
+  },
+  "display_frame_mad_p50_p95_max": {
+    "0": [
+      0.03059027777777778,
+      0.03334606481481481,
+      0.03543981481481481
+    ],
+    "60": [
+      0.10985532407407407,
+      0.11491956018518518,
+      0.1220138888888889
+    ],
+    "240": [
+      0.9205613425925926,
+      1.247037037037037,
+      1.3018981481481482
+    ],
+    "360": [
+      0.5570543981481482,
+      0.5899652777777777,
+      0.7930092592592592
+    ],
+    "480": [
+      0.0512037037037037,
+      0.2039918981481479,
+      0.5899594907407407
+    ],
+    "540": [
+      0.031024305555555555,
+      0.0344704861111111,
+      0.0392650462962963
+    ]
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "pi_living_di_0": {
+    "fps": 32.9876253108826,
+    "p50_p95_p99": [
+      30.02385,
+      33.393095,
+      35.030964000000004
+    ],
+    "low_1pct": 28.194786502027906,
+    "gpu_p50": 24.631391999999998,
+    "restir": {
+      "gpu_ms": 1.2526719570159912,
+      "grid_avg_lights_per_occupied_cell": 1.4864864349365234,
+      "grid_cells_occupied": 74,
+      "grid_cells_total": 96,
+      "grid_enabled": true,
+      "grid_index_entries": 110,
+      "grid_max_lights_per_cell": 3,
+      "history_valid": true,
+      "mode": 1,
+      "occluded_final_samples": 0,
+      "pixels_processed": 1822693,
+      "pixels_shaded": 0,
+      "rays_per_pixel": 0.23184558749198914,
+      "rays_traced": 480755,
+      "spatial_samples_accepted": 0,
+      "tail_lights_dropped_traditional": 0,
+      "tail_lights_registered": 7,
+      "tail_lights_uploaded": 7,
+      "temporal_reuse_hits": 1685670
+    }
+  },
+  "pi_living_di_1": {
+    "fps": 32.99451517739106,
+    "p50_p95_p99": [
+      30.11425,
+      32.974095,
+      33.734947999999996
+    ],
+    "low_1pct": 28.78638058761639,
+    "gpu_p50": 24.84064,
+    "restir": {
+      "gpu_ms": 1.257472038269043,
+      "grid_avg_lights_per_occupied_cell": 1.6470588445663452,
+      "grid_cells_occupied": 68,
+      "grid_cells_total": 80,
+      "grid_enabled": true,
+      "grid_index_entries": 112,
+      "grid_max_lights_per_cell": 3,
+      "history_valid": true,
+      "mode": 1,
+      "occluded_final_samples": 0,
+      "pixels_processed": 1822693,
+      "pixels_shaded": 0,
+      "rays_per_pixel": 0.20531298220157623,
+      "rays_traced": 425737,
+      "spatial_samples_accepted": 0,
+      "tail_lights_dropped_traditional": 0,
+      "tail_lights_registered": 7,
+      "tail_lights_uploaded": 7,
+      "temporal_reuse_hits": 1685670
+    }
+  },
+  "pi_living_di_2": {
+    "fps": 32.923231614780086,
+    "p50_p95_p99": [
+      30.35235,
+      32.98727,
+      33.814928
+    ],
+    "low_1pct": 28.230724061610736,
+    "gpu_p50": 24.641088,
+    "restir": {
+      "gpu_ms": 1.193984031677246,
+      "grid_avg_lights_per_occupied_cell": 1.7931034564971924,
+      "grid_cells_occupied": 58,
+      "grid_cells_total": 60,
+      "grid_enabled": true,
+      "grid_index_entries": 104,
+      "grid_max_lights_per_cell": 3,
+      "history_valid": true,
+      "mode": 1,
+      "occluded_final_samples": 0,
+      "pixels_processed": 1822693,
+      "pixels_shaded": 0,
+      "rays_per_pixel": 0.13669078052043915,
+      "rays_traced": 283442,
+      "spatial_samples_accepted": 0,
+      "tail_lights_dropped_traditional": 0,
+      "tail_lights_registered": 7,
+      "tail_lights_uploaded": 7,
+      "temporal_reuse_hits": 1102447
+    }
+  }
+}
