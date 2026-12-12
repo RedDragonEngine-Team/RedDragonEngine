@@ -619,6 +619,7 @@ pub(crate) unsafe fn create_scene_pipelines(
     desc_layout: vk::DescriptorSetLayout,
     gpu_inst_desc_layout: Option<vk::DescriptorSetLayout>,
     pipeline_cache: vk::PipelineCache,
+    hdr: bool,
 ) -> Result<(
     vk::PipelineLayout,
     vk::Pipeline,
@@ -626,8 +627,13 @@ pub(crate) unsafe fn create_scene_pipelines(
     vk::Pipeline,
     vk::Pipeline,
 )> {
-    let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
-    let fs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment)?;
+    let source = SCENE_WGSL.replace("const HDR_TARGET: bool = false;", if hdr {
+        "const HDR_TARGET: bool = true;"
+    } else {
+        "const HDR_TARGET: bool = false;"
+    });
+    let vs_spv = compile_wgsl_to_spirv(&source, "vs_main", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(&source, "fs_main", naga::ShaderStage::Fragment)?;
     let vs_mod =
         device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
     let fs_mod =
@@ -780,13 +786,19 @@ pub(crate) unsafe fn create_sky_pipeline(
     render_pass: vk::RenderPass,
     desc_layout: vk::DescriptorSetLayout,
     pipeline_cache: vk::PipelineCache,
+    hdr: bool,
 ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
+    let source = SKY_WGSL.replace("const HDR_TARGET: bool = false;", if hdr {
+        "const HDR_TARGET: bool = true;"
+    } else {
+        "const HDR_TARGET: bool = false;"
+    });
     create_fullscreen_pipeline(
         device,
         render_pass,
         desc_layout,
         pipeline_cache,
-        SKY_WGSL,
+        &source,
         c"vs_sky",
         c"fs_sky",
         64,

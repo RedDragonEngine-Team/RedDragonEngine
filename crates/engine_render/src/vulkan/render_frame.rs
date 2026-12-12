@@ -1020,7 +1020,7 @@ impl VulkanRenderer {
             } else {
                 1.0
             };
-            let needs_resolve = aa != RasterAa::Native || scale < 1.0 || ssr_diagnostic;
+            let needs_resolve = raster_3d || ssr_diagnostic;
             if needs_resolve && self.raster_resolve.is_none() && self.raster_resolve_error.is_none()
             {
                 match super::raster_resolve::RasterResolve::new(
@@ -1031,6 +1031,9 @@ impl VulkanRenderer {
                     self.extent,
                     &self.swapchain_views,
                     self.pipeline_cache,
+                    self.scene_desc_layout,
+                    self.gpu_driven_pass.as_ref().map(|p| p.graphics_desc_layout),
+                    self.scene_ubo.buffer,
                 ) {
                     Ok(resolve) => self.raster_resolve = Some(resolve),
                     Err(error) => {
@@ -1963,6 +1966,12 @@ impl VulkanRenderer {
 
             ctx.profiler
                 .set_shadow_work(shadow_triangles, self.scene_cache.last_shadow_draw_calls);
+            let hdr = self.raster_resolve.as_ref().filter(|_|resolve_enabled);
+            let pipeline_fill = hdr.map_or(self.pipeline_fill, |r|r.hdr_fill);
+            let pipeline_wireframe = hdr.map_or(self.pipeline_wireframe, |r|r.hdr_wire);
+            let pipeline_vfx_alpha = hdr.map_or(self.pipeline_vfx_alpha, |r|r.hdr_alpha);
+            let pipeline_vfx_additive = hdr.map_or(self.pipeline_vfx_additive, |r|r.hdr_add);
+            let sky_pipeline = hdr.map_or(self.sky_pipeline, |r|r.hdr_sky);
             let (scene_pass, scene_fb) =
                 match self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                     Some(resolve) => {
@@ -2032,7 +2041,7 @@ impl VulkanRenderer {
                 self.device.cmd_bind_pipeline(
                     cmd,
                     vk::PipelineBindPoint::GRAPHICS,
-                    self.sky_pipeline,
+                    sky_pipeline,
                 );
                 self.device.cmd_bind_descriptor_sets(
                     cmd,
@@ -2063,9 +2072,9 @@ impl VulkanRenderer {
             }
             // 1. Draw 3D Scene (Fill or Wireframe pipeline depending on ViewportMode)
             let active_pipeline = if self.settings.view_mode == ViewportMode::Wireframe {
-                self.pipeline_wireframe
+                pipeline_wireframe
             } else {
-                self.pipeline_fill
+                pipeline_fill
             };
             self.device
                 .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, active_pipeline);
@@ -2367,9 +2376,9 @@ impl VulkanRenderer {
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,
                         if self.settings.view_mode == ViewportMode::Wireframe {
-                            self.pipeline_wireframe
+                            pipeline_wireframe
                         } else {
-                            self.pipeline_vfx_alpha
+                            pipeline_vfx_alpha
                         },
                     );
                     self.device.cmd_push_constants(
@@ -2400,9 +2409,9 @@ impl VulkanRenderer {
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,
                         if self.settings.view_mode == ViewportMode::Wireframe {
-                            self.pipeline_wireframe
+                            pipeline_wireframe
                         } else {
-                            self.pipeline_vfx_additive
+                            pipeline_vfx_additive
                         },
                     );
                     self.device.cmd_push_constants(
@@ -2579,6 +2588,7 @@ impl VulkanRenderer {
                     ssr_weight,
                     hybrid_weight,
                     vfx_weight,
+                    scene_dyn_off,
                 );
                 let overlay = vk::RenderPassBeginInfo::default()
                     .render_pass(self.ui_overlay_render_pass)
@@ -2863,7 +2873,10 @@ impl VulkanRenderer {
                 .as_ref()
                 .filter(|_| resolve_enabled && aa == RasterAa::Taa)
                 .and_then(|resolve| resolve.motion_image().map(|image| (image, internal)));
-            let screenshot = self.record_screenshot_copy(cmd, img_idx, motion_source);
+            let hdr_source = self.raster_resolve.as_ref()
+                .filter(|_|resolve_enabled && self.settings.view_mode == ViewportMode::Lit)
+                .and_then(|r|r.hdr_image().map(|image|(image,internal)));
+            let screenshot = self.record_screenshot_copy(cmd, img_idx, hdr_source, motion_source);
 
             let render_finished_sem =
                 self.render_finished_sems[img_idx % self.render_finished_sems.len()];

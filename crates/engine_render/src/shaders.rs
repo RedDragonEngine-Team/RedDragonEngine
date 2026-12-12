@@ -135,39 +135,10 @@ pub fn compile_wgsl_to_spirv_rtx(
 /// Unified Vulkan 3D PBR + Dynamic GI + viewport modes and configurable video effects.
 /// Uses a per-frame Uniform Buffer (@group(0) @binding(0)) + 96-byte PushConstants (100% Vulkan 1.3 spec compliant).
 pub const SCENE_WGSL: &str = concat!(
+    include_str!("scene_uniforms.wgsl"),
     r#"
-struct SceneUniforms {
-    view_proj: mat4x4<f32>,
-    light_view_proj: mat4x4<f32>,
-    sun_dir_int: vec4<f32>,  // xyz=sun_dir, w=sun_intensity
-    sky_gi: vec4<f32>,       // xyz=sky_color, w=gi_intensity
-    ground_and_color_levels: vec4<f32>,   // xyz=ground_bounce, w=color_levels
-    cam_pos_exp: vec4<f32>,  // xyz=camera_pos, w=exposure
-    mode_snap: vec4<f32>,                 // x=view_mode, y=vertex_snap_grid, z=time, w=local_light_count
-    point_pos_rad: array<vec4<f32>, 8>,   // xyz=pos, w=radius
-    point_col_int: array<vec4<f32>, 8>,   // xyz=color, w=intensity
-    point_dir_type: array<vec4<f32>, 8>,  // xyz=forward dir, w=type (0=Point, 1=Spot, 2=Rect)
-    point_spot_rect: array<vec4<f32>, 8>, // x=cos(inner), y=cos(outer), z=rect_w, w=rect_h
-    post_fx: vec4<f32>,                   // x=bloom, y=vignette, z=saturation, w=crt_scanlines
-    gi_px: vec4<f32>,                   // xyz=+X bounce RGB, w=gi_quality (0=Low,1=Med,2=High,3=Ultra)
-    gi_nx: vec4<f32>,                   // xyz=-X bounce RGB, w=fog_density
-    gi_pz: vec4<f32>,                     // xyz=+Z bounce RGB, w=gi_bounce_strength
-    gi_nz: vec4<f32>,                     // xyz=-Z bounce RGB, w=gi_ao_strength
-    local_shadow_vp: array<mat4x4<f32>, 3>, // Atlas Tiles 1, 2, 3 shadow view-proj matrices
-    local_shadow_idx: vec4<f32>,          // xyz=local light index for tile 1,2,3 (-1 if none), w=active count
-    sun_color_sh: vec4<f32>,              // xyz=directional sun RGB color, w=1.0 if sun casts shadows + tm_id*10
-    character_contact_ao: vec4<f32>,      // xyz=active player foot world position, w=contact shadow strength (0..1)
-    grading_wb_contrast: vec4<f32>,       // xyz=white balance RGB, w=contrast
-    grading_lift_vib: vec4<f32>,          // xyz=lift RGB, w=vibrance
-    grading_gamma_ab: vec4<f32>,          // xyz=gamma RGB, w=ab_split_x_px (<0 disabled)
-    grading_gain_flags: vec4<f32>,        // xyz=gain RGB, w=ablation bitmask
-    rt_and_viewport: vec4<f32>,           // xy=viewport px, z=rt_refl_boost, w=rt_shadow_boost
-    sky_environment: vec4<f32>,           // authored sRGB sky color, independent of probe irradiance
-    ground_environment: vec4<f32>,        // authored sRGB ground color
-    env_sh: array<vec4<f32>, 9>,          // Mandato 34 WS21: SH9 irradiance of the bound HDRI
-    env_params: vec4<f32>,                // x=enabled, y=lighting intensity, z=rotation rad, w=max mip
-    env_params2: vec4<f32>,               // x=background, y=specular, z=diffuse intensity, w=sun extracted
-};
+const HDR_TARGET: bool = false;
+
 
 @group(0) @binding(0)
 var<uniform> scene: SceneUniforms;
@@ -713,6 +684,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         if (p_alpha < 0.015) {
             discard;
         }
+        if (HDR_TARGET && mode == 0u) { return vec4<f32>(hdr_rgb, p_alpha); }
         let exposed = hdr_rgb * pc_exp_or_default(scene.cam_pos_exp.w);
         return vec4<f32>(linear_to_srgb(apply_tonemap(exposed, tm_id)), p_alpha);
     }
@@ -778,12 +750,14 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let cel_col = mix(vec3<f32>(1.0, 0.92, 0.72), vec3<f32>(0.92, 0.95, 1.0), is_night);
         sky = sky + cel_col * (halo * 0.80 + disc * 2.6);
 
+        if (HDR_TARGET && mode == 0u) { return vec4<f32>(sky, 1.0); }
         return vec4<f32>(linear_to_srgb(apply_tonemap(sky * pc_exp_or_default(scene.cam_pos_exp.w), tm_id)), 1.0);
     }
     if (mode == 1u || shading_model == 1u) {
         if (mode == 20u) { return vec4<f32>(0.5, 0.5, 1.0, 1.0); }
         let unlit_emissive = select(vec3<f32>(1.0), emissive_sample, linear_factors);
         let unlit_col = (albedo + material_emissive(obj_emissive_flags.xyz, unlit_emissive, obj_pbr_params.z, linear_factors)) * pc_exp_or_default(scene.cam_pos_exp.w);
+        if (HDR_TARGET && mode == 0u) { return vec4<f32>(unlit_col / pc_exp_or_default(scene.cam_pos_exp.w), alpha); }
         return vec4<f32>(linear_to_srgb(apply_tonemap(unlit_col, tm_id)), alpha);
     }
     // 2 = Wireframe
@@ -1309,7 +1283,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         direct + legacy_amb,
         is_ab_legacy_left,
     );
-    var color = (combined_lin + emissive) * pc_exp_or_default(scene.cam_pos_exp.w);
+    let linear_target = HDR_TARGET && mode == 0u;
+    var color = (combined_lin + emissive) * select(pc_exp_or_default(scene.cam_pos_exp.w), 1.0, linear_target);
 
     // Mandato 22.01 Final Fase I (§43–§46): Physical Beer-Lambert Transmittance + Dual-Lobe Henyey-Greenstein Volumetric Scattering!
     let fog_d = scene.gi_nx.w;
@@ -1355,6 +1330,9 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         let line = 1.0 - smoothstep(0.015, 0.035, min(gx, gz));
         let fade = clamp(1.0 - length(in.world_pos.xz - scene.cam_pos_exp.xz) / 38.0, 0.0, 1.0);
         color = mix(color, vec3<f32>(0.18, 0.21, 0.26), line * fade * 0.32);
+    }
+    if (linear_target) {
+        return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(65504.0)), alpha);
     }
     // Real-time Post-Processing: HDR Bloom glow + White Balance + Lift/Gamma/Gain + Tone Mapping + Contrast/Vibrance/Vignette
     let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -1422,6 +1400,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
 /// Fullscreen Procedural Atmospheric Sky Dome shader (Zenith -> Horizon -> sun disk and optional color quantization).
 pub const SKY_WGSL: &str = concat!(
     r#"
+const HDR_TARGET: bool = false;
 struct SceneUniforms {
     view_proj: mat4x4<f32>,
     light_view_proj: mat4x4<f32>,
@@ -1501,6 +1480,9 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
             // Irradiance spread over a 0.53 deg solar disc (6.8e-5 sr).
             let e_sun = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0))) * scene.sun_dir_int.w * ENV_PI * 1.15;
             bg = bg + e_sun * (disc / 6.8e-5);
+        }
+        if (HDR_TARGET && scene.mode_snap.x == 0.0) {
+            return vec4<f32>(min(bg, vec3<f32>(65504.0)), 1.0);
         }
         let mapped = linear_to_srgb(apply_tonemap(bg * max(scene.cam_pos_exp.w, 0.05), tm_id_bg));
         return vec4<f32>(mapped, 1.0);
@@ -1582,6 +1564,9 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8 * (1.0 - night_f);
     col = col + sun_color * (mie_halo + disk) * clamp(sun_intensity, 0.0, 1.0);
 
+    if (HDR_TARGET && scene.mode_snap.x == 0.0) {
+        return vec4<f32>(pow(max(col, vec3<f32>(0.0)), vec3<f32>(2.2)), 1.0);
+    }
     // Optional sky color quantization
     if (scene.ground_and_color_levels.w > 1.0) {
         let levels = scene.ground_and_color_levels.w;

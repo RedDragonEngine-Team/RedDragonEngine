@@ -7,10 +7,13 @@ use std::sync::Arc;
 
 const MAX_PENDING_SCREENSHOTS: usize = 8;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Capture { Display, Motion, Scene }
+
 pub(super) struct ScreenshotRequest {
     path: PathBuf,
     logger: Arc<Logger>,
-    motion: bool,
+    kind: Capture,
 }
 
 impl ScreenshotRequest {
@@ -46,7 +49,15 @@ impl ScreenshotReadback {
         )?;
         let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), self.byte_count).to_vec();
         device.unmap_memory(self.staging.memory);
-        if self.request.motion {
+        if self.request.kind == Capture::Scene {
+            let rgb = pixels.chunks_exact(8).flat_map(|px| [0,2,4].map(|i|
+                half::f16::from_le_bytes([px[i],px[i+1]]).to_f32())).collect::<Vec<_>>();
+            anyhow::ensure!(rgb.iter().all(|v|v.is_finite()), "Non-finite raster radiance");
+            image::save_buffer_with_format(&self.request.path, bytemuck::cast_slice(&rgb),
+                self.extent.width,self.extent.height,image::ColorType::Rgb32F,image::ImageFormat::OpenExr)?;
+            return Ok(());
+        }
+        if self.request.kind == Capture::Motion {
             return engine_core::storage::write_atomic(&self.request.path, |writer| {
                 use std::io::Write;
                 writer.write_all(&self.extent.width.to_le_bytes())?;
@@ -84,14 +95,19 @@ impl ScreenshotReadback {
 impl VulkanRenderer {
     /// Queues a PNG from the next rendered image. Completion is reported to the engine logger.
     pub fn request_screenshot_png(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
-        self.queue_frame_capture(ctx, path, false)
+        self.queue_frame_capture(ctx, path, Capture::Display)
+    }
+
+    /// Unexposed Lit raster attachment before screen-space effects, reconstruction and UI.
+    pub fn request_raster_exr(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        self.queue_frame_capture(ctx,path,Capture::Scene)
     }
 
     /// Diagnostic only: copy the next TAA velocity attachment. The file contains
     /// little-endian u32 width/height followed by RGBA16F texels, tightly packed.
     /// RG = previous minus current NDC, B = 1 minus previous depth, A = validity/reactivity.
     pub fn request_raster_motion_dump(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
-        self.queue_frame_capture(ctx, path, true)
+        self.queue_frame_capture(ctx, path, Capture::Motion)
     }
 
     /// Blocks for submitted diagnostic captures without simulating any extra frames.
@@ -108,7 +124,7 @@ impl VulkanRenderer {
         &mut self,
         ctx: &EngineContext,
         path: &Path,
-        motion: bool,
+        kind: Capture,
     ) -> Result<()> {
         anyhow::ensure!(
             !self.frame_recovery_required,
@@ -120,7 +136,7 @@ impl VulkanRenderer {
             "Screenshot queue is full"
         );
         anyhow::ensure!(
-            motion
+            kind != Capture::Display
                 || matches!(
                     self.swapchain_format,
                     vk::Format::B8G8R8A8_UNORM
@@ -145,7 +161,7 @@ impl VulkanRenderer {
         self.screenshot_requests.push_back(ScreenshotRequest {
             path: path.into(),
             logger: Arc::clone(&ctx.logger),
-            motion,
+            kind,
         });
         Ok(())
     }
@@ -155,13 +171,15 @@ impl VulkanRenderer {
         &mut self,
         cmd: vk::CommandBuffer,
         image_index: usize,
+        hdr_source: Option<(vk::Image, vk::Extent2D)>,
         motion_source: Option<(vk::Image, vk::Extent2D)>,
     ) -> Option<ScreenshotReadback> {
         let request = self.screenshot_requests.pop_front()?;
-        let (image, extent, layout, pixel_bytes) = if request.motion {
-            let Some((image, extent)) = motion_source else {
+        let (image, extent, layout, pixel_bytes) = if request.kind != Capture::Display {
+            let source = if request.kind == Capture::Scene { hdr_source } else { motion_source };
+            let Some((image, extent)) = source else {
                 request.report(Err(anyhow::anyhow!(
-                    "Motion dump requires an active Raster TAA attachment with transfer support"
+                    "Requested raster attachment unavailable for transfer"
                 )));
                 return None;
             };
@@ -208,7 +226,7 @@ impl VulkanRenderer {
         let to_transfer = image_barrier
             .old_layout(layout)
             .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-            .src_access_mask(if request.motion {
+            .src_access_mask(if request.kind != Capture::Display {
                 vk::AccessFlags::COLOR_ATTACHMENT_WRITE | vk::AccessFlags::SHADER_READ
             } else {
                 vk::AccessFlags::empty()
@@ -247,7 +265,7 @@ impl VulkanRenderer {
             .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
             .new_layout(layout)
             .src_access_mask(vk::AccessFlags::TRANSFER_READ)
-            .dst_access_mask(if request.motion {
+            .dst_access_mask(if request.kind != Capture::Display {
                 vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
             } else {
                 vk::AccessFlags::empty()
@@ -263,7 +281,7 @@ impl VulkanRenderer {
             cmd,
             vk::PipelineStageFlags::TRANSFER,
             vk::PipelineStageFlags::HOST
-                | if request.motion {
+                | if request.kind != Capture::Display {
                     vk::PipelineStageFlags::FRAGMENT_SHADER
                         | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
                 } else {
