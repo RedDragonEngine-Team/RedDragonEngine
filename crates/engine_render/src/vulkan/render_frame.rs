@@ -1713,7 +1713,7 @@ impl VulkanRenderer {
             }
 
             let paged_sun = !render_rtx && !self.prerendered_mode
-                && std::env::var_os("RDE_VSM").is_some();
+                && self.paged_sun_enabled;
             let (sun_pages, mut shadow_draws) = self.prepare_sun_pages(light_view_proj, paged_sun);
             let uniforms = SceneUniforms {
                 sun_pages,

@@ -254,6 +254,8 @@ pub struct DragonGraphicsStudioState {
     pub hdri_rotation_deg: f32,
     pub hdri_intensity: f32,
     pub rtx_half_res_gi: bool,
+    pub paged_sun_enabled: bool,
+    pub sun_page_counts: Option<(usize, usize)>,
     // Mandato 34 WS21/WS27/WS29/WS30: live renderer-bound controls & telemetry
     pub raster_hdri_enabled: bool,
     pub hdri_background_intensity: f32,
@@ -447,6 +449,8 @@ impl Default for DragonGraphicsStudioState {
             hdri_rotation_deg: 0.0,
             hdri_intensity: 1.0,
             rtx_half_res_gi: false,
+            paged_sun_enabled: false,
+            sun_page_counts: None,
             raster_hdri_enabled: true,
             hdri_background_intensity: 1.0,
             hdri_specular_intensity: 1.0,
@@ -666,6 +670,8 @@ impl DragonGraphicsStudioState {
         self.hdri_specular_intensity = s.hdri_specular_intensity;
         self.hdri_diffuse_intensity = s.hdri_diffuse_intensity;
         self.rtx_half_res_gi = s.rtx_half_res_gi;
+        self.paged_sun_enabled = renderer.paged_sun_enabled;
+        self.sun_page_counts = renderer.sun_page_counts();
         self.adaptive_target_fps = s.raster_target_fps;
         self.live_ssr_enabled = s.ssr_enabled;
         self.live_cas_sharpen = s.temporal_sharpen;
@@ -698,6 +704,7 @@ impl DragonGraphicsStudioState {
         renderer: &mut engine_render::vulkan_renderer::VulkanRenderer,
     ) {
         self.sync_to_render_settings(&mut renderer.settings);
+        renderer.paged_sun_enabled = self.paged_sun_enabled;
         if self.pending_hdri_clear {
             self.pending_hdri_clear = false;
             renderer.clear_hdri_environment();
@@ -875,7 +882,13 @@ impl DragonGraphicsStudioState {
                                 ui.selectable_value(&mut self.live_tone_mapper, tm, tm.label());
                             }
                         });
-                    ui.checkbox(&mut self.rtx_half_res_gi, "RTX Half-Res GI");
+                    ui.checkbox(&mut self.rtx_half_res_gi, "RTX Half-Res GI")
+                        .on_hover_text("Ultra GI uses ray-query probes for untraced pixels.");
+                    ui.checkbox(&mut self.paged_sun_enabled, "Sun VSM (experimental)")
+                        .on_hover_text("Raster only. Page updates use the directional shadow tile.");
+                    if let Some((resident, updated)) = self.sun_page_counts {
+                        ui.label(format!("Sun pages {updated}/{resident} updated"));
+                    }
                     ui.add(egui::TextEdit::singleline(&mut self.hdri_path_input).hint_text("Path .exr / .hdr").desired_width(150.0));
                     if ui.button("Load HDRI").clicked() && !self.hdri_path_input.trim().is_empty() {
                         let candidate = std::path::PathBuf::from(self.hdri_path_input.trim());

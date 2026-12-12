@@ -375,6 +375,7 @@ pub struct VulkanRenderer {
     shadow_pipeline_layout: vk::PipelineLayout,
     shadow_pipeline: vk::Pipeline,
     shadow_masked_pipeline: vk::Pipeline,
+    pub paged_sun_enabled: bool,
     sun_pages: sun_pages::SunPages,
     pub shadow_cache: crate::shadow_cache::ShadowAtlasCache,
 
@@ -1582,6 +1583,7 @@ impl VulkanRenderer {
                 shadow_pipeline_layout,
                 shadow_pipeline,
                 shadow_masked_pipeline,
+                paged_sun_enabled: std::env::var_os("RDE_VSM").is_some(),
                 sun_pages: sun_pages::SunPages::default(),
                 shadow_cache: crate::shadow_cache::ShadowAtlasCache::default(),
                 scene_desc_layout,
