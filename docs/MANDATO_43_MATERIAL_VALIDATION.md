@@ -37,8 +37,15 @@ Catture sia a figura intera (`full_m43`) sia in **primo piano ravvicinato del vo
 
 ---
 
-## 4. Ambienti, Atmosfera & Coerenza Ottica (WS13 & WS15)
+## 4. Ambienti, Atmosfera, Coerenza Ottica & Inventario Reale Asset WS18 (`D:\materiale-per-engine`)
 
+### Inventario Aggiornato WS18 (`8.023` File Reali Verificati, Sola Lettura)
+Rispetto agli `8.008` file censiti in M42, la scansione ricorsiva aggiornata di `D:\materiale-per-engine` rileva **`8.023` file** (nessun file sorgente modificato o alterato):
+- **Mesh & Scene 3D**: `6.219 .fbx`, `28 .blend`, `19 .glb`, `19 .usdc`
+- **Texture, MaterialX & HDRI 4K**: `1.394 .jpg`, `179 .png`, `30 .exr` (inclusi `docklands_02_4k.exr`, `modern_evening_street_4k.exr`, `relax_inn_seaview_suite_4k.exr` e mappe `nor_gl_4k.exr` / `rough_4k.exr`), `19 .mtlx` (MaterialX), `19 .tres`, `12 .tga`, `2 .jpeg`
+- **Archivi**: `75 .zip`
+
+### Scene Reali Certificate
 - **Interno Architettonico Reale (`01_modern_living_room`, `2.439.918` triangoli, `1.637` entità)**: camera interna `CineCameraActor0` calibrata, HDRI 4K `docklands_02_4k.exr` accoppiata alla trasmissione della finestra, GI dinamica + GTSO + SSR ray-cone + AgX. Testato nativamente a `1280×720`, `1920×1080`, `2560×1440` e **`3840×2160` (4K)**.
 - **Esterno Architettonico ad Alta Densità Geometrica (`02_cozy_stone_house`, `14.270.408` triangoli, `483` entità)**: **`13.341 ms` GPU `p50` (`75.0 FPS` GPU)** a `1920×1080` nativo su RTX 3060 con oltre 14,2 milioni di triangoli!
 - **Urbano Notturno Bagnato (`06_night_wet_neon_urban`, `3.004.756` triangoli)**: **`5.029 ms` GPU `p50` (`198.8 FPS` GPU)** con riflessi neon HDR non clampati sull'asfalto bagnato.

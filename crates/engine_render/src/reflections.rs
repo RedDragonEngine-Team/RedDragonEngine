@@ -31,7 +31,7 @@ impl Default for SsrUniformsPod {
             proj: Mat4::IDENTITY.to_cols_array_2d(),
             inv_proj: Mat4::IDENTITY.to_cols_array_2d(),
             screen_size: [1920.0, 1080.0, 1.0 / 1920.0, 1.0 / 1080.0],
-            ray_params: [48.0, 0.25, 0.55, 0.08],
+            ray_params: [64.0, 0.25, 0.55, 0.08],
             quality_params: [2.0, 64.0, 0.90, 0.0],
             viewport: [0.0, 0.0, 1920.0, 1080.0],
         }
@@ -131,21 +131,19 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var hit = false;
     var hit_pixel = vec2<f32>(0.0);
     var hit_t = max_dist;
+    var thick_conf = 1.0;
     let start = view_pos + view_n * 0.025;
     var prev_pos = start;
     var was_in_front = false;
-    // Interleaved Gradient Noise step offset eliminates ray-march staircase banding with zero stationary flicker
+    // Gentle 0.32-step IGN offset eliminates staircase banding WITHOUT fraying grazing sphere/furniture silhouettes!
     let ign = fract(52.9829189 * fract(0.06711056 * pixel.x + 0.00583715 * pixel.y));
-    let stbn = select(0.5, ign, is_beauty_mode);
-    // Exponential geometric stride progression (`3.5 cm -> max_dist`):
-    // Captures sub-decimeter near-contact reflections (tables, floor feet, window frames, wet curbs)
-    // that coarse linear 1.33m steps previously stepped right over, while still reaching 64m!
+    let stbn = select(0.0, (ign - 0.5) * 0.32, is_beauty_mode);
     let t_near = 0.035;
     let log_ratio = log(max(max_dist / t_near, 2.0));
 
     for (var i = 1u; i <= max_steps; i = i + 1u) {
         let s_norm = clamp((f32(i) - 0.5 + stbn) / f32(max_steps), 0.0, 1.0);
-        let t = mix(t_near * exp(log_ratio * s_norm), s_norm * max_dist, 0.18);
+        let t = mix(t_near * exp(log_ratio * s_norm), s_norm * max_dist, 0.28);
         let sample_pos = start + refl_dir * t;
         if (sample_pos.z >= -0.001) { break; }
         let projected = project_to_pixel(sample_pos);
@@ -155,7 +153,7 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let scene_depth = textureLoad(depth_tex, vec2<i32>(projected), 0);
         let scene_pos = reconstruct_view_pos(projected, scene_depth);
         let delta_z = scene_pos.z - sample_pos.z;
-        let eff_thickness = thickness * (0.45 + 0.055 * t);
+        let eff_thickness = thickness * (0.55 + 0.065 * t);
         if (scene_depth < 1.0 && delta_z >= 0.0 && was_in_front) {
             var lo = prev_pos;
             var hi = sample_pos;
@@ -176,8 +174,12 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
                     lo = mid;
                 }
             }
-            hit = penetration <= eff_thickness && distance(hit_pixel, pixel) >= 1.5;
-            if hit { break; }
+            // Smooth thickness falloff instead of hard binary cliff eliminates ragged silhouette fringes on floor reflections!
+            if (penetration <= eff_thickness * 1.25 && distance(hit_pixel, pixel) >= 1.5) {
+                thick_conf = 1.0 - smoothstep(eff_thickness * 0.45, eff_thickness * 1.25, penetration);
+                hit = thick_conf > 0.01;
+                if hit { break; }
+            }
         }
         was_in_front = scene_depth >= 1.0 || delta_z < 0.0;
         prev_pos = sample_pos;
@@ -191,7 +193,7 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let hit_uv = (hit_pixel - u.viewport.xy) / u.viewport.zw;
     let rough_fade = clamp(1.0 - (roughness / max(max_rough, 1e-4)), 0.0, 1.0);
     let screen_fade = edge_fade(hit_uv, u.ray_params.w);
-    let confidence = rough_fade * screen_fade;
+    let confidence = rough_fade * screen_fade * thick_conf;
     if (is_beauty_mode) {
         // 9-Tap Bilateral Depth- & Karis-Weighted Anisotropic Grazing Ray-Cone Glossy Filter:
         // Crisp at contact (`hit_t -> 0`), naturally elongated along grazing reflections (wet streets / wood floors),
@@ -264,7 +266,7 @@ impl Default for ReflectionSystemConfig {
     fn default() -> Self {
         Self {
             ssr_enabled: true,
-            ssr_max_steps: 48,
+            ssr_max_steps: 64,
             ssr_thickness: 0.25,
             ssr_max_roughness: 0.55,
             ssr_edge_fade: 0.08,

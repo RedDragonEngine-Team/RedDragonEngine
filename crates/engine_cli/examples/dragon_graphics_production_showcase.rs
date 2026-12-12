@@ -227,6 +227,10 @@ fn ensure_pbr_materials(ctx: &EngineContext) {
         m.metallic = *metal;
         m.emissive = *emissive;
         m.shading_model = *sm;
+        if name.starts_with("m43_cornell_") || *name == "m43_warm_coral_wall" || *name == "m43_divider_wall" || *name == "m43_door_panel" {
+            m.linear_color_factors = true;
+            m.base_color = [base[0].powf(2.2), base[1].powf(2.2), base[2].powf(2.2), base[3]];
+        }
         if name.starts_with("m43_glass_") {
             m.blend_mode = engine_core::material::MaterialBlendMode::Translucent;
             m.opacity = base[3];

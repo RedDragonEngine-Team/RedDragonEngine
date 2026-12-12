@@ -103,7 +103,67 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
     return rho * sum * (clamp(settings.gi_pz.w,0.0,1.0) / f32(taps));
 }
 
-// Sub-decimeter 8-step Screen-Space Ray-Marched Contact Shadows:
+fn gtao_multi_bounce_resolve(ao: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let a =  2.0404 * albedo - vec3<f32>(0.3324);
+    let b = -4.7951 * albedo + vec3<f32>(0.6417);
+    let c =  2.7552 * albedo + vec3<f32>(0.6903);
+    return max(vec3<f32>(ao), ((ao * a + b) * ao + c) * ao);
+}
+
+// Dual-scale (14 cm contact crevice + 68 cm architectural furniture/corner) Horizon-Based Screen-Space GTAO:
+// Temporally super-sampled inside `compose_pre_temporal` so sofas, table bases, curtains, wall corners,
+// boots, and spheres have deep, natural, multi-bounce color-tinted spatial grounding!
+fn eval_screen_gtao(p: vec2<i32>) -> f32 {
+    let z0 = textureLoad(depth, p, 0);
+    if (z0 >= 0.9998 || z0 <= 0.0001) { return 1.0; }
+    let origin = world_at(p, z0);
+    let eye = settings.cam_pos_exp.xyz;
+    let cam_dist = distance(eye, origin);
+    if (cam_dist > 36.0) { return 1.0; }
+    let n = surface_normal(p);
+    let v_dir = normalize(eye - origin);
+
+    let ign = fract(52.9829189 * fract(0.06711056 * f32(p.x) + 0.00583715 * f32(p.y)));
+    let base_ang = ign * 3.14159265;
+    let px_per_meter = params.viewport.w / max(cam_dist * 1.15, 0.35);
+    let r_near_px = clamp(0.14 * px_per_meter, 2.0, 22.0);
+    let r_far_px = clamp(0.68 * px_per_meter, 6.0, 64.0);
+    let vp_lo = vec2<i32>(params.viewport.xy);
+    let vp_hi = vec2<i32>(params.viewport.xy + params.viewport.zw) - vec2<i32>(1);
+
+    var occ = 0.0;
+    for (var d = 0; d < 6; d++) {
+        let ang = base_ang + f32(d) * 1.04719755;
+        let dir2 = vec2<f32>(cos(ang), sin(ang));
+        let rad_px = select(r_near_px, r_far_px, (d & 1) == 1);
+        let max_world_r = select(0.24, 0.95, (d & 1) == 1);
+        var best_h = 0.0;
+        for (var s = 1; s <= 2; s++) {
+            let step_px = rad_px * (f32(s) * 0.5);
+            let sp = p + vec2<i32>(round(dir2 * step_px));
+            if (any(sp < vp_lo) || any(sp > vp_hi) || all(sp == p)) { continue; }
+            let sz = textureLoad(depth, sp, 0);
+            if (sz >= 0.9998) { continue; }
+            let delta = world_at(sp, sz) - origin;
+            let dist2 = dot(delta, delta);
+            if (dist2 < 0.0002 || dist2 > max_world_r * max_world_r) { continue; }
+            let inv_d = inverseSqrt(dist2);
+            let dist = dist2 * inv_d;
+            let h_dir = delta * inv_d;
+            // Ignore planar neighbors; measure true horizon elevation above the receiver tangent plane!
+            let sin_h = dot(n, h_dir) - 0.055;
+            if (sin_h > 0.0) {
+                let falloff = 1.0 - smoothstep(max_world_r * 0.45, max_world_r, dist);
+                // Thickness check against background halos behind foreground silhouettes
+                let view_bias = clamp(1.0 - max(dot(v_dir, -h_dir), 0.0) * 0.65, 0.25, 1.0);
+                best_h = max(best_h, sin_h * falloff * view_bias);
+            }
+        }
+        occ += clamp(best_h * 1.35, 0.0, 0.92);
+    }
+    let ao_strength = clamp(settings.gi_nz.w, 0.0, 1.0);
+    return clamp(1.0 - (occ / 6.0) * ao_strength * 0.92, 0.18, 1.0);
+}
 // Resolves fine contact shadows under furniture legs, rug borders, window frames, boots, and collar crevices
 // below shadow-map texel resolution, temporally stabilized inside `compose_pre_temporal`!
 fn screen_contact_shadow(p: vec2<i32>) -> f32 {
@@ -165,24 +225,29 @@ fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     if settings.mode_snap.x != 0.0 { return base; }
     let flags = u32(settings.grading_gain_flags.w + 0.5);
     var shaded_base = base;
-    // Screen-space sub-decimeter contact shadows (attenuates direct/non-IBL light at fine crevices; skips white furnace/unlit when contact shadows flag bit 2 is off or gi_ao_strength == 0)
+    var ss_gtao = 1.0;
+    // Screen-space dual-scale GTAO + sub-decimeter contact shadows (skips calibration scenes where bit 2 is off or gi_ao_strength == 0)
     if ((flags & 2u) != 0u && settings.gi_nz.w > 0.01) {
+        ss_gtao = eval_screen_gtao(pixel);
         let c_sh = screen_contact_shadow(pixel);
-        if (c_sh < 0.999) {
-            let env_part = textureLoad(environment, pixel, 0).rgb;
-            let direct_part = max(shaded_base - env_part, vec3<f32>(0.0));
-            shaded_base = env_part + direct_part * c_sh;
-        }
+        let env_part = textureLoad(environment, pixel, 0).rgb;
+        let rho = textureLoad(diffuse, pixel, 0).rgb;
+        let mb_ao = gtao_multi_bounce_resolve(ss_gtao, rho);
+        let spec_ao = clamp(mix(0.28, 1.0, ss_gtao * ss_gtao), 0.28, 1.0);
+        let non_env = max(shaded_base - env_part, vec3<f32>(0.0));
+        // Apply multi-bounce colored GTAO softly to diffuse/indirect shading and contact shadow to direct crevices
+        shaded_base = env_part * spec_ao + non_env * mix(vec3<f32>(1.0), mb_ao, 0.72) * c_sh;
     }
     var composed = shaded_base;
     if params.options.w > 0.001 && params.options.z != 5.0 {
         let ssr = textureLoad(ssr_tex, pixel, 0);
-        let fallback = textureLoad(environment, pixel, 0).rgb;
-        let reflected = textureLoad(specular, pixel, 0).rgb * ssr.rgb;
+        let spec_ao = clamp(mix(0.28, 1.0, ss_gtao * ss_gtao), 0.28, 1.0);
+        let fallback = textureLoad(environment, pixel, 0).rgb * spec_ao;
+        let reflected = textureLoad(specular, pixel, 0).rgb * ssr.rgb * mix(0.65, 1.0, ss_gtao);
         composed = max(shaded_base + ssr.a * (reflected - fallback), vec3<f32>(0.0));
     }
     if (flags & 128u) != 0u && settings.gi_px.w >= 1.5 {
-        composed += local_bounce(pixel);
+        composed += local_bounce(pixel) * ss_gtao;
     }
     return composed;
 }

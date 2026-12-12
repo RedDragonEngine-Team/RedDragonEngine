@@ -1221,10 +1221,11 @@ impl VulkanRenderer {
                     let ltype = rec.dir_type[3];
                     let base_type = if ltype >= 10.0 { ltype - 10.0 } else { ltype };
                     let aim_dir = if base_type < 0.5 || base_type > 3.5 {
-                        let to_floor = glam::Vec3::new(-lpos.x * 0.25, -2.5, -lpos.z * 0.25)
-                            .normalize_or_zero();
-                        if to_floor.length_squared() > 0.05 {
-                            to_floor
+                        let to_focus = (camera.target - lpos) * glam::Vec3::new(0.75, 0.35, 0.75)
+                            + glam::Vec3::new(0.0, -1.85, 0.0);
+                        let norm_focus = to_focus.normalize_or_zero();
+                        if norm_focus.length_squared() > 0.05 {
+                            norm_focus
                         } else {
                             glam::Vec3::NEG_Y
                         }

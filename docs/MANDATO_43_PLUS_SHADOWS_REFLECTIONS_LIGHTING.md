@@ -14,15 +14,18 @@
    - Esteso il filtro solare a 16 campioni a spirale aurea ruotata per pixel con early-exit immediato in assenza di blocker nel raggio di ricerca.
 3. **Micro-Shadowing da Normal Map e Cavità Materiale (Chan 2018, `eval_micro_shadow`)**:
    - Aggiunta l'auto-occlusione d'orizzonte delle micro-cavità (`aperture = 2 * ao^2`) a incidenza radente sia sul sole sia sulle luci locali, esaltando il micro-rilievo di tessuti, fughe di mattoni, pori della pelle e superfici scabre.
-4. **Contact Shadows Screen-Space Sub-Decimetriche Pre-TAA (`screen_contact_shadow`, `raster_resolve.wgsl`)**:
-   - Ray-marching a 8 passi nel depth buffer a piena risoluzione (`9..34 cm`) con guardia geometrica sul piano tangente del ricevente (`dot(sp_world - origin, n) > 1.8 cm`, zero auto-ombreggiamento sui piani inclinati!), integrato in `compose_pre_temporal` prima dell'accumulo TAA.
+4. **Contact Shadows Screen-Space Sub-Decimetriche + GTAO Doppia Scala Pre-TAA (`screen_contact_shadow` & `eval_screen_gtao`, `raster_resolve.wgsl`)**:
+   - Ray-marching contact shadow a 8 passi nel depth buffer a piena risoluzione (`9..34 cm`) con guardia geometrica sul piano tangente del ricevente (`dot(sp_world - origin, n) > 1.8 cm`, zero auto-ombreggiamento sui piani inclinati!).
+   - **Horizon-Based Dual-Scale Screen-Space GTAO** (`14 cm` fessure di contatto + `68 cm` angoli architettonici e basi di divani/mobili) a 6 direzioni ruotate con IGN, combinato con **Jiménez Multi-Bounce Colored AO** (`MRT4 diffuse`) e **micro-occlusione speculare** (`MRT2 environment`) prima dell'accumulo temporale TAA/XeSS.
+5. **Puntamento Intelligente verso il Centro Inquadratura per le Ombre Point Light (`render_frame.rs`)**:
+   - I frustum prospettici delle tile locali `1..3` per sorgenti `Point` puntano ora verso `camera.target` con bias verso il pavimento, proiettando ombre reali sugli arredi osservati anziché verso l'origine mondo `(0,0,0)`.
 
 ---
 
 ## 2. Potenziamento Riflessi (`DragonReflections` — Exponential Contact-to-Far SSR, Bilateral Grazing Cone & 3D GI Specular Cone)
 
 1. **Progressione Geometrica Esponenziale del Ray-Marching SSR (`3.5 cm -> 64 m`, `reflections.rs`)**:
-   - Sostituito il passo lineare uniforme (`64 m / 48 = 1.33 m/step`, che saltava gli oggetti vicini entro il primo metro!) con una progressione esponenziale mista che parte da **`3.5 cm`** al primo passo + raffinamento binario a 6 iterazioni e spessore adattivo alla distanza: cattura ora i riflessi ravvicinati di contatto su tavoli, scarpe, infissi e cordoli bagnati mantenendo la portata di `64 m`.
+   - Sostituito il passo lineare uniforme (`64 m / 48 = 1.33 m/step`, che saltava gli oggetti vicini entro il primo metro!) con una progressione esponenziale mista a **64 step** che parte da **`3.5 cm`**, jitter IGN controllato (`0.32` step) e **falloff continuo di confidenza sullo spessore (`thick_conf`)** al posto della soglia binaria rigida: cattura i riflessi di contatto su tavoli, casse e infissi ed elimina le frange seghettate sui bordi radenti delle sfere riflesse sul pavimento (verificato mediante ispezione visiva diretta su `05_reflective_glass_showroom`).
 2. **Filtro Glossy Ray-Cone Bilaterale a 9 Campioni con Elongazione Anisotropica Radente (`reflections.rs`)**:
    - Il kernel di ricostruzione glossy si allunga fisicamente lungo la direzione del raggio riflesso agli angoli di vista radenti (`graze_elong` fino a `1.85×`, come su asfalto bagnato e parquet lucido) e pesa bilateralmente ogni campione per continuità di profondità in view-space (`exp(-|Δvz| * 2.4)`) e peso di Karis anti-firefly, eliminando il bleeding sulle silhouette in primo piano.
 3. **Fallback Speculare Conico sulle Probe 3D World-Space Fuori Schermo (`eval_world_specular_gi_cone`, `shaders.rs`)**:
