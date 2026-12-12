@@ -574,6 +574,7 @@ struct RtMaterialSample {
     blend_mode: u32,
     unlit: bool,
     thin_walled: bool,
+    abbe: f32,
 };
 
 fn resolve_world_geom_normal(inst: RtxInstance, tri: MeshTri, bary: vec2<f32>, dp1_world: vec3<f32>, dp2_world: vec3<f32>, ray_dir: vec3<f32>) -> vec3<f32> {
@@ -667,6 +668,7 @@ fn sample_hit_material(hit: RayIntersection, ray_dir: vec3<f32>, footprint: f32)
         blend_mode,
         unlit,
         thin_walled,
+        f32((flags >> 8u) & 65535u) * 0.01,
     );
 }
 
@@ -1123,8 +1125,19 @@ fn trace_glass_transmission(
     tdir_out = normalize(tdir_out);
     // Mandato 46 WS06: Cauchy Wavelength-Dependent RGB Chromatic Dispersion on solid crystal/glass (`ior > 1.25 && roughness < 0.25`)!
     if (ior > 1.25 && mat_s.roughness < 0.25) {
-        let t_r_raw = refract(tdir_in, n_inward, max(ior - 0.024, 1.02));
-        let t_b_raw = refract(tdir_in, n_inward, min(ior + 0.028, 2.50));
+        // Fit n(lambda) = A + B/lambda^2 at the Fraunhofer C, d, F lines (micrometres).
+        var red = ior - 0.024;
+        var blue = ior + 0.028;
+        if (mat_s.abbe >= 10.0) {
+            let c = 1.0 / (0.6563 * 0.6563);
+            let d = 1.0 / (0.5876 * 0.5876);
+            let f = 1.0 / (0.4861 * 0.4861);
+            let b = (ior - 1.0) / (mat_s.abbe * (f - c));
+            red = ior + b * (c - d);
+            blue = ior + b * (f - d);
+        }
+        let t_r_raw = refract(tdir_in, n_inward, max(red, 1.02));
+        let t_b_raw = refract(tdir_in, n_inward, min(blue, 2.50));
         let t_r = select(tdir_out, normalize(t_r_raw), dot(t_r_raw, t_r_raw) > 1e-5);
         let t_b = select(tdir_out, normalize(t_b_raw), dot(t_b_raw, t_b_raw) > 1e-5);
         let c_g = trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
@@ -2535,6 +2548,7 @@ impl PersistentRtxEngine {
                     m.ambient_occlusion,
                     m.pbr_ext.transmission,
                     m.pbr_ext.ior,
+                    crate::physical_lighting::optical_abbe(&m.graph),
                     m.pbr_ext.thickness,
                     m.pbr_ext.attenuation_distance,
                     m.pbr_ext.clearcoat,
@@ -3090,7 +3104,8 @@ impl PersistentRtxEngine {
                 | (u32::from(material.double_sided) << 3)
                 | (u32::from(unlit) << 4)
                 | (u32::from(has_packed_orm) << 5)
-                | (u32::from(thin_walled) << 6);
+                | (u32::from(thin_walled) << 6)
+                | (((crate::physical_lighting::optical_abbe(&material.graph) * 100.0).round() as u32) << 8);
 
             let mat_idx = gpu_mats.len() as u32;
             let is_non_opaque = blend_code != 0 || sem.transmission > 0.05 || sem.opacity < 0.99;

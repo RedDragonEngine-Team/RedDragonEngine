@@ -1251,6 +1251,9 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
                     m.pbr_ext.transmission = 0.96;
                     m.pbr_ext.ior = ior;
                     m.pbr_ext.thickness = thick;
+                    if let Some(abbe) = std::env::var("RDE_ABBE").ok().and_then(|v| v.parse::<f32>().ok()) {
+                        engine_render::physical_lighting::set_optical_abbe(&mut m.graph, abbe);
+                    }
                     m.pbr_ext.attenuation_color = sigma;
                     m.opacity = 0.14;
                     mats.insert(m);

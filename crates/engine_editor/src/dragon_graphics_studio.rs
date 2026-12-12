@@ -2277,6 +2277,14 @@ impl DragonGraphicsStudioState {
                 edited |= ui
                     .add(egui::Slider::new(&mut mat.pbr_ext.ior, 1.0..=2.5).text("IOR"))
                     .changed();
+                if mat.pbr_ext.transmission > 0.05 {
+                    let mut abbe = engine_render::physical_lighting::optical_abbe(&mat.graph);
+                    if ui.add(egui::Slider::new(&mut abbe, 0.0..=100.0)
+                        .text("RTX Abbe (0 = legacy)")).changed() {
+                        engine_render::physical_lighting::set_optical_abbe(&mut mat.graph, abbe);
+                        edited = true;
+                    }
+                }
                 edited |= ui
                     .add(egui::Slider::new(&mut mat.pbr_ext.clearcoat, 0.0..=1.0).text("Clearcoat"))
                     .changed();

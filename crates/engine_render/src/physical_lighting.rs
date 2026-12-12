@@ -455,6 +455,51 @@ pub fn revert_world_lights(world: &mut World, report: &LightMigrationReport) -> 
     reverted
 }
 
+/// Optional graph parameter, stored in the existing material format.
+/// A zero value selects the legacy RGB offsets.
+pub fn optical_abbe(graph: &engine_core::material::MaterialGraph) -> f32 {
+    use engine_core::material::MatNodeKind;
+    graph
+        .nodes
+        .iter()
+        .find_map(|node| match &node.kind {
+            MatNodeKind::ScalarParam { name, value } if name == "OpticalAbbe" => {
+                Some(if value.is_finite() && *value > 0.0 {
+                    value.clamp(10.0, 100.0)
+                } else {
+                    0.0
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or(0.0)
+}
+
+pub fn set_optical_abbe(graph: &mut engine_core::material::MaterialGraph, abbe: f32) {
+    use engine_core::material::MatNodeKind;
+    let v = if abbe.is_finite() && abbe > 0.0 {
+        abbe.clamp(10.0, 100.0)
+    } else {
+        0.0
+    };
+    for node in &mut graph.nodes {
+        if let MatNodeKind::ScalarParam { name, value } = &mut node.kind {
+            if name == "OpticalAbbe" {
+                *value = v;
+                return;
+            }
+        }
+    }
+    graph.add_node(
+        "Optical Abbe",
+        [40.0, 530.0],
+        MatNodeKind::ScalarParam {
+            name: "OpticalAbbe".into(),
+            value: v,
+        },
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,6 +523,17 @@ mod tests {
                     < 1e-6
             );
         }
+    }
+
+    #[test]
+    fn optical_parameter_preserves_unrelated_graph_nodes() {
+        let mut graph = engine_core::material::MaterialGraph::default();
+        assert_eq!(super::optical_abbe(&graph), 0.0);
+        super::set_optical_abbe(&mut graph, 56.0);
+        assert_eq!(super::optical_abbe(&graph), 56.0);
+        super::set_optical_abbe(&mut graph, f32::NAN);
+        assert_eq!(super::optical_abbe(&graph), 0.0);
+        assert_eq!(graph.nodes.len(), 1);
     }
 
     #[test]
