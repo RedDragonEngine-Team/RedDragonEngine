@@ -77,6 +77,8 @@ pub struct EngineContext {
     pub asset_catalog: Arc<RwLock<AssetCatalog>>,
     pub input_router: Arc<RwLock<input::InputRouter>>,
     pub enhanced_input: Arc<RwLock<enhanced_input::EnhancedInputSubsystem>>,
+    pub dragon_input: Arc<RwLock<dragon_input::DragonInput>>,
+    pub tick_controller: Arc<RwLock<lifecycle::EngineTickController>>,
     pub persistence: Arc<RwLock<PersistenceManager>>,
     pub changes: Arc<RwLock<command::SceneChangeTracker>>,
     pub command_processor: Arc<RwLock<command::CommandProcessor>>,
@@ -136,6 +138,8 @@ impl EngineContext {
             enhanced_input: Arc::new(RwLock::new(
                 enhanced_input::EnhancedInputSubsystem::with_ue5_defaults(),
             )),
+            dragon_input: Arc::new(RwLock::new(dragon_input::DragonInput::new())),
+            tick_controller: Arc::new(RwLock::new(lifecycle::EngineTickController::default())),
             persistence: Arc::new(RwLock::new(PersistenceManager::new("default_slot"))),
             changes: Arc::new(RwLock::new(command::SceneChangeTracker::default())),
             command_processor: Arc::new(RwLock::new(command::CommandProcessor::default())),
@@ -256,6 +260,29 @@ impl EngineContext {
         entity.mesh = Some(name.clone());
         prefab::Prefab::mark_instance_override(entity, "mesh");
         Some(name)
+    }
+
+    /// Synchronizes `EnhancedInputSubsystem` (rebindings, modifiers, chords, device detection)
+    /// into the canonical `DragonInput` authority (`WS01`, `WS02`).
+    pub fn sync_dragon_input(&self, default_buffer_secs: f32) {
+        let enh = self.enhanced_input.read();
+        self.dragon_input
+            .write()
+            .sync_from_enhanced_input(&enh, default_buffer_secs);
+    }
+
+    /// Publishes an event atomically across BOTH `EventBus` (typed/topic subscriptions + recursion guard)
+    /// and `HookRegistry` (Blueprint `EventOnHook` / plugins) without duplicate feedback loops (`WS57`).
+    pub fn emit_canonical_event(
+        &self,
+        topic: impl Into<String>,
+        sender: impl Into<String>,
+        payload: &serde_json::Value,
+    ) {
+        let t = topic.into();
+        let s = sender.into();
+        self.events.publish(t.clone(), s.clone(), payload.clone());
+        self.hooks.do_action(&t, &s, payload);
     }
 
     pub fn list_mesh_names(&self) -> Vec<String> {
