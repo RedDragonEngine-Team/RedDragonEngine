@@ -122,6 +122,19 @@ impl Default for RuntimeAttackWindow {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeAbility {
+    pub id: String,
+    pub name: String,
+    pub energy_cost: f32,
+    pub cooldown: f32,
+    pub remaining_cooldown: f32,
+    pub damage: f32,
+    pub radius: f32,
+    pub knockback: f32,
+    pub vfx_tag: String,
+}
+
 /// Complete serializable runtime state for a data-driven Action RPG session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActionRpgSession {
@@ -135,11 +148,18 @@ pub struct ActionRpgSession {
     pub max_health: f32,
     pub stamina: f32,
     pub max_stamina: f32,
+    pub energy: f32,
+    pub max_energy: f32,
     pub base_attack: f32,
     pub combo_step: u32,
     pub combo_reset_timer: f32,
     pub attack_cooldown: f32,
+    pub hit_stop_timer: f32,
+    pub camera_shake: f32,
     pub attack_window: RuntimeAttackWindow,
+    pub abilities: Vec<RuntimeAbility>,
+    pub active_ability_banner: Option<(String, f32)>,
+    pub locked_target_id: Option<String>,
     pub equipped_weapon: Option<RuntimeItem>,
     pub inventory: Vec<RuntimeItem>,
     pub pickups: Vec<RuntimeWorldPickup>,
@@ -168,11 +188,18 @@ impl ActionRpgSession {
             max_health: 100.0,
             stamina: 100.0,
             max_stamina: 100.0,
+            energy: 60.0,
+            max_energy: 100.0,
             base_attack: 18.0,
             combo_step: 0,
             combo_reset_timer: 0.0,
             attack_cooldown: 0.0,
+            hit_stop_timer: 0.0,
+            camera_shake: 0.0,
             attack_window: RuntimeAttackWindow::default(),
+            abilities: Vec::new(),
+            active_ability_banner: None,
+            locked_target_id: None,
             equipped_weapon: None,
             inventory: Vec::new(),
             pickups: Vec::new(),
@@ -209,6 +236,35 @@ impl ActionRpgSession {
                 if let Some(st) = v.get("max_stamina").and_then(|x| x.as_f64()) {
                     session.max_stamina = st as f32;
                     session.stamina = st as f32;
+                }
+            }
+        }
+
+        // 1b. Abilities (abilities.json)
+        if let Ok(raw) = std::fs::read_to_string(data_dir.join("abilities.json")) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let list = v.as_array().or_else(|| v.get("abilities").and_then(|x| x.as_array()));
+                if let Some(arr) = list {
+                    for ab in arr.iter().take(4) {
+                        let id = ab.get("id").and_then(|x| x.as_str()).unwrap_or("ability").to_string();
+                        let name = ab.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+                        let cost = ab.get("energy_cost").or_else(|| ab.get("cost")).and_then(|x| x.as_f64()).unwrap_or(20.0) as f32;
+                        let cd = ab.get("cooldown").and_then(|x| x.as_f64()).unwrap_or(4.0) as f32;
+                        let dmg = ab.get("damage").and_then(|x| x.as_f64()).unwrap_or(45.0) as f32;
+                        let rad = ab.get("radius").and_then(|x| x.as_f64()).unwrap_or(4.5) as f32;
+                        let kb = ab.get("knockback").and_then(|x| x.as_f64()).unwrap_or(9.0) as f32;
+                        session.abilities.push(RuntimeAbility {
+                            id: id.clone(),
+                            name,
+                            energy_cost: cost,
+                            cooldown: cd,
+                            remaining_cooldown: 0.0,
+                            damage: dmg,
+                            radius: rad,
+                            knockback: kb,
+                            vfx_tag: id,
+                        });
+                    }
                 }
             }
         }
@@ -361,6 +417,56 @@ impl ActionRpgSession {
         self.base_attack + self.equipped_weapon.as_ref().map_or(0.0, |w| w.damage_bonus)
     }
 
+    /// Cycles lock-on target across alive enemies within 25m.
+    pub fn cycle_lock_on(&mut self) {
+        let p = self.player_motion.position;
+        let alive: Vec<String> = self
+            .enemies
+            .iter()
+            .filter(|e| e.state != EnemyAiState::Dead && e.position.distance(p) <= 25.0)
+            .map(|e| e.id.clone())
+            .collect();
+        if alive.is_empty() {
+            self.locked_target_id = None;
+            return;
+        }
+        if let Some(ref cur) = self.locked_target_id {
+            if let Some(idx) = alive.iter().position(|id| id == cur) {
+                self.locked_target_id = Some(alive[(idx + 1) % alive.len()].clone());
+                return;
+            }
+        }
+        self.locked_target_id = Some(alive[0].clone());
+    }
+
+    /// Triggers a data-driven special ability by slot index (0..3).
+    pub fn trigger_ability(&mut self, slot: usize) -> bool {
+        let ap = self.current_attack_power();
+        let Some(ab) = self.abilities.get_mut(slot) else { return false; };
+        if ab.remaining_cooldown > 0.0 || self.energy < ab.energy_cost {
+            return false;
+        }
+        self.energy = (self.energy - ab.energy_cost).max(0.0);
+        ab.remaining_cooldown = ab.cooldown;
+        let name = ab.name.to_uppercase();
+        let dmg = ab.damage + ap * 0.5;
+        let rad = ab.radius;
+        let kb = ab.knockback;
+        self.active_ability_banner = Some((name, 1.35));
+        self.hit_stop_timer = 0.06;
+        self.camera_shake = 0.65;
+        self.attack_window = RuntimeAttackWindow {
+            active: true,
+            attack_id: self.attack_window.attack_id + 1,
+            remaining_secs: 0.25,
+            damage: dmg,
+            range: rad,
+            knockback: kb,
+            hit_targets: HashSet::new(),
+        };
+        true
+    }
+
     pub fn trigger_attack(&mut self, heavy: bool) -> bool {
         let cost = if heavy { 22.0 } else { 10.0 };
         if self.attack_cooldown > 0.0 || self.stamina < cost {
@@ -487,10 +593,22 @@ impl ActionRpgSession {
     pub fn step_fixed(&mut self, input: &mut DragonInput, dt: f32) {
         input.tick_buffers(dt);
 
-        // Regenerate stamina
+        // Regenerate stamina & energy, tick cooldowns & banners
         self.stamina = (self.stamina + 18.0 * dt).min(self.max_stamina);
+        self.energy = (self.energy + 4.0 * dt).min(self.max_energy);
         self.attack_cooldown = (self.attack_cooldown - dt).max(0.0);
         self.combo_reset_timer = (self.combo_reset_timer - dt).max(0.0);
+        self.hit_stop_timer = (self.hit_stop_timer - dt).max(0.0);
+        self.camera_shake = (self.camera_shake - 2.5 * dt).max(0.0);
+        for ab in &mut self.abilities {
+            ab.remaining_cooldown = (ab.remaining_cooldown - dt).max(0.0);
+        }
+        if let Some((_, ref mut t)) = self.active_ability_banner {
+            *t -= dt;
+            if *t <= 0.0 {
+                self.active_ability_banner = None;
+            }
+        }
 
         // 1. Player movement via DragonInput (automatically blocked if UI/Dialogue/Pause active!)
         let move_2d = input.axis_2d(InputContextKind::Gameplay, "Move");

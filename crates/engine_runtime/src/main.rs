@@ -2236,65 +2236,134 @@ impl ApplicationHandler for StandaloneGame {
                                     if self.keys.contains(&KeyCode::F5) {
                                         let _ = arpg.save_atomic(&self.base_dir.join("Saves").join("quicksave.json"));
                                     }
+                                    if self.keys.contains(&KeyCode::Digit1) { arpg.trigger_ability(0); }
+                                    if self.keys.contains(&KeyCode::Digit2) { arpg.trigger_ability(1); }
+                                    if self.keys.contains(&KeyCode::Digit3) { arpg.trigger_ability(2); }
+                                    if self.keys.contains(&KeyCode::Digit4) { arpg.trigger_ability(3); }
+                                    if self.keys.contains(&KeyCode::Tab) { arpg.cycle_lock_on(); }
                                     for _ in 0..plan.fixed_steps {
                                         arpg.step_fixed(&mut self.dragon_input, plan.fixed_dt);
                                     }
 
-                                    // Top-Left: Zone & Quest Tracker
+                                    // Top-Left: Metal Anime Protagonist HUD (Red HP + 5 Electric-Blue Energy Segments + Zone/Quest)
                                     egui::Area::new(egui::Id::new("runtime_arpg_quest"))
                                         .fixed_pos(egui::pos2(scr.left() + 14.0, scr.top() + 14.0))
                                         .show(ui_ctx, |ui| {
                                             egui::Frame::none()
-                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 14, 20, 215))
-                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(210, 60, 45)))
+                                                .fill(egui::Color32::from_rgba_unmultiplied(10, 10, 16, 225))
+                                                .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(165, 55, 240)))
                                                 .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                                                .rounding(egui::Rounding::same(6.0))
+                                                .rounding(egui::Rounding::same(4.0))
                                                 .show(ui, |ui| {
+                                                    ui.set_min_width(270.0);
+                                                    let hp_f = (arpg.health / arpg.max_health.max(1.0)).clamp(0.0, 1.0);
+                                                    ui.add(egui::ProgressBar::new(hp_f).fill(egui::Color32::from_rgb(230, 35, 45)).text(format!("HP {:.0}/{:.0}", arpg.health, arpg.max_health)));
+                                                    ui.add_space(4.0);
+                                                    // 5 Electric-Blue Energy Segments (matches reference screenshots!)
+                                                    ui.horizontal(|ui| {
+                                                        let seg_val = arpg.max_energy / 5.0;
+                                                        for s in 0..5 {
+                                                            let filled = arpg.energy >= (s as f32 + 1.0) * seg_val - 0.5;
+                                                            let col = if filled {
+                                                                egui::Color32::from_rgb(35, 185, 255)
+                                                            } else {
+                                                                egui::Color32::from_rgb(28, 36, 52)
+                                                            };
+                                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(46.0, 11.0), egui::Sense::hover());
+                                                            ui.painter().rect_filled(rect, 2.0, col);
+                                                            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(120, 220, 255)));
+                                                        }
+                                                    });
+                                                    ui.add_space(5.0);
                                                     ui.colored_label(
                                                         egui::Color32::from_rgb(255, 195, 70),
-                                                        egui::RichText::new(&arpg.zone_name).strong().size(14.0),
+                                                        egui::RichText::new(&arpg.zone_name).strong().size(13.0),
                                                     );
                                                     if let Some(ref q) = arpg.active_quest {
-                                                        ui.colored_label(
-                                                            egui::Color32::from_rgb(230, 235, 245),
-                                                            egui::RichText::new(format!("Missione: {}", q.title)).strong().size(12.0),
-                                                        );
                                                         if let Some(obj) = q.objectives.get(q.current_step).or_else(|| q.objectives.last()) {
                                                             ui.colored_label(
-                                                                egui::Color32::from_rgb(170, 225, 180),
-                                                                egui::RichText::new(format!("• {} ({}/{})", obj.description, obj.progress, obj.required)).size(11.5),
+                                                                egui::Color32::from_rgb(220, 228, 240),
+                                                                egui::RichText::new(format!("{} — {} ({}/{})", q.title, obj.description, obj.progress, obj.required)).size(11.0),
                                                             );
                                                         }
                                                     }
                                                 });
                                         });
 
-                                    // Bottom-Left: HP, Stamina, Weapon, Combo & Controls
-                                    egui::Area::new(egui::Id::new("runtime_arpg_status"))
-                                        .fixed_pos(egui::pos2(scr.left() + 14.0, scr.bottom() - 108.0))
+                                    // Top-Right: Special Ability Banner OR Locked Target Panel
+                                    egui::Area::new(egui::Id::new("runtime_arpg_topright"))
+                                        .fixed_pos(egui::pos2(scr.right() - 280.0, scr.top() + 44.0))
+                                        .show(ui_ctx, |ui| {
+                                            if let Some((ref banner, _)) = arpg.active_ability_banner {
+                                                egui::Frame::none()
+                                                    .fill(egui::Color32::from_rgba_unmultiplied(24, 8, 42, 240))
+                                                    .stroke(egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(190, 75, 255)))
+                                                    .inner_margin(egui::Margin::symmetric(16.0, 8.0))
+                                                    .rounding(egui::Rounding::same(3.0))
+                                                    .show(ui, |ui| {
+                                                        ui.colored_label(
+                                                            egui::Color32::WHITE,
+                                                            egui::RichText::new(banner).strong().italics().size(18.0),
+                                                        );
+                                                    });
+                                            } else if let Some(ref tid) = arpg.locked_target_id {
+                                                if let Some(enemy) = arpg.enemies.iter().find(|e| &e.id == tid) {
+                                                    egui::Frame::none()
+                                                        .fill(egui::Color32::from_rgba_unmultiplied(12, 12, 18, 225))
+                                                        .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(245, 200, 60)))
+                                                        .inner_margin(egui::Margin::symmetric(10.0, 6.0))
+                                                        .rounding(egui::Rounding::same(4.0))
+                                                        .show(ui, |ui| {
+                                                            ui.set_min_width(240.0);
+                                                            ui.colored_label(egui::Color32::from_rgb(255, 210, 80), egui::RichText::new(format!("Target  •  {}", enemy.name)).strong().size(12.5));
+                                                            let eh = (enemy.health / enemy.max_health.max(1.0)).clamp(0.0, 1.0);
+                                                            ui.add(egui::ProgressBar::new(eh).fill(egui::Color32::from_rgb(220, 40, 50)).text(format!("{:.0}/{:.0}", enemy.health, enemy.max_health)));
+                                                        });
+                                                }
+                                            }
+                                        });
+
+                                    // Bottom-Left: Circular Palermo Minimap (Player arrow + Red Enemy dots + N)
+                                    egui::Area::new(egui::Id::new("runtime_arpg_minimap"))
+                                        .fixed_pos(egui::pos2(scr.left() + 18.0, scr.bottom() - 156.0))
+                                        .show(ui_ctx, |ui| {
+                                            let r = 64.0f32;
+                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(r * 2.0, r * 2.0), egui::Sense::hover());
+                                            let c = rect.center();
+                                            let p = ui.painter();
+                                            p.circle_filled(c, r, egui::Color32::from_rgba_unmultiplied(18, 22, 30, 225));
+                                            p.circle_stroke(c, r, egui::Stroke::new(2.5, egui::Color32::from_rgb(155, 55, 235)));
+                                            // Crossroad lines
+                                            p.line_segment([egui::pos2(c.x - r + 4.0, c.y), egui::pos2(c.x + r - 4.0, c.y)], egui::Stroke::new(4.0, egui::Color32::from_rgba_unmultiplied(70, 76, 90, 160)));
+                                            p.line_segment([egui::pos2(c.x, c.y - r + 4.0), egui::pos2(c.x, c.y + r - 4.0)], egui::Stroke::new(4.0, egui::Color32::from_rgba_unmultiplied(70, 76, 90, 160)));
+                                            // Enemy red dots relative to player position
+                                            let ppos = arpg.player_motion.position;
+                                            for enemy in &arpg.enemies {
+                                                if enemy.state == engine_gameplay::action_rpg_runtime::EnemyAiState::Dead { continue; }
+                                                let dx = ((enemy.position.x - ppos.x) * 2.4).clamp(-(r - 8.0), r - 8.0);
+                                                let dz = ((enemy.position.z - ppos.z) * 2.4).clamp(-(r - 8.0), r - 8.0);
+                                                p.circle_filled(egui::pos2(c.x + dx, c.y + dz), 3.5, egui::Color32::from_rgb(240, 45, 55));
+                                            }
+                                            // Player white triangle at center
+                                            p.circle_filled(c, 4.5, egui::Color32::WHITE);
+                                            p.text(egui::pos2(c.x, c.y + r - 10.0), egui::Align2::CENTER_CENTER, "N", egui::FontId::proportional(11.0), egui::Color32::WHITE);
+                                        });
+
+                                    // Bottom-Right: Contextual Metal Action Prompts
+                                    egui::Area::new(egui::Id::new("runtime_arpg_controls"))
+                                        .fixed_pos(egui::pos2(scr.right() - 255.0, scr.bottom() - 115.0))
                                         .show(ui_ctx, |ui| {
                                             egui::Frame::none()
-                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 14, 20, 225))
-                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(80, 90, 110)))
-                                                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
-                                                .rounding(egui::Rounding::same(6.0))
+                                                .fill(egui::Color32::from_rgba_unmultiplied(10, 12, 18, 210))
+                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(75, 85, 105)))
+                                                .inner_margin(egui::Margin::symmetric(10.0, 7.0))
+                                                .rounding(egui::Rounding::same(5.0))
                                                 .show(ui, |ui| {
-                                                    ui.set_min_width(280.0);
-                                                    let hp_f = (arpg.health / arpg.max_health.max(1.0)).clamp(0.0, 1.0);
-                                                    let st_f = (arpg.stamina / arpg.max_stamina.max(1.0)).clamp(0.0, 1.0);
-                                                    ui.add(egui::ProgressBar::new(hp_f).fill(egui::Color32::from_rgb(215, 50, 55)).text(format!("HP {:.0}/{:.0}", arpg.health, arpg.max_health)));
-                                                    ui.add_space(3.0);
-                                                    ui.add(egui::ProgressBar::new(st_f).fill(egui::Color32::from_rgb(55, 185, 110)).text(format!("STAMINA {:.0}/{:.0}", arpg.stamina, arpg.max_stamina)));
-                                                    ui.add_space(4.0);
-                                                    let wpn = arpg.equipped_weapon.as_ref().map(|w| w.name.as_str()).unwrap_or("Pugni / Disarmato");
-                                                    ui.colored_label(
-                                                        egui::Color32::from_rgb(235, 215, 140),
-                                                        egui::RichText::new(format!("Arma: {}  |  Combo: x{}", wpn, arpg.combo_step)).size(11.5).strong(),
-                                                    );
-                                                    ui.colored_label(
-                                                        egui::Color32::from_rgb(165, 175, 195),
-                                                        egui::RichText::new("[WASD] Muovi  [J/K] Attacco  [E] Interagisci  [F5] Salva").size(10.5),
-                                                    );
+                                                    let wpn = arpg.equipped_weapon.as_ref().map(|w| w.name.as_str()).unwrap_or("Pugni");
+                                                    ui.colored_label(egui::Color32::from_rgb(255, 210, 90), egui::RichText::new(format!("{}  |  Combo x{}", wpn, arpg.combo_step)).strong().size(11.5));
+                                                    ui.colored_label(egui::Color32::from_rgb(210, 220, 235), egui::RichText::new("[J] Attacco   [K] Pesante").size(10.5));
+                                                    ui.colored_label(egui::Color32::from_rgb(175, 130, 255), egui::RichText::new("[1-4] Abilità Speciali").size(10.5));
+                                                    ui.colored_label(egui::Color32::from_rgb(180, 195, 215), egui::RichText::new("[Tab] Aggancio   [E] Interagisci   [F5] Salva").size(10.5));
                                                 });
                                         });
 
