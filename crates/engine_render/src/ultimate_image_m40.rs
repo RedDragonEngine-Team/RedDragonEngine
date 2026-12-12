@@ -163,6 +163,13 @@ impl Default for Rtx3060AdaptiveController {
 }
 
 impl Rtx3060AdaptiveController {
+    /// Mandato 41 WS27: Calibrates VRAM ceiling against actual available device memory minus OS/driver headroom.
+    pub fn with_available_vram_mb(available_vram_mb: u32, headroom_mb: u32) -> Self {
+        let mut s = Self::default();
+        s.vram_budget_mb = available_vram_mb.saturating_sub(headroom_mb).max(1024);
+        s
+    }
+
     /// Updates internal render scale smoothly with hysteresis so image resolution never oscillates.
     pub fn update(&mut self, gpu_frame_ms: f32) -> f32 {
         if gpu_frame_ms > self.target_frame_ms * 1.08 {
@@ -184,6 +191,17 @@ impl Rtx3060AdaptiveController {
             self.under_budget_streak = 0;
         }
         self.current_scale
+    }
+
+    /// Mandato 41 WS27: Updates render scale considering both GPU frame time and real VRAM pressure.
+    pub fn update_with_vram(&mut self, gpu_frame_ms: f32, used_vram_mb: u32) -> f32 {
+        if used_vram_mb > self.vram_budget_mb {
+            self.current_scale = (self.current_scale - 0.05).max(self.min_scale);
+            self.over_budget_streak = 0;
+            self.under_budget_streak = 0;
+            return self.current_scale;
+        }
+        self.update(gpu_frame_ms)
     }
 }
 

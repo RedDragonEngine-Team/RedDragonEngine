@@ -972,6 +972,7 @@ impl LiveFrameComputePasses {
         cam_fwd: Vec3,
         objects: &[LiveHiZObjectPod],
         run_ssr: bool,
+        ssr_beauty_mode: bool,
         run_half_res_vfx: bool,
         run_hybrid_compose: bool,
         frame_index: u32,
@@ -1091,7 +1092,7 @@ impl LiveFrameComputePasses {
                     1.0 / self.extent.height.max(1) as f32,
                 ],
                 ray_params: [64.0, 0.20, 0.55, 0.08],
-                quality_params: [2.0, 24.0, 0.90, frame_index as f32],
+                quality_params: [2.0, 24.0, if ssr_beauty_mode { -1.0 } else { 0.90 }, frame_index as f32],
                 viewport,
             };
             // The constants are shared by the frame slots. Update on the GPU

@@ -1,0 +1,286 @@
+{
+  "baseline_commit": "c599ab2",
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "mandato": "MANDATO_41_REAL_GPU_BASELINE",
+  "measured_pass_timings": [
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 3.43296,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 0.6655658666666667,
+      "pre_shadow_and_skinning_ms": 0.04393386666666666,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 0.00006933333333333334,
+      "sky_hdri_backdrop_ms": 0.6594111999999999,
+      "total_gpu_frame_p50_ms": 4.694112,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.007543466666666666
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.4954453333333333,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 9.541597866666669,
+      "pre_shadow_and_skinning_ms": 0.014875733333333332,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "02_cozy_stone_house",
+      "shadow_atlas_ms": 0.000011733333333333333,
+      "sky_hdri_backdrop_ms": 0.10452693333333332,
+      "total_gpu_frame_p50_ms": 10.108544,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0018432000000000004
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.3645482666666662,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.022613333333333,
+      "pre_shadow_and_skinning_ms": 0.016345600000000002,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "03_fsb_operator_studio",
+      "shadow_atlas_ms": 0.0000352,
+      "sky_hdri_backdrop_ms": 0.3035253333333333,
+      "total_gpu_frame_p50_ms": 7.474336,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.03396266666666669
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.7476223999999997,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 5.629917866666668,
+      "pre_shadow_and_skinning_ms": 0.0001237333333333334,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "04_hardsurface_weapons_props",
+      "shadow_atlas_ms": 0.00013333333333333334,
+      "sky_hdri_backdrop_ms": 0.16887039999999998,
+      "total_gpu_frame_p50_ms": 7.068768,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0027989333333333314
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.6341973333333333,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.4273663999999995,
+      "pre_shadow_and_skinning_ms": 0.00010879999999999999,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "05_reflective_glass_showroom",
+      "shadow_atlas_ms": 0.00010880000000000004,
+      "sky_hdri_backdrop_ms": 0.15429120000000002,
+      "total_gpu_frame_p50_ms": 3.433024,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0023552
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.4337322666666667,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.506274133333334,
+      "pre_shadow_and_skinning_ms": 0.00008319999999999999,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "06_night_wet_neon_urban",
+      "shadow_atlas_ms": 0.00008426666666666666,
+      "sky_hdri_backdrop_ms": 0.10943253333333335,
+      "total_gpu_frame_p50_ms": 2.995136,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.001911466666666667
+    },
+    {
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.4248618666666666,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.010730666666666,
+      "pre_shadow_and_skinning_ms": 0.012741333333333334,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "07_anime_cinematic_stylized",
+      "shadow_atlas_ms": 0.00002986666666666667,
+      "sky_hdri_backdrop_ms": 0.31787733333333335,
+      "total_gpu_frame_p50_ms": 2.316608,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.004949333333333332
+    }
+  ],
+  "renderer": "VulkanRenderer (realtime hardware GPU)",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "scenes": [
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\modernlivingroom.glb"
+      ],
+      "cpu_frame_p50_ms": 7.0244,
+      "entity_count": 1637,
+      "gpu_fps_1pct_low": 106.3333866418045,
+      "gpu_fps_p50": 213.03283773373965,
+      "gpu_frame_p50_ms": 4.694112,
+      "gpu_frame_p95_ms": 9.32752,
+      "gpu_frame_p99_ms": 9.404384,
+      "light_count": 3,
+      "material_count": 295,
+      "mesh_count": 1637,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "01_modern_living_room",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_01_modern_living_room.png",
+      "triangle_count": 2439918
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\Cozy Stone Village House GLB\\Cozy Stone Village House.glb"
+      ],
+      "cpu_frame_p50_ms": 10.7542,
+      "entity_count": 483,
+      "gpu_fps_1pct_low": 90.80316488983034,
+      "gpu_fps_p50": 98.92621528876958,
+      "gpu_frame_p50_ms": 10.108544,
+      "gpu_frame_p95_ms": 10.714208,
+      "gpu_frame_p99_ms": 11.012832,
+      "light_count": 14,
+      "material_count": 349,
+      "mesh_count": 483,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "02_cozy_stone_house",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_02_cozy_stone_house.png",
+      "triangle_count": 14270408
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb"
+      ],
+      "cpu_frame_p50_ms": 8.1997,
+      "entity_count": 42,
+      "gpu_fps_1pct_low": 102.79537634620824,
+      "gpu_fps_p50": 133.7911488057267,
+      "gpu_frame_p50_ms": 7.474336,
+      "gpu_frame_p95_ms": 9.692192,
+      "gpu_frame_p99_ms": 9.728064,
+      "light_count": 2,
+      "material_count": 362,
+      "mesh_count": 41,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "03_fsb_operator_studio",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_03_fsb_operator_studio.png",
+      "triangle_count": 114266
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\sword_08.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\mac10.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_control_panel_metal_rusty_ybkidhl_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 7.8104000000000005,
+      "entity_count": 9,
+      "gpu_fps_1pct_low": 115.4661878052926,
+      "gpu_fps_p50": 141.467367439418,
+      "gpu_frame_p50_ms": 7.068768,
+      "gpu_frame_p95_ms": 8.64336,
+      "gpu_frame_p99_ms": 8.660544,
+      "light_count": 2,
+      "material_count": 369,
+      "mesh_count": 8,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "04_hardsurface_weapons_props",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_04_hardsurface_weapons_props.png",
+      "triangle_count": 2015842
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_water_tank_plastic_weathered_ybvqciw_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 3.796,
+      "entity_count": 7,
+      "gpu_fps_1pct_low": 52.38331511790856,
+      "gpu_fps_p50": 291.2883801569695,
+      "gpu_frame_p50_ms": 3.433024,
+      "gpu_frame_p95_ms": 17.196544,
+      "gpu_frame_p99_ms": 19.090048,
+      "light_count": 2,
+      "material_count": 371,
+      "mesh_count": 2,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "05_reflective_glass_showroom",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_05_reflective_glass_showroom.png",
+      "triangle_count": 2000160
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_balustrade_panel_concrete_weathered_wlpncaf_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_scrap_block_concrete_weathered_03_vlrqfhs_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_roof_tile_concrete_weathered_27_vkqueio_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 3.4108,
+      "entity_count": 6,
+      "gpu_fps_1pct_low": 304.3850934096975,
+      "gpu_fps_p50": 333.87465544135557,
+      "gpu_frame_p50_ms": 2.995136,
+      "gpu_frame_p95_ms": 3.26128,
+      "gpu_frame_p99_ms": 3.285312,
+      "light_count": 2,
+      "material_count": 374,
+      "mesh_count": 3,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "06_night_wet_neon_urban",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_06_night_wet_neon_urban.png",
+      "triangle_count": 3004756
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb"
+      ],
+      "cpu_frame_p50_ms": 2.5691,
+      "entity_count": 42,
+      "gpu_fps_1pct_low": 91.3259356890067,
+      "gpu_fps_p50": 431.6656076470426,
+      "gpu_frame_p50_ms": 2.316608,
+      "gpu_frame_p95_ms": 10.591968,
+      "gpu_frame_p99_ms": 10.949792,
+      "light_count": 0,
+      "material_count": 374,
+      "mesh_count": 41,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "07_anime_cinematic_stylized",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_07_anime_cinematic_stylized.png",
+      "triangle_count": 114266
+    }
+  ]
+}

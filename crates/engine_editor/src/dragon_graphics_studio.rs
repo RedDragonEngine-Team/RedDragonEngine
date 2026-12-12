@@ -344,6 +344,12 @@ pub struct DragonGraphicsStudioState {
     pub photometric_calibration_mode: bool,
     pub live_saturation: f32,
     pub live_contrast: f32,
+    /// Mandato 41 WS31: Live SSR beauty reflections toggle synced to `RenderSettings::ssr_enabled`.
+    pub live_ssr_enabled: bool,
+    /// Mandato 41 WS31: Live CAS sharpening strength synced to `RenderSettings::temporal_sharpen`.
+    pub live_cas_sharpen: f32,
+    /// Mandato 41 WS31: Active consolidated M40/M41 quality profile.
+    pub active_m41_profile: engine_render::ultimate_image_m40::M40ProfileKind,
     pub hdri_preset_idx: usize,
     pub hdri_scan_dir: String,
     pub discovered_hdris: Vec<std::path::PathBuf>,
@@ -515,6 +521,9 @@ impl Default for DragonGraphicsStudioState {
             photometric_calibration_mode: false,
             live_saturation: 1.0,
             live_contrast: 1.0,
+            live_ssr_enabled: true,
+            live_cas_sharpen: 0.35,
+            active_m41_profile: engine_render::ultimate_image_m40::M40ProfileKind::RasterUltra,
             hdri_preset_idx: 0,
             hdri_scan_dir: "D:\\materiale-per-engine".into(),
             discovered_hdris: Vec::new(),
@@ -614,6 +623,22 @@ impl DragonGraphicsStudioState {
         settings.photometric_calibration_mode = self.photometric_calibration_mode;
         settings.saturation = self.live_saturation.clamp(0.0, 2.0);
         settings.color_grading.contrast = self.live_contrast.clamp(0.5, 1.8);
+        settings.ssr_enabled = self.live_ssr_enabled;
+        settings.temporal_sharpen = self.live_cas_sharpen.clamp(0.0, 1.0);
+    }
+
+    /// Mandato 41 WS28/WS31: Applies one of the 9 consolidated M40/M41 quality profiles directly to studio + renderer state.
+    pub fn apply_m41_profile(
+        &mut self,
+        profile: engine_render::ultimate_image_m40::M40ProfileKind,
+        settings: &mut RenderSettings,
+    ) {
+        let spec = engine_render::ultimate_image_m40::M40ProfileSpec::for_kind(profile);
+        self.active_m41_profile = profile;
+        self.live_ssr_enabled = spec.internal_scale >= 0.75;
+        self.live_cas_sharpen = if spec.internal_scale < 1.0 { 0.45 } else { 0.30 };
+        self.adaptive_target_fps = (1000.0 / spec.target_frame_ms_1080p.max(1.0)).round() as u32;
+        self.sync_to_render_settings(settings);
     }
 
     pub fn pull_from_renderer(
@@ -633,6 +658,8 @@ impl DragonGraphicsStudioState {
         self.hdri_diffuse_intensity = s.hdri_diffuse_intensity;
         self.rtx_half_res_gi = s.rtx_half_res_gi;
         self.adaptive_target_fps = s.raster_target_fps;
+        self.live_ssr_enabled = s.ssr_enabled;
+        self.live_cas_sharpen = s.temporal_sharpen;
         self.live_exposure = s.exposure;
         self.live_tone_mapper = s.tone_mapper;
         self.live_rtx_mode = s.rtx_production_mode;

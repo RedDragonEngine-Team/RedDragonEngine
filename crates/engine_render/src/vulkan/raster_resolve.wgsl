@@ -54,6 +54,12 @@ fn fxaa_sample(pixel: vec2<f32>, lo: vec2<i32>, hi: vec2<i32>) -> vec3<f32> {
 
 fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     var composed = base;
+    // Mandato 41 WS06: Energy-conserving real SSR beauty compositing (Fresnel + edge/distance weighted)
+    if params.options.w > 0.001 && params.options.z != 5.0 {
+        let ssr = textureLoad(ssr_tex, pixel, 0);
+        let ssr_w = clamp(ssr.a * params.options.w, 0.0, 0.65);
+        composed = mix(composed, ssr.rgb, ssr_w);
+    }
     if params.internal.z > 0.001 {
         let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;
         composed = mix(composed, hybrid, clamp(params.internal.z, 0.0, 1.0));
@@ -209,7 +215,12 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     // History and the clipping neighborhood must describe the same pre-composite
     // signal. Do not accumulate transient overlays or clip them to base-scene RGB.
     out.next_history = vec4<f32>(resolved, 1.0 - z);
-    let sharpened = clamp(resolved + params.options.y * (resolved - mean), lower, upper);
+    // Mandato 41 WS13: FidelityFX-style Contrast Adaptive Sharpening (CAS) using 3x3 neighborhood bounds
+    let min_g = luma(lower);
+    let max_g = luma(upper);
+    let cas_amp = clamp(min(min_g, 1.0 - max_g) / max(max_g, 0.0001), 0.0, 1.0);
+    let cas_weight = sqrt(cas_amp) * clamp(params.options.y, 0.0, 1.0);
+    let sharpened = clamp(resolved + cas_weight * (resolved - mean), lower, upper);
     out.display = vec4<f32>(compose_live_outputs(sharpened, pixel), now.a);
     if params.options.z == 3.0 {
         out.display = vec4<f32>(debug_velocity, 1.0);
