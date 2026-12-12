@@ -874,7 +874,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let oct = select(unit_l1.xy, (vec2<f32>(1.0) - abs(unit_l1.yx)) * signs, unit_l1.z < 0.0);
         return vec4<f32>(oct * 0.5 + vec2<f32>(0.5), eff_roughness, 1.0);
     }
-    let base_f0 = select(mix(vec3<f32>(0.04), base_albedo, metallic), vec3<f32>(0.028), is_skin);
+    let dielectric = select(vec3<f32>(0.04), vec3<f32>(0.028), is_skin);
+    let base_f0 = mix(dielectric, base_albedo, metallic);
     // Mandato 35 WS08/WS11: Evaluate thin-film iridescence with `hdv` ONLY on iridescent materials (`sm = 9/12`).
     var f0 = base_f0;
     if (is_iridescent) {
@@ -920,7 +921,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         spec_sun = spec_sun * 0.85 + sheen_tint * (sheen_d * sheen_vis * 0.35);
         sheen_atten = 0.82;
     }
-    let kd_sun = (vec3<f32>(1.0) - f_sun) * (1.0 - metallic);
+    let kd_sun = (vec3<f32>(1.0) - f_schlick(hdv, dielectric)) * (1.0 - metallic);
     // Mandato 41 WS10: Disney/Burley roughness-aware diffuse BRDF (eliminates flat Lambertian plastic look)
     let burley_factor = burley_diffuse_brdf(ndv, max(ndl, 0.001), hdv, eff_roughness);
     var diff_sun = kd_sun * base_albedo * burley_factor * ndl * sheen_atten;
@@ -1142,7 +1143,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                 let eff_r = select(eff_roughness, max(eff_roughness, 0.12), ltype >= 2u);
                 let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
                     / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
-                let p_kd = (vec3<f32>(1.0) - p_f) * (1.0 - metallic);
+                let p_kd = (vec3<f32>(1.0) - f_schlick(p_hdv, dielectric)) * (1.0 - metallic);
                 // Physical mode receives pre-decoded linear RGB (with Kelvin tint) and calibrated candela radiance;
                 // Legacy mode preserves sRGB decode + legacy PI * 1.35 scale.
                 let p_col = select(
@@ -1193,7 +1194,9 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
 
     // 6-axis probe irradiance plus split-sum environment reflection (Mandato 35 WS11: true uniform branches
     // eliminate eager `OpSelect` evaluation of both HDRI texture/SH9 and analytic `12x pow` sky on every pixel!).
-    let f_ibl = f_schlick_roughness(ndv, f0, eff_roughness);
+    // Mix BSDF endpoints. A partially metallic texel must not attenuate the
+    // diffuse fraction by both its metal Fresnel and its dielectric coverage.
+    let f_ibl = compensated_ibl(split_ab, dielectric);
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
     let env_on = env_enabled();
     var gi_irrad: vec3<f32>;
@@ -1228,7 +1231,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             let probe_env = sample_ambient_cube(refl);
             ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
         }
-        let env_brdf = f0 * split_ab.x + vec3<f32>(split_ab.y);
+        let env_brdf = select(mix(f_ibl, compensated_ibl(split_ab, base_albedo), metallic),
+                              compensated_ibl(split_ab, f0), is_iridescent);
         let rt_refl_mult = select(max(scene.rt_and_viewport.z, 0.5), 1.0, env_on);
         let ibl_scale = select(clamp(scene.sky_gi.w, 0.0, 2.0), 1.0, env_on);
         spec_response = clamp(env_brdf * spec_occ, vec3<f32>(0.0), vec3<f32>(1.0));
