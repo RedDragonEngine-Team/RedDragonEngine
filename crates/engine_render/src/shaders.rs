@@ -342,11 +342,18 @@ fn ign_noise(pixel: vec2<f32>) -> f32 {
     return fract(m.z * fract(dot(pixel, m.xy)));
 }
 
+// Chan 2018 / Call of Duty Normal-Map & Cavity Micro-Shadowing:
+// Self-shadows micro-crevices at grazing angles where tangent-space normal maps and material AO indicate horizon occlusion.
+fn eval_micro_shadow(ndl: f32, ao: f32) -> f32 {
+    let aperture = 2.0 * ao * ao;
+    return clamp(abs(ndl) + aperture - 1.0, 0.0, 1.0);
+}
+
 fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>, clip_xy: vec2<f32>) -> vec2<f32> {
     // Tile 0 of the 2x2 2048x2048 Shadow Atlas: UV in [0.0..0.5, 0.0..0.5]
-    // Mandato 34 WS13: slope-adaptive normal-offset bias (tight contact shadows + zero grazing acne).
+    // Tighter contact normal-offset bias + receiver-plane slope guard (zero Peter-panning + zero grazing acne).
     let ndl_s = clamp(dot(normal, sun_dir), 0.0, 1.0);
-    let bias_pos = world_pos + normal * (0.010 + 0.028 * (1.0 - ndl_s));
+    let bias_pos = world_pos + normal * (0.0055 + 0.019 * (1.0 - ndl_s));
     let light_clip = scene.light_view_proj * vec4<f32>(bias_pos, 1.0);
     let ndc = light_clip.xyz / max(light_clip.w, 0.0001);
     let uv01 = vec2<f32>(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
@@ -355,7 +362,7 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
         return vec2<f32>(1.0, 1.0);
     }
     let uv = uv01 * 0.5;
-    let slope_bias = max(0.0022 * (1.0 - max(dot(normal, sun_dir), 0.0)), 0.0007);
+    let slope_bias = max(0.0017 * (1.0 - ndl_s), 0.00045);
     let ref_z = depth - slope_bias;
     let texel = 1.0 / 2048.0;
     let quality = scene.sky_environment.w;
@@ -366,46 +373,38 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
         return vec2<f32>(s, mix(0.72, 1.0, s));
     }
 
-    // Per-pixel rotated Poisson disk (smooth cinema penumbra without grid artifacts!)
-    let angle = ign_noise(clip_xy) * 6.2831853;
-    let ca = cos(angle);
-    let sa = sin(angle);
-
-    var poisson: array<vec2<f32>, 12> = array<vec2<f32>, 12>(
-        vec2<f32>(-0.326, -0.406), vec2<f32>(-0.840, -0.074),
-        vec2<f32>(-0.696,  0.457), vec2<f32>(-0.203,  0.621),
-        vec2<f32>( 0.962, -0.195), vec2<f32>( 0.473, -0.480),
-        vec2<f32>( 0.519,  0.767), vec2<f32>( 0.185, -0.893),
-        vec2<f32>( 0.507,  0.064), vec2<f32>( 0.896,  0.412),
-        vec2<f32>(-0.322, -0.933), vec2<f32>(-0.792, -0.598),
-    );
-
-    let taps = select(select(4u, 8u, quality >= 1.5), 12u, quality >= 2.5);
-    // Directional depth is orthographic. Estimate blocker separation in atlas depth
-    // and map to a bounded filter radius (artist-calibrated texels per depth unit).
-    var spread = 1.6 * texel;
+    // Per-pixel IGN-rotated Golden-Angle Vogel Disk (16-tap silky contact-hardening penumbra without grid/ring banding!)
+    let base_angle = ign_noise(clip_xy) * 6.2831853;
+    let taps = select(select(6u, 12u, quality >= 1.5), 16u, quality >= 2.5);
+    var spread = 1.35 * texel;
     if quality >= 1.5 {
         var blockers = 0.0;
         var depth_sum = 0.0;
         let size = vec2<f32>(textureDimensions(shadow_map));
         for (var k = 0u; k < 8u; k++) {
-            let bp = poisson[k];
-            let brot = vec2<f32>(bp.x * ca - bp.y * sa, bp.x * sa + bp.y * ca);
-            let at = clamp(uv + brot * (5.5 / size), 1.0 / size, 0.5 - 1.0 / size);
+            let r_b = sqrt((f32(k) + 0.5) / 8.0);
+            let th_b = f32(k) * 2.3999632 + base_angle;
+            let brot = vec2<f32>(cos(th_b), sin(th_b)) * r_b;
+            let at = clamp(uv + brot * (6.0 / size), 1.0 / size, 0.5 - 1.0 / size);
             let d = textureLoad(shadow_map, vec2<i32>(at * size), 0);
             if d < ref_z {
                 blockers += 1.0;
                 depth_sum += d;
             }
         }
-        let separation = select(0.0, ref_z - depth_sum / max(blockers,1.0), blockers > 0.0);
-        spread = clamp(0.85 + separation * 48.0, 0.85, 6.0) * texel;
+        if (blockers < 0.5) {
+            return vec2<f32>(1.0, 1.0);
+        }
+        let separation = max(ref_z - depth_sum / blockers, 0.0);
+        spread = clamp(0.65 + separation * 54.0, 0.65, 6.5) * texel;
     }
     var vis = 0.0;
     var wide_vis = 0.0;
+    let inv_taps = 1.0 / f32(taps);
     for (var i: u32 = 0u; i < taps; i = i + 1u) {
-        let p = poisson[i];
-        let rot = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+        let r_v = sqrt((f32(i) + 0.5) * inv_taps);
+        let th_v = f32(i) * 2.3999632 + base_angle;
+        let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
         let suv = clamp(uv + rot * spread, vec2<f32>(0.001), vec2<f32>(0.499));
         vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
         if (i < 4u) {
@@ -413,7 +412,7 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
             wide_vis = wide_vis + textureSampleCompare(shadow_map, shadow_sampler, wuv, ref_z - 0.002);
         }
     }
-    let direct_vis = vis / f32(taps);
+    let direct_vis = vis * inv_taps;
     let macro_ao = mix(0.28, 1.0, wide_vis * 0.25);
     return vec2<f32>(direct_vis, macro_ao);
 }
@@ -450,10 +449,12 @@ fn sample_shadow_catcher_smooth(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir
     return sum / 256.0;
 }
 
-// Dynamic Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!
+// Dynamic Contact-Hardening PCSS Shadow Sampling for Local Lights (Point, Spot, Rect) from Atlas Tiles 1, 2, 3!
 fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f32>, slot: u32, clip_xy: vec2<f32>) -> f32 {
     let vp = scene.local_shadow_vp[slot];
-    let bias_pos = world_pos + normal * 0.04;
+    let ndl_loc = clamp(dot(normal, ldir), 0.0, 1.0);
+    // Slope-adaptive normal offset (5x tighter at contact than legacy 4cm fixed bias -> eliminates Peter-panning on small objects!)
+    let bias_pos = world_pos + normal * (0.0075 + 0.022 * (1.0 - ndl_loc));
     let light_clip = vp * vec4<f32>(bias_pos, 1.0);
     if (light_clip.w <= 0.05) {
         return 1.0;
@@ -471,30 +472,53 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
         slot == 2u,
     );
     let uv = tile_off + uv01 * 0.5;
-    let slope_bias = max(0.0028 * (1.0 - max(dot(normal, ldir), 0.0)), 0.0009);
+    let slope_bias = max(0.0020 * (1.0 - ndl_loc), 0.00055);
     let ref_z = depth - slope_bias;
     let quality = scene.sky_environment.w;
     if (quality < 0.5) {
         return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
     }
     let texel = 1.0 / 2048.0;
-    let angle = ign_noise(clip_xy + vec2<f32>(f32(slot) * 17.0, 9.0)) * 6.2831853;
-    let ca = cos(angle);
-    let sa = sin(angle);
-    var p4: array<vec2<f32>, 4> = array<vec2<f32>, 4>(
-        vec2<f32>(-0.45, -0.45), vec2<f32>( 0.45, -0.45),
-        vec2<f32>(-0.45,  0.45), vec2<f32>( 0.45,  0.45),
-    );
+    let base_angle = ign_noise(clip_xy + vec2<f32>(f32(slot) * 17.0, 9.0)) * 6.2831853;
     let min_b = tile_off + vec2<f32>(0.001);
     let max_b = tile_off + vec2<f32>(0.499);
+
+    // 6-tap IGN Vogel PCSS blocker search for realistic perspective local-light contact hardening!
+    var spread = texel * 1.5;
+    if (quality >= 1.5) {
+        let size = vec2<f32>(textureDimensions(shadow_map));
+        var blockers = 0.0;
+        var depth_sum = 0.0;
+        for (var b = 0u; b < 6u; b = b + 1u) {
+            let r_b = sqrt((f32(b) + 0.5) / 6.0);
+            let th_b = f32(b) * 2.3999632 + base_angle;
+            let brot = vec2<f32>(cos(th_b), sin(th_b)) * r_b;
+            let at = clamp(uv + brot * (5.5 * texel), min_b, max_b);
+            let d = textureLoad(shadow_map, vec2<i32>(at * size), 0);
+            if (d < ref_z) {
+                blockers += 1.0;
+                depth_sum += d;
+            }
+        }
+        if (blockers < 0.5) {
+            return 1.0;
+        }
+        let avg_blocker = max(depth_sum / blockers, 0.001);
+        let penumbra_ratio = clamp((ref_z - avg_blocker) / avg_blocker, 0.0, 1.5);
+        spread = clamp(0.65 + penumbra_ratio * 9.5, 0.65, 6.2) * texel;
+    }
+
+    let taps = select(6u, 12u, quality >= 1.5);
+    let inv_taps = 1.0 / f32(taps);
     var vis = 0.0;
-    for (var k: u32 = 0u; k < 4u; k = k + 1u) {
-        let p = p4[k];
-        let rot = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
-        let suv = clamp(uv + rot * (texel * 2.0), min_b, max_b);
+    for (var k: u32 = 0u; k < taps; k = k + 1u) {
+        let r_v = sqrt((f32(k) + 0.5) * inv_taps);
+        let th_v = f32(k) * 2.3999632 + base_angle;
+        let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
+        let suv = clamp(uv + rot * spread, min_b, max_b);
         vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
     }
-    return vis * 0.25;
+    return vis * inv_taps;
 }
 
 // Mandato 43 WS02: Exact segment-AABB intersection test for dynamic wall & door GI occlusion (zero room-to-room light leaking).
@@ -507,7 +531,7 @@ fn gi_segment_occluded(p0: vec3<f32>, p1: vec3<f32>) -> bool {
     let inv_d = vec3<f32>(1.0) / select(dir, vec3<f32>(1e-6), abs(dir) < vec3<f32>(1e-6));
     for (var o = 0u; o < 4u; o = o + 1u) {
         if (scene.gi_occ_min[o].w < 0.5) {
-            continue;
+            break;
         }
         let bmin = scene.gi_occ_min[o].xyz;
         let bmax = scene.gi_occ_max[o].xyz;
@@ -541,7 +565,7 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     for (var k = 0u; k < 8u; k = k + 1u) {
         let pr = scene.gi_probe_pos_rad[k];
         if (pr.w <= 0.05) {
-            continue;
+            break;
         }
         let to_p = pr.xyz - world_pos;
         let dist2 = dot(to_p, to_p);
@@ -573,6 +597,58 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         total_gi += cn.xyz * (ndl_gi * emitter_cos * atten);
     }
     return total_gi;
+}
+
+// Off-Screen World-Space GI Specular Cone Fallback:
+// Intersects the specular reflection cone `(world_pos, refl_dir, roughness)` against visible 3D world-space
+// bounce probes (occluded by walls/doors) so indoor glossy floors, tables, and metals reflect warm off-screen
+// walls and lamps instead of leaking infinite outdoor sky when SSR rays exit the screen!
+fn eval_world_specular_gi_cone(world_pos: vec3<f32>, refl_dir: vec3<f32>, roughness: f32) -> vec4<f32> {
+    var spec_acc = vec3<f32>(0.0);
+    var weight_acc = 0.0;
+    let r2 = max(roughness * roughness, 0.015);
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        let pr = scene.gi_probe_pos_rad[k];
+        if (pr.w <= 0.05) {
+            break;
+        }
+        let to_p = pr.xyz - world_pos;
+        let dist2 = dot(to_p, to_p);
+        let max_r = pr.w * 1.25;
+        if (dist2 < 0.01 || dist2 >= max_r * max_r) {
+            continue;
+        }
+        let inv_dist = inverseSqrt(dist2);
+        let dir_p = to_p * inv_dist;
+        let align = max(dot(refl_dir, dir_p), 0.0);
+        if (align <= 0.20) {
+            continue;
+        }
+        let cn = scene.gi_probe_col_nrm[k];
+        var emit_w = 1.0;
+        if (cn.w >= 0.5) {
+            let p_axis = decode_probe_axis(cn.w);
+            emit_w = max(dot(p_axis, -dir_p), 0.0);
+            if (emit_w <= 0.01) {
+                continue;
+            }
+        }
+        if (gi_segment_occluded(world_pos + refl_dir * 0.05, pr.xyz)) {
+            continue;
+        }
+        // Fast rational GGX-SG lobe (eliminates 4x transcendental pow() per fragment!)
+        let a2 = align * align;
+        let lobe = (a2 * a2) / (r2 + (1.0 - a2) * 1.45 + 0.02);
+        let q2 = clamp(dist2 / (max_r * max_r), 0.0, 1.0);
+        let one_m_q2 = 1.0 - q2;
+        let att = (one_m_q2 * one_m_q2) / (1.0 + dist2 * 0.22);
+        let w = min(lobe, 6.0) * emit_w * att;
+        spec_acc += cn.xyz * (w * 1.55);
+        weight_acc += w;
+    }
+    let cov = clamp(weight_acc * 0.85, 0.0, 0.68);
+    let col = select(vec3<f32>(0.0), spec_acc / max(weight_acc, 0.05), weight_acc > 0.001);
+    return vec4<f32>(col, cov);
 }
 
 var<private> surface: SurfaceOutput;
@@ -1028,7 +1104,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
 
     let sun_casts_sh = (scene.sun_color_sh.w - f32(tm_id) * 10.0) > 0.5;
     let sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
-    let shadow_vis = select(1.0, sh_res.x, sun_casts_sh);
+    let micro_sun = eval_micro_shadow(ndl, mat_ao);
+    let shadow_vis = select(1.0, sh_res.x, sun_casts_sh) * mix(1.0, micro_sun, 0.85);
     let macro_ao = select(1.0, sh_res.y, sun_casts_sh);
     let horizon_fade = smoothstep(-0.08, 0.08, l.y);
     let sun_col = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0)));
@@ -1060,6 +1137,9 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let ink_edge = mix(1.0, smoothstep(edge_lo, edge_lo + 0.09, ndv), vert_rim);
         direct = ((toon_lit * (1.0 / PI) + vec3<f32>(toon_spec + rim)) * sun_radiance) * ink_edge;
     }
+
+    let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);
+    let trans_diff_scale = select(1.0, clamp(alpha * 0.25, 0.02, 0.20), is_glass_like);
 
     // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
     // Mandato 22.01B: Supports both Legacy attenuation (raw_type < 10) and Physical 1/d² Karis/Frostbite attenuation (raw_type >= 10).
@@ -1214,24 +1294,51 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                 local_weight_acc = local_weight_acc + l_w;
 
                 let p_ndl = max(dot(n, ldir), 0.0);
+                let p_micro = mix(1.0, eval_micro_shadow(p_ndl, mat_ao), 0.80);
                 let ldir_spec = select(ldir, normalize(spec_pos - in.world_pos), ltype >= 2u);
                 let p_hv = ldir_spec + v;
                 let p_h = select(n, normalize(p_hv), dot(p_hv, p_hv) > 1e-8);
                 let p_ndh = max(dot(n, p_h), 0.0);
                 let p_hdv = max(dot(p_h, v), 0.0);
                 let p_f = f_schlick(p_hdv, f0);
-                let eff_r = select(eff_roughness, max(eff_roughness, 0.12), ltype >= 2u);
-                let p_spec = (d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
-                    / max(4.0 * ndv * max(p_ndl, 0.001), 0.001);
+                let eff_r = select(eff_roughness, max(eff_roughness, 0.10), ltype >= 2u);
+                // Full Multi-Scattering GGX (`ms_comp`) + Burley Diffuse + Sheen + Skin SSS + ClearCoat parity on ALL local & area lights!
+                var p_spec = ((d_ggx(p_ndh, eff_r) * g_smith(ndv, max(p_ndl, 0.001), eff_r) * p_f * area_spec_norm)
+                    / max(4.0 * ndv * max(p_ndl, 0.001), 0.001)) * ms_comp;
+                var p_sheen_atten = 1.0;
+                if (is_sheen) {
+                    let sh_d = d_charlie_sheen(p_ndh, clamp(eff_r * 0.75, 0.15, 0.85));
+                    let sh_v = 1.0 / max(4.0 * (p_ndl + ndv - p_ndl * ndv), 0.05);
+                    let sh_tint = mix(base_albedo, vec3<f32>(1.0), 0.45);
+                    p_spec = p_spec * 0.85 + sh_tint * (sh_d * sh_v * 0.35);
+                    p_sheen_atten = 0.82;
+                }
                 let p_kd = (vec3<f32>(1.0) - f_schlick(p_hdv, dielectric)) * (1.0 - metallic);
-                // Physical mode receives pre-decoded linear RGB (with Kelvin tint) and calibrated candela radiance;
-                // Legacy mode preserves sRGB decode + legacy PI * 1.35 scale.
+                let p_burley = burley_diffuse_brdf(ndv, max(p_ndl, 0.001), p_hdv, eff_r);
+                var p_diff = p_kd * base_albedo * p_burley * p_ndl * p_sheen_atten;
+                if (is_skin) {
+                    let raw_p = dot(n, ldir);
+                    let wrap_p = max((raw_p + 0.42) / 1.42, 0.0);
+                    let term_p = smoothstep(-0.38, 0.12, raw_p) * (1.0 - smoothstep(0.08, 0.55, raw_p));
+                    let sss_p = vec3<f32>(0.96, 0.32, 0.20) * term_p * 0.26;
+                    p_diff = p_kd * base_albedo * (1.0 / PI) * (vec3<f32>(wrap_p) + sss_p);
+                }
+                if (is_glass_like) {
+                    p_diff *= trans_diff_scale;
+                }
+                let eff_local_vis = local_vis * p_micro;
                 let p_col = select(
-                    srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * local_vis * PI * 1.35,
-                    scene.point_col_int[i].xyz * scene.point_col_int[i].w * att * local_vis,
+                    srgb_to_linear(scene.point_col_int[i].xyz) * scene.point_col_int[i].w * att * eff_local_vis * PI * 1.35,
+                    scene.point_col_int[i].xyz * scene.point_col_int[i].w * att * eff_local_vis,
                     is_physical
                 );
-                direct = direct + (p_kd * base_albedo * (1.0 / PI) * p_ndl + p_spec * p_ndl) * p_col;
+                var p_contrib = (p_diff + p_spec * p_ndl) * p_col;
+                if (shading_model == 2u || shading_model == 12u) {
+                    let p_coat = clear_coat_specular(p_ndh, p_hdv, ndv, max(p_ndl, 0.001)) * area_spec_norm;
+                    let pf_coat = 0.04 + 0.96 * pow(1.0 - p_hdv, 5.0);
+                    p_contrib = p_contrib * (1.0 - pf_coat) + p_coat * p_ndl * p_col;
+                }
+                direct = direct + p_contrib;
             }
         }
     }
@@ -1286,8 +1393,6 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     } else {
         gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
-    let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);
-    let trans_diff_scale = select(1.0, clamp(alpha * 0.25, 0.02, 0.20), is_glass_like);
     var ambient_gi = vec3<f32>(0.0);
     if (enable_gi_bounce && !is_ab_legacy_left) {
         let world_dyn_gi = eval_world_dynamic_gi(in.world_pos, n) * clamp(scene.gi_pz.w, 0.0, 2.0);
@@ -1313,6 +1418,12 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             );
             let probe_env = sample_ambient_cube(refl);
             ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
+        }
+        if (enable_gi_bounce && !is_ab_legacy_left && (eff_roughness < 0.70 || metallic > 0.12)) {
+            let world_spec_cone = eval_world_specular_gi_cone(in.world_pos, refl, eff_roughness);
+            if (world_spec_cone.w > 0.005) {
+                ibl_env = mix(ibl_env, ibl_env * (1.0 - world_spec_cone.w * 0.55) + world_spec_cone.xyz, world_spec_cone.w);
+            }
         }
         let env_brdf = select(mix(f_ibl, compensated_ibl(split_ab, base_albedo), metallic),
                               compensated_ibl(split_ab, f0), is_iridescent);
@@ -1383,7 +1494,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         return vec4<f32>(is_vis, 1.0);
     }
     if (mode == 15u) {
-        return vec4<f32>(vec3<f32>(shadow_vis), 1.0);
+        let loc_sh = select(1.0, 1.0 - clamp(local_shadow_acc / max(local_weight_acc, 0.001), 0.0, 1.0), local_weight_acc > 0.01);
+        return vec4<f32>(vec3<f32>(min(shadow_vis, loc_sh)), 1.0);
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex) — NEVER attenuated by AO (§42)!

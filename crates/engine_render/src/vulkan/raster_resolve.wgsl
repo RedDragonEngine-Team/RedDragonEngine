@@ -103,16 +103,85 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
     return rho * sum * (clamp(settings.gi_pz.w,0.0,1.0) / f32(taps));
 }
 
+// Sub-decimeter 8-step Screen-Space Ray-Marched Contact Shadows:
+// Resolves fine contact shadows under furniture legs, rug borders, window frames, boots, and collar crevices
+// below shadow-map texel resolution, temporally stabilized inside `compose_pre_temporal`!
+fn screen_contact_shadow(p: vec2<i32>) -> f32 {
+    let z0 = textureLoad(depth, p, 0);
+    if (z0 >= 0.9998 || z0 <= 0.0001) { return 1.0; }
+    let origin = world_at(p, z0);
+    let eye = settings.cam_pos_exp.xyz;
+    let cam_dist = distance(eye, origin);
+    if (cam_dist > 28.0) { return 1.0; }
+    let n = surface_normal(p);
+
+    var l_dir = normalize(settings.sun_dir_int.xyz);
+    var has_light = settings.sun_dir_int.w > 0.15;
+    if (!has_light && settings.mode_snap.w > 0.5) {
+        let to_key = settings.point_pos_rad[0].xyz - origin;
+        let d_key = length(to_key);
+        if (d_key > 0.05 && d_key < settings.point_pos_rad[0].w) {
+            l_dir = to_key / d_key;
+            has_light = true;
+        }
+    }
+    if (!has_light) { return 1.0; }
+    let ndl = dot(n, l_dir);
+    if (ndl <= 0.03) { return 1.0; }
+
+    let ray_len = clamp(0.08 + cam_dist * 0.018, 0.09, 0.34);
+    let thick = ray_len * 0.22;
+    let ign = fract(52.9829189 * fract(0.06711056 * f32(p.x) + 0.00583715 * f32(p.y)));
+    let vp_lo = vec2<i32>(params.viewport.xy);
+    let vp_hi = vec2<i32>(params.viewport.xy + params.viewport.zw) - vec2<i32>(1);
+
+    for (var s = 1; s <= 8; s++) {
+        let t = ((f32(s) - 0.5 + ign) / 8.0) * ray_len;
+        let wp = origin + n * 0.006 + l_dir * t;
+        let clip = settings.view_proj * vec4<f32>(wp, 1.0);
+        if (clip.w <= 0.001) { break; }
+        let ndc = clip.xyz / clip.w;
+        let sp = vec2<i32>(params.viewport.xy + (ndc.xy * 0.5 + vec2<f32>(0.5)) * params.viewport.zw);
+        if (any(sp < vp_lo) || any(sp > vp_hi)) { break; }
+        if (all(sp == p)) { continue; }
+        let sz = textureLoad(depth, sp, 0);
+        if (sz >= 0.9998) { continue; }
+        let sp_world = world_at(sp, sz);
+        // True caster must protrude out of the receiver's tangent plane (`> 1.8 cm`), preventing flat-plane self-shadowing!
+        let plane_height = dot(sp_world - origin, n);
+        if (plane_height < 0.018) { continue; }
+        let d_ray = distance(eye, wp);
+        let d_surf = distance(eye, sp_world);
+        let pen = d_ray - d_surf;
+        if (pen > 0.008 && pen < thick) {
+            let fade = 1.0 - smoothstep(0.50 * ray_len, ray_len, t);
+            return mix(1.0, 0.48, fade * clamp(ndl * 2.0, 0.25, 1.0));
+        }
+    }
+    return 1.0;
+}
+
 fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     if settings.mode_snap.x != 0.0 { return base; }
-    var composed = base;
+    let flags = u32(settings.grading_gain_flags.w + 0.5);
+    var shaded_base = base;
+    // Screen-space sub-decimeter contact shadows (attenuates direct/non-IBL light at fine crevices; skips white furnace/unlit when contact shadows flag bit 2 is off or gi_ao_strength == 0)
+    if ((flags & 2u) != 0u && settings.gi_nz.w > 0.01) {
+        let c_sh = screen_contact_shadow(pixel);
+        if (c_sh < 0.999) {
+            let env_part = textureLoad(environment, pixel, 0).rgb;
+            let direct_part = max(shaded_base - env_part, vec3<f32>(0.0));
+            shaded_base = env_part + direct_part * c_sh;
+        }
+    }
+    var composed = shaded_base;
     if params.options.w > 0.001 && params.options.z != 5.0 {
         let ssr = textureLoad(ssr_tex, pixel, 0);
         let fallback = textureLoad(environment, pixel, 0).rgb;
         let reflected = textureLoad(specular, pixel, 0).rgb * ssr.rgb;
-        composed = max(base + ssr.a * (reflected - fallback), vec3<f32>(0.0));
+        composed = max(shaded_base + ssr.a * (reflected - fallback), vec3<f32>(0.0));
     }
-    if (u32(settings.grading_gain_flags.w) & 128u) != 0u && settings.gi_px.w >= 1.5 {
+    if (flags & 128u) != 0u && settings.gi_px.w >= 1.5 {
         composed += local_bounce(pixel);
     }
     return composed;

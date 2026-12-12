@@ -127,20 +127,25 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let max_steps = u32(clamp(u.ray_params.x, 8.0, 96.0));
     let thickness = max(u.ray_params.y, 0.02);
     let max_dist = max(u.quality_params.y, 4.0);
-    let step_len = max_dist / f32(max_steps);
 
     var hit = false;
     var hit_pixel = vec2<f32>(0.0);
     var hit_t = max_dist;
-    let start = view_pos + view_n * 0.03;
+    let start = view_pos + view_n * 0.025;
     var prev_pos = start;
     var was_in_front = false;
-    // Mandato 43 WS05: Interleaved Gradient Noise step offset eliminates ray-march staircase banding with zero stationary flicker
+    // Interleaved Gradient Noise step offset eliminates ray-march staircase banding with zero stationary flicker
     let ign = fract(52.9829189 * fract(0.06711056 * pixel.x + 0.00583715 * pixel.y));
     let stbn = select(0.5, ign, is_beauty_mode);
+    // Exponential geometric stride progression (`3.5 cm -> max_dist`):
+    // Captures sub-decimeter near-contact reflections (tables, floor feet, window frames, wet curbs)
+    // that coarse linear 1.33m steps previously stepped right over, while still reaching 64m!
+    let t_near = 0.035;
+    let log_ratio = log(max(max_dist / t_near, 2.0));
 
     for (var i = 1u; i <= max_steps; i = i + 1u) {
-        let t = (f32(i) - 0.5 + stbn) * step_len;
+        let s_norm = clamp((f32(i) - 0.5 + stbn) / f32(max_steps), 0.0, 1.0);
+        let t = mix(t_near * exp(log_ratio * s_norm), s_norm * max_dist, 0.18);
         let sample_pos = start + refl_dir * t;
         if (sample_pos.z >= -0.001) { break; }
         let projected = project_to_pixel(sample_pos);
@@ -150,13 +155,14 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let scene_depth = textureLoad(depth_tex, vec2<i32>(projected), 0);
         let scene_pos = reconstruct_view_pos(projected, scene_depth);
         let delta_z = scene_pos.z - sample_pos.z;
+        let eff_thickness = thickness * (0.45 + 0.055 * t);
         if (scene_depth < 1.0 && delta_z >= 0.0 && was_in_front) {
             var lo = prev_pos;
             var hi = sample_pos;
             var penetration = delta_z;
             hit_pixel = projected;
             hit_t = t;
-            for (var r = 0u; r < 5u; r = r + 1u) {
+            for (var r = 0u; r < 6u; r = r + 1u) {
                 let mid = (lo + hi) * 0.5;
                 let m_pixel = project_to_pixel(mid);
                 let m_depth = textureLoad(depth_tex, vec2<i32>(m_pixel), 0);
@@ -164,12 +170,13 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (m_depth < 1.0 && m_scene.z - mid.z >= 0.0) {
                     hi = mid;
                     hit_pixel = m_pixel;
+                    hit_t = length(mid - start);
                     penetration = m_scene.z - mid.z;
                 } else {
                     lo = mid;
                 }
             }
-            hit = penetration <= thickness && distance(hit_pixel, pixel) >= 2.0;
+            hit = penetration <= eff_thickness && distance(hit_pixel, pixel) >= 1.5;
             if hit { break; }
         }
         was_in_front = scene_depth >= 1.0 || delta_z < 0.0;
@@ -186,34 +193,50 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let screen_fade = edge_fade(hit_uv, u.ray_params.w);
     let confidence = rough_fade * screen_fade;
     if (is_beauty_mode) {
-        // Mandato 43 WS05: Roughness-dependent 5-tap ray-cone reconstruction (crisp mirrors, smooth glossy rough metals/floors)
+        // 9-Tap Bilateral Depth- & Karis-Weighted Anisotropic Grazing Ray-Cone Glossy Filter:
+        // Crisp at contact (`hit_t -> 0`), naturally elongated along grazing reflections (wet streets / wood floors),
+        // and bilaterally guarded against foreground silhouette depth bleeding & single-pixel HDR fireflies!
         let hp = clamp(vec2<i32>(hit_pixel), vec2<i32>(0), max_pix);
-        let cone_px = i32(round(clamp(hit_t * roughness * 3.2, 0.0, 6.0)));
+        let center_d = textureLoad(depth_tex, hp, 0);
+        let center_vz = reconstruct_view_pos(vec2<f32>(hp) + vec2<f32>(0.5), center_d).z;
+        let cone_r = clamp(hit_t * roughness * 4.2, 0.0, 8.5);
         var hit_rgb = max(textureLoad(normal_rough_tex, hp, 0).rgb -
                           textureLoad(environment_tex, hp, 0).rgb, vec3<f32>(0.0));
-        if (cone_px > 0) {
-            var acc = hit_rgb * 2.0;
-            var wsum = 2.0;
-            let offsets = array<vec2<i32>, 4>(
-                vec2<i32>(cone_px, 0),
-                vec2<i32>(-cone_px, 0),
-                vec2<i32>(0, cone_px),
-                vec2<i32>(0, -cone_px)
-            );
-            for (var k = 0; k < 4; k++) {
-                let sp = clamp(hp + offsets[k], vec2<i32>(0), max_pix);
+        if (cone_r >= 0.75) {
+            let ndv_view = clamp(dot(-view_dir, view_n), 0.05, 1.0);
+            let screen_ray = hit_pixel - pixel;
+            let ray_axis = select(vec2<f32>(0.0, 1.0), normalize(screen_ray), dot(screen_ray, screen_ray) > 1.0);
+            let ray_perp = vec2<f32>(-ray_axis.y, ray_axis.x);
+            let graze_elong = mix(1.85, 1.0, ndv_view);
+            let center_luma = dot(hit_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let center_kw = 1.0 / (1.0 + center_luma * 0.25);
+            var acc = hit_rgb * (1.8 * center_kw);
+            var wsum = 1.8 * center_kw;
+            let rot_ang = ign * 6.2831853;
+            for (var k = 0u; k < 8u; k = k + 1u) {
+                let rk = sqrt((f32(k) + 0.5) / 8.0) * cone_r;
+                let th = f32(k) * 2.3999632 + rot_ang;
+                let local_off = vec2<f32>(cos(th) * graze_elong, sin(th) * (1.0 / graze_elong)) * rk;
+                let screen_off = ray_axis * local_off.x + ray_perp * local_off.y;
+                let sp = clamp(vec2<i32>(round(hit_pixel + screen_off)), vec2<i32>(0), max_pix);
                 let sd = textureLoad(depth_tex, sp, 0);
                 if (sd < 0.9999) {
-                    let c = max(textureLoad(normal_rough_tex, sp, 0).rgb -
-                                textureLoad(environment_tex, sp, 0).rgb, vec3<f32>(0.0));
-                    acc += c;
-                    wsum += 1.0;
+                    let svz = reconstruct_view_pos(vec2<f32>(sp) + vec2<f32>(0.5), sd).z;
+                    let dz_w = exp(-abs(svz - center_vz) * 2.4);
+                    if (dz_w > 0.05) {
+                        let c = max(textureLoad(normal_rough_tex, sp, 0).rgb -
+                                    textureLoad(environment_tex, sp, 0).rgb, vec3<f32>(0.0));
+                        let clum = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+                        let kw = dz_w / (1.0 + clum * 0.25);
+                        acc += c * kw;
+                        wsum += kw;
+                    }
                 }
             }
-            hit_rgb = acc / wsum;
+            hit_rgb = acc / max(wsum, 1e-4);
         }
-        let distance_weight = 1.0 - smoothstep(0.65 * max_dist, max_dist, hit_t);
-        let facing = 1.0 - smoothstep(0.0, 1.0, refl_dir.z);
+        let distance_weight = 1.0 - smoothstep(0.68 * max_dist, max_dist, hit_t);
+        let facing = 1.0 - smoothstep(0.15, 0.98, refl_dir.z);
         textureStore(ssr_out, pix, vec4<f32>(hit_rgb, confidence * distance_weight * facing));
     } else {
         // Diagnostic only: hit UV + material fade + confidence.
