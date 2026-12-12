@@ -20,6 +20,9 @@ fn find_rc_exe() -> Option<PathBuf> {
 }
 
 fn main() {
+    #[cfg(target_os = "windows")]
+    println!("cargo:rustc-link-arg-bins=/STACK:16777216");
+
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let ico_path = manifest_dir.join("../../assets/icons/engine_dragon.ico");
     println!("cargo:rerun-if-changed={}", ico_path.display());

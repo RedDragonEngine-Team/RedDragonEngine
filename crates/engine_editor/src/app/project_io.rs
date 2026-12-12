@@ -960,24 +960,35 @@ impl EditorApp {
                         )
                     {
                         clip.looping = looping;
-                        if clip_key == "Jump" {
-                            // Stabilize Hips translation on Mixamo Jumping.fbx so the baked pre-crouch /
-                            // landing drop doesn't pull the character into the ground while PlayerController
-                            // drives the physical jump arc.
-                            for (bi, bone) in self.mannequin_skel.bones.iter().enumerate() {
-                                let nl = bone.name.to_lowercase();
-                                if nl.contains("hips") || nl.contains("pelvis") {
-                                    if let Some(kfs) = clip.tracks.get_mut(&bi) {
-                                        let bind = bone.local_bind_pose.translation;
-                                        let a = bind.y * 0.94;
-                                        let b = bind.y * 1.12;
-                                        let (min_y, max_y) = if a <= b { (a, b) } else { (b, a) };
-                                        for kf in kfs.iter_mut() {
-                                            kf.transform.translation.x = bind.x;
-                                            kf.transform.translation.z = bind.z;
-                                            kf.transform.translation.y =
-                                                kf.transform.translation.y.clamp(min_y, max_y);
-                                        }
+                        // M49 FBX Rig Safety: normalize centimeter/meter unit mismatches on Hips/Pelvis
+                        // and lock all non-root child bone local translations & scales to bind pose!
+                        for (bi, bone) in self.mannequin_skel.bones.iter().enumerate() {
+                            let nl = bone.name.to_lowercase();
+                            let bind_t = bone.local_bind_pose.translation;
+                            let bind_s = bone.local_bind_pose.scale;
+                            if let Some(kfs) = clip.tracks.get_mut(&bi) {
+                                if bi == 0 || nl.contains("hips") || nl.contains("pelvis") {
+                                    let a = bind_t.y * 0.90;
+                                    let b = bind_t.y * 1.16;
+                                    let (min_y, max_y) = if a <= b { (a, b) } else { (b, a) };
+                                    let first_len = kfs.first().map_or(0.0, |k| k.transform.translation.length());
+                                    let bind_len = bind_t.length().max(1e-4);
+                                    let unit_scale = if first_len > bind_len * 4.0 {
+                                        bind_len / first_len
+                                    } else {
+                                        1.0
+                                    };
+                                    for kf in kfs.iter_mut() {
+                                        kf.transform.translation.x = bind_t.x;
+                                        kf.transform.translation.z = bind_t.z;
+                                        kf.transform.translation.y =
+                                            (kf.transform.translation.y * unit_scale).clamp(min_y, max_y);
+                                        kf.transform.scale = bind_s;
+                                    }
+                                } else {
+                                    for kf in kfs.iter_mut() {
+                                        kf.transform.translation = bind_t;
+                                        kf.transform.scale = bind_s;
                                     }
                                 }
                             }
@@ -994,6 +1005,9 @@ impl EditorApp {
                                 fp.display(), rep.fbx_version, imported_tracks, rep.total_keyframes, rep.duration_s, rep.estimated_fps, clip_key
                             ),
                         );
+                        self.mannequin_sm
+                            .state_clips
+                            .insert(clip_key.to_string(), clip_key.to_string());
                         self.mannequin_clips.insert(clip_key.to_string(), clip);
                     }
                 }

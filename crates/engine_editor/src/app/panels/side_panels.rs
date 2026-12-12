@@ -2726,6 +2726,37 @@ impl EditorApp {
                                         if ui.add(egui::DragValue::new(&mut r.settings.saturation).range(0.0..=f32::MAX).speed(0.01).prefix("Saturazione colori ")).changed() {
                                             self.engine_settings.saturation = r.settings.saturation;
                                         }
+                                        ui.add_space(4.0);
+                                        ui.label(egui::RichText::new("Preset Artistici Anime Cinematografici:").small().strong());
+                                        ui.horizontal_wrapped(|ui| {
+                                            let presets: [(&str, f32, f32, f32, f32, f32, f32); 6] = [
+                                                ("Anime Daylight", 0.9, 2.45, 1.05, 0.22, 1.08, 1.06),
+                                                ("Anime Sunset",   2.6, 1.85, 1.15, 0.34, 1.14, 1.04),
+                                                ("Anime Night",    4.2, 0.18, 0.72, 0.38, 1.12, 1.18),
+                                                ("Anime Rain",     3.7, 0.55, 0.85, 0.30, 0.98, 1.05),
+                                                ("Anime Neon",     4.5, 0.12, 0.90, 0.48, 1.24, 1.22),
+                                                ("Anime Concert",  4.8, 0.22, 1.10, 0.52, 1.28, 1.20),
+                                            ];
+                                            for (label, ang, sun_i, gi_i, bloom_i, sat_i, exp_i) in presets {
+                                                if ui.small_button(label).clicked() {
+                                                    self.sun_angle = ang;
+                                                    let elev = if sun_i < 0.35 { 0.22 } else if sun_i < 1.9 { 0.32 } else { 0.75 };
+                                                    let new_dir = Vec3::new(ang.cos() * 0.65, elev, ang.sin() * 0.65).normalize();
+                                                    r.settings.sun_direction = new_dir;
+                                                    sync_sun_dir = Some(new_dir);
+                                                    r.settings.gi_intensity = gi_i;
+                                                    self.engine_settings.gi_intensity = gi_i;
+                                                    self.engine_settings.sun_intensity = sun_i;
+                                                    sync_gi_intensity = Some(gi_i);
+                                                    r.settings.bloom_intensity = bloom_i;
+                                                    self.engine_settings.bloom_intensity = bloom_i;
+                                                    r.settings.saturation = sat_i;
+                                                    self.engine_settings.saturation = sat_i;
+                                                    r.settings.exposure = exp_i;
+                                                    self.engine_settings.exposure = exp_i;
+                                                }
+                                            }
+                                        });
                                         egui::CollapsingHeader::new(egui::RichText::new("Effetti video").small())
                                             .default_open(false)
                                             .show(ui, |ui| {
@@ -2736,6 +2767,71 @@ impl EditorApp {
                                                     }
                                                 });
                                             });
+                                    }
+                                });
+                        });
+                    }
+
+                    // ═══ SEZIONE H: PREFAB VISUAL OVERRIDES & ANIME SHADING INSPECTOR (Mandato 49) ═══
+                    if cat_tab == 0 && matches_q("prefab override anime toon cel shading wetness") {
+                        egui::CollapsingHeader::new(
+                            egui::RichText::new("🧩 Prefab Visual Overrides & Anime Shading").color(Color32::from_rgb(195, 165, 245)),
+                        )
+                        .default_open(false)
+                        .show(ui, |ui| {
+                            egui::Frame::none()
+                                .fill(Color32::from_rgb(20, 23, 29))
+                                .rounding(egui::Rounding::same(5.0))
+                                .inner_margin(egui::Margin::same(7.0))
+                                .show(ui, |ui| {
+                                    let prefabs_dir = self.current_project.project_dir().join("Content").join("Prefabs");
+                                    let prefab_src = ent.components.get("PrefabSource").and_then(|v| v.as_str()).map(String::from);
+                                    if let Some(ref src) = prefab_src {
+                                        ui.colored_label(Color32::from_rgb(150, 225, 175), format!("Collegato a Prefab: {src}"));
+                                    } else {
+                                        ui.small("Entità locale (nessun Prefab collegato).");
+                                    }
+                                    ui.horizontal_wrapped(|ui| {
+                                        if ui.small_button("💾 Salva / Aggiorna Prefab").clicked() {
+                                            let safe_name: String = ent.name.chars().map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+                                            let _ = std::fs::create_dir_all(&prefabs_dir);
+                                            let pfile = prefabs_dir.join(format!("{safe_name}.prefab.json"));
+                                            ent.components.insert("PrefabSource".into(), serde_json::Value::String(safe_name.clone()));
+                                            if let Ok(js) = serde_json::to_string_pretty(&*ent) {
+                                                let _ = std::fs::write(&pfile, js);
+                                            }
+                                        }
+                                        if let Some(ref src) = prefab_src {
+                                            if ui.small_button("↩ Revert Overrides").clicked() {
+                                                let pfile = prefabs_dir.join(format!("{src}.prefab.json"));
+                                                if let Ok(raw) = std::fs::read_to_string(&pfile) {
+                                                    if let Ok(template) = serde_json::from_str::<engine_core::world::Entity>(&raw) {
+                                                        ent.mesh = template.mesh;
+                                                        ent.material = template.material;
+                                                        ent.transform.scale = template.transform.scale;
+                                                    }
+                                                }
+                                            }
+                                            if ui.small_button("🔓 Unpack Prefab").clicked() {
+                                                ent.components.remove("PrefabSource");
+                                            }
+                                        }
+                                    });
+                                    if let Some(mat_name) = ent.material.clone() {
+                                        let mut mats = self.ctx.materials.write();
+                                        if let Some(m) = mats.get_mut(&mat_name) {
+                                            ui.separator();
+                                            let mut is_anime = m.shading_model == engine_core::material::MaterialShadingModel::StylizedAnime;
+                                            if ui.checkbox(&mut is_anime, "Dragon Anime Cel Shading + Ink Outline").changed() {
+                                                m.shading_model = if is_anime {
+                                                    engine_core::material::MaterialShadingModel::StylizedAnime
+                                                } else {
+                                                    engine_core::material::MaterialShadingModel::DefaultLit
+                                                };
+                                            }
+                                            ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
+                                            ui.add(egui::Slider::new(&mut m.physical.wetness, 0.0..=1.0).text("Wetness (Bagnato)"));
+                                        }
                                     }
                                 });
                         });

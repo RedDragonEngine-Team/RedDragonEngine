@@ -1227,8 +1227,11 @@ fn run_export_worker(
         .log("✓ Matrice interazioni materiali esportata");
 
     // Step 4: Compile Standalone Vulkan 1.3 Runtime Executable (`engine-runtime.exe`)
-    let target_exe = workspace_root
-        .join("target")
+    let target_root = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| workspace_root.join("target"));
+    let target_exe = target_root
         .join(settings.build_profile.target_subdir())
         .join("engine-runtime.exe");
 

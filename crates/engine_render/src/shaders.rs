@@ -924,7 +924,13 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     }
 
     // Metallic-Roughness Map (glTF 2.0: R=ORM AO, G=Roughness, B=Metallic) & Emissive Map (skipped when absent!)
-    var mr_sample = vec4<f32>(1.0);
+    // M49 Anime PBR safety: glTF 2.0 exports metallicFactor=1.0, roughnessFactor=1.0 whenever an ORM map is referenced;
+    // if the ORM texture is not yet resident (`skip_mr_tex`), default to dielectric (B=0.0, G=0.78) instead of 100% chrome!
+    var mr_sample = select(
+        vec4<f32>(1.0),
+        vec4<f32>(1.0, 0.78, 0.0, 1.0),
+        skip_mr_tex && obj_pbr_params.x >= 0.99 && obj_pbr_params.y >= 0.99,
+    );
     if (!skip_mr_tex) {
         mr_sample = textureSampleBias(mr_tex, mr_sampler, in.uv, scene.ground_environment.w);
     }
@@ -1177,8 +1183,8 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let eff_roughness = clamp(max(sqrt(base_rough * base_rough + spec_aa_var), toksvig_r), 0.045, 1.0);
     if (mode == 20u) {
         // Keep alpha at one: it controls the forward pipeline's blending.
-        // RG octahedral world normal, B effective GGX roughness.
-        if (alpha < 0.999 || is_transmissive || is_foliage) {
+        // RG octahedral world normal, B effective GGX roughness. Exclude StylizedAnime (4u) from SSR mirror glitter!
+        if (alpha < 0.999 || is_transmissive || is_foliage || shading_model == 4u) {
             return vec4<f32>(0.5, 0.5, 1.0, 1.0);
         }
         let unit_l1 = n / max(abs(n.x) + abs(n.y) + abs(n.z), 1e-6);
@@ -1676,7 +1682,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             trans_ibl = refr_env * beer_tint * (1.0 - f_diel);
         }
         trans_contrib = trans_ibl;
-        ibl_spec = ibl_spec_raw + trans_ibl;
+        ibl_spec = (ibl_spec_raw + trans_ibl) * select(1.0, 0.08, shading_model == 4u);
     }
 
     // Subtle World-Space Stochastic Anti-Tiling micro-variation on large textured surfaces
@@ -1787,11 +1793,22 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
 
     // Combine direct GGX + Multi-Bounce 6-Axis GI + Occluded Specular IBL + Emissive
     let legacy_amb = base_albedo * 0.14;
-    let combined_lin = select(
+    var combined_lin = select(
         (direct + ambient_gi + ibl_spec) * anti_tile_mod,
         direct + legacy_amb,
         is_ab_legacy_left,
     );
+    // M49 Dragon Anime Rendering (shading_model == 4u): enforce selective silhouette ink outline
+    // and warm-violet shadow tint across full direct + indirect transport (day & night coherent!).
+    if (shading_model == 4u && !is_ab_legacy_left) {
+        let cam_dist_a = length(scene.cam_pos_exp.xyz - in.world_pos);
+        let vert_rim_a = 1.0 - smoothstep(0.58, 0.88, abs(n.y));
+        let edge_lo_a = clamp(0.14 + cam_dist_a * 0.0025, 0.14, 0.24);
+        let ink_outline = mix(1.0, smoothstep(edge_lo_a, edge_lo_a + 0.07, ndv), vert_rim_a);
+        let anime_rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.2) * 0.14 * vert_rim_a * vec3<f32>(0.78, 0.58, 1.0);
+        let ink_col = base_albedo * vec3<f32>(0.05, 0.03, 0.08);
+        combined_lin = mix(ink_col, combined_lin + anime_rim, ink_outline);
+    }
     let linear_target = HDR_TARGET && mode == 0u;
     var color = (combined_lin + emissive) * select(pc_exp_or_default(scene.cam_pos_exp.w), 1.0, linear_target);
 

@@ -222,6 +222,7 @@ pub(super) struct ComputeSkinMesh {
     device: ash::Device,
     pool: vk::DescriptorPool,
     sets: Vec<vk::DescriptorSet>,
+    rest_source: Option<Arc<SkinSource>>,
     weights: Option<Arc<SkinSource>>,
     slots: [ComputeSlot; MAX_FRAMES_IN_FLIGHT],
     previous_position_bytes: u64,
@@ -284,7 +285,7 @@ impl ComputeSlot {
 impl ComputeSkinMesh {
     unsafe fn new(
         renderer: &VulkanRenderer,
-        rest: &AllocatedBuffer,
+        rest_vertices: &[engine_core::mesh::Vertex],
         joints: Vec<usize>,
         weights: &[PackedSkinWeight],
         morphs: &[engine_core::mesh::MorphTargetDelta],
@@ -309,6 +310,7 @@ impl ComputeSkinMesh {
                 None,
             )?,
             sets: Vec::new(),
+            rest_source: None,
             weights: None,
             slots: Default::default(),
             previous_position_bytes: vertex_count as u64 * u64::from(SKIN_POSITION_STRIDE),
@@ -348,6 +350,7 @@ impl ComputeSkinMesh {
             }
             bytes = &with_morphs;
         }
+        mesh.rest_source = Some(renderer.compute_skin_source(bytemuck::cast_slice(rest_vertices))?);
         mesh.weights = Some(renderer.compute_skin_source(bytes)?);
         let layout = renderer.compute_skinning.as_ref().unwrap().descriptors;
         mesh.sets = device.allocate_descriptor_sets(
@@ -356,7 +359,7 @@ impl ComputeSkinMesh {
                 .set_layouts(&[layout; MAX_FRAMES_IN_FLIGHT]),
         )?;
         for slot in 0..renderer.active_frames_in_flight {
-            mesh.allocate_slot(instance, pd, rest, slot)?;
+            mesh.allocate_slot(instance, pd, slot)?;
         }
         Ok(mesh)
     }
@@ -365,7 +368,6 @@ impl ComputeSkinMesh {
         &mut self,
         instance: &ash::Instance,
         pd: vk::PhysicalDevice,
-        rest: &AllocatedBuffer,
         index: usize,
     ) -> Result<()> {
         let device = &self.device;
@@ -374,6 +376,7 @@ impl ComputeSkinMesh {
             return Ok(());
         }
         let set = self.sets[index];
+        let rest_buf = self.rest_source.as_ref().unwrap().buffer.as_ref().unwrap();
         let weights = self.weights.as_ref().unwrap().buffer.as_ref().unwrap();
         let palette_size = std::mem::size_of::<GpuSkinningUniform>() as u64;
         let output_usage =
@@ -404,7 +407,7 @@ impl ComputeSkinMesh {
                 instance,
                 pd,
                 device,
-                rest.size,
+                rest_buf.size,
                 current_usage,
                 vk::MemoryPropertyFlags::DEVICE_LOCAL,
             )?);
@@ -419,7 +422,7 @@ impl ComputeSkinMesh {
             let [palette, output, previous_palette, previous_output] = slot.buffers();
             let buffers = [
                 palette.buffer,
-                rest.buffer,
+                rest_buf.buffer,
                 weights.buffer,
                 output.buffer,
                 previous_palette.buffer,
@@ -595,7 +598,6 @@ impl VulkanRenderer {
                             compute.allocate_slot(
                                 &self.instance,
                                 self.physical_device,
-                                &mesh.vb,
                                 index,
                             )?;
                         }
@@ -749,7 +751,7 @@ impl VulkanRenderer {
             let result = unsafe {
                 ComputeSkinMesh::new(
                     self,
-                    &mesh.vb,
+                    &data.vertices,
                     joints,
                     &weights,
                     &data.morph_targets,

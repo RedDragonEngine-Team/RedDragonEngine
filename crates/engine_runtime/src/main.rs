@@ -2209,7 +2209,7 @@ impl ApplicationHandler for StandaloneGame {
                                             }
                                         });
                                 }
-                                // Mandato 49 — Live Data-Driven Action RPG HUD (Palermo / MetallariVsTruzzi)
+                                // Live Data-Driven Action RPG HUD (generic project-configured runtime)
                                 if let Some(ref mut arpg) = self.action_rpg {
                                     let plan = self.tick_ctrl.advance(dt);
                                     if self.inventory_open || arpg.active_dialogue.is_some() {

@@ -38,6 +38,71 @@ struct CachedZombieAssets {
 }
 
 static ZOMBIE_CACHE: OnceLock<Option<CachedZombieAssets>> = OnceLock::new();
+static HUMANOID_ENEMY_CACHE: OnceLock<Option<CachedZombieAssets>> = OnceLock::new();
+
+fn load_humanoid_enemy_assets_cached() -> Option<CachedZombieAssets> {
+    HUMANOID_ENEMY_CACHE
+        .get_or_init(|| {
+            let candidates = [
+                PathBuf::from("assets/characters/remy"),
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/remy"),
+            ];
+            let dir = candidates.into_iter().find(|d| d.join("Remy.glb").exists())?;
+            let bundle = engine_assets::import_gltf(&dir.join("Remy.glb")).ok()?;
+            if bundle.meshes.is_empty() || bundle.skeletons.is_empty() {
+                return None;
+            }
+            let mut materials = Vec::new();
+            for mut m in bundle.materials {
+                m.shading_model = engine_core::material::MaterialShadingModel::StylizedAnime;
+                m.metallic = 0.0;
+                m.roughness = m.roughness.clamp(0.55, 0.88);
+                materials.push(m);
+            }
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            for mesh in &bundle.meshes {
+                let aabb = mesh.aabb();
+                min_y = min_y.min(aabb.min.y);
+                max_y = max_y.max(aabb.max.y);
+            }
+            let rig_scale = 1.80 / (max_y - min_y).max(0.01);
+            let skel = bundle.skeletons[0].clone();
+            let mut clips = HashMap::new();
+            for mut c in bundle.animations {
+                let low = c.name.to_ascii_lowercase();
+                if low.contains("idle") {
+                    c.name = "ZombieIdle".into();
+                    c.looping = true;
+                    clips.insert("ZombieIdle".into(), c);
+                } else if low.contains("walk") || low.contains("run") {
+                    c.name = "ZombieWalk".into();
+                    c.looping = true;
+                    clips.insert("ZombieWalk".into(), c);
+                } else {
+                    clips.insert(c.name.clone(), c);
+                }
+            }
+            let run_p = dir.join("FastRun.glb");
+            if run_p.exists() {
+                if let Ok(extra) = engine_assets::import_gltf_animations_for_skeleton(&run_p, &skel) {
+                    if let Some(mut c) = extra.into_iter().next() {
+                        c.name = "ZombieWalk".into();
+                        c.looping = true;
+                        clips.insert("ZombieWalk".into(), c);
+                    }
+                }
+            }
+            Some(CachedZombieAssets {
+                meshes: bundle.meshes,
+                materials,
+                skel,
+                clips,
+                rig_scale,
+            })
+        })
+        .clone()
+}
 
 fn load_zombie_assets_cached(dir: &Path) -> Option<CachedZombieAssets> {
     ZOMBIE_CACHE
@@ -207,8 +272,23 @@ impl ZombieEnemyRig {
         spawn_pos: Vec3,
         existing_root: Option<EntityId>,
     ) -> Option<Self> {
-        let dir = Self::resolve_zombie_dir();
-        let cached = load_zombie_assets_cached(&dir)?;
+        let use_humanoid = existing_root
+            .and_then(|eid| {
+                ctx.world.read().get(eid).map(|e| {
+                    !e.name.to_ascii_lowercase().contains("zombie")
+                        && e.class_name != "BP_ZombieEnemy"
+                })
+            })
+            .unwrap_or(false);
+        let cached = if use_humanoid {
+            load_humanoid_enemy_assets_cached().or_else(|| {
+                let dir = Self::resolve_zombie_dir();
+                load_zombie_assets_cached(&dir)
+            })?
+        } else {
+            let dir = Self::resolve_zombie_dir();
+            load_zombie_assets_cached(&dir)?
+        };
 
         // Register materials & batch-upload Albedo + Normal maps onto Vulkan VRAM
         let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> = Vec::new();
@@ -303,15 +383,15 @@ impl ZombieEnemyRig {
                 .filter(|e| e.parent == Some(eid) && e.tags.iter().any(|t| t == "ZombiePart"))
                 .map(|e| e.id)
                 .collect();
-            if children.is_empty() {
+            if children.len() != parts.len() {
+                for cid in children {
+                    w.entities.remove(&cid);
+                }
                 if let Some(root) = w.get_mut(eid) {
                     root.mesh = None;
                     root.material = None;
                     root.tags.insert("CharacterRoot".into());
-                    // Apply Mixamo rig scale (e.g. ~0.01 for cm->m) preserving any boss scale multiplier.
-                    if root.transform.scale.y > 0.25 {
-                        root.transform.scale *= cached.rig_scale;
-                    }
+                    root.transform.scale = Vec3::splat(cached.rig_scale);
                 }
                 for (mesh_key, _, mat_name) in &parts {
                     let mut child = Entity::new(mesh_key.clone())
@@ -324,6 +404,9 @@ impl ZombieEnemyRig {
                     w.spawn(child);
                 }
             } else {
+                if let Some(root) = w.get_mut(eid) {
+                    root.transform.scale = Vec3::splat(cached.rig_scale);
+                }
                 for (cid, (mkey, _, mname)) in children.into_iter().zip(parts.iter()) {
                     if let Some(ch) = w.get_mut(cid) {
                         ch.mesh = Some(mkey.clone());
@@ -562,6 +645,14 @@ impl ZombieEnemyRig {
         };
 
         let mut poses = self.sm.update(eval_dt, &self.clips, &self.skel, Some(ctx));
+        // M49 Rig Safety: preserve bind-pose local translation & scale on all non-root bones
+        // so retargeted FBX/GLB unit mismatches (cm vs m) never stretch fingers or limbs into spikes!
+        for (bi, b) in self.skel.bones.iter().enumerate() {
+            if bi > 0 && !b.name.to_ascii_lowercase().contains("hips") {
+                poses[bi].translation = b.local_bind_pose.translation;
+                poses[bi].scale = b.local_bind_pose.scale;
+            }
+        }
         if self.anim_lod_cache.tier == engine_animation::lod_scheduler::AnimLodTier::Lod2Reduced15Hz
         {
             for (bi, b) in self.skel.bones.iter().enumerate() {

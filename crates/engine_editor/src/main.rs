@@ -1003,9 +1003,14 @@ impl EditorApp {
             Arc::clone(&blueprints),
         ));
         if start_live_bridge {
-            if let Err(e) = mcp.spawn_live_tcp_bridge("127.0.0.1:7777") {
+            let mcp_port: u16 = std::env::var("RDE_MCP_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(7777);
+            let bind_addr = format!("127.0.0.1:{mcp_port}");
+            if let Err(e) = mcp.spawn_live_tcp_bridge(&bind_addr) {
                 ctx.logger
-                    .warn("AI-MCP", format!("Could not bind 127.0.0.1:7777: {}", e));
+                    .warn("AI-MCP", format!("Could not bind {bind_addr}: {e}"));
             }
         }
 
@@ -1808,6 +1813,14 @@ impl EditorApp {
 }
 
 fn main() -> anyhow::Result<()> {
+    let prev_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let msg = format!("[ENGINE-EDITOR PANIC] {info}\nBacktrace:\n{bt}\n");
+        eprintln!("{msg}");
+        let _ = std::fs::write("editor_panic.log", &msg);
+        prev_hook(info);
+    }));
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "--export-project") {
         anyhow::ensure!(
@@ -1844,7 +1857,7 @@ fn main() -> anyhow::Result<()> {
     }
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = EditorApp::new(&args, true);
-    event_loop.run_app(&mut app)?;
+    let mut app = Box::new(EditorApp::new(&args, true));
+    event_loop.run_app(&mut *app)?;
     Ok(())
 }
