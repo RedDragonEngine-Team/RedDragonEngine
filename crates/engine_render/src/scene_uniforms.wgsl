@@ -6,10 +6,10 @@ struct SceneUniforms {
     ground_and_color_levels: vec4<f32>,   // xyz=ground_bounce, w=color_levels
     cam_pos_exp: vec4<f32>,  // xyz=camera_pos, w=exposure
     mode_snap: vec4<f32>,                 // x=view_mode, y=vertex_snap_grid, z=time, w=local_light_count
-    point_pos_rad: array<vec4<f32>, 8>,   // xyz=pos, w=radius
-    point_col_int: array<vec4<f32>, 8>,   // xyz=color, w=intensity
-    point_dir_type: array<vec4<f32>, 8>,  // xyz=forward dir, w=type (0=Point, 1=Spot, 2=Rect)
-    point_spot_rect: array<vec4<f32>, 8>, // x=cos(inner), y=cos(outer), z=rect_w, w=rect_h
+    point_pos_rad: array<vec4<f32>, 32>,   // xyz=pos, w=radius (Mandato 44 WS03: 32 simultaneous local/area lights)
+    point_col_int: array<vec4<f32>, 32>,   // xyz=color, w=intensity
+    point_dir_type: array<vec4<f32>, 32>,  // xyz=forward dir, w=type (0=Point, 1=Spot, 2=Rect, 3=Disk, 4=Sphere, 5=Tube)
+    point_spot_rect: array<vec4<f32>, 32>, // x=cos(inner), y=cos(outer), z=rect_w, w=rect_h
     post_fx: vec4<f32>,                   // x=bloom, y=vignette, z=saturation, w=crt_scanlines
     gi_px: vec4<f32>,                   // xyz=+X bounce RGB, w=gi_quality (0=Low,1=Med,2=High,3=Ultra)
     gi_nx: vec4<f32>,                   // xyz=-X bounce RGB, w=fog_density
@@ -30,10 +30,9 @@ struct SceneUniforms {
     env_params: vec4<f32>,                // x=enabled, y=lighting intensity, z=rotation rad, w=max mip
     env_params2: vec4<f32>,               // x=background, y=specular, z=diffuse intensity, w=sun extracted
     inverse_vp: mat4x4<f32>,
-    // Mandato 43 WS02: World-Space Dynamic GI Bounce Probes (off-screen lights, colored walls, emissive meshes)
-    gi_probe_pos_rad: array<vec4<f32>, 8>, // xyz=world pos, w=influence radius (0=inactive)
-    gi_probe_col_nrm: array<vec4<f32>, 8>, // xyz=linear HDR bounce radiance, w=packed normal axis (0=omni, 1..6=+-XYZ)
-    // Mandato 43 WS02: Dynamic Wall & Door Slab AABB Occluders (prevents room-to-room light leaking)
-    gi_occ_min: array<vec4<f32>, 4>,       // xyz=aabb min, w=1.0 if active
-    gi_occ_max: array<vec4<f32>, 4>,       // xyz=aabb max, w=0.0
+    // Mandato 44 WS01/WS02: Scalable 32-Probe World-Space Multi-Bounce GI Volume + 16 Dynamic Slab AABB Occluders
+    gi_probe_pos_rad: array<vec4<f32>, 32>, // xyz=world pos, w=influence radius (0=inactive)
+    gi_probe_col_nrm: array<vec4<f32>, 32>, // xyz=linear HDR multi-bounce radiance, w=packed normal axis (0=omni, 1..6=+-XYZ)
+    gi_occ_min: array<vec4<f32>, 16>,       // xyz=aabb min, w=1.0 if active
+    gi_occ_max: array<vec4<f32>, 16>,       // xyz=aabb max, w=0.0
 };

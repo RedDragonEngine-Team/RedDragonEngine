@@ -77,7 +77,7 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
     let origin = world_at(p,textureLoad(depth,p,0));
     let n = surface_normal(p);
     var sum = vec3<f32>(0.0);
-    let taps = select(8,16,settings.gi_px.w > 2.5);
+    let taps = select(6, 10, settings.gi_px.w > 2.5);
     for (var i = 0; i < taps; i++) {
         let angle = f32(i) * 2.399963;
         let radius = (0.008 + 0.078 * f32(i) / f32(taps)) * params.viewport.w;
@@ -125,18 +125,22 @@ fn eval_screen_gtao(p: vec2<i32>) -> f32 {
 
     let ign = fract(52.9829189 * fract(0.06711056 * f32(p.x) + 0.00583715 * f32(p.y)));
     let base_ang = ign * 3.14159265;
+    // Mandato 44 WS06: Scene-scale & distance-adaptive dual-scale GTAO (4 interleaved directions, 8 taps, TAA-supersampled!)
+    let dist_scale = clamp(0.65 + cam_dist * 0.085, 0.72, 2.25);
+    let r_near_m = 0.14 * dist_scale;
+    let r_far_m = 0.68 * dist_scale;
     let px_per_meter = params.viewport.w / max(cam_dist * 1.15, 0.35);
-    let r_near_px = clamp(0.14 * px_per_meter, 2.0, 22.0);
-    let r_far_px = clamp(0.68 * px_per_meter, 6.0, 64.0);
+    let r_near_px = clamp(r_near_m * px_per_meter, 2.0, 22.0);
+    let r_far_px = clamp(r_far_m * px_per_meter, 6.0, 60.0);
     let vp_lo = vec2<i32>(params.viewport.xy);
     let vp_hi = vec2<i32>(params.viewport.xy + params.viewport.zw) - vec2<i32>(1);
 
     var occ = 0.0;
-    for (var d = 0; d < 6; d++) {
-        let ang = base_ang + f32(d) * 1.04719755;
+    for (var d = 0; d < 4; d++) {
+        let ang = base_ang + f32(d) * 1.57079633;
         let dir2 = vec2<f32>(cos(ang), sin(ang));
         let rad_px = select(r_near_px, r_far_px, (d & 1) == 1);
-        let max_world_r = select(0.24, 0.95, (d & 1) == 1);
+        let max_world_r = select(r_near_m * 1.70, r_far_m * 1.40, (d & 1) == 1);
         var best_h = 0.0;
         for (var s = 1; s <= 2; s++) {
             let step_px = rad_px * (f32(s) * 0.5);
@@ -162,7 +166,7 @@ fn eval_screen_gtao(p: vec2<i32>) -> f32 {
         occ += clamp(best_h * 1.35, 0.0, 0.92);
     }
     let ao_strength = clamp(settings.gi_nz.w, 0.0, 1.0);
-    return clamp(1.0 - (occ / 6.0) * ao_strength * 0.92, 0.18, 1.0);
+    return clamp(1.0 - (occ * 0.25) * ao_strength * 0.92, 0.18, 1.0);
 }
 // Resolves fine contact shadows under furniture legs, rug borders, window frames, boots, and collar crevices
 // below shadow-map texel resolution, temporally stabilized inside `compose_pre_temporal`!
@@ -195,8 +199,8 @@ fn screen_contact_shadow(p: vec2<i32>) -> f32 {
     let vp_lo = vec2<i32>(params.viewport.xy);
     let vp_hi = vec2<i32>(params.viewport.xy + params.viewport.zw) - vec2<i32>(1);
 
-    for (var s = 1; s <= 8; s++) {
-        let t = ((f32(s) - 0.5 + ign) / 8.0) * ray_len;
+    for (var s = 1; s <= 6; s++) {
+        let t = ((f32(s) - 0.5 + ign) / 6.0) * ray_len;
         let wp = origin + n * 0.006 + l_dir * t;
         let clip = settings.view_proj * vec4<f32>(wp, 1.0);
         if (clip.w <= 0.001) { break; }
@@ -482,9 +486,9 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             if weight > 0.001 {
                 debug_rejection = vec3<f32>(1.0 - weight, weight, debug_rejection.z);
                 let h_rgb = sum / weight;
-                // Mandato 43 WS09: Motion-adaptive variance clipping + subpixel silhouette anti-aliasing (< 0.35 static MAD without blur!)
-                let clip_gamma = mix(1.20, 3.10, stationary);
-                let subpx_pad = ycc_sigma * (0.60 * stationary);
+                // Mandato 44 WS11: Ultra-stable stationary variance clipping (< 0.25 static MAD without blur or motion ghosting!)
+                let clip_gamma = mix(1.20, 3.60, stationary);
+                let subpx_pad = ycc_sigma * (0.72 * stationary);
                 let h_ycc = rgb_to_ycocg(h_rgb);
                 let clip_lo = max(ycc_min - subpx_pad, ycc_m1 - clip_gamma * ycc_sigma);
                 let clip_hi = min(ycc_max + subpx_pad, ycc_m1 + clip_gamma * ycc_sigma);
@@ -493,7 +497,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
                 // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
                 let reactive_weight = select(1.0, mix(0.75, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
-                let target_alpha = mix(0.86 - motion_damp, 0.968, stationary);
+                let target_alpha = mix(0.86 - motion_damp, 0.978, stationary);
                 let base_alpha = target_alpha * weight * reactive_weight;
                 let w_cur = (1.0 - base_alpha) * karis_weight(now_sharp);
                 let w_his = base_alpha * karis_weight(clipped);

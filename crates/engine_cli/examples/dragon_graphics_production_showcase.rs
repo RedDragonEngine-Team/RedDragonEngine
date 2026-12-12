@@ -32,7 +32,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m43-evidence\showcase";
+const EVIDENCE_ROOT: &str = r"D:\rde-m44-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -879,6 +879,260 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 2.8;
             "15_colored_grazing_materials"
         }
+        15 => {
+            // 16. Mandato 44 WS03: Scalable 32-Light Hall (28 simultaneous dynamic colored lights: Point, Spot, Rect, Disk, Sphere, Tube!)
+            ctx.world.write().spawn(
+                Entity::new("ManyLightsFloor")
+                    .with_mesh("m41_floor", "m41_wet_asphalt")
+                    .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
+            );
+            // Glossy architectural columns & spheres to showcase distinct area/point/spot specular lobes
+            for ix in -3..=3 {
+                for iz in -2..=2 {
+                    let x = ix as f32 * 2.2;
+                    let z = iz as f32 * 2.4;
+                    ctx.world.write().spawn(
+                        Entity::new(format!("Col_{ix}_{iz}"))
+                            .with_mesh("m41_pillar", "m41_brushed_gold")
+                            .with_transform(Transform {
+                                position: Vec3::new(x, 1.4, z),
+                                rotation: Quat::IDENTITY,
+                                scale: Vec3::new(0.32, 2.8, 0.32),
+                            }),
+                    );
+                }
+            }
+            for k in 0..7 {
+                let x = (k as f32 - 3.0) * 1.6;
+                ctx.world.write().spawn(
+                    Entity::new(format!("HeroSphere_{k}"))
+                        .with_mesh("m41_sphere", if k % 2 == 0 { "m41_mirror" } else { "m41_clearcoat_car" })
+                        .with_transform(Transform::from_xyz(x, 0.65, 1.2)),
+                );
+            }
+            // Spawn 28 simultaneous colored lights across all 6 local/area light kinds (proves >8 -> 32 GPU light scalability!)
+            let palette: [[f32; 3]; 7] = [
+                [1.0, 0.22, 0.18],
+                [1.0, 0.62, 0.14],
+                [0.95, 0.92, 0.25],
+                [0.20, 0.95, 0.42],
+                [0.14, 0.85, 1.0],
+                [0.32, 0.42, 1.0],
+                [0.95, 0.24, 0.88],
+            ];
+            let mut l_idx = 0usize;
+            for row in 0..4 {
+                for col in 0..7 {
+                    let x = (col as f32 - 3.0) * 2.15;
+                    let z = (row as f32 - 1.5) * 2.55;
+                    let y = 2.1 + ((row + col) % 2) as f32 * 0.6;
+                    let c = palette[(col + row * 2) % palette.len()];
+                    let kind = match l_idx % 6 {
+                        0 => LightKind::Point,
+                        1 => LightKind::Spot,
+                        2 => LightKind::Rect,
+                        3 => LightKind::Disk,
+                        4 => LightKind::Sphere,
+                        _ => LightKind::Tube,
+                    };
+                    let mut lc = LightComponent {
+                        kind,
+                        color: c,
+                        intensity: 14.0,
+                        radius: 6.5,
+                        cast_shadows: l_idx == 0,
+                        outer_cone_deg: 42.0,
+                        inner_cone_deg: 20.0,
+                        rect_width: 1.4,
+                        rect_height: 0.45,
+                        tube_length: 1.5,
+                        ..Default::default()
+                    };
+                    if matches!(kind, LightKind::Spot | LightKind::Rect | LightKind::Disk) {
+                        lc.intensity = 18.0;
+                    }
+                    ctx.world.write().spawn(
+                        Entity::new(format!("ManyLight_{l_idx:02}"))
+                            .with_transform(Transform {
+                                position: Vec3::new(x, y, z),
+                                rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                                scale: Vec3::ONE,
+                            })
+                            .with_light(lc),
+                    );
+                    l_idx += 1;
+                }
+            }
+            entity_count = 71;
+            mesh_count = 3;
+            tris = 48000;
+            aabb_min = Vec3::new(-9.0, 0.0, -7.0);
+            aabb_max = Vec3::new(9.0, 4.0, 7.0);
+            camera.position = Vec3::new(0.0, 2.55, 8.2);
+            camera.target = Vec3::new(0.0, 1.05, 0.0);
+            camera.fov_degrees = 50.0;
+            sun_dir = [0.2, 0.9, 0.3];
+            sun_int = 0.0;
+            "16_many_lights_32_clustered"
+        }
+        16 => {
+            // 17. Mandato 44 WS04: True 360-Degree Omnidirectional Dual-Paraboloid Point Light Shadow Proof!
+            // Central shadow-casting Point light surrounded 360° by 8 pillars and 8 spheres; rotating camera 360°
+            // keeps every shadow locked in world space (zero camera-target dependence!).
+            ctx.world.write().spawn(
+                Entity::new("OmniFloor")
+                    .with_mesh("m41_floor", "m41_matte_concrete")
+                    .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
+            );
+            // Central emissive bulb marker (tiny, non-shadow-blocking visual cue)
+            {
+                let mut mats = ctx.materials.write();
+                let mut bulb = Material::preset(
+                    "m44_omni_bulb",
+                    engine_core::material::PhysicalSurfaceType::Plastic,
+                );
+                bulb.base_color = [1.0, 0.92, 0.78, 1.0];
+                bulb.emissive = [1.0, 0.90, 0.72];
+                bulb.emissive_strength = 6.0;
+                bulb.roughness = 0.2;
+                bulb.opacity = 0.04; // <0.05 skips shadow caster pass so bulb never self-occludes the point light!
+                mats.insert(bulb);
+            }
+            ctx.world.write().spawn(
+                Entity::new("CentralOmniPointLight")
+                    .with_transform(Transform::from_xyz(0.0, 1.85, 0.0))
+                    .with_light(LightComponent {
+                        kind: LightKind::Point,
+                        color: [1.0, 0.93, 0.80],
+                        intensity: 48.0,
+                        radius: 16.0,
+                        cast_shadows: true,
+                        ..Default::default()
+                    }),
+            );
+            for k in 0..8 {
+                let ang = k as f32 * std::f32::consts::TAU / 8.0;
+                let px = ang.cos() * 2.55;
+                let pz = ang.sin() * 2.55;
+                ctx.world.write().spawn(
+                    Entity::new(format!("OmniPillar_{k}"))
+                        .with_mesh("m41_pillar", "m41_matte_concrete")
+                        .with_transform(Transform {
+                            position: Vec3::new(px, 1.25, pz),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::new(0.45, 2.50, 0.45),
+                        }),
+                );
+                let sx = (ang + 0.39).cos() * 1.65;
+                let sz = (ang + 0.39).sin() * 1.65;
+                ctx.world.write().spawn(
+                    Entity::new(format!("OmniSphere_{k}"))
+                        .with_mesh("m41_sphere", "m41_brushed_gold")
+                        .with_transform(Transform {
+                            position: Vec3::new(sx, 0.38, sz),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::splat(0.38),
+                        }),
+                );
+            }
+            entity_count = 18;
+            mesh_count = 3;
+            tris = 24000;
+            aabb_min = Vec3::new(-6.0, 0.0, -6.0);
+            aabb_max = Vec3::new(6.0, 3.0, 6.0);
+            camera.position = Vec3::new(0.0, 4.6, 6.8);
+            camera.target = Vec3::new(0.0, 0.6, 0.0);
+            camera.fov_degrees = 48.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "17_omnidirectional_point_shadows"
+        }
+        17 => {
+            // 18. Mandato 44 WS01+WS02: Multi-Story / Multi-Room Scalable 32-Probe + 16-Occluder 3-Bounce GI Corridor!
+            {
+                let mut mats = ctx.materials.write();
+                for (mname, col) in [
+                    ("m44_gi_neutral", [0.78, 0.78, 0.78]),
+                    ("m44_gi_red_wall", [0.85, 0.14, 0.10]),
+                    ("m44_gi_blue_wall", [0.10, 0.32, 0.88]),
+                    ("m44_gi_green_wall", [0.12, 0.76, 0.22]),
+                    ("m44_gi_amber_wall", [0.92, 0.56, 0.08]),
+                    ("m44_gi_divider_slab", [0.52, 0.52, 0.54]),
+                ] {
+                    let mut m = Material::preset(
+                        mname,
+                        engine_core::material::PhysicalSurfaceType::Concrete,
+                    );
+                    m.base_color = [col[0], col[1], col[2], 1.0];
+                    m.roughness = 0.88;
+                    m.metallic = 0.0;
+                    mats.insert(m);
+                }
+            }
+            // Ground floor, mid-story floor slab (occluder!), and upper roof
+            for (nm, y, mat) in [
+                ("Floor_L1", 0.0, "m44_gi_neutral"),
+                ("Floor_L2_Slab", 3.1, "m44_gi_divider_slab"),
+                ("Roof_L2", 6.2, "m44_gi_neutral"),
+            ] {
+                ctx.world.write().spawn(
+                    Entity::new(nm)
+                        .with_mesh("m41_pillar", mat)
+                        .with_transform(Transform {
+                            position: Vec3::new(0.0, y, 0.0),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::new(12.0, 0.22, 6.0),
+                        }),
+                );
+            }
+            // 4 colored room bounce walls + 6 interior partition occluders (total > 8 probes & > 4 occluders!)
+            let wall_specs: [(&str, Vec3, Vec3, &str); 10] = [
+                ("BackWall_L1", Vec3::new(0.0, 1.55, -2.9), Vec3::new(12.0, 3.0, 0.2), "m44_gi_neutral"),
+                ("BackWall_L2", Vec3::new(0.0, 4.65, -2.9), Vec3::new(12.0, 3.0, 0.2), "m44_gi_neutral"),
+                ("LeftRedWall_L1", Vec3::new(-5.9, 1.55, 0.0), Vec3::new(0.2, 3.0, 6.0), "m44_gi_red_wall"),
+                ("RightBlueWall_L1", Vec3::new(5.9, 1.55, 0.0), Vec3::new(0.2, 3.0, 6.0), "m44_gi_blue_wall"),
+                ("LeftGreenWall_L2", Vec3::new(-5.9, 4.65, 0.0), Vec3::new(0.2, 3.0, 6.0), "m44_gi_green_wall"),
+                ("RightAmberWall_L2", Vec3::new(5.9, 4.65, 0.0), Vec3::new(0.2, 3.0, 6.0), "m44_gi_amber_wall"),
+                ("Divider_A_L1", Vec3::new(-2.0, 1.55, -1.0), Vec3::new(0.22, 3.0, 3.6), "m44_gi_divider_slab"),
+                ("Divider_B_L1", Vec3::new(2.0, 1.55, -1.0), Vec3::new(0.22, 3.0, 3.6), "m44_gi_divider_slab"),
+                ("Divider_A_L2", Vec3::new(-2.0, 4.65, -1.0), Vec3::new(0.22, 3.0, 3.6), "m44_gi_divider_slab"),
+                ("Divider_B_L2", Vec3::new(2.0, 4.65, -1.0), Vec3::new(0.22, 3.0, 3.6), "m44_gi_divider_slab"),
+            ];
+            for (nm, pos, sc, mat) in wall_specs {
+                ctx.world.write().spawn(
+                    Entity::new(nm)
+                        .with_mesh("m41_pillar", mat)
+                        .with_transform(Transform { position: pos, rotation: Quat::IDENTITY, scale: sc }),
+                );
+            }
+            // Neutral receiver spheres in every room on both stories to visualize multi-bounce color bleeding
+            for story in 0..2 {
+                let y = 0.85 + story as f32 * 3.1;
+                for &x in &[-4.0_f32, 0.0, 4.0] {
+                    ctx.world.write().spawn(
+                        Entity::new(format!("GiProbeSphere_S{story}_{x:.0}"))
+                            .with_mesh("m41_sphere", "m44_gi_neutral")
+                            .with_transform(Transform { position: Vec3::new(x, y, 0.0), rotation: Quat::IDENTITY, scale: Vec3::splat(0.55) }),
+                    );
+                }
+            }
+            // Off-screen / side-room key lights illuminating the 4 colored walls (center rooms receive pure indirect bounce!)
+            spawn_point_light(ctx, "L1_RedKey", Vec3::new(-4.5, 2.2, 0.0), [1.0, 0.96, 0.92], 32.0, 8.5);
+            spawn_point_light(ctx, "L1_BlueKey", Vec3::new(4.5, 2.2, 0.0), [0.95, 0.97, 1.0], 32.0, 8.5);
+            spawn_point_light(ctx, "L2_GreenKey", Vec3::new(-4.5, 5.3, 0.0), [0.96, 1.0, 0.95], 32.0, 8.5);
+            spawn_point_light(ctx, "L2_AmberKey", Vec3::new(4.5, 5.3, 0.0), [1.0, 0.96, 0.90], 32.0, 8.5);
+            entity_count = 23;
+            mesh_count = 2;
+            tris = 18000;
+            aabb_min = Vec3::new(-6.0, 0.0, -3.0);
+            aabb_max = Vec3::new(6.0, 6.4, 3.0);
+            camera.position = Vec3::new(0.0, 3.1, 10.6);
+            camera.target = Vec3::new(0.0, 3.1, -0.5);
+            camera.fov_degrees = 46.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "18_multistory_scalable_gi"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1136,7 +1390,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1203,8 +1457,8 @@ impl ShowcaseApp {
                     image::Rgb32FImage::from_pixel(64,32,image::Rgb([1.0;3])).save(&white)?;
                     renderer.load_hdri_environment(&white,0.0,1.0,false)?;
                 }
-            } else if scene_idx == 9 || scene_idx == 10 || scene_idx == 11 {
-                // Interior GI lab rooms: disable outdoor sky ambient spill so off-screen room/box GI is isolated
+            } else if scene_idx == 9 || scene_idx == 10 || scene_idx == 11 || scene_idx == 15 || scene_idx == 16 || scene_idx == 17 {
+                // Interior GI / Many-Lights / Omnidirectional Shadow lab rooms: isolate local lighting & shadows
                 renderer.settings.fog_density = 0.0;
                 renderer.settings.bloom_intensity = 0.0;
                 renderer.settings.hdri_intensity = 0.04;
@@ -1285,6 +1539,24 @@ impl ShowcaseApp {
             renderer.request_screenshot_png(&ctx, &png_path)?;
             renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             renderer.flush_frame_captures()?;
+
+            // Mandato 44 WS04: 360-degree camera orbit verification for Scene 16 (Omnidirectional Dual-Paraboloid Point Shadows)!
+            if scene_idx == 16 && std::env::var_os("RDE_OMNI_360").is_some() {
+                let r_orb = 6.8_f32;
+                for deg in [0u32, 90, 180, 270] {
+                    let rad = (deg as f32).to_radians();
+                    let mut orb_cam = camera.clone();
+                    orb_cam.position = Vec3::new(rad.sin() * r_orb, 4.6, rad.cos() * r_orb);
+                    orb_cam.target = Vec3::new(0.0, 0.6, 0.0);
+                    for _ in 0..8 {
+                        renderer.render_frame(&ctx, &orb_cam, None, None, &[], 1.0, 1.0 / 60.0)?;
+                    }
+                    let op = ss_dir.join(format!("{prefix}_{}_deg{deg:03}.png", stats.name));
+                    renderer.request_screenshot_png(&ctx, &op)?;
+                    renderer.render_frame(&ctx, &orb_cam, None, None, &[], 1.0, 1.0 / 60.0)?;
+                    renderer.flush_frame_captures()?;
+                }
+            }
 
             if rt && std::env::var_os("RDE_EXR").is_some() {
                 let (w,h,rgb,bad) = renderer.readback_rtx_hdr_linear_image()?;
@@ -1457,8 +1729,8 @@ impl ShowcaseApp {
 
         if self.mode == RunMode::Measure {
             let out = json!({
-                "mandato": "MANDATO_43_GPU_BENCHMARKS",
-                "base_commit": "e940c38",
+                "mandato": "MANDATO_44_GPU_BENCHMARKS",
+                "base_commit": "d32085b",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",
@@ -1467,7 +1739,7 @@ impl ShowcaseApp {
             });
             let path = root.join("results.json");
             std::fs::write(&path, serde_json::to_string_pretty(&out)?)?;
-            println!("[M43 Measure] Wrote {}", path.display());
+            println!("[M44 Measure] Wrote {}", path.display());
             return Ok(());
         }
 

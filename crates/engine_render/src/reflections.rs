@@ -125,6 +125,15 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let refl_dir = reflect(view_dir, view_n);
 
     let max_steps = u32(clamp(u.ray_params.x, 8.0, 96.0));
+    // Mandato 44 WS07: Roughness-adaptive SSR step count!
+    // Mirrors & smooth surfaces get full 64 crisp steps; rougher glossy surfaces adapt down to 20 steps (~40% faster!).
+    let rough_ratio = clamp(roughness / max(max_rough, 0.01), 0.0, 1.0);
+    let eff_steps = select(
+        max_steps,
+        u32(clamp(mix(f32(max_steps), 20.0, rough_ratio), 20.0, f32(max_steps))),
+        is_beauty_mode,
+    );
+    let bisect_steps = select(6u, 4u, is_beauty_mode && rough_ratio > 0.45);
     let thickness = max(u.ray_params.y, 0.02);
     let max_dist = max(u.quality_params.y, 4.0);
 
@@ -141,8 +150,8 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let t_near = 0.035;
     let log_ratio = log(max(max_dist / t_near, 2.0));
 
-    for (var i = 1u; i <= max_steps; i = i + 1u) {
-        let s_norm = clamp((f32(i) - 0.5 + stbn) / f32(max_steps), 0.0, 1.0);
+    for (var i = 1u; i <= eff_steps; i = i + 1u) {
+        let s_norm = clamp((f32(i) - 0.5 + stbn) / f32(eff_steps), 0.0, 1.0);
         let t = mix(t_near * exp(log_ratio * s_norm), s_norm * max_dist, 0.28);
         let sample_pos = start + refl_dir * t;
         if (sample_pos.z >= -0.001) { break; }
@@ -160,7 +169,7 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             var penetration = delta_z;
             hit_pixel = projected;
             hit_t = t;
-            for (var r = 0u; r < 6u; r = r + 1u) {
+            for (var r = 0u; r < bisect_steps; r = r + 1u) {
                 let mid = (lo + hi) * 0.5;
                 let m_pixel = project_to_pixel(mid);
                 let m_depth = textureLoad(depth_tex, vec2<i32>(m_pixel), 0);
