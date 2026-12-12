@@ -1128,6 +1128,14 @@ fn trace_glass_transmission(
         let t_r = select(tdir_out, normalize(t_r_raw), dot(t_r_raw, t_r_raw) > 1e-5);
         let t_b = select(tdir_out, normalize(t_b_raw), dot(t_b_raw, t_b_raw) > 1e-5);
         let c_g = trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
+        // Reuse green only when both spectral offsets fit within the ray footprint.
+        // Keep full sampling near the critical angle and for the reference override.
+        let footprint = max(cone_spread, params.cam_pos.w / f32(max(params.dims_flags.y, 1u)));
+        let split2 = max(dot(t_r - tdir_out, t_r - tdir_out), dot(t_b - tdir_out, t_b - tdir_out));
+        if ((params.dims_flags.w & 128u) != 0u && split2 < footprint * footprint &&
+            dot(t_b_raw, t_b_raw) > 1e-5 && dot(t_r_raw, t_r_raw) > 1e-5) {
+            return c_g * beer_solid;
+        }
         let c_r = trace_secondary(int_pos + n_outward * 0.006, t_r, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
         let c_b = trace_secondary(int_pos + n_outward * 0.006, t_b, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
         return vec3<f32>(c_r.r, c_g.g, c_b.b) * beer_solid;
@@ -4293,6 +4301,9 @@ impl PersistentRtxEngine {
             },
         ));
         let mut flags = 4u32;
+        if std::env::var_os("RDE_FULL_DISPERSION").is_none() {
+            flags |= 128;
+        }
         if !sun_cast_shadows {
             flags |= 64;
         }
