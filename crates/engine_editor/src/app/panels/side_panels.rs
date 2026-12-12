@@ -1573,6 +1573,13 @@ impl EditorApp {
         let mut request_snap_floor = false;
         let pre_edit_ent = w.get(sel_id).cloned();
         let pre_edit_revision = w.entity_revision(sel_id);
+        let all_actor_names: Vec<String> = w
+            .entities
+            .values()
+            .take(120)
+            .map(|e| e.name.clone())
+            .collect();
+        let mut deferred_prefab_action: Option<crate::creation_wizards::DeferredPrefabWorldAction> = None;
 
         if let Some(ent) = w.get_mut(sel_id) {
             // ─── 1. INTESTAZIONE CHIARA DELL'OGGETTO SELEZIONATO ───
@@ -2772,10 +2779,24 @@ impl EditorApp {
                         });
                     }
 
-                    // ═══ SEZIONE H: PREFAB VISUAL OVERRIDES & ANIME SHADING INSPECTOR (Mandato 49) ═══
-                    if cat_tab == 0 && matches_q("prefab override anime toon cel shading wetness") {
+                    // ═══ SEZIONE G2: UNIVERSAL REFLECTED GAMEPLAY COMPONENTS (Mandato 50 WS82) ═══
+                    if cat_tab == 0 && matches_q("reflection dragon npc interactable trigger targeting ui component") {
+                        let pdir_refl = self.current_project.project_dir();
+                        let refl_reg = self.ctx.reflection.read();
+                        crate::creation_wizards::draw_universal_reflected_components_inspector(
+                            ui,
+                            ent,
+                            &refl_reg,
+                            &pdir_refl,
+                            &all_actor_names,
+                            &mut self.creation_wizards,
+                        );
+                    }
+
+                    // ═══ SEZIONE H: COMPLETE PREFAB VISUAL OVERRIDES & ANIME SHADING INSPECTOR (Mandato 50 WS84) ═══
+                    if cat_tab == 0 && matches_q("prefab override variant nested compare anime toon cel shading wetness") {
                         egui::CollapsingHeader::new(
-                            egui::RichText::new("🧩 Prefab Visual Overrides & Anime Shading").color(Color32::from_rgb(195, 165, 245)),
+                            egui::RichText::new("🧩 Prefab Visual Overrides, Variants & Anime Shading").color(Color32::from_rgb(195, 165, 245)),
                         )
                         .default_open(false)
                         .show(ui, |ui| {
@@ -2784,39 +2805,13 @@ impl EditorApp {
                                 .rounding(egui::Rounding::same(5.0))
                                 .inner_margin(egui::Margin::same(7.0))
                                 .show(ui, |ui| {
-                                    let prefabs_dir = self.current_project.project_dir().join("Content").join("Prefabs");
-                                    let prefab_src = ent.components.get("PrefabSource").and_then(|v| v.as_str()).map(String::from);
-                                    if let Some(ref src) = prefab_src {
-                                        ui.colored_label(Color32::from_rgb(150, 225, 175), format!("Collegato a Prefab: {src}"));
-                                    } else {
-                                        ui.small("Entità locale (nessun Prefab collegato).");
-                                    }
-                                    ui.horizontal_wrapped(|ui| {
-                                        if ui.small_button("💾 Salva / Aggiorna Prefab").clicked() {
-                                            let safe_name: String = ent.name.chars().map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
-                                            let _ = std::fs::create_dir_all(&prefabs_dir);
-                                            let pfile = prefabs_dir.join(format!("{safe_name}.prefab.json"));
-                                            ent.components.insert("PrefabSource".into(), serde_json::Value::String(safe_name.clone()));
-                                            if let Ok(js) = serde_json::to_string_pretty(&*ent) {
-                                                let _ = std::fs::write(&pfile, js);
-                                            }
-                                        }
-                                        if let Some(ref src) = prefab_src {
-                                            if ui.small_button("↩ Revert Overrides").clicked() {
-                                                let pfile = prefabs_dir.join(format!("{src}.prefab.json"));
-                                                if let Ok(raw) = std::fs::read_to_string(&pfile) {
-                                                    if let Ok(template) = serde_json::from_str::<engine_core::world::Entity>(&raw) {
-                                                        ent.mesh = template.mesh;
-                                                        ent.material = template.material;
-                                                        ent.transform.scale = template.transform.scale;
-                                                    }
-                                                }
-                                            }
-                                            if ui.small_button("🔓 Unpack Prefab").clicked() {
-                                                ent.components.remove("PrefabSource");
-                                            }
-                                        }
-                                    });
+                                    let pdir_pf = self.current_project.project_dir();
+                                    deferred_prefab_action = crate::creation_wizards::draw_complete_prefab_overrides_inspector(
+                                        ui,
+                                        ent,
+                                        &pdir_pf,
+                                        &mut self.creation_wizards,
+                                    );
                                     if let Some(mat_name) = ent.material.clone() {
                                         let mut mats = self.ctx.materials.write();
                                         if let Some(m) = mats.get_mut(&mat_name) {
@@ -2895,6 +2890,41 @@ impl EditorApp {
         }
         if let Some(new_ent) = deferred_spawn_ent {
             w.spawn(new_ent);
+        }
+        if let Some(pf_act) = deferred_prefab_action {
+            match pf_act {
+                crate::creation_wizards::DeferredPrefabWorldAction::Propagate {
+                    prefab,
+                    library,
+                    policy,
+                } => {
+                    let (upd, pres) = prefab.propagate_to_world(&mut w, &library, policy);
+                    self.status_toast = Some((
+                        format!("📡 Prefab propagato: {upd} istanze aggiornate ({pres} override preservati)"),
+                        std::time::Instant::now(),
+                    ));
+                }
+                crate::creation_wizards::DeferredPrefabWorldAction::SpawnNestedChild {
+                    parent_id,
+                    child_prefab_name,
+                    local_offset,
+                    library,
+                } => {
+                    if let Some(child_pf) = library.get(&child_prefab_name).cloned() {
+                        let parent_pos = w
+                            .get(parent_id)
+                            .map(|e| e.transform.position)
+                            .unwrap_or(Vec3::ZERO);
+                        let cids = child_pf.spawn_into_ex(&mut w, &library, parent_pos + local_offset, 1);
+                        if let Some(&first_cid) = cids.first() {
+                            if let Some(ce) = w.get_mut(first_cid) {
+                                ce.parent = Some(parent_id);
+                                ce.transform.position = local_offset;
+                            }
+                        }
+                    }
+                }
+            }
         }
         let mut snap_result = None;
         if request_snap_floor {

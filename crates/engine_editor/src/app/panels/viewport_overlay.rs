@@ -1038,7 +1038,32 @@ impl EditorApp {
                         };
 
                         if self.m50_session.is_some() {
-                            let dt_pie = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                            let raw_dt = ui_ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
+                            let dt_pie = if self.playing {
+                                raw_dt * self.pie_time_scale.clamp(0.05, 4.0)
+                            } else if self.pie_single_step_pending {
+                                self.pie_single_step_pending = false;
+                                (1.0 / 60.0) * self.pie_time_scale.clamp(0.05, 4.0)
+                            } else {
+                                0.0
+                            };
+
+                            // WS83: Live Hot-Reload polling during PIE with safe rollback on syntax errors
+                            {
+                                let pdir = self.current_project.project_dir();
+                                let mut reload_toasts = Vec::new();
+                                if let Some(ref mut sess) = self.m50_session {
+                                    for res in self.m50_hot_reload.poll_and_reload(&pdir, sess) {
+                                        match res {
+                                            Ok(msg) => reload_toasts.push(format!("🔥 {msg}")),
+                                            Err(err) => reload_toasts.push(format!("⚠ {err}")),
+                                        }
+                                    }
+                                }
+                                if let Some(last_msg) = reload_toasts.pop() {
+                                    self.show_toast(last_msg);
+                                }
+                            }
                             // Bridge edge-triggered gameplay & UI keys into `EngineContext.dragon_input`
                             {
                                 let mut di = self.ctx.dragon_input.write();

@@ -18,6 +18,7 @@ mod blueprint_viewport;
 mod character_debug;
 mod class_picker;
 mod combat_editor;
+pub(crate) mod creation_wizards;
 mod dialogue_editor;
 mod docking;
 mod dragon_graphics_studio;
@@ -498,6 +499,10 @@ pub(crate) struct EditorApp {
     pub(crate) action_rpg: action_rpg_pie::ActionRpgPieState,
     pub(crate) m50_session: Option<engine_gameplay::m50_unified_session::UnifiedGameplaySession>,
     pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
+    pub(crate) creation_wizards: creation_wizards::CreationWizardHubState,
+    pub(crate) m50_hot_reload: creation_wizards::PieHotReloadWatcher,
+    pub(crate) pie_single_step_pending: bool,
+    pub(crate) pie_time_scale: f32,
     pub(crate) character_debug: character_debug::CharacterDebugState,
     pub(crate) pro_editor: pro_editor_tools::ProEditorToolsState,
     pub(crate) unified_graph: unified_graph::UnifiedGraphStudioState,
@@ -1470,6 +1475,10 @@ impl EditorApp {
             action_rpg: action_rpg_pie::ActionRpgPieState::default(),
             m50_session: None,
             m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend::new(None),
+            creation_wizards: creation_wizards::CreationWizardHubState::default(),
+            m50_hot_reload: creation_wizards::PieHotReloadWatcher::new(),
+            pie_single_step_pending: false,
+            pie_time_scale: 1.0,
             character_debug,
             pro_editor: pro_editor_tools::ProEditorToolsState::default(),
             unified_graph: unified_graph::UnifiedGraphStudioState::default(),

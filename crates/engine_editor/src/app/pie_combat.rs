@@ -533,6 +533,7 @@ impl EditorApp {
                             }
                         }
                     }
+                    self.m50_hot_reload.prime_from_project(proj_root);
                     self.m50_session = Some(sess);
                 }
             }
@@ -590,8 +591,6 @@ impl EditorApp {
                 "remove" => match wclass.as_str() {
                     "WBP_MainMenu" => {
                         self.horror_main_menu.close();
-        self.m50_session = None;
-        *self.ctx.dragon_input.write() = engine_core::dragon_input::DragonInput::new();
                     }
                     "WBP_Inventory" => {
                         self.active_widget_name = "WBP_MainHUD".into();

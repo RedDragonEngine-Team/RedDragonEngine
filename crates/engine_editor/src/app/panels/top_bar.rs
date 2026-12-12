@@ -1465,6 +1465,10 @@ impl EditorApp {
                                         self.open_editor_tab(crate::app::editor_tabs::EditorTab::NpcAndTargetingEditor);
                                         ui.close_menu();
                                     }
+                                    if draw_menu_row(ui, MenuIcon::Blueprint, Color32::from_rgb(198, 128, 255), "✨ Dragon Creation Wizards (Zero-Rust)...", None, "Procedure guidate per NPC, Dialoghi, Missioni, Interazioni, Abilità, UI e HUD") {
+                                        self.creation_wizards.open = true;
+                                        ui.close_menu();
+                                    }
                                 },
                             );
 
@@ -2188,6 +2192,39 @@ impl EditorApp {
                                                 self.playing = !self.playing;
                                             }
 
+                                            // Single-Step button (`WS85`: advances 1 fixed frame when paused)
+                                            let (step_rect, step_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
+                                            let step_enabled = self.pie_active && !self.playing;
+                                            let step_bg = if step_resp.hovered() && step_enabled {
+                                                egui::Color32::from_rgb(56, 68, 86)
+                                            } else {
+                                                egui::Color32::TRANSPARENT
+                                            };
+                                            ui.painter().rect_filled(step_rect, 3.0, step_bg);
+                                            let stc = step_rect.center();
+                                            let st_col = if step_enabled {
+                                                egui::Color32::from_rgb(112, 214, 255)
+                                            } else {
+                                                egui::Color32::from_rgb(108, 112, 120)
+                                            };
+                                            ui.painter().add(egui::Shape::convex_polygon(
+                                                vec![
+                                                    egui::pos2(stc.x - 4.5, stc.y - 4.5),
+                                                    egui::pos2(stc.x + 2.0, stc.y),
+                                                    egui::pos2(stc.x - 4.5, stc.y + 4.5),
+                                                ],
+                                                st_col,
+                                                egui::Stroke::NONE,
+                                            ));
+                                            ui.painter().rect_filled(
+                                                egui::Rect::from_center_size(stc + egui::vec2(4.2, 0.0), egui::vec2(2.2, 9.0)),
+                                                0.8,
+                                                st_col,
+                                            );
+                                            if step_resp.on_hover_text("Single Step (1/60s frame while Paused)").clicked() && step_enabled {
+                                                self.pie_single_step_pending = true;
+                                            }
+
                                             // Stop square button
                                             let (stop_rect, stop_resp) = ui.allocate_exact_size(egui::vec2(22.0, 20.0), egui::Sense::click());
                                             let stop_bg = if stop_resp.hovered() && (self.pie_active || self.playing) {
@@ -2216,9 +2253,51 @@ impl EditorApp {
                                             ui.menu_button(
                                                 egui::RichText::new("▾").size(12.0).color(egui::Color32::from_rgb(176, 180, 188)),
                                                 |ui| {
-                                                    configure_dropdown_ui(ui, 245.0, 275.0);
+                                                    configure_dropdown_ui(ui, 275.0, 315.0);
                                                     draw_dropdown_section(ui, "OPZIONI PLAY-IN-EDITOR", theme::UE5_PLAY_GREEN);
                                                     let _ = draw_menu_toggle(ui, &mut self.show_hud_overlay, theme::UE5_PLAY_GREEN, "Mostra HUD di Gioco in PIE", None);
+                                                    ui.horizontal(|ui| {
+                                                        ui.small("⏱ Time Scale:");
+                                                        if ui.add(egui::Slider::new(&mut self.pie_time_scale, 0.1..=2.0).step_by(0.05)).changed() {
+                                                            self.ctx.tick_controller.write().time_scale = self.pie_time_scale;
+                                                        }
+                                                        if ui.small_button("1x").clicked() {
+                                                            self.pie_time_scale = 1.0;
+                                                            self.ctx.tick_controller.write().time_scale = 1.0;
+                                                        }
+                                                    });
+                                                    if self.pie_active {
+                                                        if ui.button("↻ Restart PIE (Clean Reload)").clicked() {
+                                                            self.exit_pie_restore_player_start();
+                                                            self.pie_active = true;
+                                                            self.playing = true;
+                                                            self.show_hud_overlay = true;
+                                                            self.enter_pie_at_player_start();
+                                                            self.show_toast("↻ PIE riavviato dallo snapshot originale");
+                                                            ui.close_menu();
+                                                        }
+                                                        if ui.button("💾 Keep Simulation Changes in Scene").on_hover_text("Salva esplicitamente le trasformazioni/componenti correnti nello snapshot editor").clicked() {
+                                                            if let Some(ref mut snap) = self.pie_snapshot {
+                                                                snap.world = self.ctx.world.read().clone();
+                                                                self.show_toast("💾 Modifiche runtime applicate esplicitamente alla scena editor");
+                                                            }
+                                                            ui.close_menu();
+                                                        }
+                                                        if let Some(ref sess) = self.m50_session {
+                                                            ui.separator();
+                                                            ui.small(format!(
+                                                                "🔍 Runtime: {} NPC | {} Quest | Hot-Reload: {}",
+                                                                sess.npcs.active_npcs.len(),
+                                                                sess.quests.instances.len(),
+                                                                self.m50_hot_reload.reload_count
+                                                            ));
+                                                        }
+                                                    }
+                                                    ui.separator();
+                                                    if draw_menu_row(ui, MenuIcon::Blueprint, Color32::from_rgb(198, 128, 255), "✨ Dragon Creation Wizards...", None, "Crea NPC, Dialoghi, Quest, Interazioni e UI senza codice Rust") {
+                                                        self.creation_wizards.open = true;
+                                                        ui.close_menu();
+                                                    }
                                                     if draw_menu_row(ui, MenuIcon::Plugins, Color32::from_rgb(66, 202, 128), "Plugins Manager...", None, "Gestisci i plugin attivi") {
                                                         self.show_plugins_window = !self.show_plugins_window;
                                                         ui.close_menu();
@@ -2717,6 +2796,25 @@ impl EditorApp {
                 d.insert_temp(egui::Id::new("ue5_save_as_open"), save_as_open);
                 d.insert_temp(egui::Id::new("ue5_save_as_name"), draft);
             });
+        }
+
+        // Render Dragon Creation Wizards Modal (`WS80`)
+        if self.creation_wizards.open {
+            let pdir = self.current_project.project_dir();
+            let toast = {
+                let mut w = self.ctx.world.write();
+                let mut bp_lib = self.blueprints.write();
+                crate::creation_wizards::draw_creation_wizards_modal(
+                    ui_ctx,
+                    &mut self.creation_wizards,
+                    &pdir,
+                    &mut w,
+                    &mut bp_lib.graphs,
+                )
+            };
+            if let Some(msg) = toast {
+                self.show_toast(msg);
+            }
         }
     }
 }

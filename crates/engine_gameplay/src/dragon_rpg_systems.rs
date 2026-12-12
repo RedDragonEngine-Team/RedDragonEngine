@@ -146,7 +146,7 @@ impl DragonMapService {
         struct GisRoot {
             #[serde(default)]
             colliders: Vec<GisCol>,
-            #[serde(default)]
+            #[serde(default, alias = "road_graph")]
             road_graph_edges: Vec<GisEdge>,
         }
         let doc: GisRoot = serde_json::from_str(raw_json).map_err(|e| e.to_string())?;

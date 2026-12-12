@@ -30,8 +30,264 @@ pub enum ReflectedParamType {
     Float,
     String,
     Vec3,
+    Color,
+    Enum,
+    AssetRef,
     EntityRef,
     Json,
+}
+
+/// Validation rules attached to reflected gameplay/editor properties (`WS82`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub enum PropertyValidationRule {
+    #[default]
+    None,
+    NonEmpty,
+    Positive,
+    NonNegative,
+    Normalized01,
+    Range { min: f64, max: f64 },
+    IdentifierSlug,
+}
+
+/// Complete universal property reflection descriptor (`WS82`) driving Dragon Editor Inspector,
+/// Visual Scripting property nodes, JSON serialization, and MVVM Data Binding without bespoke UI code.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReflectedPropertyMeta {
+    pub name: String,
+    pub display_name: String,
+    pub category: String,
+    pub description: String,
+    pub param_type: ReflectedParamType,
+    pub default_value: Value,
+    #[serde(default)]
+    pub min_value: Option<f64>,
+    #[serde(default)]
+    pub max_value: Option<f64>,
+    #[serde(default)]
+    pub step: Option<f64>,
+    #[serde(default)]
+    pub units: Option<String>,
+    #[serde(default)]
+    pub enum_options: Vec<String>,
+    #[serde(default)]
+    pub asset_type: Option<String>,
+    #[serde(default)]
+    pub entity_type: Option<String>,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default = "default_true")]
+    pub editable: bool,
+    #[serde(default)]
+    pub animatable: bool,
+    #[serde(default = "default_true")]
+    pub bindable: bool,
+    #[serde(default = "default_true")]
+    pub serializable: bool,
+    #[serde(default)]
+    pub advanced: bool,
+    #[serde(default)]
+    pub validation_rule: PropertyValidationRule,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl ReflectedPropertyMeta {
+    pub fn new(
+        name: impl Into<String>,
+        display_name: impl Into<String>,
+        category: impl Into<String>,
+        param_type: ReflectedParamType,
+        default_value: Value,
+        description: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            display_name: display_name.into(),
+            category: category.into(),
+            description: description.into(),
+            param_type,
+            default_value,
+            min_value: None,
+            max_value: None,
+            step: None,
+            units: None,
+            enum_options: Vec::new(),
+            asset_type: None,
+            entity_type: None,
+            read_only: false,
+            editable: true,
+            animatable: false,
+            bindable: true,
+            serializable: true,
+            advanced: false,
+            validation_rule: PropertyValidationRule::None,
+        }
+    }
+
+    pub fn with_range(mut self, min: f64, max: f64, step: f64, units: Option<&str>) -> Self {
+        self.min_value = Some(min);
+        self.max_value = Some(max);
+        self.step = Some(step);
+        self.units = units.map(String::from);
+        self.validation_rule = PropertyValidationRule::Range { min, max };
+        self
+    }
+
+    pub fn with_enum(mut self, options: &[&str]) -> Self {
+        self.param_type = ReflectedParamType::Enum;
+        self.enum_options = options.iter().map(|s| (*s).to_string()).collect();
+        self
+    }
+
+    pub fn with_asset_type(mut self, asset_type: &str) -> Self {
+        self.param_type = ReflectedParamType::AssetRef;
+        self.asset_type = Some(asset_type.to_string());
+        self
+    }
+
+    pub fn with_entity_type(mut self, entity_type: &str) -> Self {
+        self.param_type = ReflectedParamType::EntityRef;
+        self.entity_type = Some(entity_type.to_string());
+        self
+    }
+
+    pub fn with_validation(mut self, rule: PropertyValidationRule) -> Self {
+        self.validation_rule = rule;
+        self
+    }
+
+    pub fn as_advanced(mut self) -> Self {
+        self.advanced = true;
+        self
+    }
+
+    pub fn as_animatable(mut self) -> Self {
+        self.animatable = true;
+        self
+    }
+
+    pub fn as_read_only(mut self) -> Self {
+        self.read_only = true;
+        self.editable = false;
+        self
+    }
+
+    /// Validates a JSON value against this property's metadata and `validation_rule`.
+    pub fn validate_value(&self, val: &Value) -> Result<(), String> {
+        if !self.enum_options.is_empty() {
+            if let Some(s) = val.as_str() {
+                if !self.enum_options.iter().any(|opt| opt == s) {
+                    return Err(format!(
+                        "{}: '{}' is not in {:?}",
+                        self.display_name, s, self.enum_options
+                    ));
+                }
+            }
+        }
+        match &self.validation_rule {
+            PropertyValidationRule::None => Ok(()),
+            PropertyValidationRule::NonEmpty => {
+                if val.as_str().map(|s| s.trim().is_empty()).unwrap_or(true) {
+                    Err(format!("{}: value must not be empty", self.display_name))
+                } else {
+                    Ok(())
+                }
+            }
+            PropertyValidationRule::Positive => {
+                let n = val.as_f64().or_else(|| val.as_i64().map(|i| i as f64)).unwrap_or(0.0);
+                if n <= 0.0 {
+                    Err(format!("{}: must be > 0 (got {})", self.display_name, n))
+                } else {
+                    Ok(())
+                }
+            }
+            PropertyValidationRule::NonNegative => {
+                let n = val.as_f64().or_else(|| val.as_i64().map(|i| i as f64)).unwrap_or(0.0);
+                if n < 0.0 {
+                    Err(format!("{}: must be >= 0 (got {})", self.display_name, n))
+                } else {
+                    Ok(())
+                }
+            }
+            PropertyValidationRule::Normalized01 => {
+                let n = val.as_f64().unwrap_or(-1.0);
+                if !(0.0..=1.0).contains(&n) {
+                    Err(format!("{}: must be within [0.0, 1.0] (got {})", self.display_name, n))
+                } else {
+                    Ok(())
+                }
+            }
+            PropertyValidationRule::Range { min, max } => {
+                let n = val.as_f64().or_else(|| val.as_i64().map(|i| i as f64)).unwrap_or(*min);
+                if n < *min || n > *max {
+                    Err(format!(
+                        "{}: {} outside [{}, {}]",
+                        self.display_name, n, min, max
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
+            PropertyValidationRule::IdentifierSlug => {
+                let ok = val
+                    .as_str()
+                    .map(|s| {
+                        !s.is_empty()
+                            && s.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+                    })
+                    .unwrap_or(false);
+                if !ok {
+                    Err(format!(
+                        "{}: must be an identifier slug (a-z, 0-9, _, -, .)",
+                        self.display_name
+                    ))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+}
+
+/// Canonical reflected gameplay/UI component schema (`WS82`) stored in `Entity.components[component_key]`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReflectedComponentSchema {
+    pub component_key: String,
+    pub display_name: String,
+    pub category: String,
+    pub description: String,
+    pub properties: Vec<ReflectedPropertyMeta>,
+}
+
+impl ReflectedComponentSchema {
+    pub fn default_instance_json(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        for p in &self.properties {
+            if p.serializable {
+                map.insert(p.name.clone(), p.default_value.clone());
+            }
+        }
+        Value::Object(map)
+    }
+
+    pub fn validate_instance(&self, instance: &Value) -> Vec<String> {
+        let mut errs = Vec::new();
+        let Some(obj) = instance.as_object() else {
+            errs.push(format!("{}: expected JSON object", self.display_name));
+            return errs;
+        };
+        for p in &self.properties {
+            let v = obj.get(&p.name).unwrap_or(&p.default_value);
+            if let Err(e) = p.validate_value(v) {
+                errs.push(e);
+            }
+        }
+        errs
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,6 +316,7 @@ pub struct ReflectedActionDef {
 pub struct ReflectionRegistry {
     pub schema_version: u32,
     pub actions: BTreeMap<String, ReflectedActionDef>,
+    pub component_schemas: BTreeMap<String, ReflectedComponentSchema>,
     pub active_plugin_components: Vec<(String, PluginComponentSchema)>,
     pub active_plugin_bp_nodes: Vec<(String, PluginBpNodeDescriptor)>,
     pub active_plugin_importers: Vec<(String, PluginAssetImporter)>,
@@ -75,13 +332,15 @@ impl Default for ReflectionRegistry {
 impl ReflectionRegistry {
     pub fn with_builtin_contracts() -> Self {
         let mut reg = Self {
-            schema_version: 2,
+            schema_version: 3,
             actions: BTreeMap::new(),
+            component_schemas: BTreeMap::new(),
             active_plugin_components: Vec::new(),
             active_plugin_bp_nodes: Vec::new(),
             active_plugin_importers: Vec::new(),
             active_plugin_editor_panels: Vec::new(),
         };
+        reg.register_builtin_component_schemas();
 
         reg.register_action(ReflectedActionDef {
             id: "world.spawn_entity".into(),
@@ -212,6 +471,362 @@ impl ReflectionRegistry {
 
     pub fn register_action(&mut self, def: ReflectedActionDef) {
         self.actions.insert(def.id.clone(), def);
+    }
+
+    pub fn register_component_schema(&mut self, schema: ReflectedComponentSchema) {
+        self.component_schemas
+            .insert(schema.component_key.clone(), schema);
+    }
+
+    fn register_builtin_component_schemas(&mut self) {
+        self.register_component_schema(ReflectedComponentSchema {
+            component_key: "DragonNpc".into(),
+            display_name: "DragonNPC Actor Binding".into(),
+            category: "Dragon Gameplay".into(),
+            description: "Binds a 3D scene actor to a data-driven DragonNPC definition, AI behavior, perception, dialogue, and merchant shop.".into(),
+            properties: vec![
+                ReflectedPropertyMeta::new(
+                    "persistent_id",
+                    "Persistent NPC ID",
+                    "Identity",
+                    ReflectedParamType::String,
+                    json!("npc.new_character"),
+                    "Unique persistent identifier matching Content/Data/npcs/*.npc.json",
+                )
+                .with_validation(PropertyValidationRule::IdentifierSlug),
+                ReflectedPropertyMeta::new(
+                    "display_name",
+                    "Display Name",
+                    "Identity",
+                    ReflectedParamType::String,
+                    json!("Nuovo NPC"),
+                    "Localized name displayed on World-Space Nameplates and Dialogue UI",
+                )
+                .with_validation(PropertyValidationRule::NonEmpty),
+                ReflectedPropertyMeta::new(
+                    "role",
+                    "NPC Role",
+                    "Identity",
+                    ReflectedParamType::Enum,
+                    json!("QuestGiver"),
+                    "Behavioral archetype governing social interaction, perception, and combat nameplate",
+                )
+                .with_enum(&["Friendly", "QuestGiver", "Merchant", "Ambient", "Hostile", "Boss", "Companion"]),
+                ReflectedPropertyMeta::new(
+                    "faction_id",
+                    "Faction ID",
+                    "Social",
+                    ReflectedParamType::String,
+                    json!("Neutral"),
+                    "Faction identifier resolved through SocialFactionMatrix",
+                ),
+                ReflectedPropertyMeta::new(
+                    "level",
+                    "Character Level",
+                    "Combat & Stats",
+                    ReflectedParamType::Int,
+                    json!(10),
+                    "Displayed level badge and stat scaling tier",
+                )
+                .with_range(1.0, 99.0, 1.0, Some("Lv")),
+                ReflectedPropertyMeta::new(
+                    "max_hp",
+                    "Max Health",
+                    "Combat & Stats",
+                    ReflectedParamType::Float,
+                    json!(150.0),
+                    "Maximum hit points",
+                )
+                .with_range(1.0, 50000.0, 5.0, Some("HP"))
+                .as_animatable(),
+                ReflectedPropertyMeta::new(
+                    "dialogue_id",
+                    "Dialogue Asset",
+                    "Narrative & Shop",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "DialogueGraph ID from Content/Dialogues/*.dlg.json",
+                )
+                .with_asset_type("DialogueGraph"),
+                ReflectedPropertyMeta::new(
+                    "shop_id",
+                    "Merchant Shop ID",
+                    "Narrative & Shop",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "Optional ShopDefinition ID from Content/Data/shops.json",
+                )
+                .with_asset_type("ShopDefinition"),
+                ReflectedPropertyMeta::new(
+                    "sight_range_m",
+                    "Sight Range",
+                    "Perception & AI",
+                    ReflectedParamType::Float,
+                    json!(16.0),
+                    "Vision cone detection radius in meters",
+                )
+                .with_range(1.0, 120.0, 0.5, Some("m"))
+                .as_advanced(),
+                ReflectedPropertyMeta::new(
+                    "patrol_anchor",
+                    "Patrol Anchor Actor",
+                    "Perception & AI",
+                    ReflectedParamType::EntityRef,
+                    json!(""),
+                    "Optional scene actor used as patrol waypoint anchor",
+                )
+                .with_entity_type("Actor")
+                .as_advanced(),
+            ],
+        });
+
+        self.register_component_schema(ReflectedComponentSchema {
+            component_key: "DragonInteractable".into(),
+            display_name: "DragonInteraction Component".into(),
+            category: "Dragon Gameplay".into(),
+            description: "Configures contextual 3D interaction prompts, key conditions, hold duration, rollback, and quest/dialogue triggers.".into(),
+            properties: vec![
+                ReflectedPropertyMeta::new(
+                    "archetype",
+                    "Interactable Archetype",
+                    "Interaction",
+                    ReflectedParamType::Enum,
+                    json!("ExaminableObject"),
+                    "Canonical WS24 interaction archetype",
+                )
+                .with_enum(&["Door", "ItemPickup", "ExaminableObject", "Npc", "Shop", "Lever", "Container", "Vehicle", "SavePoint"]),
+                ReflectedPropertyMeta::new(
+                    "display_name",
+                    "Prompt Title",
+                    "Interaction",
+                    ReflectedParamType::String,
+                    json!("Oggetto Interattivo"),
+                    "Title shown in the contextual interaction prompt",
+                )
+                .with_validation(PropertyValidationRule::NonEmpty),
+                ReflectedPropertyMeta::new(
+                    "input_mode",
+                    "Input Mode",
+                    "Interaction",
+                    ReflectedParamType::Enum,
+                    json!("SinglePress"),
+                    "Input gesture required to complete the interaction",
+                )
+                .with_enum(&["SinglePress", "Hold", "MultiStage", "Mash"]),
+                ReflectedPropertyMeta::new(
+                    "interaction_radius_m",
+                    "Interaction Radius",
+                    "Detection",
+                    ReflectedParamType::Float,
+                    json!(2.8),
+                    "Maximum distance in meters at which the interaction becomes available",
+                )
+                .with_range(0.5, 25.0, 0.1, Some("m")),
+                ReflectedPropertyMeta::new(
+                    "hold_duration_ms",
+                    "Hold Duration",
+                    "Interaction",
+                    ReflectedParamType::Int,
+                    json!(0),
+                    "Hold time in milliseconds (0 = instant single press)",
+                )
+                .with_range(0.0, 10000.0, 50.0, Some("ms")),
+                ReflectedPropertyMeta::new(
+                    "required_key_id",
+                    "Required Key / Item ID",
+                    "Conditions",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "Optional item ID required in player inventory to unlock",
+                )
+                .with_asset_type("ItemDefinition"),
+                ReflectedPropertyMeta::new(
+                    "grant_item_id",
+                    "Granted Pickup Item ID",
+                    "Results",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "Item definition granted when archetype is ItemPickup",
+                )
+                .with_asset_type("ItemDefinition"),
+                ReflectedPropertyMeta::new(
+                    "examine_text",
+                    "Examine / Feedback Message",
+                    "Results",
+                    ReflectedParamType::String,
+                    json!(""),
+                    "Message shown when examined or when locked",
+                ),
+                ReflectedPropertyMeta::new(
+                    "quest_id",
+                    "Linked Quest ID",
+                    "Quest Link",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "Optional QuestGraph ID advanced upon completion",
+                )
+                .with_asset_type("QuestGraph")
+                .as_advanced(),
+                ReflectedPropertyMeta::new(
+                    "objective_id",
+                    "Linked Objective ID",
+                    "Quest Link",
+                    ReflectedParamType::String,
+                    json!(""),
+                    "Objective identifier inside the linked QuestGraph",
+                )
+                .as_advanced(),
+            ],
+        });
+
+        self.register_component_schema(ReflectedComponentSchema {
+            component_key: "DragonQuestTrigger".into(),
+            display_name: "DragonTrigger Volume".into(),
+            category: "Dragon Gameplay".into(),
+            description: "Spatial/temporal trigger volume dispatching quest objective updates, notifications, dialogue starts, or Blueprint hooks.".into(),
+            properties: vec![
+                ReflectedPropertyMeta::new(
+                    "trigger_id",
+                    "Trigger ID",
+                    "Trigger",
+                    ReflectedParamType::String,
+                    json!("trg.area_01"),
+                    "Unique trigger identifier",
+                )
+                .with_validation(PropertyValidationRule::IdentifierSlug),
+                ReflectedPropertyMeta::new(
+                    "trigger_kind",
+                    "Trigger Event",
+                    "Trigger",
+                    ReflectedParamType::Enum,
+                    json!("Enter"),
+                    "Spatial or lifecycle trigger condition",
+                )
+                .with_enum(&["Enter", "Exit", "Stay", "Proximity", "Timer", "CustomEvent"]),
+                ReflectedPropertyMeta::new(
+                    "radius_m",
+                    "Trigger Radius",
+                    "Volume",
+                    ReflectedParamType::Float,
+                    json!(8.0),
+                    "Detection radius around the actor's world position",
+                )
+                .with_range(0.5, 250.0, 0.5, Some("m")),
+                ReflectedPropertyMeta::new(
+                    "one_shot",
+                    "One-Shot",
+                    "Trigger",
+                    ReflectedParamType::Bool,
+                    json!(true),
+                    "Fire at most once per gameplay session",
+                ),
+                ReflectedPropertyMeta::new(
+                    "quest_id",
+                    "Quest ID to Advance",
+                    "Actions",
+                    ReflectedParamType::AssetRef,
+                    json!(""),
+                    "QuestGraph ID notified when triggered",
+                )
+                .with_asset_type("QuestGraph"),
+                ReflectedPropertyMeta::new(
+                    "objective_id",
+                    "Objective ID",
+                    "Actions",
+                    ReflectedParamType::String,
+                    json!(""),
+                    "Objective key advanced by 1",
+                ),
+                ReflectedPropertyMeta::new(
+                    "toast_message",
+                    "Notification Toast",
+                    "Actions",
+                    ReflectedParamType::String,
+                    json!(""),
+                    "Optional toast displayed via NotificationCenter",
+                ),
+            ],
+        });
+
+        self.register_component_schema(ReflectedComponentSchema {
+            component_key: "DragonTargetingSocket".into(),
+            display_name: "DragonTargeting Profile Socket".into(),
+            category: "Dragon Gameplay".into(),
+            description: "Exposes lock-on anchor offset, target scoring weight, and boss indicator metadata to DragonTargetingSystem.".into(),
+            properties: vec![
+                ReflectedPropertyMeta::new(
+                    "aim_offset_y",
+                    "Lock-On Chest Offset Y",
+                    "Targeting",
+                    ReflectedParamType::Float,
+                    json!(1.25),
+                    "Vertical offset in meters for lock-on reticle and camera framing",
+                )
+                .with_range(0.0, 5.0, 0.05, Some("m")),
+                ReflectedPropertyMeta::new(
+                    "lock_on_priority",
+                    "Target Priority Weight",
+                    "Targeting",
+                    ReflectedParamType::Float,
+                    json!(1.0),
+                    "Multiplier applied during Hybrid Smart Score target selection",
+                )
+                .with_range(0.1, 10.0, 0.1, None),
+                ReflectedPropertyMeta::new(
+                    "is_boss",
+                    "Boss Crown & Target Frame",
+                    "Presentation",
+                    ReflectedParamType::Bool,
+                    json!(false),
+                    "Displays gold boss crown on world-space nameplate and boss target header",
+                ),
+            ],
+        });
+
+        self.register_component_schema(ReflectedComponentSchema {
+            component_key: "DragonUiWorldWidget".into(),
+            display_name: "DragonUI World-Space Widget".into(),
+            category: "DragonUI".into(),
+            description: "Mounts a DragonUI Widget Blueprint (.ui.json) onto a 3D entity or skeletal bone.".into(),
+            properties: vec![
+                ReflectedPropertyMeta::new(
+                    "widget_blueprint",
+                    "Widget Blueprint",
+                    "UI Asset",
+                    ReflectedParamType::AssetRef,
+                    json!("WBP_EnemyNameplate"),
+                    "DragonUI screen or prefab asset in Content/UI/*.ui.json",
+                )
+                .with_asset_type("WidgetBlueprint")
+                .with_validation(PropertyValidationRule::NonEmpty),
+                ReflectedPropertyMeta::new(
+                    "anchor_bone",
+                    "Skeletal Bone Socket",
+                    "Transform",
+                    ReflectedParamType::String,
+                    json!("Head"),
+                    "Optional bone name for skeletal attachment (empty = actor root)",
+                ),
+                ReflectedPropertyMeta::new(
+                    "world_offset",
+                    "World Offset",
+                    "Transform",
+                    ReflectedParamType::Vec3,
+                    json!([0.0, 2.1, 0.0]),
+                    "XYZ offset in meters from anchor",
+                )
+                .as_animatable(),
+                ReflectedPropertyMeta::new(
+                    "max_draw_distance_m",
+                    "Max Draw Distance",
+                    "Culling",
+                    ReflectedParamType::Float,
+                    json!(35.0),
+                    "Distance beyond which the world-space widget is culled",
+                )
+                .with_range(1.0, 250.0, 1.0, Some("m")),
+            ],
+        });
     }
 
     /// Synchronizes live enabled plugin capabilities into the central reflection table.
@@ -363,6 +978,7 @@ impl ReflectionRegistry {
             "blueprint_interfaces": interfaces,
             "standard_hooks": core_hooks::all_standard_hooks(),
             "reflected_actions": self.actions.values().collect::<Vec<_>>(),
+            "component_schemas": self.component_schemas.values().collect::<Vec<_>>(),
             "active_plugin_components": self.active_plugin_components,
             "active_plugin_blueprint_nodes": self.active_plugin_bp_nodes,
             "active_plugin_asset_importers": self.active_plugin_importers,
@@ -444,7 +1060,22 @@ mod tests {
 
         let schema = reg.export_unified_schema_json(&ctx);
         assert!(schema["class_count"].as_u64().unwrap_or(0) >= 10);
+        assert!(schema["component_schemas"].as_array().map(|a| a.len()).unwrap_or(0) >= 5);
         let docs = reg.generate_markdown_docs(&ctx);
         assert!(docs.contains("world.spawn_entity"));
+    }
+
+    #[test]
+    fn universal_property_reflection_validates_ranges_enums_slugs_and_defaults() {
+        let reg = ReflectionRegistry::default();
+        let npc_schema = reg.component_schemas.get("DragonNpc").expect("DragonNpc schema");
+        let mut inst = npc_schema.default_instance_json();
+        assert!(npc_schema.validate_instance(&inst).is_empty());
+
+        inst["level"] = json!(150); // exceeds [1, 99]
+        inst["role"] = json!("InvalidRole");
+        inst["persistent_id"] = json!("bad id with spaces!");
+        let errs = npc_schema.validate_instance(&inst);
+        assert_eq!(errs.len(), 3, "Expected 3 validation errors, got {:?}", errs);
     }
 }

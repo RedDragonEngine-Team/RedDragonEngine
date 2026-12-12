@@ -622,10 +622,32 @@ impl UnifiedGameplaySession {
             }
         }
 
+        let origin_xz = [player_spawn_origin.x, player_spawn_origin.z];
+        map.streets.sort_by(|a, b| {
+            let da = a
+                .points_xz
+                .first()
+                .map(|p| (p[0] - origin_xz[0]).powi(2) + (p[1] - origin_xz[1]).powi(2))
+                .unwrap_or(f32::MAX);
+            let db = b
+                .points_xz
+                .first()
+                .map(|p| (p[0] - origin_xz[0]).powi(2) + (p[1] - origin_xz[1]).powi(2))
+                .unwrap_or(f32::MAX);
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        map.buildings.sort_by(|a, b| {
+            let da =
+                (a.center_xz[0] - origin_xz[0]).powi(2) + (a.center_xz[1] - origin_xz[1]).powi(2);
+            let db =
+                (b.center_xz[0] - origin_xz[0]).powi(2) + (b.center_xz[1] - origin_xz[1]).powi(2);
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+
         ui.cartography.roads = map
             .streets
             .iter()
-            .take(1800)
+            .take(2200)
             .map(|s| MapPolyline {
                 points_xz: s.points_xz.clone(),
                 width_m: s.width_m,
