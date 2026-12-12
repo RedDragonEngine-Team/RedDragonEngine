@@ -1,0 +1,232 @@
+[
+  {
+    "run": "baseline",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 153342864
+  },
+  {
+    "run": "baseline",
+    "scene": "03_fsb_operator_studio",
+    "tracked_local_bytes": 277316656
+  },
+  {
+    "run": "baseline",
+    "scene": "02_cozy_stone_house",
+    "tracked_local_bytes": 1019408224
+  },
+  {
+    "run": "baseline",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "baseline",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "baseline",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "stress46",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "rt46",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "atlas",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "atlas",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "raster47",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 153342864
+  },
+  {
+    "run": "raster47",
+    "scene": "03_fsb_operator_studio",
+    "tracked_local_bytes": 277316656
+  },
+  {
+    "run": "raster47",
+    "scene": "02_cozy_stone_house",
+    "tracked_local_bytes": 1019408224
+  },
+  {
+    "run": "raster47",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "raster47",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "raster47",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 1019464224
+  },
+  {
+    "run": "full47",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "rt47",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "ddgi",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "control",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "validated_rt",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "validated_raster",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "validated_raster",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "validated_raster",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "validated_raster",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "vsm",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "vsm",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "fixed",
+    "scene": "13_active_shadows_pcss",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "fixed",
+    "scene": "17_omnidirectional_point_shadows",
+    "tracked_local_bytes": 129623904
+  },
+  {
+    "run": "abbe56",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "legacy",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "rtx_before",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 712189312
+  },
+  {
+    "run": "rtx_before",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 399495312
+  },
+  {
+    "run": "rtx_compact",
+    "scene": "01_modern_living_room",
+    "tracked_local_bytes": 712189312
+  },
+  {
+    "run": "rtx_compact",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 399495312
+  },
+  {
+    "run": "progressive",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "compact_ctrl",
+    "scene": "20_optical_glass_caustics_lab",
+    "tracked_local_bytes": 196721280
+  },
+  {
+    "run": "city1024",
+    "scene": "21_urban_night_street",
+    "tracked_local_bytes": 5595344
+  },
+  {
+    "run": "city8192",
+    "scene": "21_urban_night_street",
+    "tracked_local_bytes": 5595344
+  },
+  {
+    "run": "cluster128",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster256",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster512",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster1024",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster2048",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster4096",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  },
+  {
+    "run": "cluster8192",
+    "scene": "19_clustered_1024_lights_stress",
+    "tracked_local_bytes": 5651504
+  }
+]
