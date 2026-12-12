@@ -1282,7 +1282,7 @@ pub fn bake_urban_navmesh_from_gis_str(
     struct GisDoc {
         #[serde(default)]
         colliders: Vec<GisCollider>,
-        #[serde(default)]
+        #[serde(default, alias = "road_graph")]
         road_graph_edges: Vec<GisRoadEdge>,
     }
 

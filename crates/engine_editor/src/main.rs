@@ -1054,6 +1054,17 @@ impl EditorApp {
                 coord_quest.pending_editor_actions.write().push_back(p);
             },
         );
+        let coord_m50 = Arc::clone(&ai_coord);
+        ctx.hooks.add_action(
+            "m50.studio_control",
+            10,
+            "editor_m50_studio_control",
+            move |_, payload| {
+                let mut p = payload.clone();
+                p["action"] = json!("m50_studio_control");
+                coord_m50.pending_editor_actions.write().push_back(p);
+            },
+        );
         for (hook_name, act_name) in [
             ("blueprint.physics_impulse", "bp_physics_impulse"),
             ("blueprint.play_animation", "bp_play_animation"),

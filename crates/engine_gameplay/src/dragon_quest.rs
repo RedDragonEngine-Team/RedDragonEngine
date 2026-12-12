@@ -580,14 +580,20 @@ impl WorldStateStore {
     }
 
     pub fn save_to_persistence(&self, pm: &mut PersistenceManager) {
-        if let Ok(val) = serde_json::to_value(self) {
+        if let Ok(json_str) = serde_json::to_string(self) {
+            pm.set_global_flag(Self::PERSISTENCE_KEY, serde_json::Value::String(json_str));
+        } else if let Ok(val) = serde_json::to_value(self) {
             pm.set_global_flag(Self::PERSISTENCE_KEY, val);
         }
     }
 
     pub fn load_from_persistence(&mut self, pm: &PersistenceManager) -> bool {
         if let Some(v) = pm.get_global_flag(Self::PERSISTENCE_KEY) {
-            if let Ok(restored) = serde_json::from_value::<Self>(v.clone()) {
+            let parsed = match v {
+                serde_json::Value::String(s) => serde_json::from_str::<Self>(s),
+                other => serde_json::from_value::<Self>(other.clone()),
+            };
+            if let Ok(restored) = parsed {
                 *self = restored;
                 return true;
             }
@@ -1216,16 +1222,20 @@ impl DragonQuestRuntime {
     }
 
     pub fn save_to_persistence(&self, pm: &mut PersistenceManager) {
-        if let Ok(val) = serde_json::to_value(self) {
+        if let Ok(json_str) = serde_json::to_string(self) {
+            pm.set_global_flag(Self::PERSISTENCE_KEY, serde_json::Value::String(json_str));
+        } else if let Ok(val) = serde_json::to_value(self) {
             pm.set_global_flag(Self::PERSISTENCE_KEY, val);
-        } else {
-            pm.set_global_flag(Self::PERSISTENCE_KEY, json!({}));
         }
     }
 
     pub fn load_from_persistence(&mut self, pm: &PersistenceManager) -> bool {
         if let Some(val) = pm.get_global_flag(Self::PERSISTENCE_KEY) {
-            if let Ok(restored) = serde_json::from_value::<Self>(val.clone()) {
+            let parsed = match val {
+                serde_json::Value::String(s) => serde_json::from_str::<Self>(s),
+                other => serde_json::from_value::<Self>(other.clone()),
+            };
+            if let Ok(restored) = parsed {
                 let known_assets = std::mem::take(&mut self.assets);
                 *self = restored;
                 for (k, v) in known_assets {

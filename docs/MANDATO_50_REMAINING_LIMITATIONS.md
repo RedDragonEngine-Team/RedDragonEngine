@@ -1,0 +1,8 @@
+# MANDATO 50 — REMAINING LIMITATIONS & HONEST CLASSIFICATION (`WS91`, `WS94 #32`)
+
+## 1. Limitazioni Residue Documentate Onestamente
+
+1. **Soak Continuativo da 60 Minuti (`WS90`)**: omesso su esplicita richiesta dell'utente (`2026-12-12T23:48+01:00`) per consentire il playtest immediato; per questo motivo i sottosistemi completati e validati in scena reale sono classificati `LIVE_INTEGRATED` dove il gate `WS91` richiederebbe anche la certificazione soak di 60 minuti, evitando qualsiasi sovra-dichiarazione impropria di `PRODUCTION_VALIDATED`.
+2. **Hot-Reload del Codice Sorgente Rust (`WS83`)**: come previsto dalle specifiche di `WS83`, il Live Hot-Reload durante PIE copre tutti gli asset data-driven (`.ui.json`, `.theme.json`, `.dlg.json`, `.quest.json`, `.npc.json`, `abilities.json`, `items.json`, `shops.json`, `interactables.json`, `triggers.json`) con rollback sicuro su JSON malformato, ma non ricompila dinamicamente file `.rs` del motore a runtime.
+3. **Adapter Legacy di Compatibilità (`WS01`)**: `DialogueTree::to_dialogue_graph` e `Quest::to_quest_graph` restano mantenuti come sottili adapter di migrazione a sola lettura per non rompere vecchie scene o demo dei mandati precedenti; tutta l'autorità runtime risiede esclusivamente in `DialogueGraph` / `DialogueSessionManager` e `QuestGraphAsset` / `DragonQuestRuntime`.
+4. **Audio Vocale Parlato dei Dialoghi**: i nodi `DialogueNodeKind::Line` supportano già `audio_id` spaziale/2D tramite `DragonAudio`, mentre i dialoghi di Piazza Noce utilizzano attualmente effetti sonori UI studio (`Tonefirst Classic UI-Free`) + ambiance urbana di Palermo (`Suoni fab/City`), non essendo presenti registrazioni vocali doppiate per le battute testuali.

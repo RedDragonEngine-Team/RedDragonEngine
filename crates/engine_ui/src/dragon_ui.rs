@@ -716,6 +716,20 @@ impl DragonUiRuntime {
             } else {
                 self.focus.pressed = None;
                 self.pointer_captured_by = None;
+                if let Some((src_wid, _)) = self.active_drag.take() {
+                    let cancel_payload = UiEventPayload {
+                        pointer_pos: Some([x, y]),
+                        ..Default::default()
+                    };
+                    self.dispatch_canonical_event(
+                        src_wid,
+                        CanonicalUiEventType::OnDragCancel,
+                        &cancel_payload,
+                        ctx,
+                    );
+                    self.flush_deferred_mutations();
+                    return true;
+                }
             }
             return modal_blocks;
         };

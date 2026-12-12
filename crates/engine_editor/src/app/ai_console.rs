@@ -952,6 +952,165 @@ impl EditorApp {
                             .save_to_file(&self.current_project.scene_path());
                         let _ = self.current_project.save_manifest();
                     }
+                    Some("m50_studio_control") => {
+                        if let Some(tab_str) = act.get("tab").and_then(|v| v.as_str()) {
+                            let asset = act
+                                .get("asset")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("WBP_ActionHUD")
+                                .to_string();
+                            let tab = match tab_str {
+                                "level" => crate::app::editor_tabs::EditorTab::Level,
+                                "ui_designer" => {
+                                    crate::app::editor_tabs::EditorTab::WidgetBlueprint(asset)
+                                }
+                                "dialogue_editor" => {
+                                    crate::app::editor_tabs::EditorTab::DialogueEditor(asset)
+                                }
+                                "quest_editor" => {
+                                    crate::app::editor_tabs::EditorTab::QuestEditor(asset)
+                                }
+                                "npc_studio" => {
+                                    crate::app::editor_tabs::EditorTab::NpcAndTargetingEditor
+                                }
+                                "behavior_tree" => crate::app::editor_tabs::EditorTab::BehaviorTree,
+                                "blueprint" => crate::app::editor_tabs::EditorTab::Blueprint(asset),
+                                _ => crate::app::editor_tabs::EditorTab::Level,
+                            };
+                            match &tab {
+                                crate::app::editor_tabs::EditorTab::Blueprint(name) => {
+                                    self.active_blueprint_name = name.clone();
+                                }
+                                crate::app::editor_tabs::EditorTab::WidgetBlueprint(name) => {
+                                    self.active_widget_name = name.clone();
+                                }
+                                _ => {}
+                            }
+                            if !self.open_tabs.contains(&tab) {
+                                self.open_tabs.push(tab.clone());
+                            }
+                            self.active_tab = tab;
+                        }
+                        if let Some(m) = act.get("ui_mode").and_then(|v| v.as_str()) {
+                            self.ui_designer_state.mode = if m == "graph" {
+                                crate::ui_designer::WidgetEditorMode::Graph
+                            } else {
+                                crate::ui_designer::WidgetEditorMode::Designer
+                            };
+                        }
+                        if let Some(bt) = act.get("ui_bottom_tab").and_then(|v| v.as_str()) {
+                            self.ui_designer_state.bottom_tab = match bt {
+                                "theme" => crate::ui_designer::UiDesignerBottomTab::ThemesAndStates,
+                                "preview" | "binding" => {
+                                    crate::ui_designer::UiDesignerBottomTab::PreviewAndDebugger
+                                }
+                                _ => crate::ui_designer::UiDesignerBottomTab::Timeline,
+                            };
+                        }
+                        if let Some(wiz) = act.get("wizards_open").and_then(|v| v.as_bool()) {
+                            self.creation_wizards.open = wiz;
+                        }
+                        if let Some(entity_name) = act.get("select_entity").and_then(|v| v.as_str())
+                        {
+                            let found = self
+                                .ctx
+                                .world
+                                .read()
+                                .find_by_name(entity_name)
+                                .map(|e| e.id);
+                            if found.is_some() {
+                                self.selected_entity = found;
+                                self.show_details = true;
+                            }
+                        }
+                        if let Some(sess) = self.m50_session.as_mut() {
+                            if let Some(op) = act.get("session_op").and_then(|v| v.as_str()) {
+                                match op {
+                                    "show_main_menu" => {
+                                        sess.ui.push_layer(
+                                            "MainMenu",
+                                            engine_ui::input_bridge::UiLayerKind::Modal,
+                                        );
+                                    }
+                                    "dismiss_main_menu" => {
+                                        sess.ui.pop_layer("MainMenu");
+                                    }
+                                    "close_modals" => {
+                                        for k in [
+                                            "MainMenu",
+                                            "Inventory",
+                                            "QuestJournal",
+                                            "WorldMap",
+                                            "Shop",
+                                            "Pause",
+                                            "NpcDialogue",
+                                        ] {
+                                            sess.ui.pop_layer(k);
+                                        }
+                                    }
+                                    "open_layer" => {
+                                        let layer = act
+                                            .get("layer")
+                                            .and_then(|v| v.as_str())
+                                            .unwrap_or("Inventory");
+                                        if layer == "Shop" && sess.active_shop_id.is_none() {
+                                            sess.active_shop_id =
+                                                sess.shops.keys().next().cloned();
+                                        }
+                                        sess.ui.push_layer(
+                                            layer,
+                                            engine_ui::input_bridge::UiLayerKind::Modal,
+                                        );
+                                    }
+                                    "start_dialogue" => {
+                                        let did = act
+                                            .get("dialogue_id")
+                                            .and_then(|v| v.as_str())
+                                            .map(String::from)
+                                            .or_else(|| sess.compiled_dialogues.keys().next().cloned())
+                                            .unwrap_or_default();
+                                        let node = act.get("entry_node").and_then(|v| v.as_u64());
+                                        let _ = sess.start_dialogue_by_id(&did, node);
+                                    }
+                                    "lock_on" => {
+                                        let target_rid = sess
+                                            .npcs
+                                            .active_npcs
+                                            .iter()
+                                            .find(|(_, n)| {
+                                                n.alive
+                                                    && n.def.role
+                                                        == engine_gameplay::dragon_npc::NpcRole::Boss
+                                            })
+                                            .or_else(|| {
+                                                sess.npcs.active_npcs.iter().find(|(_, n)| {
+                                                    n.alive
+                                                        && n.def.role
+                                                            == engine_gameplay::dragon_npc::NpcRole::Hostile
+                                                })
+                                            })
+                                            .map(|(&rid, _)| rid);
+                                        sess.targeting.hard_locked_target = target_rid;
+                                    }
+                                    "use_ability" => {
+                                        let idx = act
+                                            .get("ability_idx")
+                                            .and_then(|v| v.as_u64())
+                                            .unwrap_or(1)
+                                            as usize;
+                                        sess.player_energy = sess.player_max_energy;
+                                        sess.ability_cooldowns.clear();
+                                        let _ = sess.trigger_combat_attack(
+                                            idx,
+                                            self.player_ctrl.position,
+                                            self.player_ctrl.yaw,
+                                        );
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
