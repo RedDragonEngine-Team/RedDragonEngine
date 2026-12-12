@@ -43,3 +43,19 @@ L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pann
 - **Gameplay Creation Suite / `main` Isolation:** Zero edits to `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `MetallariVsTruzzi`, or original assets.
 - **Modified Graphics Files Only:** `crates/engine_render/src/{shaders.rs, vulkan_renderer.rs}`, `crates/engine_render/src/vulkan_helpers/mod.rs`, `crates/engine_render/src/vulkan/{clustered_lighting_pass.rs, raster_resolve.rs, raster_resolve.wgsl, render_frame.rs, scene_cache.rs}`, `crates/engine_cli/examples/dragon_graphics_production_showcase.rs`.
 - **Merge Strategy:** Additive graphics-only evolution; ready for clean fast-forward merge onto `main` upon user authorization.
+
+---
+
+## MANDATO 46 — Ultimate Optical Rendering (`feature/mandato-46-ultimate-optical-rendering`)
+
+- **Base cumulativa:** `cd0dcb7` (`feature/mandato-45-next-generation-rendering`) — **NON** ancora fuso su `main` (`6af34cf`).
+- **Modifiche additive al solo comparto grafico (`engine_render` + `engine_cli/examples/dragon_graphics_production_showcase.rs`):**
+  1. `crates/engine_render/src/vulkan/render_frame.rs`: `max_visible_lights = 1056` + Hi-Z hero-mesh guard (`world_radius > 1.25`).
+  2. `crates/engine_render/src/vulkan/clustered_lighting_pass.rs`: Burley diffuse + Turquin GGX multi-scattering in `TILED_CLUSTERED_LIGHTING_WGSL`.
+  3. `crates/engine_render/src/shaders.rs`: Dual-Paraboloid seam blending, Raster Cauchy RGB dispersion, sheer-translucent GI fast-path.
+  4. `crates/engine_render/src/vulkan/rtx_production.rs`: RTX Hybrid 3-ray Cauchy RGB dispersion + Ray-Guided Fresnel Colored Caustics.
+- **Zero conflitti con Gameplay Creation Suite:** nessun file toccato in `engine_ui`, `engine_audio`, `engine_scripting`, `engine_gameplay`, `engine_ai`, `MetallariVsTruzzi`.
+- **Follow-up M47 consigliati prima/dopo il merge:**
+  - Aggiungere toggle materiale/profilo per 3-ray Cauchy dispersion su grandi vetrate architettoniche in RTX Hybrid.
+  - Installare MSVC C++ Build Tools + checkout NVIDIA NRD SDK per sbloccare denoising hardware RTX.
+

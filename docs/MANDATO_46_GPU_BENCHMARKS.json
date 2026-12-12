@@ -1,0 +1,244 @@
+{
+  "mandato": "MANDATO_46",
+  "branch": "feature/mandato-46-ultimate-optical-rendering",
+  "base_commit_m45": "cd0dcb7",
+  "code_checkpoint_m46": "78d4f47",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 3060 12 GB",
+    "cpu": "Intel Core i7-8700K (6C/12T)",
+    "ram_gb": 32,
+    "os": "Windows 11",
+    "vulkan_api": "1.4.341",
+    "driver": "610.88",
+    "pcie": "Gen 3 x16"
+  },
+  "alternated_5rep_1080p_modern_living_room": {
+    "raster_full": {
+      "gpu_p50_ms_reps": [
+        9.768,
+        9.011,
+        9.332,
+        10.037,
+        9.848
+      ],
+      "median_gpu_ms": 9.768,
+      "median_gpu_fps": 102.4,
+      "median_wall_fps": 83.2
+    },
+    "xess_quality_720p_to_1080p": {
+      "gpu_p50_ms_reps": [
+        8.506,
+        8.416,
+        8.084,
+        8.395,
+        8.427
+      ],
+      "median_gpu_ms": 8.416,
+      "median_gpu_fps": 118.8,
+      "median_xess_pass_ms": 1.532,
+      "median_wall_fps": 88.4
+    },
+    "rtx_hybrid_optical_cauchy_caustics": {
+      "gpu_p50_ms_reps": [
+        18.54,
+        18.577,
+        18.476,
+        18.5,
+        18.451
+      ],
+      "median_gpu_ms": 18.5,
+      "median_gpu_fps": 54.1,
+      "median_wall_fps": 44.4
+    }
+  },
+  "multiresolution_native_raster_modern_living_room": {
+    "720p": {
+      "resolution": [
+        1280,
+        720
+      ],
+      "gpu_p50_ms": 5.753,
+      "gpu_p95_ms": 6.031,
+      "gpu_p99_ms": 6.066,
+      "gpu_fps": 173.8,
+      "wall_fps": 130.8
+    },
+    "1080p": {
+      "resolution": [
+        1920,
+        1080
+      ],
+      "gpu_p50_ms": 10.27,
+      "gpu_p95_ms": 11.025,
+      "gpu_p99_ms": 11.027,
+      "gpu_fps": 97.4,
+      "wall_fps": 77.3
+    },
+    "1440p": {
+      "resolution": [
+        2560,
+        1440
+      ],
+      "gpu_p50_ms": 16.506,
+      "gpu_p95_ms": 17.604,
+      "gpu_p99_ms": 17.659,
+      "gpu_fps": 60.6,
+      "wall_fps": 52.3
+    },
+    "4K": {
+      "resolution": [
+        3840,
+        2160
+      ],
+      "gpu_p50_ms": 29.928,
+      "gpu_p95_ms": 30.208,
+      "gpu_p99_ms": 30.233,
+      "gpu_fps": 33.4,
+      "wall_fps": 29.2
+    }
+  },
+  "key_scenes_1080p": {
+    "01_modern_living_room_raster": {
+      "gpu_p50_ms": 9.385,
+      "gpu_fps": 106.6,
+      "triangles": 2439918,
+      "draws": 1638
+    },
+    "02_cozy_stone_house_raster": {
+      "gpu_p50_ms": 10.135,
+      "gpu_fps": 98.7,
+      "triangles": 14270408,
+      "draws": 483
+    },
+    "02_cozy_stone_house_rtx": {
+      "gpu_p50_ms": 5.223,
+      "gpu_fps": 191.4,
+      "triangles": 14270408
+    },
+    "03_fsb_operator_studio_raster": {
+      "gpu_p50_ms": 4.909,
+      "gpu_fps": 203.7,
+      "triangles": 114266,
+      "draws": 42
+    },
+    "17_omnidirectional_point_shadows_raster": {
+      "gpu_p50_ms": 4.835,
+      "gpu_fps": 206.8,
+      "triangles": 24000
+    },
+    "20_optical_glass_caustics_lab_raster": {
+      "gpu_p50_ms": 5.332,
+      "gpu_fps": 187.6,
+      "triangles": 26000
+    },
+    "20_optical_glass_caustics_lab_rtx_optical": {
+      "gpu_p50_ms": 14.868,
+      "gpu_fps": 67.3,
+      "rtx_pass_ms": 14.683,
+      "triangles": 26000
+    }
+  },
+  "true_clustered_lights_scaling_1080p": {
+    "512_requested": {
+      "logical_lights": 512,
+      "active_gpu_lights": 503,
+      "gpu_p50_ms": 8.21,
+      "gpu_fps": 121.8
+    },
+    "1024_requested": {
+      "logical_lights": 1024,
+      "active_gpu_lights": 994,
+      "gpu_p50_ms": 9.193,
+      "gpu_fps": 108.8
+    }
+  },
+  "temporal_600_frames_dragon_temporal": {
+    "static": {
+      "mean": 152.09358278910318,
+      "mad": 0.1667412193492055,
+      "p99": 2.6274482683837506,
+      "above8": 0.003458297164351852,
+      "from59": 0.4638898413007458,
+      "history": 1.0
+    },
+    "slow": {
+      "mean": 147.0484955681695,
+      "mad": 3.0592171816362277,
+      "p99": 61.91406572797575,
+      "above8": 0.0795907600308642,
+      "from59": 33.8262578588393,
+      "history": 1.0
+    },
+    "fast": {
+      "mean": 195.03522669474285,
+      "mad": 7.003122658313562,
+      "p99": 61.24099115562443,
+      "above8": 0.10659794560185185,
+      "from59": 58.13723513285319,
+      "history": 1.0
+    },
+    "fov": {
+      "mean": 160.63405166754202,
+      "mad": 2.690658112533954,
+      "p99": 49.519772021189624,
+      "above8": 0.06341528799019608,
+      "from59": 67.85862651792895,
+      "history": 1.0
+    },
+    "dim": {
+      "mean": 131.91691780090332,
+      "mad": 0.17519230023026466,
+      "p99": 2.8706335069736064,
+      "above8": 0.0033021375868055557,
+      "from59": 20.30450693766276,
+      "history": 1.0
+    },
+    "return": {
+      "mean": 152.11859226226807,
+      "mad": 0.17019341047853231,
+      "p99": 2.6442825468381255,
+      "above8": 0.003522135416666667,
+      "from59": 0.7969610666235288,
+      "history": 1.0
+    }
+  },
+  "vulkan_validation_layers": {
+    "raster_01_modern_living_room": [
+      0,
+      0,
+      0
+    ],
+    "raster_19_clustered_1024_lights": [
+      0,
+      0,
+      0
+    ],
+    "raster_20_optical_glass_caustics_lab": [
+      0,
+      0,
+      0
+    ],
+    "rtx_01_modern_living_room": [
+      0,
+      0,
+      0
+    ],
+    "rtx_20_optical_glass_caustics_lab": [
+      0,
+      0,
+      0
+    ],
+    "xess_01_modern_living_room": [
+      0,
+      0,
+      0
+    ]
+  },
+  "test_suite": {
+    "workspace_lib_unit_tests_passed": 713,
+    "workspace_lib_unit_tests_failed": 0,
+    "hardware_vulkan_gpu_tests_passed": 31,
+    "hardware_vulkan_gpu_tests_failed": 0,
+    "engine_render_unit_tests_passed": 131
+  }
+}

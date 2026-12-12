@@ -1,0 +1,262 @@
+{
+  "mandato": "MANDATO_46",
+  "hardware": "NVIDIA GeForce RTX 3060 12 GB (Vulkan 1.4.341, Driver 610.88)",
+  "notes": "All pass timings captured directly from Vulkan GPU timestamp queries in --release builds.",
+  "raster_key_measured_pass_timings": [
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.911296,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.253422933333334,
+      "pre_shadow_and_skinning_ms": 0.04522666666666666,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.0666666666666667e-06,
+      "sky_hdri_backdrop_ms": 0.2082432,
+      "total_gpu_frame_p50_ms": 9.384576,
+      "translucent_and_particles_ms": 3.1375360000000003,
+      "ui_overlay_ms": 0.0017066666666666669,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.6419882666666665,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.0793685333333336,
+      "pre_shadow_and_skinning_ms": 0.007988266666666665,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "03_fsb_operator_studio",
+      "shadow_atlas_ms": 1.4933333333333333e-05,
+      "sky_hdri_backdrop_ms": 0.21706133333333336,
+      "total_gpu_frame_p50_ms": 4.909376,
+      "translucent_and_particles_ms": 0.0018773333333333337,
+      "ui_overlay_ms": 0.0018773333333333337,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.0817194666666663,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 8.847018666666667,
+      "pre_shadow_and_skinning_ms": 0.015566933333333333,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "02_cozy_stone_house",
+      "shadow_atlas_ms": 1.6e-05,
+      "sky_hdri_backdrop_ms": 0.20433600000000005,
+      "total_gpu_frame_p50_ms": 10.13456,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0019114666666666669,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 2.1517311999999995,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.5387008000000004,
+      "pre_shadow_and_skinning_ms": 8.213333333333333e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "17_omnidirectional_point_shadows",
+      "shadow_atlas_ms": 8.426666666666666e-05,
+      "sky_hdri_backdrop_ms": 0.2009130666666667,
+      "total_gpu_frame_p50_ms": 4.83488,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0017066666666666667,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 1.650005333333333,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.8963498666666667,
+      "pre_shadow_and_skinning_ms": 8.426666666666668e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "20_optical_glass_caustics_lab",
+      "shadow_atlas_ms": 7.893333333333332e-05,
+      "sky_hdri_backdrop_ms": 0.20077759999999995,
+      "total_gpu_frame_p50_ms": 5.33184,
+      "translucent_and_particles_ms": 0.6294527999999999,
+      "ui_overlay_ms": 0.001877333333333334,
+      "xess_execute_and_velocity_ms": 0.0
+    }
+  ],
+  "rtx_optical_measured_pass_timings": [
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.0,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 0.0,
+      "pre_shadow_and_skinning_ms": 0.03644906666666667,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 18.245824,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 1.7066666666666667e-05,
+      "sky_hdri_backdrop_ms": 0.011230933333333332,
+      "total_gpu_frame_p50_ms": 18.487392,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.1913856,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.0,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 0.0,
+      "pre_shadow_and_skinning_ms": 0.013478400000000003,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 5.00816,
+      "scene": "02_cozy_stone_house",
+      "shadow_atlas_ms": 9.599999999999998e-06,
+      "sky_hdri_backdrop_ms": 0.01133333333333333,
+      "total_gpu_frame_p50_ms": 5.2234240000000005,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.19097599999999998,
+      "xess_execute_and_velocity_ms": 0.0
+    },
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 0.0,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 3.4133333333333334e-05,
+      "pre_shadow_and_skinning_ms": 8.213333333333333e-05,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 14.68336,
+      "scene": "20_optical_glass_caustics_lab",
+      "shadow_atlas_ms": 9.28e-05,
+      "sky_hdri_backdrop_ms": 0.011624533333333333,
+      "total_gpu_frame_p50_ms": 14.867776,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.19077120000000006,
+      "xess_execute_and_velocity_ms": 0.0
+    }
+  ],
+  "xess_rep2_measured_pass_timings": [
+    {
+      "internal_resolution": [
+        1280,
+        720
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 3.9042730666666663,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 2.489890133333333,
+      "pre_shadow_and_skinning_ms": 0.03260266666666666,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "01_modern_living_room",
+      "shadow_atlas_ms": 2.3466666666666667e-05,
+      "sky_hdri_backdrop_ms": 0.09665173333333335,
+      "total_gpu_frame_p50_ms": 8.416352,
+      "translucent_and_particles_ms": 1.8116949333333332,
+      "ui_overlay_ms": 0.0019456000000000007,
+      "xess_execute_and_velocity_ms": 1.549216
+    }
+  ],
+  "lights_1024_measured_pass_timings": [
+    {
+      "internal_resolution": [
+        1920,
+        1080
+      ],
+      "live_compute_hiz_ssr_and_taa_resolve_ms": 4.346231466666666,
+      "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, 1ns tick)",
+      "opaque_pbr_lighting_ms": 4.632849066666667,
+      "pre_shadow_and_skinning_ms": 0.007584,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "rtx_hybrid_rayquery_ms": 0.0,
+      "scene": "19_clustered_1024_lights_stress",
+      "shadow_atlas_ms": 5.333333333333333e-06,
+      "sky_hdri_backdrop_ms": 0.20455893333333333,
+      "total_gpu_frame_p50_ms": 9.192768,
+      "translucent_and_particles_ms": 0.0,
+      "ui_overlay_ms": 0.0018090666666666672,
+      "xess_execute_and_velocity_ms": 0.0
+    }
+  ],
+  "executed_passes_by_mode": {
+    "raster_full_modern_living_room": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ],
+    "rtx_hybrid_optical_lab": [
+      "MainLitRasterPass",
+      "ProductionRayQuery",
+      "RtxViewportComposite",
+      "EguiOverlayPresentPass"
+    ],
+    "clustered_1024_lights": [
+      "MainLitRasterPass",
+      "HiZDepthPyramidPass",
+      "HiZOcclusionCullPass",
+      "SsrTrace",
+      "SsrEnvironmentReplacement",
+      "DragonFxHalfResBilateralPass",
+      "DragonTemporal2ResolvePass",
+      "HdrDisplayTransform",
+      "EguiOverlayPresentPass"
+    ]
+  }
+}
