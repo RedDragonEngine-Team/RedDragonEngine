@@ -233,7 +233,9 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let th = f32(k) * 2.3999632 + rot_ang;
                 let local_off = vec2<f32>(cos(th) * graze_elong, sin(th) * (1.0 / graze_elong)) * rk;
                 let screen_off = ray_axis * local_off.x + ray_perp * local_off.y;
-                let sp = clamp(vec2<i32>(round(hit_pixel + screen_off)), vec2<i32>(0), max_pix);
+                // Renormalise the visible footprint instead of repeating edge texels.
+                let sp = vec2<i32>(round(hit_pixel + screen_off));
+                if (any(sp < vec2<i32>(0)) || any(sp > max_pix)) { continue; }
                 let sd = textureLoad(depth_tex, sp, 0);
                 if (sd < 0.9999) {
                     let svz = reconstruct_view_pos(vec2<f32>(sp) + vec2<f32>(0.5), sd).z;
