@@ -1,6 +1,7 @@
 //! Universal Gameplay Foundation, Modular Gameplay Plugins & Frameworks (`engine_gameplay`).
 
 pub mod action_combat;
+pub mod action_rpg_runtime;
 pub mod advanced_combat;
 pub mod ai_framework;
 pub mod ai_validation;
