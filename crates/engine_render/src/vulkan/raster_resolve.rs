@@ -9,7 +9,11 @@ use ash::vk;
 use glam::{Mat4, Vec3};
 
 const HISTORY_FORMAT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
-const SHADER: &str = include_str!("raster_resolve.wgsl");
+const SHADER: &str = concat!(
+    include_str!("../scene_uniforms.wgsl"),
+    include_str!("../tonemap.wgsl"),
+    include_str!("raster_resolve.wgsl")
+);
 type Image = (vk::Image, vk::DeviceMemory, vk::ImageView);
 
 #[derive(Clone, Copy)]
@@ -67,6 +71,11 @@ pub(super) struct RasterResolve {
     device: ash::Device,
     extent: vk::Extent2D,
     images: Vec<Image>,
+    pub hdr_fill: vk::Pipeline,
+    pub hdr_wire: vk::Pipeline,
+    pub hdr_alpha: vk::Pipeline,
+    pub hdr_add: vk::Pipeline,
+    pub hdr_sky: vk::Pipeline,
     pub scene_pass: vk::RenderPass,
     pub scene_fb: vk::Framebuffer,
     motion_pass: vk::RenderPass,
@@ -98,6 +107,10 @@ pub(super) struct RasterResolve {
 }
 
 impl RasterResolve {
+    pub fn hdr_image(&self) -> Option<vk::Image> {
+        self.motion_dump_supported.then(||self.images[0].0)
+    }
+
     pub fn scene_color_view(&self) -> vk::ImageView {
         self.images[0].2
     }
@@ -160,6 +173,9 @@ impl RasterResolve {
         extent: vk::Extent2D,
         views: &[vk::ImageView],
         pipeline_cache: vk::PipelineCache,
+        scene_layout: vk::DescriptorSetLayout,
+        inst_layout: Option<vk::DescriptorSetLayout>,
+        ubo: vk::Buffer,
     ) -> Result<Self> {
         let color =
             vk::FormatFeatureFlags::COLOR_ATTACHMENT | vk::FormatFeatureFlags::SAMPLED_IMAGE;
@@ -184,6 +200,11 @@ impl RasterResolve {
             device: device.clone(),
             extent,
             images: Vec::new(),
+            hdr_fill: vk::Pipeline::null(),
+            hdr_wire: vk::Pipeline::null(),
+            hdr_alpha: vk::Pipeline::null(),
+            hdr_add: vk::Pipeline::null(),
+            hdr_sky: vk::Pipeline::null(),
             scene_pass: vk::RenderPass::null(),
             scene_fb: vk::Framebuffer::null(),
             motion_pass: vk::RenderPass::null(),
@@ -223,7 +244,7 @@ impl RasterResolve {
             color_usage
         };
         for (fmt, usage, aspect) in [
-            (format, color_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
             (
                 vk::Format::D32_SFLOAT,
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
@@ -237,7 +258,16 @@ impl RasterResolve {
                 instance, pd, device, extent, fmt, usage, aspect,
             )?);
         }
-        r.scene_pass = create_sampled_scene_pass(device, format)?;
+        r.scene_pass = create_sampled_scene_pass(device, HISTORY_FORMAT)?;
+        // Identical descriptor and push layouts to the direct swapchain pipelines.
+        let (layout, fill, wire, alpha, add) = crate::vulkan_helpers::create_scene_pipelines(
+            device, r.scene_pass, scene_layout, inst_layout, pipeline_cache, true)?;
+        device.destroy_pipeline_layout(layout, None);
+        (r.hdr_fill, r.hdr_wire, r.hdr_alpha, r.hdr_add) = (fill, wire, alpha, add);
+        let (sky_layout, sky) = crate::vulkan_helpers::create_sky_pipeline(
+            device, r.scene_pass, scene_layout, pipeline_cache, true)?;
+        device.destroy_pipeline_layout(sky_layout, None);
+        r.hdr_sky = sky;
         r.scene_fb = create_framebuffers(
             device,
             r.scene_pass,
@@ -327,10 +357,10 @@ impl RasterResolve {
                 .layers(1),
             None,
         )?;
-        let bindings = [0, 1, 2, 3, 4, 5, 6].map(|binding| {
+        let bindings = [0, 1, 2, 3, 4, 5, 6, 7].map(|binding| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(binding)
-                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .descriptor_type(if binding == 7 { vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC } else { vk::DescriptorType::SAMPLED_IMAGE })
                 .descriptor_count(1)
                 .stage_flags(vk::ShaderStageFlags::FRAGMENT)
         });
@@ -340,7 +370,7 @@ impl RasterResolve {
         )?;
         let sizes = [vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::SAMPLED_IMAGE)
-            .descriptor_count(14)];
+            .descriptor_count(14), vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).descriptor_count(2)];
         r.pool = device.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default()
                 .max_sets(2)
@@ -353,6 +383,10 @@ impl RasterResolve {
                 .set_layouts(&[r.set_layout; 2]),
         )?;
         for side in 0..2 {
+            let buffer = [vk::DescriptorBufferInfo::default().buffer(ubo)
+                .range(std::mem::size_of::<super::SceneUniforms>() as u64)];
+            device.update_descriptor_sets(&[vk::WriteDescriptorSet::default().dst_set(r.sets[side])
+                .dst_binding(7).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&buffer)], &[]);
             for (binding, image, layout) in [
                 (0, 0, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
                 (1, 1, vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL),
@@ -496,6 +530,7 @@ impl RasterResolve {
         ssr_blend_weight: f32,
         hybrid_blend_weight: f32,
         vfx_blend_weight: f32,
+        scene_offset: u32,
     ) {
         let d = &self.device;
         let prev = self.previous.filter(|p| p.continuous(&current));
@@ -579,7 +614,7 @@ impl RasterResolve {
                 self.motion_layout,
                 0,
                 &[self.sets[self.output_side]],
-                &[],
+                &[scene_offset],
             );
             let [x, y, width, height] = current.viewport;
             d.cmd_set_viewport(
@@ -697,7 +732,7 @@ impl RasterResolve {
                     self.reactive_motion_layout,
                     0,
                     &[self.sets[self.output_side]],
-                    &[],
+                    &[scene_offset],
                 );
                 for item in items.iter().filter(|item| item.translucent) {
                     let Some(mesh) = meshes.get(&item.mesh_name) else {
@@ -761,7 +796,7 @@ impl RasterResolve {
             self.layout,
             0,
             &[self.sets[self.output_side]],
-            &[],
+            &[scene_offset],
         );
         d.cmd_push_constants(
             cmd,
@@ -809,6 +844,9 @@ impl Drop for RasterResolve {
     fn drop(&mut self) {
         unsafe {
             let d = &self.device;
+            for pipe in [self.hdr_fill,self.hdr_wire,self.hdr_alpha,self.hdr_add,self.hdr_sky] {
+                d.destroy_pipeline(pipe,None);
+            }
             d.destroy_pipeline(self.motion_pipeline, None);
             d.destroy_pipeline_layout(self.motion_layout, None);
             d.destroy_pipeline(self.packed_motion_pipeline, None);

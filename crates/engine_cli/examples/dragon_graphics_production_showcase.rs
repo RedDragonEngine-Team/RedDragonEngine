@@ -610,7 +610,7 @@ impl ShowcaseApp {
         std::fs::create_dir_all(&seq_dir)?;
 
         let prefix = match self.mode {
-            RunMode::BaselineM40 => "m41_baseline",
+            RunMode::BaselineM40 => "m42_prod",
             RunMode::FullM41 => "m41_prod",
         };
 
@@ -665,6 +665,13 @@ impl ShowcaseApp {
             renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
             renderer.flush_frame_captures()?;
 
+            if std::env::var_os("RDE_EXR").is_some() {
+                let exr = png_path.with_extension("exr");
+                renderer.request_raster_exr(&ctx,&exr)?;
+                renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                renderer.flush_frame_captures()?;
+                anyhow::ensure!(exr.exists(),"Missing HDR capture");
+            }
             gpu_samples.sort_by(|a, b| a.total_cmp(b));
             cpu_samples.sort_by(|a, b| a.total_cmp(b));
             let gpu_p50 = percentile(&gpu_samples, 0.50);
@@ -741,7 +748,7 @@ impl ShowcaseApp {
 
         if self.mode == RunMode::BaselineM40 {
             let out = json!({
-                "mandato": "MANDATO_41_REAL_GPU_BASELINE",
+                "mandato": "MANDATO_42_GPU_BENCHMARKS",
                 "baseline_commit": "138b8a4",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
@@ -928,14 +935,14 @@ impl ShowcaseApp {
         let mut m40_vs_m41 = Vec::new();
         for s in &scene_reports {
             let sname = s["scene"].as_str().unwrap_or("");
-            let base_p = ss_dir.join(format!("m41_baseline_{sname}.png"));
+            let base_p = ss_dir.join(format!("m42_prod_{sname}.png"));
             let prod_p = ss_dir.join(format!("m41_prod_{sname}.png"));
             if base_p.exists() && prod_p.exists() {
                 let heat_p = ss_dir.join(format!("m40_vs_m41_delta_{sname}.png"));
                 if let Ok(diff) = compare_png_pair(&base_p, &prod_p, Some(&heat_p)) {
                     m40_vs_m41.push(json!({
                         "scene": sname,
-                        "m41_baseline_png": base_p.display().to_string(),
+                        "m42_prod_png": base_p.display().to_string(),
                         "m41_prod_png": prod_p.display().to_string(),
                         "metrics": diff
                     }));

@@ -71,6 +71,77 @@ fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     return composed;
 }
 
+@group(0) @binding(7) var<uniform> settings: SceneUniforms;
+
+// History remains unexposed. Apply the display transform exactly once after composition.
+fn display_rgb(base: vec3<f32>, pixel: vec2<i32>, frag: vec4<f32>) -> vec3<f32> {
+    if settings.mode_snap.x != 0.0 { return base; }
+    var color = compose_live_outputs(base, pixel);
+    if settings.post_fx.x > 0.001 {
+        // Sparse cross kernel in radiance space, excluding the center highlight.
+        let lo = vec2<i32>(params.viewport.xy);
+        let hi = vec2<i32>(params.viewport.xy + params.viewport.zw) - 1;
+        var glow = vec3<f32>(0.0);
+        for (var i = 0; i < 8; i++) {
+            let axis = select(vec2<i32>(1,0), vec2<i32>(0,1), (i & 2) != 0);
+            let d = select(-1, 1, (i & 1) != 0) * select(2, 5, i >= 4);
+            let c = textureLoad(scene, clamp(pixel + axis*d, lo, hi), 0).rgb;
+            glow += c * max(1.0 - 1.0 / max(luma(c), 0.001), 0.0);
+        }
+        color += glow * (settings.post_fx.x / 8.0);
+    }
+    color *= max(settings.cam_pos_exp.w, 0.05);
+    let tm_id = u32(floor(max(settings.sun_color_sh.w, 0.0) / 10.0));
+    let ab_split_x = settings.grading_gamma_ab.w;
+    let is_ab_legacy_left = ab_split_x >= 0.0 && frag.x < ab_split_x;
+    if (!is_ab_legacy_left) {
+        // Linear White Balance + Lift/Gain/Gamma grading + Mandato 41 WS17 Filmic Highlight Roll-Off
+        color = max(color * settings.grading_wb_contrast.xyz * settings.grading_gain_flags.xyz + settings.grading_lift_vib.xyz, vec3<f32>(0.0));
+        color = pow(color, vec3<f32>(1.0) / max(settings.grading_gamma_ab.xyz, vec3<f32>(0.25)));
+        color = apply_tonemap(color, tm_id);
+    } else {
+        color = reinhard_tonemap(color);
+    }
+    color = linear_to_srgb(color);
+
+    if (!is_ab_legacy_left) {
+        // Filmic Contrast around mid-grey (0.5)
+        color = clamp((color - vec3<f32>(0.5)) * settings.grading_wb_contrast.w + vec3<f32>(0.5), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Saturation & Vibrance
+        let grey = vec3<f32>(dot(color, vec3<f32>(0.299, 0.587, 0.114)));
+        let max_c = max(color.r, max(color.g, color.b));
+        let min_c = min(color.r, min(color.g, color.b));
+        let sat_est = max_c - min_c;
+        let vib_boost = 1.0 + (settings.grading_lift_vib.w - 1.0) * (1.0 - sat_est);
+        color = clamp(mix(grey, color, max(settings.post_fx.z * vib_boost, 0.0)), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Real Screen-Space Vignette (`settings.post_fx.y`)
+        if (settings.post_fx.y > 0.005) {
+            let vp_uv = frag.xy / max(settings.rt_and_viewport.xy, vec2<f32>(1.0));
+            let dv = vp_uv - vec2<f32>(0.5, 0.5);
+            let vig = clamp(1.0 - dot(dv, dv) * settings.post_fx.y * 1.45, 0.25, 1.0);
+            color = color * vig;
+        }
+    }
+
+    // Crisp 2px golden split-screen divider when A/B comparison is active!
+    if (ab_split_x >= 0.0 && abs(frag.x - ab_split_x) < 1.5) {
+        color = vec3<f32>(0.98, 0.78, 0.24);
+    }
+
+    if (settings.post_fx.w > 0.01) {
+        let scan = 1.0 - settings.post_fx.w * (0.5 + 0.5 * sin(frag.y * 3.14159));
+        color = color * scan;
+    }
+
+    // Optional per-channel color quantization
+    if (settings.ground_and_color_levels.w > 1.0) {
+        let levels = settings.ground_and_color_levels.w;
+        color = floor(color * levels + 0.5) / levels;
+    }
+
+    return color;
+}
+
 @fragment
 fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let output_dimensions = vec2<i32>(textureDimensions(history));
@@ -98,7 +169,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     }
     if params.options.z == 0.0 {
-        out.display = vec4<f32>(compose_live_outputs(now.rgb, pixel), now.a);
+        out.display = vec4<f32>(display_rgb(now.rgb, pixel, frag), now.a);
         return out;
     }
 
@@ -218,10 +289,10 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     // Mandato 41 WS13: FidelityFX-style Contrast Adaptive Sharpening (CAS) using 3x3 neighborhood bounds
     let min_g = luma(lower);
     let max_g = luma(upper);
-    let cas_amp = clamp(min(min_g, 1.0 - max_g) / max(max_g, 0.0001), 0.0, 1.0);
+    let cas_amp = clamp(min_g / max(max_g, 0.0001), 0.0, 1.0);
     let cas_weight = sqrt(cas_amp) * clamp(params.options.y, 0.0, 1.0);
     let sharpened = clamp(resolved + cas_weight * (resolved - mean), lower, upper);
-    out.display = vec4<f32>(compose_live_outputs(sharpened, pixel), now.a);
+    out.display = vec4<f32>(display_rgb(sharpened, pixel, frag), now.a);
     if params.options.z == 3.0 {
         out.display = vec4<f32>(debug_velocity, 1.0);
     } else if params.options.z == 4.0 {

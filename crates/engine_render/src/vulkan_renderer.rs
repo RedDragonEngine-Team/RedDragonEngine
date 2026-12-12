@@ -1410,10 +1410,10 @@ impl VulkanRenderer {
                 render_pass,
                 scene_desc_layout,
                 gpu_driven_pass.as_ref().map(|p| p.graphics_desc_layout),
-                pipeline_cache,
+                pipeline_cache, false,
             )?;
             let (sky_pipeline_layout, sky_pipeline) =
-                create_sky_pipeline(&device, render_pass, scene_desc_layout, pipeline_cache)?;
+                create_sky_pipeline(&device, render_pass, scene_desc_layout, pipeline_cache, false)?;
 
             // UI (egui) descriptors & pipeline
             let ui_bindings = [
