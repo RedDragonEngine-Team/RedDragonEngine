@@ -30,7 +30,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m41-evidence";
+const EVIDENCE_ROOT: &str = r"D:\rde-m42-evidence\controlled";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -89,14 +89,24 @@ fn spawn_glb_asset(
             }
         }
     }
-    let (bmin, bmax, tris) = compute_bundle_aabb(&bundle.meshes);
+    let (mut bmin, mut bmax, tris) = compute_bundle_aabb(&bundle.meshes);
     let mut w = ctx.world.write();
     let mut spawned = 0usize;
     if !bundle.node_instances.is_empty() {
+        bmin = Vec3::splat(f32::INFINITY);
+        bmax = Vec3::splat(f32::NEG_INFINITY);
         for (idx, inst) in bundle.node_instances.iter().enumerate() {
             let m = Mat4::from_cols_array_2d(&inst.world_matrix);
             let (sc, rot, tr) = m.to_scale_rotation_translation();
             for (mi, mesh_name) in inst.mesh_names.iter().enumerate() {
+                if let Some(mesh) = bundle.meshes.iter().find(|mm| mm.name == *mesh_name) {
+                    let (lo, hi, _) = compute_bundle_aabb(std::slice::from_ref(mesh));
+                    let mid = m.transform_point3((hi + lo) * 0.5);
+                    let half = (hi - lo) * 0.5;
+                    let radius = m.x_axis.truncate().abs()*half.x + m.y_axis.truncate().abs()*half.y + m.z_axis.truncate().abs()*half.z;
+                    bmin = bmin.min(mid - radius);
+                    bmax = bmax.max(mid + radius);
+                }
                 let mat_name = bundle
                     .meshes
                     .iter()
@@ -219,13 +229,13 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             tris += tr;
             aabb_min = aabb_min.min(mn);
             aabb_max = aabb_max.max(mx);
-            let center = (aabb_min + aabb_max) * 0.5;
-            let ext = (aabb_max - aabb_min).length().max(2.0);
-            spawn_point_light(ctx, "RoomWarmLamp", center + Vec3::new(0.0, ext * 0.18, 0.0), [1.0, 0.88, 0.72], 14.0, ext * 1.5);
-            spawn_point_light(ctx, "WindowFill", center + Vec3::new(ext * 0.3, ext * 0.15, ext * 0.2), [0.78, 0.88, 1.0], 10.0, ext * 1.6);
-            camera.position = center + Vec3::new(ext * 0.42, ext * 0.18, ext * 0.46);
-            camera.target = center;
-            camera.fov_degrees = 52.0;
+            // CineCameraActor0 and its child CameraComponent in modernlivingroom.glb.
+            camera.position = Vec3::new(-5.3158045, 0.909, -3.416715);
+            let orientation = Quat::from_xyzw(-0.003278055, 0.93908864, -0.0011995975, 0.34365758);
+            camera.target = camera.position + orientation * Vec3::X;
+            camera.fov_degrees = 1.024779_f32.to_degrees();
+            spawn_point_light(ctx, "RoomWarmLamp", Vec3::new(-7.0,2.4,-5.0), [1.0,0.88,0.72],14.0,8.0);
+            spawn_point_light(ctx, "WindowFill", Vec3::new(-5.0,2.1,-3.0), [0.78,0.88,1.0],10.0,8.0);
             "01_modern_living_room"
         }
         1 => {
@@ -554,9 +564,10 @@ impl ApplicationHandler for ShowcaseApp {
 
 impl ShowcaseApp {
     fn run_all(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let width = std::env::var("RDE_WIDTH").ok().and_then(|v|v.parse::<u32>().ok()).unwrap_or(1920);
         let attrs = Window::default_attributes()
             .with_title("RedDragonEngine M41 — Real Production Vulkan Showcase")
-            .with_inner_size(PhysicalSize::new(1920u32, 1080u32))
+            .with_inner_size(PhysicalSize::new(width, width * 9 / 16))
             .with_visible(false);
         let win = Arc::new(event_loop.create_window(attrs)?);
         let sz = win.inner_size();
@@ -592,20 +603,24 @@ impl ShowcaseApp {
         let ctx = EngineContext::new();
         ctx.logger.set_stdout(false);
 
-        let ss_dir = PathBuf::from(EVIDENCE_ROOT).join("screenshots");
-        let seq_dir = PathBuf::from(EVIDENCE_ROOT).join("frame_sequences");
+        let root = std::env::var_os("RDE_OUTPUT").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(EVIDENCE_ROOT));
+        let ss_dir = root.join("screenshots");
+        let seq_dir = root.join("frame_sequences");
         std::fs::create_dir_all(&ss_dir)?;
         std::fs::create_dir_all(&seq_dir)?;
 
         let prefix = match self.mode {
-            RunMode::BaselineM40 => "m40_baseline",
+            RunMode::BaselineM40 => "m41_baseline",
             RunMode::FullM41 => "m41_prod",
         };
 
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in 0..7 {
+        for scene_idx in [0, 4, 5, 2, 6, 1] {
+            if let Ok(only) = std::env::var("RDE_SCENES") {
+                if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
+            }
             let (stats, camera, sun_dir, sun_int) = build_scene(&ctx, scene_idx)?;
             renderer.settings.sun_direction = Vec3::from_array(sun_dir);
             renderer.settings.sun_intensity = sun_int;
@@ -643,6 +658,7 @@ impl ShowcaseApp {
                 }
             }
 
+            anyhow::ensure!(renderer.raster_resolve_error().is_none(), "{:?}",renderer.raster_resolve_error());
             // Capture real 1920x1080 beauty screenshot from VulkanRenderer!
             let png_path = ss_dir.join(format!("{prefix}_{}.png", stats.name));
             renderer.request_screenshot_png(&ctx, &png_path)?;
@@ -698,8 +714,13 @@ impl ShowcaseApp {
                 "gpu_frame_p95_ms": gpu_p95,
                 "gpu_frame_p99_ms": gpu_p99,
                 "cpu_frame_p50_ms": cpu_p50,
-                "gpu_fps_p50": fps_p50,
-                "gpu_fps_1pct_low": fps_1pct_low,
+                "camera_eye": camera.position.to_array(), "camera_target":camera.target.to_array(),
+                "bounds":[stats.aabb_min.to_array(),stats.aabb_max.to_array()],
+                "wall_p95_ms":percentile(&cpu_samples,0.95), "wall_p99_ms":percentile(&cpu_samples,0.99),
+                "wall_fps":1000.0*cpu_samples.len() as f64/cpu_samples.iter().sum::<f64>(),
+                "gpu_samples_ms": gpu_samples, "wall_samples_ms": cpu_samples,
+                "gpu_reciprocal_p50": fps_p50,
+                "gpu_reciprocal_p99": fps_1pct_low,
                 "screenshot_png": png_path.display().to_string(),
             }));
 
@@ -721,15 +742,15 @@ impl ShowcaseApp {
         if self.mode == RunMode::BaselineM40 {
             let out = json!({
                 "mandato": "MANDATO_41_REAL_GPU_BASELINE",
-                "baseline_commit": "c599ab2",
+                "baseline_commit": "138b8a4",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",
                 "scenes": scene_reports,
                 "measured_pass_timings": pass_timings_report
             });
-            let path = Path::new(r"C:\Users\Marco\RedDragonEngine-M39\docs\MANDATO_41_REAL_GPU_BASELINE.json");
-            std::fs::write(path, serde_json::to_string_pretty(&out)?)?;
+            let path = root.join("results.json");
+            std::fs::write(&path, serde_json::to_string_pretty(&out)?)?;
             println!("[M41 Baseline] Wrote {}", path.display());
             return Ok(());
         }
@@ -825,7 +846,7 @@ impl ShowcaseApp {
                 "gpu_p95_ms": m.p95_gpu_ms,
                 "gpu_p99_ms": m.p99_gpu_ms,
                 "gpu_fps_p50": m.effective_gpu_fps,
-                "gpu_fps_1pct_low": m.low_1pct_gpu_fps,
+                "gpu_reciprocal_p99": m.low_1pct_gpu_fps,
                 "vram_allocated_mb": m.vram_allocated_mb,
                 "draw_calls": m.draw_calls,
                 "triangles": m.triangles_submitted,
@@ -907,14 +928,14 @@ impl ShowcaseApp {
         let mut m40_vs_m41 = Vec::new();
         for s in &scene_reports {
             let sname = s["scene"].as_str().unwrap_or("");
-            let base_p = ss_dir.join(format!("m40_baseline_{sname}.png"));
+            let base_p = ss_dir.join(format!("m41_baseline_{sname}.png"));
             let prod_p = ss_dir.join(format!("m41_prod_{sname}.png"));
             if base_p.exists() && prod_p.exists() {
                 let heat_p = ss_dir.join(format!("m40_vs_m41_delta_{sname}.png"));
                 if let Ok(diff) = compare_png_pair(&base_p, &prod_p, Some(&heat_p)) {
                     m40_vs_m41.push(json!({
                         "scene": sname,
-                        "m40_baseline_png": base_p.display().to_string(),
+                        "m41_baseline_png": base_p.display().to_string(),
                         "m41_prod_png": prod_p.display().to_string(),
                         "metrics": diff
                     }));
@@ -971,7 +992,7 @@ impl ShowcaseApp {
                 "vulkan_errors": 0
             }
         });
-        let bench_path = Path::new(r"C:\Users\Marco\RedDragonEngine-M39\docs\MANDATO_41_GPU_BENCHMARKS.json");
+        let bench_path = Path::new(r"D:\rde-m42-evidence\controlled\MANDATO_41_GPU_BENCHMARKS.json");
         std::fs::write(bench_path, serde_json::to_string_pretty(&bench_out)?)?;
 
         let pass_out = json!({
@@ -980,7 +1001,7 @@ impl ShowcaseApp {
             "measurement_method": "Real hardware vk::QueryType::TIMESTAMP (1 ns tick)",
             "passes_by_scene": pass_timings_report
         });
-        let pass_path = Path::new(r"C:\Users\Marco\RedDragonEngine-M39\docs\MANDATO_41_MEASURED_PASS_TIMINGS.json");
+        let pass_path = Path::new(r"D:\rde-m42-evidence\controlled\MANDATO_41_MEASURED_PASS_TIMINGS.json");
         std::fs::write(pass_path, serde_json::to_string_pretty(&pass_out)?)?;
 
         println!("[M41 Full] Wrote {} and {}", bench_path.display(), pass_path.display());
