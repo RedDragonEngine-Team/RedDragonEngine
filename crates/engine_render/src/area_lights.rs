@@ -12,8 +12,8 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec3};
 use serde::{Deserialize, Serialize};
 
-/// Maximum lights tracked in the persistent scalable light buffer (256 KB at 64 B/light).
-pub const MAX_SCALABLE_LIGHTS: usize = 4096;
+/// Maximum lights tracked in the persistent scalable light buffer (512 KB at 64 B/light).
+pub const MAX_SCALABLE_LIGHTS: usize = 8192;
 
 /// Compact 64-byte GPU-ready light record (16-byte aligned for WGSL `storage, read` SSBO).
 #[repr(C)]

@@ -3020,6 +3020,7 @@ impl VulkanRenderer {
             let mut live_hiz_ran = false;
             let mut live_ssr_ran = false;
             let mut live_half_res_vfx_ran = false;
+            let mut live_clustered = false;
             let mut live_hybrid_compose_ran = false;
             if let Some(resolve) = self.raster_resolve.as_mut().filter(|_| resolve_enabled) {
                 self.device.cmd_end_render_pass(cmd);
@@ -3163,7 +3164,7 @@ impl VulkanRenderer {
                                     .is_ok()
                                 {
                                     clustered_out_view = Some(clp.output_view());
-                                    live_half_res_vfx_ran = true;
+                                    live_clustered = true;
                                 }
                             }
                         }
@@ -3222,7 +3223,7 @@ impl VulkanRenderer {
                 } else {
                     0.0
                 };
-                let vfx_weight = if live_half_res_vfx_ran { 1.0 } else { 0.0 };
+                let vfx_weight = if live_clustered || live_half_res_vfx_ran { 1.0 } else { 0.0 };
                 let eff_exp = self.settings.effective_exposure();
                 let ts_ns = self.timestamp_period_ns;
                 self.last_xess_gpu_ms = 0.0;
@@ -3659,6 +3660,11 @@ impl VulkanRenderer {
                 sig.resources_written.push("hybrid_hdr_out".into());
                 sig.resources_consumed.push("hybrid_hdr_out".into());
             }
+            if live_clustered {
+                sig.record_pass("ClusteredLighting");
+                sig.resources_written.push("clustered_hdr".into());
+                sig.resources_consumed.push("clustered_hdr".into());
+            }
             if live_half_res_vfx_ran {
                 sig.resources_written.push("vfx_upsampled".into());
                 sig.resources_consumed.push("vfx_upsampled".into());
@@ -3690,6 +3696,11 @@ impl VulkanRenderer {
                 sig.record_pass("DragonFxHalfResBilateralPass");
             }
             if sig.features.rt_rayquery_pass {
+                if self.prod_rtx.as_ref().is_some_and(|p| p.last_probe_dispatch) {
+                    sig.record_pass("RayQueryProbeUpdate");
+                    sig.resources_written.push("probe_radiance_moments".into());
+                    sig.resources_consumed.push("probe_radiance_moments".into());
+                }
                 sig.record_pass("ProductionRayQuery");
                 sig.record_pass("RtxViewportComposite");
                 sig.resources_written.push("rtx_bgra".into());

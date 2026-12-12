@@ -13,6 +13,34 @@ use std::sync::{Mutex, OnceLock};
 
 static SPIRV_MEM_CACHE: OnceLock<Mutex<HashMap<String, Vec<u32>>>> = OnceLock::new();
 
+// Naga 28 decorates fixed WGSL arrays with ArrayStride even when the array
+// is only used in Workgroup memory. Vulkan forbids this without explicit
+// workgroup layout. Restricted to the tiled shader, whose storage arrays
+// are all runtime-sized and therefore have distinct SPIR-V type IDs.
+fn clustered_workgroup_layout(words: &[u32]) -> Vec<u32> {
+    let instructions = || {
+        let mut tail = &words[5..];
+        std::iter::from_fn(move || {
+            let count = (*tail.first()? >> 16) as usize;
+            let (op, rest) = tail.split_at(count);
+            tail = rest;
+            Some(op)
+        })
+    };
+    let arrays: Vec<_> = instructions()
+        .filter(|op| op[0] & 0xffff == 32 && op[2] == 4) // OpTypePointer Workgroup
+        .map(|op| op[3])
+        .collect();
+    let mut result = words[..5].to_vec();
+    for op in instructions() {
+        if op[0] & 0xffff == 71 && op[2] == 6 && arrays.contains(&op[1]) {
+            continue; // OpDecorate ArrayStride
+        }
+        result.extend_from_slice(op);
+    }
+    result
+}
+
 pub fn compile_wgsl_to_spirv(
     wgsl_src: &str,
     entry_point: &str,
@@ -26,6 +54,8 @@ pub fn compile_wgsl_to_spirv(
         stage,
         entry_point
     );
+    let tiled = entry_point == "cs_tiled_clustered_lighting";
+    let key = if tiled { format!("{key}_workgroup_v1") } else { key };
     let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = mem_cache.lock() {
         if let Some(cached) = guard.get(&key) {
@@ -72,6 +102,7 @@ pub fn compile_wgsl_to_spirv(
     let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
         .map_err(|e| anyhow::anyhow!("SPIR-V codegen error: {:?}", e))?;
 
+    let spv = if tiled { clustered_workgroup_layout(&spv) } else { spv };
     let mut raw = Vec::with_capacity(spv.len() * 4);
     for w in &spv {
         raw.extend_from_slice(&w.to_le_bytes());

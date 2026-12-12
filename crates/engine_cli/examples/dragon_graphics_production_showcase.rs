@@ -1139,7 +1139,7 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(256)
-                .clamp(32, 1024);
+                .clamp(32, 8192);
             ctx.world.write().spawn(
                 Entity::new("ClusterFloor")
                     .with_mesh("m41_floor", "m41_wet_asphalt")
@@ -1736,6 +1736,10 @@ impl ShowcaseApp {
                 );
             }
             let signature = renderer.last_frame_signature.clone();
+            let rt_metrics = if signature.features.rt_rayquery_pass {
+                renderer.last_rtx_production_metrics().cloned()
+            } else { None };
+            let cluster_counts = if scene_idx == 18 { renderer.read_cluster_counts()? } else { None };
             let internal_ext = renderer.raster_internal_extent;
             let tracked = renderer.vram_stats().device_local_bytes;
             // Capture beauty after measurement.
@@ -1897,13 +1901,15 @@ impl ShowcaseApp {
                 "gpu_frame_p50_ms": gpu_p50,
                 "gpu_frame_p95_ms": gpu_p95,
                 "gpu_frame_p99_ms": gpu_p99,
-                "xess_gpu_p50_ms": xess_p50,
-                "rtx_gpu_p50_ms": rtx_p50,
+                "xess_gpu_p50_ms": (!xess_samples.is_empty()).then_some(xess_p50),
+                "rtx_gpu_p50_ms": (!rtx_samples.is_empty()).then_some(rtx_p50),
                 "wall_frame_p50_ms": cpu_p50,
                 "camera_eye": camera.position.to_array(), "camera_target":camera.target.to_array(),
                 "bounds":[stats.aabb_min.to_array(),stats.aabb_max.to_array()],
                 "wall_p95_ms":percentile(&cpu_samples,0.95), "wall_p99_ms":percentile(&cpu_samples,0.99),
                 "wall_fps":1000.0*cpu_samples.len() as f64/cpu_samples.iter().sum::<f64>(),
+                "cluster_candidates_selected_overflows_peak":cluster_counts,
+                "rtx_last_frame":rt_metrics,
                 "frame_signature":signature,"tracked_local_bytes":tracked,
                 "waits_acquire_fence_present_ms":waits,"timestamp_count":pass_n,
                 "validation":renderer.validation_counts(),
@@ -1917,17 +1923,17 @@ impl ShowcaseApp {
                 "scene": stats.name,
                 "resolution": [sz.width, sz.height],
                 "internal_resolution": [internal_ext.width, internal_ext.height],
-                "pre_shadow_and_skinning_ms": pass_avg[0],
+                "pre_shadow_and_skinning_ms": (pass_n > 0).then_some(pass_avg[0]),
                 "shadow_atlas_ms": (!shadow_samples.is_empty()).then(|| shadow_samples.iter().sum::<f64>() / shadow_samples.len() as f64),
                 "shadow_status_counts": shadow_counts,
                 "sun_pages_resident_updated": renderer.sun_page_counts(),
                 "shadow_executed_ms": shadow_samples,
-                "sky_hdri_backdrop_ms": pass_avg[2],
-                "opaque_pbr_lighting_ms": pass_avg[3],
-                "translucent_and_particles_ms": pass_avg[4],
-                "live_compute_hiz_ssr_and_taa_resolve_ms": resolve_avg,
-                "xess_execute_and_velocity_ms": xess_p50,
-                "rtx_hybrid_rayquery_ms": rtx_p50,
+                "sky_hdri_backdrop_ms": (pass_n > 0).then_some(pass_avg[2]),
+                "opaque_pbr_lighting_ms": (pass_n > 0 && !signature.features.rt_rayquery_pass).then_some(pass_avg[3]),
+                "translucent_and_particles_ms": (pass_n > 0 && !signature.features.rt_rayquery_pass).then_some(pass_avg[4]),
+                "live_compute_hiz_ssr_and_taa_resolve_ms": (resolve_avg > 0.0).then_some(resolve_avg),
+                "xess_execute_and_velocity_ms": (!xess_samples.is_empty()).then_some(xess_p50),
+                "rtx_hybrid_rayquery_ms": (!rtx_samples.is_empty()).then_some(rtx_p50),
                 "ui_overlay_ms": ui_avg,
                 "total_gpu_frame_p50_ms": gpu_p50,
                 "measurement_method": "vk::QueryType::TIMESTAMP (hardware GPU queries, device timestampPeriod)"

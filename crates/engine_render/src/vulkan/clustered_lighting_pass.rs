@@ -2,7 +2,7 @@
 //! & Scalable World-Space GI (up to 256 Probes / 64 Occluders) reading the live M42/M45 GBuffer.
 //!
 //! Dispatched directly in the live Vulkan frame graph (`render_frame.rs`) whenever a scene has
-//! overflow lights beyond the 32-slot shadowed UBO (`32..1024`) or overflow GI probes (`32..256`),
+//! overflow lights beyond the 32-slot shadowed UBO (`32..8192`) or overflow GI probes (`32..256`),
 //! compositing scene-linear HDR radiance before DragonTemporal / Intel XeSS-SR and AgX tone mapping.
 
 use super::live_passes::create_compute_pipeline;
@@ -12,7 +12,7 @@ use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 
-pub const MAX_CLUSTERED_LIGHTS: usize = 1024;
+pub const MAX_CLUSTERED_LIGHTS: usize = 8192;
 pub const MAX_SCALABLE_GI_PROBES: usize = 256;
 pub const MAX_SCALABLE_GI_OCCLUDERS: usize = 64;
 
@@ -86,10 +86,15 @@ struct GiOccluder {
 @group(0) @binding(6) var<storage, read> probes: array<GiProbe>;
 @group(0) @binding(7) var<storage, read> occluders: array<GiOccluder>;
 @group(0) @binding(8) var out_hdr: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(9) var<storage, read_write> tile_light_indices: array<u32>;
+@group(0) @binding(9) var<storage, read_write> tile_counts: array<u32>;
 
 var<workgroup> wg_min_z: atomic<u32>;
 var<workgroup> wg_max_z: atomic<u32>;
+// One bit per uploaded light. Compaction preserves CPU importance order
+// even when more than 128 influence volumes intersect a tile.
+var<workgroup> light_mask: array<atomic<u32>, 256>;
+var<workgroup> group_counts: array<u32, 32>;
+var<workgroup> selected: array<u32, 128>;
 var<workgroup> wg_light_count: atomic<u32>;
 
 fn decode_oct(e: vec2<f32>) -> vec3<f32> {
@@ -183,11 +188,12 @@ fn cs_tiled_clustered_lighting(
         atomicStore(&wg_max_z, 0u);
         atomicStore(&wg_light_count, 0u);
     }
+    atomicStore(&light_mask[lid], 0u);
     workgroupBarrier();
 
     let dims = textureDimensions(out_hdr);
     let tiles_x = (dims.x + 15u) / 16u;
-    let tile_base = (wid.y * tiles_x + wid.x) * 128u;
+    let tile_id = wid.y * tiles_x + wid.x;
     let in_bounds = gid.x < dims.x && gid.y < dims.y;
     let pix = vec2<i32>(i32(min(gid.x, dims.x - 1u)), i32(min(gid.y, dims.y - 1u)));
     var z = 1.0;
@@ -242,15 +248,36 @@ fn cs_tiled_clustered_lighting(
             let clamped = clamp(lv, c_min, c_max);
             let d = lv - clamped;
             if (dot(d, d) <= rad * rad) {
-                let slot = atomicAdd(&wg_light_count, 1u);
-                if (slot < 128u) {
-                    tile_light_indices[tile_base + slot] = li;
-                }
+                atomicOr(&light_mask[li >> 5u], 1u << (li & 31u));
             }
         }
     }
     workgroupBarrier();
 
+    if (lid < 32u) {
+        var count = 0u;
+        for (var k = lid * 8u; k < min(lid * 8u + 8u, (light_count + 31u) / 32u); k++) {
+            count += countOneBits(atomicLoad(&light_mask[k]));
+        }
+        group_counts[lid] = count;
+        atomicAdd(&wg_light_count, count);
+    }
+    workgroupBarrier();
+    var bits = atomicLoad(&light_mask[lid]);
+    if (bits != 0u) {
+        var rank = 0u;
+        for (var j = 0u; j < lid / 8u; j++) { rank += group_counts[j]; }
+        for (var j = (lid / 8u) * 8u; j < lid; j++) {
+            rank += countOneBits(atomicLoad(&light_mask[j]));
+        }
+        while (bits != 0u && rank < 128u) {
+            selected[rank] = lid * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            rank++;
+        }
+    }
+    if (lid == 0u) { tile_counts[tile_id] = atomicLoad(&wg_light_count); }
+    workgroupBarrier();
     if (!in_bounds) { return; }
     if (z >= 0.9999 || z <= 0.0) {
         textureStore(out_hdr, pix, vec4<f32>(0.0));
@@ -270,7 +297,7 @@ fn cs_tiled_clustered_lighting(
     // Step 3: Evaluate ONLY this tile's culled lights (scales to 1,024+ scene lights!)
     let tile_lights = min(atomicLoad(&wg_light_count), 128u);
     for (var ti = 0u; ti < tile_lights; ti = ti + 1u) {
-        let lg = lights[tile_light_indices[tile_base + ti]];
+        let lg = lights[selected[ti]];
         let to_l = lg.pos_radius.xyz - wpos;
         let rad = max(lg.pos_radius.w, 0.1);
         let d2 = dot(to_l, to_l);
@@ -356,7 +383,7 @@ pub struct ClusteredLightingPass {
     lights_ssbo: (vk::Buffer, vk::DeviceMemory),
     probes_ssbo: (vk::Buffer, vk::DeviceMemory),
     occs_ssbo: (vk::Buffer, vk::DeviceMemory),
-    tile_indices_ssbo: (vk::Buffer, vk::DeviceMemory),
+    tile_counts_ssbo: (vk::Buffer, vk::DeviceMemory),
     out_image: vk::Image,
     out_memory: vk::DeviceMemory,
     out_view: vk::ImageView,
@@ -364,6 +391,32 @@ pub struct ClusteredLightingPass {
     bound_views: Option<[vk::ImageView; 4]>,
     pub last_dispatched_lights: u32,
     pub last_dispatched_probes: u32,
+}
+
+impl super::VulkanRenderer {
+    /// Blocking diagnostic only. Returns candidate references, budgeted references,
+    /// overflowing tiles and peak occupancy for the overflow-light pass.
+    pub fn read_cluster_counts(&self) -> Result<Option<[u64; 4]>> {
+        let Some(pass) = &self.clustered_lighting_pass else { return Ok(None); };
+        if !self.last_frame_signature.executed_passes.iter().any(|name| name == "ClusteredLighting") {
+            return Ok(None);
+        }
+        let count = (pass.extent.width.div_ceil(16) * pass.extent.height.div_ceil(16)) as usize;
+        let mut stats = [0u64; 4];
+        unsafe {
+            pass.device.device_wait_idle()?;
+            let memory = pass.tile_counts_ssbo.1;
+            let ptr = pass.device.map_memory(memory, 0, (count * 4) as u64, vk::MemoryMapFlags::empty())?;
+            for &n in std::slice::from_raw_parts(ptr.cast::<u32>(), count) {
+                stats[0] += n as u64;
+                stats[1] += n.min(128) as u64;
+                stats[2] += u64::from(n > 128);
+                stats[3] = stats[3].max(n as u64);
+            }
+            pass.device.unmap_memory(memory);
+        }
+        Ok(Some(stats))
+    }
 }
 
 impl ClusteredLightingPass {
@@ -494,11 +547,11 @@ impl ClusteredLightingPass {
             instance,
             pd,
             device,
-            (tile_count.max(1) * 128 * 4) as u64,
+            (tile_count.max(1) * 4) as u64,
             vk::BufferUsageFlags::STORAGE_BUFFER,
-            vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            host_flags,
         )?;
-        let tile_indices_ssbo = (tile_gb.buffer, tile_gb.memory);
+        let tile_counts_ssbo = (tile_gb.buffer, tile_gb.memory);
 
         let img_info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
@@ -561,7 +614,7 @@ impl ClusteredLightingPass {
             .image_view(out_view)
             .image_layout(vk::ImageLayout::GENERAL)];
         let t_i = [vk::DescriptorBufferInfo::default()
-            .buffer(tile_indices_ssbo.0)
+            .buffer(tile_counts_ssbo.0)
             .range(vk::WHOLE_SIZE)];
         device.update_descriptor_sets(
             &[
@@ -614,7 +667,7 @@ impl ClusteredLightingPass {
             lights_ssbo,
             probes_ssbo,
             occs_ssbo,
-            tile_indices_ssbo,
+            tile_counts_ssbo,
             out_image,
             out_memory,
             out_view,
@@ -794,9 +847,10 @@ impl ClusteredLightingPass {
         self.device.cmd_pipeline_barrier(
             cmd,
             vk::PipelineStageFlags::COMPUTE_SHADER,
-            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::PipelineStageFlags::FRAGMENT_SHADER | vk::PipelineStageFlags::HOST,
             vk::DependencyFlags::empty(),
-            &[],
+            &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::HOST_READ)],
             &[],
             &to_ro,
         );
@@ -817,7 +871,7 @@ impl ClusteredLightingPass {
             self.lights_ssbo,
             self.probes_ssbo,
             self.occs_ssbo,
-            self.tile_indices_ssbo,
+            self.tile_counts_ssbo,
         ] {
             self.device.destroy_buffer(buf, None);
             self.device.free_memory(mem, None);

@@ -2106,6 +2106,7 @@ pub struct PersistentRtxEngine {
     previous_lighting_signature: Option<u64>,
     prev_view_proj: Mat4,
     prev_cam_pos: Vec3,
+    pub(super) last_probe_dispatch: bool,
     pub last_metrics: RtxProductionFrameMetrics,
     pub last_profiler: RtxProfilerTelemetry,
 }
@@ -2402,6 +2403,7 @@ impl PersistentRtxEngine {
             prev_view_proj: Mat4::IDENTITY,
             previous_lighting_signature: None,
             prev_cam_pos: Vec3::ZERO,
+            last_probe_dispatch: false,
             last_metrics: RtxProductionFrameMetrics::default(),
             last_profiler: RtxProfilerTelemetry::default(),
         })
@@ -5474,6 +5476,7 @@ impl PersistentRtxEngine {
         self.prev_cam_pos = camera.position;
         self.frame_index = self.frame_index.wrapping_add(1);
         self.last_profiler = profiler;
+        self.last_probe_dispatch = use_probes;
         self.last_metrics = metrics.clone();
         Ok(metrics)
     }
