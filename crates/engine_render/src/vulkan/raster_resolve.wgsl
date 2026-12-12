@@ -253,6 +253,12 @@ fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     if (flags & 128u) != 0u && settings.gi_px.w >= 1.5 {
         composed += local_bounce(pixel) * ss_gtao;
     }
+    // Mandato 45 WS02+WS03+WS04: Composite GPU Compute Tiled/Clustered Lighting (32..1024 lights)
+    // & Scalable GI (32..256 probes) in scene-linear HDR BEFORE DragonTemporal / Intel XeSS-SR and AgX!
+    if params.internal.w > 0.001 {
+        let cl = textureLoad(vfx_upsampled_tex, pixel, 0);
+        composed += cl.rgb * clamp(cl.a * params.internal.w, 0.0, 1.0);
+    }
     return composed;
 }
 
@@ -261,10 +267,6 @@ fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     if params.internal.z > 0.001 {
         let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;
         composed = mix(composed, hybrid, clamp(params.internal.z, 0.0, 1.0));
-    }
-    if params.internal.w > 0.001 {
-        let vfx = textureLoad(vfx_upsampled_tex, pixel, 0);
-        composed += vfx.rgb * clamp(vfx.a * params.internal.w, 0.0, 1.0);
     }
     return composed;
 }

@@ -32,7 +32,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m44-evidence\showcase";
+const EVIDENCE_ROOT: &str = r"D:\rde-m45-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -1133,6 +1133,112 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.0;
             "18_multistory_scalable_gi"
         }
+        18 => {
+            // 19. Mandato 45 WS03: GPU Tiled/Clustered Unlimited Logical Lights Stress Test (32 / 64 / 128 / 256 / 512 / 1,024 lights!)
+            let n_lights: usize = std::env::var("RDE_LIGHT_COUNT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(256)
+                .clamp(32, 1024);
+            ctx.world.write().spawn(
+                Entity::new("ClusterFloor")
+                    .with_mesh("m41_floor", "m41_wet_asphalt")
+                    .with_transform(Transform {
+                        position: Vec3::new(0.0, 0.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(2.5, 1.0, 2.5),
+                    }),
+            );
+            // Architectural colonnade + glossy spheres to catch hundreds of clustered lights
+            for ix in -4..=4 {
+                for iz in -3..=3 {
+                    let x = ix as f32 * 2.4;
+                    let z = iz as f32 * 2.4;
+                    ctx.world.write().spawn(
+                        Entity::new(format!("ClusterCol_{ix}_{iz}"))
+                            .with_mesh("m41_pillar", if (ix + iz) % 2 == 0 { "m41_brushed_gold" } else { "m41_matte_concrete" })
+                            .with_transform(Transform {
+                                position: Vec3::new(x, 1.5, z),
+                                rotation: Quat::IDENTITY,
+                                scale: Vec3::new(0.28, 3.0, 0.28),
+                            }),
+                    );
+                }
+            }
+            for k in 0..9 {
+                let x = (k as f32 - 4.0) * 1.8;
+                ctx.world.write().spawn(
+                    Entity::new(format!("ClusterSphere_{k}"))
+                        .with_mesh("m41_sphere", if k % 2 == 0 { "m41_mirror" } else { "m41_clearcoat_car" })
+                        .with_transform(Transform::from_xyz(x, 0.65, 2.0)),
+                );
+            }
+            let grid_side = (n_lights as f32).sqrt().ceil() as usize;
+            let palette: [[f32; 3]; 8] = [
+                [1.0, 0.20, 0.18],
+                [1.0, 0.58, 0.12],
+                [0.95, 0.92, 0.22],
+                [0.18, 0.96, 0.42],
+                [0.12, 0.88, 1.0],
+                [0.28, 0.44, 1.0],
+                [0.86, 0.22, 1.0],
+                [1.0, 0.35, 0.72],
+            ];
+            let mut spawned = 0usize;
+            for r in 0..grid_side {
+                for c in 0..grid_side {
+                    if spawned >= n_lights {
+                        break;
+                    }
+                    let u = if grid_side > 1 { c as f32 / (grid_side - 1) as f32 } else { 0.5 };
+                    let v = if grid_side > 1 { r as f32 / (grid_side - 1) as f32 } else { 0.5 };
+                    let x = (u - 0.5) * 18.0;
+                    let z = (v - 0.5) * 14.0;
+                    let y = 1.15 + ((r + c) % 3) as f32 * 0.65;
+                    let col = palette[spawned % palette.len()];
+                    let kind = match spawned % 4 {
+                        0 => LightKind::Point,
+                        1 => LightKind::Spot,
+                        2 => LightKind::Rect,
+                        _ => LightKind::Disk,
+                    };
+                    let intensity = (12.0 * (64.0 / n_lights.max(64) as f32).sqrt()).clamp(2.5, 12.0);
+                    let radius = (4.2 * (128.0 / n_lights.max(128) as f32).powf(0.25)).clamp(2.4, 4.5);
+                    ctx.world.write().spawn(
+                        Entity::new(format!("ClusteredLight_{spawned:04}"))
+                            .with_transform(Transform {
+                                position: Vec3::new(x, y, z),
+                                rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                                scale: Vec3::ONE,
+                            })
+                            .with_light(LightComponent {
+                                kind,
+                                color: col,
+                                intensity,
+                                radius,
+                                cast_shadows: spawned == 0,
+                                outer_cone_deg: 46.0,
+                                inner_cone_deg: 22.0,
+                                rect_width: 0.9,
+                                rect_height: 0.35,
+                                ..Default::default()
+                            }),
+                    );
+                    spawned += 1;
+                }
+            }
+            entity_count = 73 + spawned;
+            mesh_count = 3;
+            tris = 68000;
+            aabb_min = Vec3::new(-12.0, 0.0, -10.0);
+            aabb_max = Vec3::new(12.0, 4.0, 10.0);
+            camera.position = Vec3::new(0.0, 3.6, 10.8);
+            camera.target = Vec3::new(0.0, 1.0, -0.5);
+            camera.fov_degrees = 52.0;
+            sun_dir = [0.2, 0.9, 0.3];
+            sun_int = 0.0;
+            "19_clustered_1024_lights_stress"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1361,7 +1467,7 @@ impl ShowcaseApp {
             println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
             return Ok(());
         }
-        let prefix = "m44_prod";
+        let prefix = "m45_prod";
         let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
         let rt = std::env::var_os("RDE_RTX").is_some();
         if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
@@ -1390,7 +1496,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1457,7 +1563,7 @@ impl ShowcaseApp {
                     image::Rgb32FImage::from_pixel(64,32,image::Rgb([1.0;3])).save(&white)?;
                     renderer.load_hdri_environment(&white,0.0,1.0,false)?;
                 }
-            } else if scene_idx == 9 || scene_idx == 10 || scene_idx == 11 || scene_idx == 15 || scene_idx == 16 || scene_idx == 17 {
+            } else if scene_idx == 9 || scene_idx == 10 || scene_idx == 11 || scene_idx == 15 || scene_idx == 16 || scene_idx == 17 || scene_idx == 18 {
                 // Interior GI / Many-Lights / Omnidirectional Shadow lab rooms: isolate local lighting & shadows
                 renderer.settings.fog_density = 0.0;
                 renderer.settings.bloom_intensity = 0.0;
@@ -1729,8 +1835,8 @@ impl ShowcaseApp {
 
         if self.mode == RunMode::Measure {
             let out = json!({
-                "mandato": "MANDATO_44_GPU_BENCHMARKS",
-                "base_commit": "d32085b",
+                "mandato": "MANDATO_45_GPU_BENCHMARKS",
+                "base_commit": "6af34cf",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",

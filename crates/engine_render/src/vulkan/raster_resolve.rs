@@ -141,6 +141,10 @@ impl RasterResolve {
         [self.images[5].2,self.images[6].2]
     }
 
+    pub fn diffuse_specular_views(&self) -> [vk::ImageView; 2] {
+        [self.images[7].2, self.images[8].2]
+    }
+
     pub fn scene_color_view(&self) -> vk::ImageView {
         self.images[0].2
     }

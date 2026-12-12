@@ -1187,8 +1187,11 @@ impl VulkanRenderer {
             };
             let mut local_shadow_count = 0usize;
 
+            let mut overflow_clustered_lights: Vec<super::clustered_lighting_pass::ClusteredLightPod> =
+                Vec::new();
             let pl_count = if !self.light_cull_inputs.is_empty() {
-                // Mandato 44 WS03: Frustum + distance + importance culling for up to 4,096 lights -> 32 active GPU lights!
+                // Mandato 45 WS03: Frustum + distance + importance culling for up to 4,096 lights ->
+                // top 32 shadowed UBO slots + up to 1,024 GPU Compute Tiled/Clustered SSBO lights!
                 let frustum_planes_vec = extract_frustum_planes(stable_view_proj);
                 let frustum_planes: [[f32; 4]; 6] = [
                     frustum_planes_vec[0].to_array(),
@@ -1203,7 +1206,7 @@ impl VulkanRenderer {
                     &self.light_cull_inputs,
                     camera.position,
                     &frustum_planes,
-                    32,
+                    super::clustered_lighting_pass::MAX_CLUSTERED_LIGHTS + 32,
                 );
 
                 let cnt = self.light_culler.gpu_records.len().min(32);
@@ -1212,6 +1215,21 @@ impl VulkanRenderer {
                     point_col_int[i] = rec.color_intensity;
                     point_dir_type[i] = rec.dir_type;
                     point_spot_rect[i] = rec.shape_params;
+                }
+                if self.light_culler.gpu_records.len() > 32 {
+                    overflow_clustered_lights.extend(
+                        self.light_culler
+                            .gpu_records
+                            .iter()
+                            .skip(32)
+                            .take(super::clustered_lighting_pass::MAX_CLUSTERED_LIGHTS)
+                            .map(|rec| super::clustered_lighting_pass::ClusteredLightPod {
+                                pos_radius: rec.pos_radius,
+                                color_intensity: rec.color_intensity,
+                                dir_type: rec.dir_type,
+                                shape_params: rec.shape_params,
+                            }),
+                    );
                 }
 
                 // Mandato 44 WS04: True 360-degree Omnidirectional Dual-Paraboloid Point Light Shadows!
@@ -1345,6 +1363,10 @@ impl VulkanRenderer {
             let mut gi_occ_max = [[0.0_f32; 4]; 16];
             let mut gi_probe_pos_rad = [[0.0_f32; 4]; 32];
             let mut gi_probe_col_nrm = [[0.0_f32; 4]; 32];
+            let mut overflow_gi_probes: Vec<super::clustered_lighting_pass::ScalableGiProbePod> =
+                Vec::new();
+            let mut all_gi_occs: Vec<super::clustered_lighting_pass::ScalableGiOccluderPod> =
+                Vec::new();
             if self.settings.gi_enabled && self.settings.screen_bounce {
                 use glam::Vec3;
                 // 1. Collect up to 16 dynamic / interior wall, floor-slab & door occluders (supports multi-room & multi-story!)
@@ -1385,9 +1407,9 @@ impl VulkanRenderer {
                     }
                 }
                 occ_candidates.sort_by_key(|c| c.0);
-                let mut active_occs: Vec<(Vec3, Vec3)> = Vec::with_capacity(16);
+                let mut active_occs: Vec<(Vec3, Vec3)> = Vec::with_capacity(64);
                 for (_, mn, mx) in occ_candidates {
-                    if active_occs.len() >= 16 {
+                    if active_occs.len() >= super::clustered_lighting_pass::MAX_SCALABLE_GI_OCCLUDERS {
                         break;
                     }
                     let c = (mn + mx) * 0.5;
@@ -1399,10 +1421,16 @@ impl VulkanRenderer {
                     }
                     active_occs.push((mn, mx));
                 }
-                for (oi, (mn, mx)) in active_occs.iter().enumerate() {
+                for (oi, (mn, mx)) in active_occs.iter().take(16).enumerate() {
                     gi_occ_min[oi] = [mn.x, mn.y, mn.z, 1.0];
                     gi_occ_max[oi] = [mx.x, mx.y, mx.z, 0.0];
                 }
+                all_gi_occs.extend(active_occs.iter().map(|&(mn, mx)| {
+                    super::clustered_lighting_pass::ScalableGiOccluderPod {
+                        bmin: [mn.x, mn.y, mn.z, 1.0],
+                        bmax: [mx.x, mx.y, mx.z, 0.0],
+                    }
+                }));
 
                 let cpu_seg_occluded = |p0: Vec3, p1: Vec3| -> bool {
                     let d = p1 - p0;
@@ -1556,9 +1584,10 @@ impl VulkanRenderer {
                 } else {
                     1.56 // 1.25 m spacing in multi-room / multi-story architectural scenes
                 };
-                let mut dedup_probes: Vec<(f32, Vec3, f32, Vec3, f32, Vec3)> = Vec::with_capacity(32);
+                let max_total_probes = 32 + super::clustered_lighting_pass::MAX_SCALABLE_GI_PROBES;
+                let mut dedup_probes: Vec<(f32, Vec3, f32, Vec3, f32, Vec3)> = Vec::with_capacity(64);
                 for cand in probe_cands {
-                    if dedup_probes.len() >= 32 {
+                    if dedup_probes.len() >= max_total_probes {
                         break;
                     }
                     let pos_c = cand.1;
@@ -1571,6 +1600,17 @@ impl VulkanRenderer {
                     }
                     dedup_probes.push(cand);
                 }
+                if dedup_probes.len() > 32 {
+                    overflow_gi_probes.extend(dedup_probes.iter().skip(32).map(
+                        |&(_, pos_i, rad_i, rgb_i, axis_i, _)| {
+                            super::clustered_lighting_pass::ScalableGiProbePod {
+                                pos_radius: [pos_i.x, pos_i.y, pos_i.z, rad_i],
+                                color_axis: [rgb_i.x, rgb_i.y, rgb_i.z, axis_i],
+                            }
+                        },
+                    ));
+                }
+                dedup_probes.truncate(32);
                 let probe_cands = dedup_probes;
 
                 // 3. Mandato 44 WS02: 3-Bounce Convergent Inter-Probe Radiosity Exchange (O(32x32) visibility-checked!):
@@ -3038,6 +3078,64 @@ impl VulkanRenderer {
                         #[cfg(not(all(windows, target_pointer_width = "64")))]
                         let xess_out_view: Option<vk::ImageView> = None;
 
+                        // Mandato 45 WS02+WS03+WS04: Dispatch GPU Compute Tiled/Clustered Lighting (32..1024 lights)
+                        // & Scalable GI (32..256 probes / 64 occluders) when overflow entries exist!
+                        let mut clustered_out_view: Option<vk::ImageView> = None;
+                        if (!overflow_clustered_lights.is_empty() || !overflow_gi_probes.is_empty())
+                            && self.settings.view_mode == ViewportMode::Lit
+                            && !ssr_diagnostic
+                        {
+                            let need_clp = self
+                                .clustered_lighting_pass
+                                .as_ref()
+                                .map(|c| c.extent() != res_ext)
+                                .unwrap_or(true);
+                            if need_clp {
+                                if let Some(old_c) = self.clustered_lighting_pass.take() {
+                                    resolve.bind_live_outputs(None, None, None, &self.frames)?;
+                                    let fences: Vec<_> =
+                                        self.frames.iter().map(|frame| frame.in_flight).collect();
+                                    self.device.wait_for_fences(&fences, true, u64::MAX)?;
+                                    old_c.destroy();
+                                }
+                                if let Ok(clp) =
+                                    super::clustered_lighting_pass::ClusteredLightingPass::new(
+                                        &self.instance,
+                                        self.physical_device,
+                                        &self.device,
+                                        res_ext,
+                                        self.pipeline_cache,
+                                    )
+                                {
+                                    self.clustered_lighting_pass = Some(clp);
+                                }
+                            }
+                            if let Some(clp) = self.clustered_lighting_pass.as_mut() {
+                                let [diff_v, spec_v] = resolve.diffuse_specular_views();
+                                if clp
+                                    .record(
+                                        cmd,
+                                        resolve.scene_depth_view(),
+                                        resolve.surface_views()[0],
+                                        diff_v,
+                                        spec_v,
+                                        stable_view_proj,
+                                        camera.view_matrix(),
+                                        camera.projection_matrix_vulkan(vp_w / vp_h.max(1.0)),
+                                        camera.position,
+                                        [vp_x, vp_y, vp_w, vp_h],
+                                        &overflow_clustered_lights,
+                                        &overflow_gi_probes,
+                                        &all_gi_occs,
+                                    )
+                                    .is_ok()
+                                {
+                                    clustered_out_view = Some(clp.output_view());
+                                    live_half_res_vfx_ran = true;
+                                }
+                            }
+                        }
+
                         resolve.bind_live_outputs(
                             if s_ok { Some(lp.ssr_out_view()) } else { None },
                             xess_out_view.or_else(|| {
@@ -3047,11 +3145,13 @@ impl VulkanRenderer {
                                     None
                                 }
                             }),
-                            if v_ok {
-                                Some(lp.vfx_upsampled_view())
-                            } else {
-                                None
-                            },
+                            clustered_out_view.or_else(|| {
+                                if v_ok {
+                                    Some(lp.vfx_upsampled_view())
+                                } else {
+                                    None
+                                }
+                            }),
                             &self.frames,
                         )?;
                     }
@@ -3090,7 +3190,7 @@ impl VulkanRenderer {
                 } else {
                     0.0
                 };
-                let vfx_weight = if live_half_res_vfx_ran { 0.65 } else { 0.0 };
+                let vfx_weight = if live_half_res_vfx_ran { 1.0 } else { 0.0 };
                 let eff_exp = self.settings.effective_exposure();
                 let ts_ns = self.timestamp_period_ns;
                 self.last_xess_gpu_ms = 0.0;
@@ -3486,8 +3586,10 @@ impl VulkanRenderer {
                 draw_calls,
                 triangles,
                 visible_objects: self.scene_cache.gpu_visible_index_slots as u32,
-                active_lights: rtx_frame.map_or(pl_count as u32, |(_, lights)| lights)
-                    + u32::from(environment.sun_intensity > 0.0),
+                active_lights: rtx_frame.map_or(
+                    (pl_count + overflow_clustered_lights.len()) as u32,
+                    |(_, lights)| lights,
+                ) + u32::from(environment.sun_intensity > 0.0),
                 rays_traced: rtx_frame.map_or(0, |(rays, _)| rays),
                 particles_rendered: (particle_index_count + particle_add_index_count) / 6,
                 gpu_frame_ms: self.last_gpu_frame_ms,
