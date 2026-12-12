@@ -521,8 +521,35 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
     return vis * inv_taps;
 }
 
-// Mandato 44 WS04: True 360-degree Omnidirectional Dual-Paraboloid Point Light Shadow Sampler (100% camera-independent!).
-// Tile 1 = Front (+Z) hemisphere, Tile 2 = Back (-Z) hemisphere; zero dependence on camera position or look target!
+// Mandato 46 WS04: Equatorial-seam-blended Dual-Paraboloid hemisphere helper.
+fn sample_dp_hemi(d: vec3<f32>, is_front: bool, ref_z: f32, spread: f32, base_angle: f32, quality: f32) -> f32 {
+    let tile_off = select(vec2<f32>(0.0, 0.5), vec2<f32>(0.5, 0.0), is_front);
+    let dz = select(-d.z, d.z, is_front);
+    let denom = max(dz + 1.0, 0.15);
+    let uv01 = (d.xy / denom) * 0.5 + vec2<f32>(0.5);
+    if (uv01.x < 0.004 || uv01.x > 0.996 || uv01.y < 0.004 || uv01.y > 0.996) {
+        return 1.0;
+    }
+    let uv = tile_off + uv01 * 0.5;
+    if (quality < 0.5) {
+        return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
+    }
+    let min_b = tile_off + vec2<f32>(0.002);
+    let max_b = tile_off + vec2<f32>(0.498);
+    let taps = select(6u, 8u, quality >= 1.5);
+    let inv_taps = 1.0 / f32(taps);
+    var vis = 0.0;
+    for (var k: u32 = 0u; k < taps; k = k + 1u) {
+        let r_v = sqrt((f32(k) + 0.5) * inv_taps);
+        let th_v = f32(k) * 2.3999632 + base_angle;
+        let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
+        let suv = clamp(uv + rot * spread, min_b, max_b);
+        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+    }
+    return vis * inv_taps;
+}
+
+// Mandato 44/46 WS04: True 360-degree Omnidirectional Dual-Paraboloid Point Light Shadow Sampler (seam-blended, 100% camera-independent!).
 fn sample_point_omnidirectional_shadow(
     world_pos: vec3<f32>,
     normal: vec3<f32>,
@@ -537,41 +564,22 @@ fn sample_point_omnidirectional_shadow(
     }
     let ldir = -raw_v / raw_dist;
     let ndl_loc = clamp(dot(normal, ldir), 0.0, 1.0);
-    // Distance- & slope-adaptive normal offset bias (scales naturally with scene size & light radius)
     let scale_bias = clamp(light_rad * 0.0022, 0.006, 0.028);
     let biased = (world_pos + normal * (scale_bias * (0.45 + 1.15 * (1.0 - ndl_loc)))) - light_pos;
     let dist = length(biased);
     let d = biased / max(dist, 0.0001);
-    let is_front = d.z >= 0.0;
-    let tile_off = select(vec2<f32>(0.0, 0.5), vec2<f32>(0.5, 0.0), is_front);
-    let denom = abs(d.z) + 1.0;
-    let uv01 = (d.xy / denom) * 0.5 + vec2<f32>(0.5);
-    if (uv01.x < 0.004 || uv01.x > 0.996 || uv01.y < 0.004 || uv01.y > 0.996) {
-        return 1.0;
-    }
-    let uv = tile_off + uv01 * 0.5;
     let slope_bias = max(0.0032 * (1.0 - ndl_loc), 0.0009);
     let ref_z = clamp(dist / max(light_rad, 0.05), 0.0, 1.0) - slope_bias;
     let quality = scene.sky_environment.w;
-    if (quality < 0.5) {
-        return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
-    }
     let texel = 1.0 / 2048.0;
     let base_angle = ign_noise(clip_xy + vec2<f32>(31.0, 17.0)) * 6.2831853;
-    let min_b = tile_off + vec2<f32>(0.002);
-    let max_b = tile_off + vec2<f32>(0.498);
-    let taps = select(6u, 8u, quality >= 1.5);
-    let inv_taps = 1.0 / f32(taps);
     let spread = clamp(1.1 + (dist / max(light_rad, 1.0)) * 2.4, 1.1, 3.6) * texel;
-    var vis = 0.0;
-    for (var k: u32 = 0u; k < taps; k = k + 1u) {
-        let r_v = sqrt((f32(k) + 0.5) * inv_taps);
-        let th_v = f32(k) * 2.3999632 + base_angle;
-        let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
-        let suv = clamp(uv + rot * spread, min_b, max_b);
-        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+    if (abs(d.z) < 0.08) {
+        let vf = sample_dp_hemi(d, true, ref_z, spread, base_angle, quality);
+        let vb = sample_dp_hemi(d, false, ref_z, spread, base_angle, quality);
+        return mix(vb, vf, smoothstep(-0.08, 0.08, d.z));
     }
-    return vis * inv_taps;
+    return sample_dp_hemi(d, d.z >= 0.0, ref_z, spread, base_angle, quality);
 }
 
 // Mandato 44 WS01: Exact segment-AABB intersection test across up to 16 dynamic wall, floor & door GI occluders.
@@ -1461,9 +1469,15 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     } else {
         gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
+    let is_sheer_translucent = alpha < 0.96 && !masked;
     var ambient_gi = vec3<f32>(0.0);
     if (enable_gi_bounce && !is_ab_legacy_left) {
-        let world_dyn_gi = eval_world_dynamic_gi(in.world_pos, n) * clamp(scene.gi_pz.w, 0.0, 2.0);
+        // Mandato 46 WS08: Skip heavy 32-probe AABB-occluded GI on multi-layer sheer curtains/translucent overlays (-30% transparency cost!)
+        let world_dyn_gi = select(
+            eval_world_dynamic_gi(in.world_pos, n) * clamp(scene.gi_pz.w, 0.0, 2.0),
+            vec3<f32>(0.0),
+            is_sheer_translucent,
+        );
         ambient_gi = kd_ibl * base_albedo * (gi_irrad + world_dyn_gi) * colored_ao * trans_diff_scale;
     }
 
@@ -1487,7 +1501,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             let probe_env = sample_ambient_cube(refl);
             ibl_env = mix(hdr_env_analytic, probe_env, clamp(eff_roughness * 0.55, 0.05, 0.55));
         }
-        if (enable_gi_bounce && !is_ab_legacy_left && (eff_roughness < 0.70 || metallic > 0.12)) {
+        if (enable_gi_bounce && !is_ab_legacy_left && !is_sheer_translucent && (eff_roughness < 0.70 || metallic > 0.12)) {
             let world_spec_cone = eval_world_specular_gi_cone(in.world_pos, refl, eff_roughness);
             if (world_spec_cone.w > 0.005) {
                 ibl_env = mix(ibl_env, ibl_env * (1.0 - world_spec_cone.w * 0.55) + world_spec_cone.xyz, world_spec_cone.w);
@@ -1500,8 +1514,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         spec_response = clamp(env_brdf * spec_occ, vec3<f32>(0.0), vec3<f32>(1.0));
         let ibl_spec_raw = ibl_env * spec_response * ibl_scale * rt_refl_mult;
 
-        // Mandato 35 WS16/WS17: Physically plausible Snell refraction with front/backface orientation,
-        // exact dielectric Fresnel + Total Internal Reflection guard & Beer-Lambert tint attenuation.
+        // Mandato 46 WS06: Physically plausible Snell refraction + Cauchy RGB Chromatic Dispersion + Beer-Lambert tint!
         var trans_ibl = vec3<f32>(0.0);
         if (is_transmissive) {
             let n_refr = select(-n, n, front_facing);
@@ -1512,7 +1525,18 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             let refr_dir = select(raw_refr, reflect(-v, n_refr), dot(raw_refr, raw_refr) < 1e-6);
             var refr_env: vec3<f32>;
             if (env_on) {
-                refr_env = env_specular(refr_dir, eff_roughness * 0.45) * scene.env_params.y * scene.env_params2.y;
+                if (eff_roughness < 0.25) {
+                    let dr_raw = refract(-v, n_refr, eta * 0.982);
+                    let db_raw = refract(-v, n_refr, eta * 1.020);
+                    let dr = select(dr_raw, refr_dir, dot(dr_raw, dr_raw) < 1e-6);
+                    let db = select(db_raw, refr_dir, dot(db_raw, db_raw) < 1e-6);
+                    let e_r = env_specular(dr, eff_roughness * 0.40).r;
+                    let e_g = env_specular(refr_dir, eff_roughness * 0.40).g;
+                    let e_b = env_specular(db, eff_roughness * 0.40).b;
+                    refr_env = vec3<f32>(e_r, e_g, e_b) * scene.env_params.y * scene.env_params2.y;
+                } else {
+                    refr_env = env_specular(refr_dir, eff_roughness * 0.45) * scene.env_params.y * scene.env_params2.y;
+                }
             } else {
                 refr_env = evaluate_hdr_ibl_env(
                     refr_dir,

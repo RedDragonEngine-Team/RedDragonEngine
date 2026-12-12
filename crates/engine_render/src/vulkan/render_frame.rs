@@ -1202,6 +1202,8 @@ impl VulkanRenderer {
                     frustum_planes_vec[5].to_array(),
                 ];
                 self.light_culler.config.max_shadow_lights = max_local_shadows;
+                self.light_culler.config.max_visible_lights =
+                    super::clustered_lighting_pass::MAX_CLUSTERED_LIGHTS + 32;
                 self.light_culler.cull_and_prioritize(
                     &self.light_cull_inputs,
                     camera.position,
@@ -3038,7 +3040,11 @@ impl VulkanRenderer {
                             ],
                             object_id_and_flags: [
                                 i as u32,
-                                if item.translucent { 1 } else { 0 },
+                                if item.translucent || item.world_radius > 1.25 {
+                                    1
+                                } else {
+                                    0
+                                },
                                 0,
                                 0,
                             ],

@@ -127,6 +127,20 @@ fn g_schlick_ggx(ndv: f32, ndl: f32, r: f32) -> f32 {
     return gv * gl;
 }
 
+// Mandato 46 WS00/WS01: Burley Diffuse + Turquin GGX Multi-Scattering parity with fragment PBR!
+fn burley_diffuse(ndv: f32, ndl: f32, hdv: f32, r: f32) -> f32 {
+    let fd90 = 0.5 + 2.0 * hdv * hdv * r;
+    let fl = 1.0 + (fd90 - 1.0) * pow(clamp(1.0 - ndl, 0.0, 1.0), 5.0);
+    let fv = 1.0 + (fd90 - 1.0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+    return fl * fv;
+}
+
+fn multiscatter_comp(ndv: f32, r: f32, f0: vec3<f32>) -> vec3<f32> {
+    let ess = 1.0 - r * (0.28 + 0.18 * (1.0 - ndv));
+    let f_avg = f0 + (vec3<f32>(1.0) - f0) * 0.047619;
+    return vec3<f32>(1.0) + f_avg * max((1.0 - ess) / max(ess, 0.2), 0.0);
+}
+
 fn decode_probe_axis(code: f32) -> vec3<f32> {
     let c = i32(round(code));
     if (c == 1) { return vec3<f32>(1.0, 0.0, 0.0); }
@@ -287,8 +301,11 @@ fn cs_tiled_clustered_lighting(
         let ndh = max(dot(n, h), 0.0);
         let hdv = max(dot(h, v), 0.0);
         let fres = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - hdv, 5.0);
-        let spec = (d_ggx(ndh, roughness) * g_schlick_ggx(ndv, ndl, roughness) * fres) / max(4.0 * ndv * ndl, 0.001);
-        let diff = albedo * (vec3<f32>(1.0) - fres) * 0.318309886;
+        let ms = multiscatter_comp(ndv, roughness, f0);
+        let eff_r = select(roughness, max(roughness, 0.08), base_type >= 2.75);
+        let spec = (d_ggx(ndh, eff_r) * g_schlick_ggx(ndv, ndl, eff_r) * fres * ms) / max(4.0 * ndv * ndl, 0.001);
+        let b_diff = burley_diffuse(ndv, ndl, hdv, eff_r);
+        let diff = albedo * (vec3<f32>(1.0) - fres) * (b_diff * 0.318309886);
         total_hdr += (diff + spec) * lg.color_intensity.xyz * (lg.color_intensity.w * att * ndl);
     }
 

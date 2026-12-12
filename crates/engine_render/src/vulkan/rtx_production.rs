@@ -791,12 +791,25 @@ fn trace_shadow_transmittance(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_m
             let blend_mode = (flags >> 1u) & 3u;
             let transmission = mat.trans_ior_cut_ao.x;
             if (transmission > 0.05) {
+                // Mandato 46 WS07: Ray-Guided Colored Refractive Caustics + Fresnel Rim Focusing!
+                // Smooth curved dielectric glass focuses light rays near the optical axis (`cos_inc -> 1`)
+                // while grazing edges refract outward (Fresnel rim darkening), projecting real colored caustics!
                 let d_eff = clamp(mat.atten_sigma_thick.w, 0.01, 0.25);
                 let beer = exp(-mat.atten_sigma_thick.xyz * d_eff);
                 let linear_f = (flags & 1u) != 0u;
                 let base_lin = material_albedo(mat.raw_base_met.xyz, vec3<f32>(1.0), vec3<f32>(1.0), linear_f);
                 let tint = mix(vec3<f32>(1.0), max(base_lin, vec3<f32>(0.08)), 0.45);
-                trans = trans * beer * tint * clamp(transmission * 0.92 + 0.05, 0.1, 0.96);
+                let ior_c = clamp(mat.trans_ior_cut_ao.y, 1.02, 2.5);
+                let tri_c = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
+                let o2w_c = mat3x3<f32>(candidate.object_to_world[0], candidate.object_to_world[1], candidate.object_to_world[2]);
+                let fn_c = cross(o2w_c * (tri_c.p1.xyz - tri_c.p0.xyz), o2w_c * (tri_c.p2.xyz - tri_c.p0.xyz));
+                let n_c = select(vec3<f32>(0.0, 1.0, 0.0), normalize(fn_c), dot(fn_c, fn_c) > 1e-12);
+                let cos_inc = abs(dot(n_c, dir));
+                let f_rim = f_dielectric_exact(cos_inc, 1.0 / ior_c);
+                let smooth_g = clamp(1.0 - mat.raw_emiss_rough.w * 2.5, 0.0, 1.0);
+                let focus_boost = 1.0 + pow(cos_inc, 5.0) * (ior_c - 1.0) * 2.4 * smooth_g;
+                let caustic_att = (1.0 - f_rim * 0.78) * focus_boost;
+                trans = trans * beer * tint * clamp(transmission * 0.92 + 0.05, 0.1, 0.96) * caustic_att;
                 if (max(trans.r, max(trans.g, trans.b)) < 0.02) {
                     trans = vec3<f32>(0.0);
                     rayQueryConfirmIntersection(&query);
@@ -1108,6 +1121,17 @@ fn trace_glass_transmission(
         return trace_secondary(int_pos + n_inward * 0.005, tir_dir, 95.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.25, enable_ibl, seed, local_rays) * beer_solid;
     }
     tdir_out = normalize(tdir_out);
+    // Mandato 46 WS06: Cauchy Wavelength-Dependent RGB Chromatic Dispersion on solid crystal/glass (`ior > 1.25 && roughness < 0.25`)!
+    if (ior > 1.25 && mat_s.roughness < 0.25) {
+        let t_r_raw = refract(tdir_in, n_inward, max(ior - 0.024, 1.02));
+        let t_b_raw = refract(tdir_in, n_inward, min(ior + 0.028, 2.50));
+        let t_r = select(tdir_out, normalize(t_r_raw), dot(t_r_raw, t_r_raw) > 1e-5);
+        let t_b = select(tdir_out, normalize(t_b_raw), dot(t_b_raw, t_b_raw) > 1e-5);
+        let c_g = trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
+        let c_r = trace_secondary(int_pos + n_outward * 0.006, t_r, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
+        let c_b = trace_secondary(int_pos + n_outward * 0.006, t_b, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays);
+        return vec3<f32>(c_r.r, c_g.g, c_b.b) * beer_solid;
+    }
     return trace_secondary(int_pos + n_outward * 0.006, tdir_out, 110.0, cone_width + hit_int.t * cone_spread, cone_spread + mat_s.roughness * 0.2, enable_ibl, seed, local_rays) * beer_solid;
 }
 

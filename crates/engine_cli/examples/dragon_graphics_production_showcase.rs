@@ -32,7 +32,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 const ASSET_ROOT: &str = r"D:\materiale-per-engine\3d\Modelli 3d";
-const EVIDENCE_ROOT: &str = r"D:\rde-m45-evidence\showcase";
+const EVIDENCE_ROOT: &str = r"D:\rde-m46-evidence\showcase";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -1239,6 +1239,89 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.0;
             "19_clustered_1024_lights_stress"
         }
+        19 => {
+            // 20. Mandato 46 WS06+WS07: Ultimate Optical Glass, Chromatic Dispersion & Refractive Caustics Studio!
+            {
+                let mut mats = ctx.materials.write();
+                let mut mk_glass = |name: &str, col: [f32; 4], ior: f32, rough: f32, sigma: [f32; 3], thick: f32| {
+                    let mut m = Material::preset(name, engine_core::material::PhysicalSurfaceType::Glass);
+                    m.base_color = col;
+                    m.roughness = rough;
+                    m.metallic = 0.0;
+                    m.pbr_ext.transmission = 0.96;
+                    m.pbr_ext.ior = ior;
+                    m.pbr_ext.thickness = thick;
+                    m.pbr_ext.attenuation_color = sigma;
+                    m.opacity = 0.14;
+                    mats.insert(m);
+                };
+                mk_glass("m46_crystal_clear", [0.98, 0.99, 1.0, 1.0], 1.58, 0.02, [0.98, 0.99, 1.0], 0.45);
+                mk_glass("m46_emerald_glass", [0.18, 0.95, 0.52, 1.0], 1.52, 0.03, [0.15, 0.92, 0.45], 0.55);
+                mk_glass("m46_amber_crystal", [1.0, 0.68, 0.16, 1.0], 1.66, 0.02, [0.98, 0.62, 0.12], 0.50);
+                mk_glass("m46_frosted_glass", [0.88, 0.94, 1.0, 1.0], 1.48, 0.28, [0.85, 0.92, 0.98], 0.40);
+                mk_glass("m46_cobalt_glass", [0.22, 0.48, 1.0, 1.0], 1.56, 0.03, [0.18, 0.42, 0.98], 0.55);
+                let mut floor_m = Material::preset("m46_caustic_limestone", engine_core::material::PhysicalSurfaceType::Concrete);
+                floor_m.base_color = [0.76, 0.74, 0.70, 1.0];
+                floor_m.roughness = 0.68;
+                floor_m.metallic = 0.0;
+                mats.insert(floor_m);
+            }
+            ctx.world.write().spawn(
+                Entity::new("OpticalFloor")
+                    .with_mesh("m41_floor", "m46_caustic_limestone")
+                    .with_transform(Transform::from_xyz(0.0, 0.0, 0.0)),
+            );
+            // Back reference wall with colored vertical bands to showcase crisp Snell refraction & RGB dispersion
+            for (k, (mat, x)) in [
+                ("m41_brushed_gold", -3.2_f32),
+                ("m41_clearcoat_car", -1.6),
+                ("m41_matte_concrete", 0.0),
+                ("m41_mirror", 1.6),
+                ("m41_brushed_gold", 3.2),
+            ].into_iter().enumerate() {
+                ctx.world.write().spawn(
+                    Entity::new(format!("OpticalBackdrop_{k}"))
+                        .with_mesh("m41_pillar", mat)
+                        .with_transform(Transform {
+                            position: Vec3::new(x, 1.5, -2.6),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::new(0.85, 3.0, 0.25),
+                        }),
+                );
+            }
+            // 5 Hero Optical Dielectric Spheres casting physical colored refractive caustics!
+            for (k, (mat, x)) in [
+                ("m46_emerald_glass", -2.5_f32),
+                ("m46_crystal_clear", -1.25),
+                ("m46_amber_crystal", 0.0),
+                ("m46_cobalt_glass", 1.25),
+                ("m46_frosted_glass", 2.5),
+            ].into_iter().enumerate() {
+                ctx.world.write().spawn(
+                    Entity::new(format!("OpticalSphere_{k}"))
+                        .with_mesh("m41_sphere", mat)
+                        .with_transform(Transform {
+                            position: Vec3::new(x, 0.62, 0.0),
+                            rotation: Quat::IDENTITY,
+                            scale: Vec3::splat(0.58),
+                        }),
+                );
+            }
+            // Overhead key light angled forward-downward so refracted caustics project cleanly onto the foreground floor!
+            spawn_point_light(ctx, "CausticKey", Vec3::new(-1.8, 3.8, -2.2), [1.0, 0.97, 0.92], 65.0, 18.0);
+            spawn_point_light(ctx, "CausticRim", Vec3::new(2.6, 2.8, 2.2), [0.85, 0.92, 1.0], 24.0, 16.0);
+            entity_count = 13;
+            mesh_count = 3;
+            tris = 26000;
+            aabb_min = Vec3::new(-4.5, 0.0, -3.5);
+            aabb_max = Vec3::new(4.5, 4.0, 3.5);
+            camera.position = Vec3::new(0.0, 2.05, 4.85);
+            camera.target = Vec3::new(0.0, 0.55, 0.0);
+            camera.fov_degrees = 44.0;
+            sun_dir = [-0.35, 0.72, -0.60];
+            sun_int = 4.2;
+            "20_optical_glass_caustics_lab"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1467,7 +1550,7 @@ impl ShowcaseApp {
             println!("Soak elapsed={:?}, frames={frames}, validation={:?}",start.elapsed(),renderer.validation_counts());
             return Ok(());
         }
-        let prefix = "m45_prod";
+        let prefix = "m46_prod";
         let count = std::env::var("RDE_FRAMES").ok().and_then(|s|s.parse::<usize>().ok()).unwrap_or(30).max(1);
         let rt = std::env::var_os("RDE_RTX").is_some();
         if rt { renderer.settings.rtx_production_mode = RtxProductionMode::HybridRtxRealtime; }
@@ -1496,7 +1579,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1835,8 +1918,8 @@ impl ShowcaseApp {
 
         if self.mode == RunMode::Measure {
             let out = json!({
-                "mandato": "MANDATO_45_GPU_BENCHMARKS",
-                "base_commit": "6af34cf",
+                "mandato": "MANDATO_46_GPU_BENCHMARKS",
+                "base_commit": "cd0dcb7",
                 "gpu": gpu_name,
                 "resolution": [sz.width, sz.height],
                 "renderer": "VulkanRenderer (realtime hardware GPU)",
