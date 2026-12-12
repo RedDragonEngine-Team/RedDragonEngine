@@ -130,8 +130,30 @@ fn turquin_multiscatter_comp(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f3
     let r = clamp(roughness, 0.045, 1.0);
     let nv = clamp(ndv, 0.001, 1.0);
     let e_loss_r1 = nv * log(1.0 + 1.0 / nv);
-    let ess = clamp(1.0 - pow(r, 2.70) * e_loss_r1, 0.25, 1.0);
+    let ess = clamp(1.0 - pow(r, 2.35 + 0.65 * nv) * e_loss_r1, 0.25, 1.0);
     return 1.0 + clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0)) * (1.0 / ess - 1.0);
+}
+
+fn directional_specular_reflectance_m48(ndv: f32, roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    let r = clamp(roughness, 0.045, 1.0);
+    let nv = clamp(ndv, 0.001, 1.0);
+    let e_loss_r1 = nv * log(1.0 + 1.0 / nv);
+    let ess = clamp(1.0 - pow(r, 2.35 + 0.65 * nv) * e_loss_r1, 0.25, 1.0);
+    let f0c = clamp(f0, vec3<f32>(0.0), vec3<f32>(1.0));
+    let hdv_eff = clamp(sqrt(nv * nv + 0.45 * r * r * (1.0 - nv)), 0.0, 1.0);
+    let om = 1.0 - hdv_eff;
+    let om2 = om * om;
+    let f5 = clamp(om2 * om2 * om + 0.042 * r * r, 0.0, 1.0);
+    let f_avg = f0c + (vec3<f32>(1.0) - f0c) * f5;
+    let ms = vec3<f32>(1.0) + f0c * (1.0 / ess - 1.0);
+    return clamp(f_avg * ess * ms, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn hemispherical_average_specular_reflectance_m48(roughness: f32, f0: vec3<f32>) -> vec3<f32> {
+    return 0.5 * (
+        directional_specular_reflectance_m48(0.45970084, roughness, f0)
+        + directional_specular_reflectance_m48(0.88807383, roughness, f0)
+    );
 }
 
 fn compensated_ibl(ab: vec2<f32>, f0: vec3<f32>) -> vec3<f32> {

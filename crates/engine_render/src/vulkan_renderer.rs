@@ -450,6 +450,9 @@ pub struct VulkanRenderer {
     pub last_offscreen_gpu_samples_ms: Vec<f64>,
     /// Mandato 43 WS02: Temporal hysteresis state for 8 world-space dynamic GI bounce probes `(pos, rgb)`.
     pub(crate) dynamic_gi_probe_history: [([f32; 3], [f32; 3]); 32],
+    /// Mandato 48 WS15: Non-RTX Cascaded / Multi-Volume DragonGI Irradiance Volume Fallback Controller.
+    pub raster_dragon_gi: crate::dragon_gi::DragonGiController,
+    pub(crate) raster_dgi_world_id: u64,
     /// Mandato 43 WS19: Hardware GPU milliseconds measured for RTX Hybrid / Hardware RT & XeSS dispatches.
     pub last_rtx_gpu_ms: f64,
     pub last_xess_gpu_ms: f64,
@@ -1564,6 +1567,8 @@ impl VulkanRenderer {
                 live_compute_passes: None,
                 clustered_lighting_pass: None,
                 raster_adaptation: Default::default(),
+                raster_dragon_gi: crate::dragon_gi::DragonGiController::new(),
+                raster_dgi_world_id: 0,
                 raster_internal_extent: extent,
                 framebuffers,
                 command_pool,
@@ -3268,6 +3273,17 @@ impl VulkanRenderer {
                 vram_allocated_mb: vram_mb,
             })
         }
+    }
+
+    /// Returns live DragonGI & Shared Radiance Cache telemetry (from hardware GPU RTX when active,
+    /// or from the non-RTX Cascaded/Multi-Volume Irradiance Volume fallback in Raster mode).
+    pub fn dragon_gi_telemetry(&self) -> crate::dragon_gi::DragonGiTelemetrySnapshot {
+        if self.last_frame_signature.features.rt_rayquery_pass {
+            if let Some(p) = self.prod_rtx.as_ref() {
+                return p.dragon_gi_ctrl.last_telemetry;
+            }
+        }
+        self.raster_dragon_gi.last_telemetry
     }
 }
 

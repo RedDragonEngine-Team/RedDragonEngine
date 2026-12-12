@@ -465,7 +465,22 @@ impl VulkanRenderer {
                                 b
                             } else if let Some(md) = registry.peek_mesh_by_name(mesh_name) {
                                 let aabb = md.aabb();
-                                let b = (aabb.center(), aabb.extents().length());
+                                let mut radius = aabb.extents().length();
+                                // Conservative AABB envelope for GPU-skinned & morph-target deformable meshes:
+                                // prevents false frustum/Hi-Z/shadow culling when bones or morph weights deform vertices!
+                                if !md.morph_targets.is_empty() {
+                                    let max_morph = md
+                                        .morph_targets
+                                        .iter()
+                                        .flat_map(|mt| mt.position_deltas.iter())
+                                        .map(|d| glam::Vec3::from_array(*d).length())
+                                        .fold(0.0_f32, f32::max);
+                                    radius += max_morph;
+                                }
+                                if !md.skin_weights.is_empty() {
+                                    radius = radius * 1.75 + 0.50;
+                                }
+                                let b = (aabb.center(), radius);
                                 self.scene_cache
                                     .cached_mesh_bounds
                                     .insert(mesh_name.clone(), b);
@@ -757,6 +772,17 @@ impl VulkanRenderer {
             }
             if !self.pending_skin_meshes.is_empty() {
                 self.shadow_cache.invalidate_all();
+                for sk_name in self.pending_skin_meshes.iter() {
+                    self.scene_cache.cached_mesh_bounds.remove(sk_name);
+                }
+                if let Some(lp) = self.live_compute_passes.as_mut() {
+                    lp.last_hiz_valid = false;
+                }
+            }
+            if !scene_unchanged {
+                if let Some(lp) = self.live_compute_passes.as_mut() {
+                    lp.last_hiz_valid = false;
+                }
             }
             let pose_frame = self.frame_counter;
             self.apply_skin_vertex_updates(slot)?;
@@ -1740,6 +1766,100 @@ impl VulkanRenderer {
                     gi_probe_pos_rad[pi] = [pos_i.x, pos_i.y, pos_i.z, rad_i];
                     gi_probe_col_nrm[pi] = [smoothed.x, smoothed.y, smoothed.z, axis_i];
                 }
+
+                // Mandato 48 WS15: Step non-RTX DragonGI Irradiance Volume Fallback (toroidal clipmaps + authored OBBs + relocation + anti-leak Chebyshev)
+                if self.raster_dgi_world_id != world_id {
+                    self.raster_dgi_world_id = world_id;
+                    self.raster_dragon_gi.reset_all();
+                }
+                let mut dgi_boxes = Vec::with_capacity(all_gi_occs.len().min(32));
+                for occ in all_gi_occs.iter().take(32) {
+                    let omin = Vec3::from_slice(&occ.bmin[0..3]);
+                    let omax = Vec3::from_slice(&occ.bmax[0..3]);
+                    dgi_boxes.push(crate::ddgi::DdgiSceneBox {
+                        center: (omin + omax) * 0.5,
+                        half_extents: ((omax - omin) * 0.5).max(Vec3::splat(0.1)),
+                        albedo: Vec3::splat(0.68),
+                        emissive: Vec3::ZERO,
+                    });
+                }
+                let mut dgi_lights = Vec::with_capacity(16);
+                for (li, ll) in self.scene_cache.cached_lights.local_lights.iter().take(16).enumerate() {
+                    dgi_lights.push(crate::dragon_gi::TrackedLightSnapshot {
+                        id_hash: (li as u64) + 100,
+                        pos: ll.pos,
+                        range: ll.radius.max(1.0),
+                        color: Vec3::from_array(ll.color),
+                        intensity: ll.intensity,
+                    });
+                }
+                let mut raster_dgi_cfg = self.settings.dragon_gi.clone();
+                raster_dgi_cfg.max_probes_per_frame = raster_dgi_cfg.max_probes_per_frame.min(48);
+                let cam_fwd_n = (camera.target - camera.position).normalize_or_zero();
+                let dgi_hdr = self.raster_dragon_gi.build_frame_header(
+                    &raster_dgi_cfg,
+                    camera.position,
+                    cam_fwd_n,
+                    &dgi_lights,
+                    &[],
+                    0,
+                    None,
+                    24,
+                    0,
+                );
+                let sky_lin = Vec3::new(
+                    sky_color[0].powf(2.2),
+                    sky_color[1].powf(2.2),
+                    sky_color[2].powf(2.2),
+                ) * environment.gi_intensity;
+                let sun_rad = Vec3::new(
+                    self.settings.sun_color[0].powf(2.2),
+                    self.settings.sun_color[1].powf(2.2),
+                    self.settings.sun_color[2].powf(2.2),
+                ) * environment.sun_intensity;
+                self.raster_dragon_gi.step_cpu_fallback(
+                    &dgi_hdr,
+                    &dgi_boxes,
+                    &dgi_lights,
+                    environment.sun_direction,
+                    sun_rad,
+                    sky_lin,
+                );
+                // Export active high-confidence Near-clipmap & Authored-OBB relocated DragonGI probes into `overflow_gi_probes` (`<= 256` total)
+                if dgi_hdr.counts[0] > 0 && overflow_gi_probes.len() < super::clustered_lighting_pass::MAX_SCALABLE_GI_PROBES {
+                    let v0 = &dgi_hdr.volumes[0];
+                    let base0 = v0.anchor_and_base[3] as usize;
+                    let rad0 = (v0.spacing_and_flags[0] * 2.2).clamp(2.0, 12.0);
+                    for lz in (0..crate::dragon_gi::DRAGON_GI_GRID_Z).step_by(2) {
+                        for ly in (0..crate::dragon_gi::DRAGON_GI_GRID_Y).step_by(2) {
+                            for lx in (0..crate::dragon_gi::DRAGON_GI_GRID_X).step_by(2) {
+                                if overflow_gi_probes.len() >= super::clustered_lighting_pass::MAX_SCALABLE_GI_PROBES {
+                                    break;
+                                }
+                                let (slot, _tag, bpos) = crate::dragon_gi::volume_logical_to_slot_and_world(v0, [lx, ly, lz]);
+                                let gp = &self.raster_dragon_gi.cpu_probes[base0 + slot];
+                                if gp.reloc_conf[3] > 0.25 {
+                                    let p_world = bpos + Vec3::from_slice(&gp.reloc_conf[0..3]);
+                                    let avg_irr = (Vec3::from_slice(&gp.irrad[0][0..3])
+                                        + Vec3::from_slice(&gp.irrad[1][0..3])
+                                        + Vec3::from_slice(&gp.irrad[2][0..3])
+                                        + Vec3::from_slice(&gp.irrad[3][0..3])
+                                        + Vec3::from_slice(&gp.irrad[4][0..3])
+                                        + Vec3::from_slice(&gp.irrad[5][0..3]))
+                                        * (1.0 / 6.0)
+                                        * 0.35;
+                                    if avg_irr.max_element() > 0.01 {
+                                        overflow_gi_probes.push(super::clustered_lighting_pass::ScalableGiProbePod {
+                                            pos_radius: [p_world.x, p_world.y, p_world.z, rad0],
+                                            color_axis: [avg_irr.x, avg_irr.y, avg_irr.z, 0.0],
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 self.scene_cache.cached_world_gi_sig = Some(world_gi_sig);
                 self.scene_cache.cached_gi_occ_min = gi_occ_min;
                 self.scene_cache.cached_gi_occ_max = gi_occ_max;
@@ -2029,6 +2149,7 @@ impl VulkanRenderer {
             let batch_t0 = std::time::Instant::now();
             let mut gpu_driven_active = false;
             let reusable_hiz = scene_unchanged
+                && self.pending_skin_meshes.is_empty()
                 && std::env::var_os("RDE_HIZ_REFERENCE").is_none()
                 && self.live_compute_passes.as_ref().is_some_and(|lp| {
                     lp.last_hiz_valid
@@ -2183,10 +2304,10 @@ impl VulkanRenderer {
                                     ],
                                     batch_id,
                                     material_id: mat_id,
-                                    skin_offset: 0,
+                                    skin_offset: draw_idx as u32,
                                     flags: 1
                                         | (lod_count.min(32767) << 1)
-                                        | ((draw_idx.saturating_add(1).min(65535) as u32) << 16),
+                                        | (1u32 << 16),
                                 },
                             );
                         }
@@ -3106,7 +3227,7 @@ impl VulkanRenderer {
                         .scene_cache
                         .cached_draw_items
                         .iter()
-                        .take(4096)
+                        .take(65_536)
                         .enumerate()
                         .map(|(i, item)| super::live_passes::LiveHiZObjectPod {
                             sphere_world: [

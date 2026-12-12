@@ -8,6 +8,7 @@ pub mod clustered_lighting;
 pub mod color_grading;
 pub mod ddgi;
 pub mod decals;
+pub mod dragon_gi;
 pub mod gi;
 pub mod gpu_driven;
 pub mod gpu_skinning;

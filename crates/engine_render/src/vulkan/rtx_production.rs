@@ -196,6 +196,10 @@ pub struct RtxProductionFrameMetrics {
     pub gpu_actual_rays_traced: u64,
     #[serde(default)]
     pub updated_probe_count: u32,
+    #[serde(default)]
+    pub gpu_dragon_gi_ms: f64,
+    #[serde(default)]
+    pub dragon_gi: crate::dragon_gi::DragonGiTelemetrySnapshot,
     pub gpu_texture_samples: u64,
     #[serde(default)]
     pub gpu_rejected_alpha_candidates: u64,
@@ -430,8 +434,67 @@ struct ProdParams {
 @group(0) @binding(10) var<storage, read> instances: array<RtxInstance>;
 @group(0) @binding(11) var<storage, read> materials: array<ProdMat>;
 @group(0) @binding(12) var<storage, read> lights: array<RtxLight>;
+@group(0) @binding(13) var<storage, read> dgi_hdr: DragonGiHeaderGpu;
+@group(0) @binding(14) var<storage, read_write> dgi_sched: DragonGiScheduleGpu;
+@group(0) @binding(15) var<storage, read_write> dgi_probes: array<DragonGiProbeGpu>;
+@group(0) @binding(16) var<storage, read_write> dgi_rc: array<RadianceCacheCellGpu>;
 
 const PI: f32 = 3.14159265359;
+
+// ============================================================================
+// MANDATO 48 WS14 — SHARED WORLD-SPACE SPATIAL-HASH RADIANCE CACHE (GPU)
+// ============================================================================
+struct RcKeyInfo {
+    base_slot: u32,
+    tag: u32,
+    cell_center: vec3<f32>,
+    cell_size: f32,
+    oct_lod: u32,
+};
+
+fn dgi_rc_make_key(pos: vec3<f32>, n: vec3<f32>) -> RcKeyInfo {
+    let dist_cam = distance(pos, dgi_hdr.rc_and_cam.yzw);
+    let lod = u32(clamp(floor(log2(max(dist_cam * 0.11, 1.0))), 0.0, 4.0));
+    let cell_size = clamp(dgi_hdr.rc_and_cam.x, 0.20, 0.36) * f32(1u << lod);
+    // Offset along normal so opposing faces of thin walls land in strictly disjoint spatial cells!
+    let p_off = pos + n * (0.28 * cell_size);
+    let c = vec3<i32>(floor(p_off / cell_size));
+    let oct = select(0u, 1u, n.x >= 0.0)
+        | select(0u, 2u, n.y >= 0.0)
+        | select(0u, 4u, n.z >= 0.0);
+    let h1 = (bitcast<u32>(c.x) * 73856093u)
+        ^ (bitcast<u32>(c.y) * 19349663u)
+        ^ (bitcast<u32>(c.z) * 83492791u)
+        ^ (oct * 2654435761u)
+        ^ (lod * 374761393u);
+    let tag = max(dgi_pcg(h1 ^ 0x9E3779B9u), 1u);
+    let base_slot = dgi_pcg(h1) & DGI_RC_MASK;
+    let center = (vec3<f32>(c) + vec3<f32>(0.5)) * cell_size;
+    return RcKeyInfo(base_slot, tag, center, cell_size, oct | (lod << 8u));
+}
+
+fn dgi_rc_fast_peek(pos: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+    if ((dgi_hdr.flags_frame.x & 4u) == 0u) {
+        return vec4<f32>(0.0);
+    }
+    let k = dgi_rc_make_key(pos, n);
+    let slot = k.base_slot;
+    if (atomicLoad(&dgi_rc[slot].tag_key) == k.tag) {
+        let sp = vec3<f32>(
+            bitcast<f32>(atomicLoad(&dgi_rc[slot].wx_bits)),
+            bitcast<f32>(atomicLoad(&dgi_rc[slot].wy_bits)),
+            bitcast<f32>(atomicLoad(&dgi_rc[slot].wz_bits)),
+        );
+        if (abs(dot(pos - sp, n)) <= 0.14 * k.cell_size && distance(pos, sp) <= 0.65 * k.cell_size) {
+            if ((k.base_slot & 7u) == 0u) { atomicAdd(&dgi_sched.rc_telemetry[0], 1u); }
+            let rg = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_rg));
+            let bc = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_b_conf));
+            return vec4<f32>(max(vec3<f32>(rg.x, rg.y, bc.x), vec3<f32>(0.0)), clamp(bc.y, 0.0, 1.0));
+        }
+    }
+    if ((k.base_slot & 7u) == 0u) { atomicAdd(&dgi_sched.rc_telemetry[1], 1u); }
+    return vec4<f32>(0.0);
+}
 
 fn pack_hdr16(c: vec3<f32>) -> vec2<u32> {
     let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
@@ -688,7 +751,11 @@ fn eval_physical_sky(dir: vec3<f32>) -> vec3<f32> {
     }
     let sun_dir = normalize(params.sun_dir_int.xyz);
     let sun_col = params.sun_col_rad.xyz;
-    let sun_int = params.sun_dir_int.w;
+    let sun_int = max(params.sun_dir_int.w, 0.0);
+    if (sun_int <= 0.0005) {
+        return vec3<f32>(0.0);
+    }
+    let sky_energy = clamp(sun_int / 2.2, 0.0, 1.35);
     let sky_col = params.sky_col_gi.xyz;
     let up = d.y;
     let zenith = sky_col * vec3<f32>(0.36, 0.65, 1.32);
@@ -706,7 +773,7 @@ fn eval_physical_sky(dir: vec3<f32>) -> vec3<f32> {
     let sdot = max(dot(d, sun_dir), 0.0);
     let mie = pow(sdot, 12.0) * 0.38 + pow(sdot, 160.0) * 4.0;
     let disc = smoothstep(0.9988, 0.9997, sdot) * 14.0;
-    return max(col + sun_col * (mie + disc) * max(sun_int, 0.05), vec3<f32>(0.0));
+    return max(col * sky_energy + sun_col * (mie + disc) * sun_int, vec3<f32>(0.0));
 }
 
 fn apply_procedural_pbr_detail(pos: vec3<f32>, albedo_in: vec3<f32>, rough_in: f32, pattern_id: u32) -> vec4<f32> {
@@ -847,7 +914,13 @@ fn trace_shadow_transmittance(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_m
     return trans;
 }
 
-fn eval_direct(
+struct DirectSplit {
+    diff: vec3<f32>,
+    spec: vec3<f32>,
+    sun_vis: f32,
+};
+
+fn eval_direct_split(
     pos: vec3<f32>,
     n: vec3<f32>,
     v: vec3<f32>,
@@ -862,10 +935,12 @@ fn eval_direct(
     enable_shadows: bool,
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
-) -> vec3<f32> {
+) -> DirectSplit {
     let ndv = max(dot(n, v), 0.001);
     let ms_comp = turquin_multiscatter_comp(ndv, roughness, f0);
-    var total_lit = vec3<f32>(0.0);
+    var total_diff = vec3<f32>(0.0);
+    var total_spec = vec3<f32>(0.0);
+    var sun_vis_scalar = 1.0;
 
     // 1. Directional Sun + Transparent-Aware RT Soft Shadows
     let sun_dir = normalize(params.sun_dir_int.xyz);
@@ -885,22 +960,25 @@ fn eval_direct(
             }
             sun_vis = vis_acc / f32(sh_spp);
         }
+        sun_vis_scalar = dot(sun_vis, vec3<f32>(0.333333));
         let h = normalize(sun_dir + v);
         let ndh = max(dot(n, h), 0.0);
         let hdv = max(dot(h, v), 0.0);
         let f = f_schlick(hdv, f0);
-        let spec = (d_ggx(ndh, roughness) * g_smith(ndv, ndl, roughness) * f * ms_comp) / max(4.0 * ndv * ndl, 0.001);
+        let spec = d_ggx(ndh, roughness) * v_smith_ggx_correlated(ndv, ndl, roughness) * f * ms_comp;
         let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
-        let diff_burley = burley_diffuse_factor(ndv, ndl, hdv, roughness);
+        let diff_brdf = burley_diffuse_brdf(ndv, ndl, hdv, roughness);
         var cc_spec = vec3<f32>(0.0);
         var coat_atten = 1.0;
         if (clearcoat > 0.02) {
             let cc_r = clamp(clearcoat_roughness, 0.045, 0.6);
             let f_cc = (0.04 + 0.96 * pow(1.0 - hdv, 5.0)) * clearcoat;
-            cc_spec = vec3<f32>((d_ggx(ndh, cc_r) * g_smith(ndv, ndl, cc_r) * f_cc) / max(4.0 * ndv * ndl, 0.001));
+            cc_spec = vec3<f32>(d_ggx(ndh, cc_r) * v_smith_ggx_correlated(ndv, ndl, cc_r) * f_cc);
             coat_atten = 1.0 - f_cc;
         }
-        total_lit = total_lit + ((kd * albedo * (diff_burley / PI) + spec) * coat_atten + cc_spec) * params.sun_col_rad.xyz * (sun_int * PI * 1.15) * sun_vis * ndl;
+        let li_sun = params.sun_col_rad.xyz * (sun_int * PI * 1.15) * sun_vis * ndl;
+        total_diff += (kd * albedo * diff_brdf * coat_atten) * li_sun;
+        total_spec += (spec * coat_atten + cc_spec) * li_sun;
     }
 
     // 2. Multi-Light Canonical Punctual & Area Lights (`@binding(12)`, up to 64 lights including all KHR_lights_punctual!)
@@ -980,21 +1058,44 @@ fn eval_direct(
         let hdv = max(dot(h, v), 0.0);
         let f = f_schlick(hdv, f0);
         let eff_r = select(roughness, max(roughness, 0.06), kind >= 3u);
-        let spec = (d_ggx(ndh, eff_r) * g_smith(ndv, l_ndl, eff_r) * f * ms_comp) / max(4.0 * ndv * l_ndl, 0.001);
+        let spec = d_ggx(ndh, eff_r) * v_smith_ggx_correlated(ndv, l_ndl, eff_r) * f * ms_comp;
         let kd = (vec3<f32>(1.0) - f) * (1.0 - metallic) * (1.0 - transmission);
-        let diff_b = burley_diffuse_factor(ndv, l_ndl, hdv, eff_r);
+        let diff_brdf = burley_diffuse_brdf(ndv, l_ndl, hdv, eff_r);
         let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
-        let unshadowed = (kd * albedo * (diff_b / PI) + spec) * lg.col_int.xyz * (lint * att * l_ndl * scale);
+        let li_base = lg.col_int.xyz * (lint * att * l_ndl * scale);
+        let unsh_diff = kd * albedo * diff_brdf * li_base;
+        let unsh_spec = spec * li_base;
+        let unshadowed = unsh_diff + unsh_spec;
 
-        // Importance-culled shadow ray: skip negligible tail contributions < 0.002 linear radiance
         var vis = vec3<f32>(1.0);
         if (enable_shadows && casts_sh && max(unshadowed.r, max(unshadowed.g, unshadowed.b)) > 0.002) {
             vis = trace_shadow_transmittance(pos + n * 0.005, ldir, 0.003, max(dist - 0.03, 0.01), local_rays);
         }
-        total_lit = total_lit + unshadowed * vis;
+        total_diff += unsh_diff * vis;
+        total_spec += unsh_spec * vis;
     }
 
-    return total_lit;
+    return DirectSplit(total_diff, total_spec, sun_vis_scalar);
+}
+
+fn eval_direct(
+    pos: vec3<f32>,
+    n: vec3<f32>,
+    v: vec3<f32>,
+    albedo: vec3<f32>,
+    f0: vec3<f32>,
+    metallic: f32,
+    roughness: f32,
+    transmission: f32,
+    clearcoat: f32,
+    clearcoat_roughness: f32,
+    sh_spp: u32,
+    enable_shadows: bool,
+    seed: ptr<function, u32>,
+    local_rays: ptr<function, u32>,
+) -> vec3<f32> {
+    let s = eval_direct_split(pos, n, v, albedo, f0, metallic, roughness, transmission, clearcoat, clearcoat_roughness, sh_spp, enable_shadows, seed, local_rays);
+    return s.diff + s.spec;
 }
 
 fn trace_secondary_with_dist(
@@ -1026,31 +1127,29 @@ fn trace_secondary_with_dist(
         return vec4<f32>(clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0), max_dist);
     }
     let hn = mat_s.normal;
-    let secondary_shadows = probe_ray || params.hdri_cfg.w <= 0.5;
+    // M48 WS12: secondary hits must ALWAYS be shadowed. Unshadowed secondary direct light was the
+    // dominant thin-wall leak (lit-room point light shading dark-room walls under half-res GI).
+    let secondary_shadows = true;
     let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, secondary_shadows, seed, local_rays);
-    let sky_fill = select(vec3<f32>(0.0), mat_s.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.12 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
+    let dgi_active = (params.dims_flags.w & 256u) != 0u;
+    let has_env_sky = params.sun_dir_int.w > 0.001 || params.hdri_cfg.x > 0.5;
+    let sky_fill = select(
+        vec3<f32>(0.0),
+        mat_s.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.10 * clamp(params.sun_dir_int.w / 2.2 + params.hdri_cfg.x, 0.0, 1.0) * (0.4 + 0.6 * max(hn.y, 0.0)),
+        enable_ibl && !dgi_active && has_env_sky,
+    );
 
     var second_bounce = vec3<f32>(0.0);
-    if (probe_ray || params.budget_cfg.x >= 2u) {
-        let b2_dir = sample_cosine_hemisphere(hn, rand01(seed), rand01(seed));
-        *local_rays = *local_rays + 1u;
-        let hit2 = query_intersection(hpos + hn * 0.005, b2_dir, 0.004, 18.0, RAY_FLAG_NONE, cone_width + hit.t * cone_spread, cone_spread * 1.5);
-        if (hit2.kind == 0u) {
-            if (enable_ibl) {
-                // Cosine hemisphere PDF = cos(theta)/PI cancels Lambertian 1/PI
-                second_bounce = eval_physical_sky(b2_dir) * mat_s.albedo * 0.65;
-            }
-        } else {
-            let hpos2 = hpos + b2_dir * hit2.t;
-            let mat2 = sample_hit_material(hit2, b2_dir, cone_width + (hit.t + hit2.t) * cone_spread);
-            let d2 = eval_direct(hpos2, mat2.normal, -b2_dir, mat2.albedo, mat2.f0, mat2.metallic, max(mat2.roughness, 0.35), mat2.transmission, 0.0, 0.2, 1u, false, seed, local_rays);
-            second_bounce = (d2 + mat2.emissive) * mat_s.albedo;
+    let gi_bounces = u32(round(dgi_hdr.params0.w));
+    let diffuse_weight = (1.0 - mat_s.metallic) * (1.0 - mat_s.transmission);
+    let safe_bounce_alb = clamp(mat_s.albedo, vec3<f32>(0.0), vec3<f32>(0.88)) * diffuse_weight;
+    if (dgi_active && gi_bounces >= 2u) {
+        let rc_hit = dgi_rc_fast_peek(hpos, hn);
+        if (rc_hit.w > 0.05) {
+            second_bounce = safe_bounce_alb * rc_hit.xyz * rc_hit.w;
         }
     }
-    // The sampled second bounce already includes sky on a miss.
-    let diffuse_weight = (1.0 - mat_s.metallic) * (1.0 - mat_s.transmission);
-    let indirect = select(second_bounce + sky_fill * mat_s.occlusion,
-        second_bounce * diffuse_weight * mat_s.occlusion, probe_ray);
+    let indirect = (second_bounce + select(sky_fill, vec3<f32>(0.0), probe_ray)) * mat_s.occlusion;
     return vec4<f32>(clamp_secondary_firefly(d_res + mat_s.emissive + indirect, 4.8), hit.t);
 }
 
@@ -1111,8 +1210,9 @@ fn trace_glass_transmission(
         let beer_pane = exp(-mat_s.sigma_a * max(mat_s.thickness, 0.01)) * base_tint;
         let hn = mat_exit.normal;
         let d_res = eval_direct(int_pos, hn, -tdir_in, mat_exit.albedo, mat_exit.f0, mat_exit.metallic, max(mat_exit.roughness, 0.2), mat_exit.transmission, mat_exit.clearcoat, mat_exit.clearcoat_roughness, 1u, true, seed, local_rays);
-        let sky_fill = select(vec3<f32>(0.0), mat_exit.albedo * params.sky_col_gi.xyz * params.sky_col_gi.w * 0.14 * (0.4 + 0.6 * max(hn.y, 0.0)), enable_ibl);
-        return clamp_secondary_firefly((d_res + mat_exit.emissive + sky_fill * mat_exit.occlusion) * beer_pane, 8.0);
+        let rc_glass = select(vec4<f32>(0.0), dgi_rc_fast_peek(int_pos, hn), (params.dims_flags.w & 256u) != 0u);
+        let gi_pane = mat_exit.albedo * (1.0 - mat_exit.metallic) * rc_glass.xyz * rc_glass.w;
+        return clamp_secondary_firefly((d_res + mat_exit.emissive + gi_pane * mat_exit.occlusion) * beer_pane, 8.0);
     }
 
     // Closed 3D dielectric solid (sphere, bottle, lens, double-pane glass): hit_int is the exit interface!
@@ -1178,75 +1278,6 @@ fn trace_glass_transmission(
     return transmitted * beer_solid;
 }
 
-// 8 x 4 x 8 camera-relative probes. Six cosine lobes per probe.
-// Binding 6 starts with four counter words, followed by packed RGB and distance moments.
-fn probe_origin() -> vec3<f32> {
-    return floor((params.cam_pos.xyz + params.cam_fwd.xyz * 5.0) * 0.5) * 2.0 - vec3<f32>(7.0, 3.0, 7.0);
-}
-
-@compute @workgroup_size(64)
-fn cs_probe_update(@builtin(global_invocation_id) id: vec3<u32>) {
-    let reuse = (params.dims_flags.w & 512u) != 0u;
-    let frame = params.dims_flags.z;
-    let index = id.x + select(0u, (frame % 4u) * 384u, reuse);
-    let i = index / 6u;
-    let face = index % 6u;
-    let cell = vec3<u32>(i % 8u, (i / 8u) % 4u, i / 32u);
-    let pos = probe_origin() + vec3<f32>(cell) * 2.0;
-    var axis = vec3<f32>(0.0);
-    axis[face / 2u] = select(1.0, -1.0, face % 2u != 0u);
-    var seed = pcg_hash(index + 113u + frame * 7583u);
-    var rays = 0u;
-    local_tex_samples = 0u;
-    var sum = vec4<f32>(0.0);
-    var m2 = 0.0;
-    for (var k = 0u; k < 4u; k++) {
-        let u = r2_jitter(vec2<u32>(index, 0u), k + (frame / 4u) * 4u, 53u);
-        let dir = sample_cosine_hemisphere(axis, u.x, u.y);
-        let s = trace_secondary_with_dist(pos, dir, 22.0, 0.02, 0.35,
-            (params.dims_flags.w & 32u) != 0u, &seed, &rays, true);
-        sum += s;
-        m2 += s.w * s.w;
-    }
-    var mean = sum * 0.25;
-    let base = 4u + index * 3u;
-    if (reuse) {
-        let old = vec4<f32>(unpack2x16float(atomicLoad(&ray_counter[base])),
-            unpack2x16float(atomicLoad(&ray_counter[base + 1u])));
-        let old_m2 = bitcast<f32>(atomicLoad(&ray_counter[base + 2u]));
-        let history_weight = 0.8 * (1.0 - smoothstep(0.5, 4.0, abs(mean.w - old.w)));
-        mean = mix(mean, old, history_weight);
-        m2 = mix(m2, 4.0 * old_m2, history_weight);
-    }
-    atomicStore(&ray_counter[base], pack2x16float(mean.xy));
-    atomicStore(&ray_counter[base + 1u], pack2x16float(mean.zw));
-    atomicStore(&ray_counter[base + 2u], bitcast<u32>(m2 * 0.25));
-    atomicAdd(&ray_counter[0], rays);
-    atomicAdd(&ray_counter[1], local_tex_samples);
-}
-
-fn probe_fill(pos: vec3<f32>, n: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
-    let coord = (pos + n * 0.2 - probe_origin()) * 0.5;
-    let cell = round(coord);
-    if (any(cell < vec3<f32>(0.0)) || any(cell > vec3<f32>(7.0, 3.0, 7.0))) { return fallback; }
-    let delta = pos - (probe_origin() + 2.0 * cell);
-    let base = 4u + u32(dot(cell, vec3<f32>(1.0, 8.0, 32.0))) * 18u;
-    let ad = abs(delta);
-    let axis = select(select(0u, 1u, ad.y > ad.x), 2u, ad.z > max(ad.x, ad.y));
-    let vis = base + axis * 6u + select(0u, 3u, delta[axis] < 0.0);
-    let d = unpack2x16float(atomicLoad(&ray_counter[vis + 1u])).y;
-    let variance = max(0.0025, bitcast<f32>(atomicLoad(&ray_counter[vis + 2u])) - d*d);
-    let gap = max(length(delta) - d, 0.0);
-    let visibility = variance / (variance + gap*gap);
-    var rgb = vec3<f32>(0.0);
-    for (var j = 0u; j < 3u; j++) {
-        let b = base + j * 6u + select(0u, 3u, n[j] < 0.0);
-        rgb += n[j]*n[j] * vec3<f32>(unpack2x16float(atomicLoad(&ray_counter[b])),
-            unpack2x16float(atomicLoad(&ray_counter[b+1u])).x);
-    }
-    return mix(fallback, rgb, visibility * visibility * smoothstep(-0.15, 0.25, -dot(delta,n)));
-}
-
 @compute @workgroup_size(8, 8, 1)
 fn cs_prod_rt(
     @builtin(global_invocation_id) gid: vec3<u32>,
@@ -1296,14 +1327,14 @@ fn cs_prod_rt(
     let inst = instances[hit.instance_index];
     let mat_raw = materials[inst.inst_ids.y];
     let hit_pos = ray_orig + ray_dir * hit.t;
-    hit_positions[idx] = vec4<f32>(hit_pos, 1.0);
 
     let material = sample_hit_material(hit, ray_dir, hit.t * primary_ray_spread);
     let n = material.normal;
+    hit_positions[idx] = vec4<f32>(hit_pos, 1.0 + clamp(material.roughness, 0.0, 1.0));
     gbuf_curr[idx] = svgf_pack_surface(n, hit.t, inst.inst_ids.z);
 
     if (material.unlit) {
-        hdr_fp16_out[idx] = pack_hdr16_w(material.albedo + material.emissive, 1.0);
+        hdr_fp16_out[idx] = pack_hdr16_w(material.albedo + material.emissive, 0.0);
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
     } else {
     var albedo = material.albedo;
@@ -1326,12 +1357,11 @@ fn cs_prod_rt(
     let ao_spp = max(params.budget_cfg.z, 1u);
     let refl_rough_max = f32(params.budget_cfg.w) * 0.001;
 
-    // 1. Direct + RT Soft Shadows (diffuse weighted by `(1 - metallic) * (1 - transmission)`, full specular preserved)
-    let direct = eval_direct(hit_pos, n, v, albedo, f0, metallic, roughness, material.transmission, material.clearcoat, material.clearcoat_roughness, sh_spp, enable_shadows, &seed, &local_rays);
+    // 1. Direct + RT Soft Shadows (separated into DirectDiffuse & DirectSpecular for WS03 Unified Light Transport!)
+    let d_split = eval_direct_split(hit_pos, n, v, albedo, f0, metallic, roughness, material.transmission, material.clearcoat, material.clearcoat_roughness, sh_spp, enable_shadows, &seed, &local_rays);
+    let direct = d_split.diff + d_split.spec;
 
-    // 2+3. Mandato 44 WS08: Fused RT Diffuse GI + Contact AO!
-    // Reuses the cosine-hemisphere GI ray's exact hit distance (`hit_t`) for Contact AO (`smoothstep(0.04, 0.80, hit_t)`),
-    // eliminating 100% of redundant separate AO rays on GI-traced pixels (~2M rays/frame saved!)
+    // 2+3. Mandato 44/48: Fused RT Diffuse GI + DragonGI Multi-Volume/Clipmap + Contact AO!
     var contact_ao = 1.0;
     var indirect_diff = vec3<f32>(0.0);
     let checker_half_res = params.hdri_cfg.w > 0.5;
@@ -1339,8 +1369,10 @@ fn cs_prod_rt(
     let trace_gi_this_pixel = !checker_half_res || checker_active;
     let gi_max_dist = select(40.0, 22.0, checker_half_res);
 
+    var dgi_diff_tag = 0.0;
     if (enable_gi && metallic < 0.98 && material.transmission <= 0.05) {
         let kd = (vec3<f32>(1.0) - f_schlick(ndv, f0)) * (1.0 - metallic);
+        let gi_scale = max(params.sky_col_gi.w, 0.35);
         if (trace_gi_this_pixel) {
             var gi_acc = vec3<f32>(0.0);
             var ao_unocc = 0.0;
@@ -1359,13 +1391,19 @@ fn cs_prod_rt(
             let b_mb = -4.7951 * albedo + vec3<f32>(0.6417);
             let c_mb = 2.7552 * albedo + vec3<f32>(0.6903);
             let colored_ao = max(vec3<f32>(contact_ao), ((contact_ao * a_mb + b_mb) * contact_ao + c_mb) * contact_ao);
-            indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * colored_ao;
+            let traced_gi = gi_acc / f32(gi_spp);
+            indirect_diff = kd * albedo * traced_gi * gi_scale * colored_ao;
+            if ((flags & 256u) != 0u) {
+                dgi_diff_tag = 0.24 * gi_scale * contact_ao * (1.0 - metallic);
+            }
         } else {
             contact_ao = material.occlusion;
-            if (enable_ibl) {
-                var fill = eval_physical_sky(n) * 0.42;
-                if ((flags & 256u) != 0u) { fill = probe_fill(hit_pos, n, fill); }
-                indirect_diff = kd * albedo * fill * max(params.sky_col_gi.w, 0.35) * contact_ao;
+            let fill = select(vec3<f32>(0.0), eval_physical_sky(n) * 0.42, enable_ibl);
+            if ((flags & 256u) != 0u) {
+                // Dedicated `cs_dragon_gi_apply` pass supplies full multi-volume 8-corner trilinear + Chebyshev GI!
+                dgi_diff_tag = 1.0 + gi_scale * contact_ao * (1.0 - metallic);
+            } else {
+                indirect_diff = kd * albedo * fill * gi_scale * contact_ao;
             }
         }
     } else {
@@ -1382,10 +1420,9 @@ fn cs_prod_rt(
         contact_ao *= material.occlusion;
     }
 
-    // 4. Hardware RT Reflections + ClearCoat + 2-Interface Snell Glass Transmission + Translucent Alpha Blend
-    // Mandato 44 WS08: Full-rate RT reflections on mirrors/metals (`roughness <= 0.25 || metallic >= 0.35`),
-    // checkerboard-adaptive RT reflections on rough glossy dielectrics when `checker_half_res` is active!
+    // 4. Hardware RT Reflections + ClearCoat + 2-Interface Snell Glass Transmission + Shared Radiance Cache (`WS14`/`WS35`)
     var indirect_spec = vec3<f32>(0.0);
+    var trans_rad_only = vec3<f32>(0.0);
     let transmission = material.transmission;
     let ior = clamp(material.ior, 1.02, 2.5);
     let ms_comp = turquin_multiscatter_comp(ndv, roughness, f0);
@@ -1397,7 +1434,8 @@ fn cs_prod_rt(
             let rdir = reflect(ray_dir, n);
             let r_rad = trace_secondary(hit_pos + n * 0.008, normalize(rdir), 95.0, hit.t * primary_ray_spread, 0.04 + roughness * 0.25, enable_ibl, &seed, &local_rays);
             let t_rad = trace_glass_transmission(hit_pos, n, ray_dir, material, hit.t * primary_ray_spread, roughness * 0.2, enable_ibl, &seed, &local_rays);
-            indirect_spec = mix(t_rad * transmission, r_rad, clamp(f_glass, 0.02, 0.98));
+            trans_rad_only = t_rad * transmission * (1.0 - clamp(f_glass, 0.02, 0.98));
+            indirect_spec = r_rad * clamp(f_glass, 0.02, 0.98) + trans_rad_only;
         } else if ((roughness <= refl_rough_max || metallic > 0.35) && trace_refl_this_pixel) {
             let u = r2_jitter(gid.xy, frame_idx, 67u);
             let h_vec = select(n, sample_ggx_half(n, roughness, u.x, u.y), roughness > 0.045);
@@ -1407,16 +1445,13 @@ fn cs_prod_rt(
                 let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), refl_dist, hit.t * primary_ray_spread, roughness * 0.5, enable_ibl, &seed, &local_rays);
                 indirect_spec = r_rad * f_spec * mix(0.45, 1.0, contact_ao);
             }
-        } else if (enable_ibl) {
+        } else if ((flags & 256u) != 0u) {
+            let rc_refl = dgi_rc_fast_peek(hit_pos, n);
+            indirect_spec = rc_refl.xyz * rc_refl.w * f_spec * 0.35 * contact_ao;
+        } else if (enable_ibl && (params.sun_dir_int.w > 0.001 || params.hdri_cfg.x > 0.5)) {
             let reflection = reflect(-v, n);
-            var incoming = eval_physical_sky(reflection);
-            if ((flags & 256u) != 0u && roughness > 0.25) {
-                // A broad lobe can reuse nearby directional radiance when no
-                // reflection ray was budgeted. Never add it over a traced hit.
-                let local = probe_fill(hit_pos, reflection, incoming);
-                incoming = mix(incoming, local, smoothstep(0.25, 0.75, roughness));
-            }
-            indirect_spec = incoming * f_spec * 0.25 * contact_ao;
+            let incoming = eval_physical_sky(reflection);
+            indirect_spec = incoming * f_spec * 0.28 * contact_ao;
         }
 
         if (material.clearcoat > 0.02 && transmission <= 0.05) {
@@ -1435,17 +1470,45 @@ fn cs_prod_rt(
     let is_alpha_translucent = material.blend_mode == 2u && transmission <= 0.05 && material.alpha < 0.99;
     if (is_alpha_translucent) {
         let behind = trace_secondary(hit_pos + ray_dir * 0.008, ray_dir, 110.0, hit.t * primary_ray_spread, 0.05, enable_ibl, &seed, &local_rays);
+        trans_rad_only = behind * (1.0 - clamp(material.alpha, 0.0, 1.0));
         total_rad = mix(behind, total_rad, clamp(material.alpha, 0.0, 1.0));
     }
 
-    let is_emissive = dot(emissive, vec3<f32>(1.0)) > 0.05;
-    if (metallic < 0.25 && !is_emissive && transmission <= 0.05 && !is_alpha_translucent) {
-        let safe_alb = max(albedo, vec3<f32>(0.06));
-        hdr_fp16_out[idx] = pack_hdr16_w(total_rad / safe_alb, 1.0);
-        albedo_fp16_out[idx] = pack_hdr16_w(safe_alb, 1.0);
-    } else {
-        hdr_fp16_out[idx] = pack_hdr16_w(total_rad, 1.0);
+    let dbg_mode = dgi_hdr.flags_frame.w;
+    if (dbg_mode == 6u || dbg_mode == 13u) {
+        hdr_fp16_out[idx] = pack_hdr16_w(indirect_diff, dgi_diff_tag);
+        albedo_fp16_out[idx] = pack_hdr16_w(max(albedo, vec3<f32>(0.04)), 0.0);
+    } else if (dbg_mode == 41u) {
+        let dir_luma = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722));
+        hdr_fp16_out[idx] = pack_hdr16_w(indirect_diff, dgi_diff_tag);
+        albedo_fp16_out[idx] = pack_hdr16_w(max(albedo, vec3<f32>(0.04)), -1.0 - clamp(dir_luma, 0.0, 500.0));
+    } else if (dbg_mode != 0u && (dbg_mode < 26u || dbg_mode > 33u)) {
+        var dbg = total_rad;
+        if (dbg_mode == 4u) { dbg = n * 0.5 + vec3<f32>(0.5); }
+        else if (dbg_mode == 7u) { dbg = vec3<f32>(contact_ao); }
+        else if (dbg_mode == 8u) { dbg = albedo; }
+        else if (dbg_mode == 9u) { dbg = vec3<f32>(metallic); }
+        else if (dbg_mode == 10u) { dbg = vec3<f32>(roughness); }
+        else if (dbg_mode == 11u) { dbg = direct; }
+        else if (dbg_mode == 14u) { dbg = max(indirect_spec - trans_rad_only, vec3<f32>(0.0)); }
+        else if (dbg_mode == 15u) { dbg = vec3<f32>(d_split.sun_vis); }
+        else if (dbg_mode == 16u) { dbg = emissive; }
+        else if (dbg_mode == 21u) { dbg = d_split.diff; }
+        else if (dbg_mode == 22u) { dbg = d_split.spec; }
+        else if (dbg_mode == 23u) { dbg = trans_rad_only; }
+        else if (dbg_mode == 25u) { dbg = select(vec3<f32>(0.0), eval_physical_sky(n), enable_ibl); }
+        hdr_fp16_out[idx] = pack_hdr16_w(dbg, 0.0);
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+    } else {
+        let is_emissive = dot(emissive, vec3<f32>(1.0)) > 0.05;
+        let safe_alb = max(albedo, vec3<f32>(0.06));
+        if (metallic < 0.25 && !is_emissive && transmission <= 0.05 && !is_alpha_translucent) {
+            hdr_fp16_out[idx] = pack_hdr16_w(total_rad / safe_alb, dgi_diff_tag);
+            albedo_fp16_out[idx] = pack_hdr16_w(safe_alb, 1.0);
+        } else {
+            hdr_fp16_out[idx] = pack_hdr16_w(total_rad, dgi_diff_tag);
+            albedo_fp16_out[idx] = pack_hdr16_w(safe_alb, 0.0);
+        }
     }
     }
     }
@@ -1469,7 +1532,1688 @@ fn cs_prod_rt(
     include_str!("../material_brdf.wgsl"),
     include_str!("../material_alpha.wgsl"),
     include_str!("../material_normal.wgsl"),
-    include_str!("svgf_reprojection.wgsl")
+    include_str!("svgf_reprojection.wgsl"),
+    r#"
+const DGI_GRID_X: i32 = 8;
+const DGI_GRID_Y: i32 = 4;
+const DGI_GRID_Z: i32 = 8;
+const DGI_PROBES_PER_VOL: u32 = 256u;
+const DGI_RC_MASK: u32 = 65535u;
+const DGI_CLASS_PENDING: u32 = 0u;
+const DGI_CLASS_ACTIVE: u32 = 1u;
+const DGI_CLASS_RELOCATED: u32 = 2u;
+const DGI_CLASS_INSIDE_GEOM: u32 = 3u;
+const DGI_CLASS_INACTIVE: u32 = 4u;
+const DGI_CLASS_INVALIDATED: u32 = 5u;
+
+struct GiVolumeDescGpu {
+    origin_or_center: vec4<f32>,
+    spacing_and_flags: vec4<f32>,
+    anchor_and_base: vec4<i32>,
+    obb_axis_x: vec4<f32>,
+    obb_axis_y: vec4<f32>,
+    obb_axis_z: vec4<f32>,
+};
+struct GiDirtyRegionGpu {
+    bmin_reason: vec4<f32>,
+    bmax_strength: vec4<f32>,
+};
+struct DragonGiHeaderGpu {
+    counts: vec4<u32>,
+    params0: vec4<f32>,
+    flags_frame: vec4<u32>,
+    rc_and_cam: vec4<f32>,
+    cam_fwd_dist: vec4<f32>,
+    volumes: array<GiVolumeDescGpu, 8>,
+    dirty_regions: array<GiDirtyRegionGpu, 16>,
+};
+struct DragonGiScheduleGpu {
+    indirect_dispatch: array<atomic<u32>, 4>,
+    telemetry: array<atomic<u32>, 12>,
+    rc_telemetry: array<atomic<u32>, 4>,
+    scheduled_probes: array<u32, 2048>,
+};
+struct DragonGiProbeGpu {
+    reloc_conf: vec4<f32>,
+    state_meta: vec4<u32>,
+    irrad: array<vec4<f32>, 6>,
+    moments: array<vec4<f32>, 6>,
+};
+struct RadianceCacheCellGpu {
+    tag_key: atomic<u32>,
+    cell_meta: atomic<u32>,
+    rad_rg: atomic<u32>,
+    rad_b_conf: atomic<u32>,
+    wx_bits: atomic<u32>,
+    wy_bits: atomic<u32>,
+    wz_bits: atomic<u32>,
+    normal_oct_lod: atomic<u32>,
+};
+fn dgi_pcg(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+"#
+);
+
+const PROBE_RT_WGSL: &str = concat!(
+    r#"
+enable wgpu_ray_query;
+
+struct MeshTri {
+    p0: vec4<f32>,
+    p1: vec4<f32>,
+    p2: vec4<f32>,
+    n0: vec4<f32>,
+    n1: vec4<f32>,
+    n2: vec4<f32>,
+    uv01: vec4<f32>,
+    colors_rgba8: vec4<u32>,
+};
+
+struct RtxInstance {
+    normal_col0: vec4<f32>,
+    normal_col1: vec4<f32>,
+    normal_col2: vec4<f32>,
+    inst_ids: vec4<u32>,
+};
+
+struct ProdMat {
+    raw_base_met: vec4<f32>,
+    raw_emiss_rough: vec4<f32>,
+    f0_opacity: vec4<f32>,
+    trans_ior_cut_ao: vec4<f32>,
+    atten_sigma_thick: vec4<f32>,
+    cc_emstr_aniso: vec4<f32>,
+    tex_and_flags: vec4<u32>,
+};
+
+struct RtxLight {
+    pos_range: vec4<f32>,
+    col_int: vec4<f32>,
+    dir_kind: vec4<f32>,
+    cone_phys: vec4<f32>,
+};
+
+struct ProdParams {
+    cam_pos: vec4<f32>,
+    cam_right: vec4<f32>,
+    cam_up: vec4<f32>,
+    cam_fwd: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    sun_dir_int: vec4<f32>,
+    sun_col_rad: vec4<f32>,
+    sky_col_gi: vec4<f32>,
+    ground_col_ao: vec4<f32>,
+    area_pos_rad: vec4<f32>,
+    area_col_int: vec4<f32>,
+    area_size_on: vec4<f32>,
+    point_pos_rad: vec4<f32>,
+    point_col_int: vec4<f32>,
+    point_phys_cfg: vec4<f32>,
+    spot_pos_rad: vec4<f32>,
+    spot_col_int: vec4<f32>,
+    spot_dir_fog: vec4<f32>,
+    spot_cone_phys: vec4<f32>,
+    grading_wb_con: vec4<f32>,
+    grading_lift_vib: vec4<f32>,
+    grading_gam_vig: vec4<f32>,
+    grading_gain_tm: vec4<f32>,
+    dims_flags: vec4<u32>,
+    geometry_bases: vec4<u32>,
+    budget_cfg: vec4<u32>,
+    prev_cam_pos: vec4<f32>,
+    hdri_cfg: vec4<f32>,
+};
+
+@group(0) @binding(0) var tlas: acceleration_structure;
+@group(0) @binding(1) var<storage, read> params: ProdParams;
+@group(0) @binding(2) var<storage, read> mesh_tris: array<MeshTri>;
+@group(0) @binding(3) var<storage, read_write> hdr_fp16_out: array<vec2<u32>>;
+@group(0) @binding(4) var<storage, read_write> gbuf_curr: array<vec4<u32>>;
+@group(0) @binding(5) var<storage, read_write> hit_positions: array<vec4<f32>>;
+@group(0) @binding(6) var<storage, read_write> ray_counter: array<atomic<u32>>;
+@group(0) @binding(7) var<storage, read_write> albedo_fp16_out: array<vec2<u32>>;
+@group(0) @binding(8) var pbr_textures: binding_array<texture_2d<f32>, 1024>;
+@group(0) @binding(9) var pbr_samplers: binding_array<sampler, 16>;
+@group(0) @binding(10) var<storage, read> instances: array<RtxInstance>;
+@group(0) @binding(11) var<storage, read> materials: array<ProdMat>;
+@group(0) @binding(12) var<storage, read> lights: array<RtxLight>;
+@group(0) @binding(13) var<storage, read> dgi_hdr: DragonGiHeaderGpu;
+@group(0) @binding(14) var<storage, read_write> dgi_sched: DragonGiScheduleGpu;
+@group(0) @binding(15) var<storage, read_write> dgi_probes: array<DragonGiProbeGpu>;
+@group(0) @binding(16) var<storage, read_write> dgi_rc: array<RadianceCacheCellGpu>;
+
+const PI: f32 = 3.14159265359;
+var<workgroup> wg_rays: atomic<u32>;
+var<workgroup> wg_tex: atomic<u32>;
+var<private> local_tex_samples: u32 = 0u;
+var<workgroup> wg_dgi_dir: array<vec3<f32>, 32>;
+var<workgroup> wg_dgi_rad: array<vec3<f32>, 32>;
+var<workgroup> wg_dgi_dist: array<f32, 32>;
+var<workgroup> wg_dgi_flags: array<u32, 32>;
+
+fn pcg_hash(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+fn rand01(seed: ptr<function, u32>) -> f32 {
+    *seed = pcg_hash(*seed);
+    return f32(*seed) / 4294967295.0;
+}
+
+fn build_onb(n: vec3<f32>) -> mat3x3<f32> {
+    let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(n.y) > 0.92);
+    let t = normalize(cross(up, n));
+    let b = cross(n, t);
+    return mat3x3<f32>(t, b, n);
+}
+
+fn clamp_secondary_firefly(c: vec3<f32>, max_luma: f32) -> vec3<f32> {
+    let l = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if (l > max_luma && l > 0.0001) {
+        return c * (max_luma / l);
+    }
+    return max(c, vec3<f32>(0.0));
+}
+
+fn tri_uv2(tri: MeshTri) -> vec2<f32> { return vec2<f32>(tri.p0.w, tri.p1.w); }
+fn interpolate_uv(tri: MeshTri, bary: vec2<f32>) -> vec2<f32> {
+    let b0 = 1.0 - bary.x - bary.y;
+    return tri.uv01.xy * b0 + tri.uv01.zw * bary.x + tri_uv2(tri) * bary.y;
+}
+fn interpolate_vertex_rgba(tri: MeshTri, bary: vec2<f32>) -> vec4<f32> {
+    let b0 = 1.0 - bary.x - bary.y;
+    return unpack4x8unorm(tri.colors_rgba8.x) * b0
+        + unpack4x8unorm(tri.colors_rgba8.y) * bary.x
+        + unpack4x8unorm(tri.colors_rgba8.z) * bary.y;
+}
+fn mat_tex_slot(mat: ProdMat, slot: u32) -> u32 {
+    if (slot == 0u) { return mat.tex_and_flags.x & 0xFFFFu; }
+    if (slot == 1u) { return (mat.tex_and_flags.x >> 16u) & 0xFFFFu; }
+    if (slot == 2u) { return mat.tex_and_flags.y & 0xFFFFu; }
+    return (mat.tex_and_flags.y >> 16u) & 0xFFFFu;
+}
+fn mat_sampler_slot(mat: ProdMat, slot: u32) -> u32 {
+    return (mat.tex_and_flags.z >> (4u * slot)) & 15u;
+}
+fn sample_pbr_texture(texture_index: u32, sampler_index: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
+    if (texture_index == 0u) { return vec4<f32>(1.0); }
+    local_tex_samples = local_tex_samples + 1u;
+    return textureSampleLevel(pbr_textures[texture_index], pbr_samplers[sampler_index], uv, lod);
+}
+fn candidate_alpha(candidate: RayIntersection, mat: ProdMat, tri: MeshTri, lod: f32) -> f32 {
+    let bary = candidate.barycentrics;
+    let vcol_a = interpolate_vertex_rgba(tri, bary).a;
+    let uv = interpolate_uv(tri, bary);
+    let tex_a = sample_pbr_texture(mat_tex_slot(mat, 0u), mat_sampler_slot(mat, 0u), uv, lod).a;
+    return material_surface_alpha(mat.f0_opacity.w, vcol_a, tex_a);
+}
+
+struct ProbeMatSample {
+    albedo: vec3<f32>,
+    f0: vec3<f32>,
+    roughness: f32,
+    metallic: f32,
+    emissive: vec3<f32>,
+    normal: vec3<f32>,
+    occlusion: f32,
+    transmission: f32,
+    sigma_a: vec3<f32>,
+    thickness: f32,
+    unlit: bool,
+};
+
+fn sample_probe_hit_material(hit: RayIntersection, ray_dir: vec3<f32>) -> ProbeMatSample {
+    let inst = instances[hit.instance_index];
+    let tri = mesh_tris[inst.inst_ids.x + hit.primitive_index];
+    let mat = materials[inst.inst_ids.y];
+    let o2w_lin = mat3x3<f32>(hit.object_to_world[0], hit.object_to_world[1], hit.object_to_world[2]);
+    let dp1_w = o2w_lin * (tri.p1.xyz - tri.p0.xyz);
+    let dp2_w = o2w_lin * (tri.p2.xyz - tri.p0.xyz);
+    let w0 = 1.0 - hit.barycentrics.x - hit.barycentrics.y;
+    let local_n = tri.n0.xyz * w0 + tri.n1.xyz * hit.barycentrics.x + tri.n2.xyz * hit.barycentrics.y;
+    let n_mat = mat3x3<f32>(inst.normal_col0.xyz, inst.normal_col1.xyz, inst.normal_col2.xyz);
+    let raw_wn = n_mat * local_n;
+    let fn_c = cross(dp1_w, dp2_w);
+    var n = select(
+        select(vec3<f32>(0.0, 1.0, 0.0), normalize(fn_c), dot(fn_c, fn_c) > 1e-16),
+        normalize(raw_wn),
+        dot(raw_wn, raw_wn) > 1e-10,
+    );
+    if (dot(n, ray_dir) > 0.0) { n = -n; }
+
+    let uv = interpolate_uv(tri, hit.barycentrics);
+    let vcol = interpolate_vertex_rgba(tri, hit.barycentrics);
+    let alb_idx = mat_tex_slot(mat, 0u);
+    let mr_idx = mat_tex_slot(mat, 2u);
+    let em_idx = mat_tex_slot(mat, 3u);
+    let albedo_tex = select(vec4<f32>(1.0), sample_pbr_texture(alb_idx, mat_sampler_slot(mat, 0u), uv, 2.0), alb_idx != 0u);
+    let mr_tex = select(vec4<f32>(1.0), sample_pbr_texture(mr_idx, mat_sampler_slot(mat, 2u), uv, 2.0), mr_idx != 0u);
+    let em_tex = select(vec4<f32>(1.0), sample_pbr_texture(em_idx, mat_sampler_slot(mat, 3u), uv, 2.0), em_idx != 0u && mat.cc_emstr_aniso.z > 0.0);
+
+    let flags = mat.tex_and_flags.w;
+    let linear_factors = (flags & 1u) != 0u;
+    let unlit = (flags & 16u) != 0u;
+    let has_packed_orm = (flags & 32u) != 0u;
+    let base_albedo = material_albedo(mat.raw_base_met.xyz, vcol.rgb, albedo_tex.rgb, linear_factors);
+    let base_emissive = material_emissive(mat.raw_emiss_rough.xyz, em_tex.rgb, mat.cc_emstr_aniso.z, linear_factors);
+    let metallic = clamp(mat.raw_base_met.w * mr_tex.b, 0.0, 1.0);
+    let roughness = clamp(mat.raw_emiss_rough.w * mr_tex.g, 0.25, 1.0);
+    let orm_ao = select(1.0, clamp(mr_tex.r, 0.08, 1.0), has_packed_orm && mr_idx != 0u);
+    let occ = clamp(mat.trans_ior_cut_ao.w * orm_ao, 0.08, 1.0);
+    let f0 = mix(mat.f0_opacity.xyz, base_albedo, metallic);
+
+    return ProbeMatSample(
+        base_albedo, f0, roughness, metallic, base_emissive, n, occ,
+        mat.trans_ior_cut_ao.x, mat.atten_sigma_thick.xyz, mat.atten_sigma_thick.w, unlit,
+    );
+}
+
+fn eval_physical_sky(dir: vec3<f32>) -> vec3<f32> {
+    let d = normalize(dir);
+    if (params.hdri_cfg.x > 0.5) {
+        let ang = params.hdri_cfg.y;
+        let ca = cos(ang);
+        let sa = sin(ang);
+        let rd = vec3<f32>(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
+        let u = fract(atan2(rd.z, rd.x) * (0.5 / PI) + 0.5);
+        let v = acos(clamp(rd.y, -1.0, 1.0)) / PI;
+        let hdr = textureSampleLevel(pbr_textures[1023u], pbr_samplers[0u], vec2<f32>(u, v), 1.0).rgb;
+        return max(hdr * max(params.hdri_cfg.z, 0.01), vec3<f32>(0.0));
+    }
+    let sun_dir = normalize(params.sun_dir_int.xyz);
+    let sun_col = params.sun_col_rad.xyz;
+    let sun_int = max(params.sun_dir_int.w, 0.0);
+    if (sun_int <= 0.0005) {
+        return vec3<f32>(0.0);
+    }
+    let sky_energy = clamp(sun_int / 2.2, 0.0, 1.35);
+    let sky_col = params.sky_col_gi.xyz;
+    let up = d.y;
+    let zenith = sky_col * vec3<f32>(0.36, 0.65, 1.32);
+    let horizon = mix(sky_col * 1.25, sun_col * 0.80 + vec3<f32>(0.22, 0.24, 0.28), 0.36);
+    let sky = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.48));
+    let lower_haze = mix(horizon * 0.88, sky_col * vec3<f32>(0.34, 0.42, 0.52), pow(clamp(-up, 0.0, 1.0), 0.55));
+    let col = mix(lower_haze, sky, smoothstep(-0.08, 0.06, up));
+    let sdot = max(dot(d, sun_dir), 0.0);
+    let mie = pow(sdot, 12.0) * 0.38;
+    return max(col * sky_energy + sun_col * mie * sun_int, vec3<f32>(0.0));
+}
+
+fn probe_query_hit(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_max: f32) -> RayIntersection {
+    var query: ray_query;
+    rayQueryInitialize(&query, tlas, RayDesc(RAY_FLAG_NONE, 0xFFu, t_min, t_max, origin, dir));
+    while (rayQueryProceed(&query)) {
+        let candidate = rayQueryGetCandidateIntersection(&query);
+        if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE) {
+            let inst = instances[candidate.instance_index];
+            let mat = materials[inst.inst_ids.y];
+            let blend_mode = (mat.tex_and_flags.w >> 1u) & 3u;
+            if (blend_mode == 0u || (blend_mode == 2u && mat.trans_ior_cut_ao.x > 0.05)) {
+                rayQueryConfirmIntersection(&query);
+            } else {
+                let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
+                let cutoff = select(mat.trans_ior_cut_ao.z, 0.02, blend_mode == 2u);
+                if (candidate_alpha(candidate, mat, tri, 2.0) >= cutoff) {
+                    rayQueryConfirmIntersection(&query);
+                }
+            }
+        }
+    }
+    return rayQueryGetCommittedIntersection(&query);
+}
+
+fn probe_shadow_vis(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, t_max: f32, local_rays: ptr<function, u32>) -> vec3<f32> {
+    *local_rays = *local_rays + 1u;
+    var trans = vec3<f32>(1.0);
+    var query: ray_query;
+    rayQueryInitialize(&query, tlas, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT, 0xFFu, t_min, t_max, origin, dir));
+    while (rayQueryProceed(&query)) {
+        let candidate = rayQueryGetCandidateIntersection(&query);
+        if (candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE) {
+            let inst = instances[candidate.instance_index];
+            let mat = materials[inst.inst_ids.y];
+            let flags = mat.tex_and_flags.w;
+            let blend_mode = (flags >> 1u) & 3u;
+            let transmission = mat.trans_ior_cut_ao.x;
+            if (transmission > 0.05) {
+                let beer = exp(-mat.atten_sigma_thick.xyz * clamp(mat.atten_sigma_thick.w, 0.01, 0.25));
+                trans = trans * beer * clamp(transmission * 0.92 + 0.05, 0.1, 0.96);
+                if (max(trans.r, max(trans.g, trans.b)) < 0.02) {
+                    trans = vec3<f32>(0.0);
+                    rayQueryConfirmIntersection(&query);
+                }
+            } else if (blend_mode == 2u) {
+                let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
+                let op = clamp(candidate_alpha(candidate, mat, tri, 2.0), 0.0, 1.0);
+                trans = trans * (1.0 - op);
+                if (max(trans.r, max(trans.g, trans.b)) < 0.02) {
+                    trans = vec3<f32>(0.0);
+                    rayQueryConfirmIntersection(&query);
+                }
+            } else {
+                let tri = mesh_tris[inst.inst_ids.x + candidate.primitive_index];
+                if (candidate_alpha(candidate, mat, tri, 2.0) >= mat.trans_ior_cut_ao.z) {
+                    trans = vec3<f32>(0.0);
+                    rayQueryConfirmIntersection(&query);
+                }
+            }
+        }
+    }
+    let committed = rayQueryGetCommittedIntersection(&query);
+    if (committed.kind != RAY_QUERY_INTERSECTION_NONE) {
+        return vec3<f32>(0.0);
+    }
+    return trans;
+}
+
+fn eval_probe_direct(
+    pos: vec3<f32>, n: vec3<f32>, v: vec3<f32>, albedo: vec3<f32>, f0: vec3<f32>,
+    metallic: f32, roughness: f32, seed: ptr<function, u32>, local_rays: ptr<function, u32>,
+) -> vec3<f32> {
+    let ndv = max(dot(n, v), 0.001);
+    var total = vec3<f32>(0.0);
+    let kd_base = (1.0 - metallic);
+
+    let sun_dir = normalize(params.sun_dir_int.xyz);
+    let sun_int = params.sun_dir_int.w;
+    let ndl = max(dot(n, sun_dir), 0.0);
+    if (sun_int > 0.005 && ndl > 0.0005) {
+        var sun_vis = vec3<f32>(1.0);
+        if ((params.dims_flags.w & 64u) == 0u) {
+            sun_vis = probe_shadow_vis(pos + n * 0.006, sun_dir, 0.003, 180.0, local_rays);
+        }
+        let h = normalize(sun_dir + v);
+        let f = f_schlick(max(dot(h, v), 0.0), f0);
+        let diff_brdf = burley_diffuse_brdf(ndv, ndl, max(dot(h, v), 0.0), roughness);
+        let li_sun = params.sun_col_rad.xyz * (sun_int * PI * 1.15) * sun_vis * ndl;
+        total += (vec3<f32>(1.0) - f) * kd_base * albedo * diff_brdf * li_sun;
+    }
+
+    let light_count = min(params.geometry_bases.x, 64u);
+    for (var li = 0u; li < light_count; li++) {
+        let lg = lights[li];
+        let lint = lg.col_int.w;
+        if (lint <= 0.0005) { continue; }
+        let lpos = lg.pos_range.xyz;
+        let lrange = max(lg.pos_range.w, 0.25);
+        let kind = u32(lg.dir_kind.w + 0.5);
+        let lflags = u32(lg.cone_phys.w + 0.5);
+        let is_phys = (lflags & 1u) != 0u;
+        let casts_sh = (lflags & 2u) != 0u;
+        let two_sided = (lflags & 4u) != 0u;
+        let sr = max(lg.cone_phys.z, 0.03);
+
+        var sample_p = lpos;
+        var ecos = 1.0;
+        if (kind == 3u) {
+            let hw = max(lg.cone_phys.x, 0.05);
+            let hh = max(lg.cone_phys.y, 0.05);
+            let area_onb = build_onb(normalize(lg.dir_kind.xyz + vec3<f32>(0.0, -1e-6, 0.0)));
+            sample_p = lpos + area_onb * vec3<f32>((rand01(seed) * 2.0 - 1.0) * hw, (rand01(seed) * 2.0 - 1.0) * hh, 0.0);
+        }
+        let to_l = sample_p - pos;
+        let dist = length(to_l);
+        if (dist >= lrange || dist <= 0.002) { continue; }
+        let ldir = to_l / dist;
+        let l_ndl = max(dot(n, ldir), 0.0);
+        if (l_ndl <= 0.0005) { continue; }
+
+        var cone = 1.0;
+        if (kind == 2u) {
+            let sfwd = normalize(lg.dir_kind.xyz + vec3<f32>(0.0, 1e-6, 0.0));
+            cone = smoothstep(lg.cone_phys.y, max(lg.cone_phys.x, lg.cone_phys.y + 0.001), dot(-ldir, sfwd));
+            if (cone <= 0.0001) { continue; }
+        } else if (kind == 3u || kind == 4u) {
+            let afwd = normalize(lg.dir_kind.xyz + vec3<f32>(0.0, -1e-6, 0.0));
+            let raw_e = dot(-ldir, afwd);
+            ecos = select(max(raw_e, 0.0), abs(raw_e), two_sided);
+            if (ecos <= 0.005) { continue; }
+        }
+
+        var att: f32;
+        if (is_phys) {
+            let ratio = dist / lrange;
+            let ratio2 = ratio * ratio;
+            let win = clamp(1.0 - ratio2 * ratio2, 0.0, 1.0);
+            att = ((win * win) / max(dist * dist, sr * sr)) * cone * ecos;
+        } else {
+            let fall = clamp(1.0 - dist / lrange, 0.0, 1.0);
+            att = ((fall * fall) / (0.25 + dist * dist * 0.20)) * cone * ecos;
+        }
+        let scale = select(select(PI, PI * 1.35, kind == 2u), 1.0, is_phys);
+        let unsh = kd_base * albedo * (1.0 / PI) * lg.col_int.xyz * (lint * att * l_ndl * scale);
+        var vis = vec3<f32>(1.0);
+        if (casts_sh && max(unsh.r, max(unsh.g, unsh.b)) > 0.003) {
+            vis = probe_shadow_vis(pos + n * 0.006, ldir, 0.003, max(dist - 0.03, 0.01), local_rays);
+        }
+        total += unsh * vis;
+    }
+    return total;
+}
+
+struct RcKeyInfo {
+    base_slot: u32,
+    tag: u32,
+    cell_center: vec3<f32>,
+    cell_size: f32,
+    oct_lod: u32,
+};
+
+fn dgi_rc_make_key(pos: vec3<f32>, n: vec3<f32>) -> RcKeyInfo {
+    let dist_cam = distance(pos, dgi_hdr.rc_and_cam.yzw);
+    let lod = u32(clamp(floor(log2(max(dist_cam * 0.11, 1.0))), 0.0, 4.0));
+    let cell_size = clamp(dgi_hdr.rc_and_cam.x, 0.20, 0.36) * f32(1u << lod);
+    let p_off = pos + n * (0.28 * cell_size);
+    let c = vec3<i32>(floor(p_off / cell_size));
+    let oct = select(0u, 1u, n.x >= 0.0)
+        | select(0u, 2u, n.y >= 0.0)
+        | select(0u, 4u, n.z >= 0.0);
+    let h1 = (bitcast<u32>(c.x) * 73856093u)
+        ^ (bitcast<u32>(c.y) * 19349663u)
+        ^ (bitcast<u32>(c.z) * 83492791u)
+        ^ (oct * 2654435761u)
+        ^ (lod * 374761393u);
+    let tag = max(dgi_pcg(h1 ^ 0x9E3779B9u), 1u);
+    let base_slot = dgi_pcg(h1) & DGI_RC_MASK;
+    let center = (vec3<f32>(c) + vec3<f32>(0.5)) * cell_size;
+    return RcKeyInfo(base_slot, tag, center, cell_size, oct | (lod << 8u));
+}
+
+fn dgi_rc_inject(pos: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) {
+    if ((dgi_hdr.flags_frame.x & 4u) == 0u) { return; }
+    let safe_r = clamp(radiance, vec3<f32>(0.0), vec3<f32>(32.0));
+    let k = dgi_rc_make_key(pos, n);
+    let frame16 = (dgi_hdr.flags_frame.y & 0xFFFFu) << 16u;
+    for (var step = 0u; step < 4u; step++) {
+        let slot = (k.base_slot + step) & DGI_RC_MASK;
+        let existing = atomicLoad(&dgi_rc[slot].tag_key);
+        if (existing == k.tag) {
+            let old_meta = atomicLoad(&dgi_rc[slot].cell_meta);
+            let old_cnt = min((old_meta & 0xFFu) + 1u, 24u);
+            let alpha = max(1.0 / f32(max(old_cnt, 1u)), 0.10);
+            let rg_old = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_rg));
+            let bc_old = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_b_conf));
+            let blended = mix(vec3<f32>(rg_old.x, rg_old.y, bc_old.x), safe_r, alpha);
+            let conf = clamp(f32(old_cnt) / 6.0, 0.20, 1.0);
+            let sp_old = vec3<f32>(
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wx_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wy_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wz_bits)),
+            );
+            let sp_new = mix(sp_old, pos, alpha);
+            atomicStore(&dgi_rc[slot].wx_bits, bitcast<u32>(sp_new.x));
+            atomicStore(&dgi_rc[slot].wy_bits, bitcast<u32>(sp_new.y));
+            atomicStore(&dgi_rc[slot].wz_bits, bitcast<u32>(sp_new.z));
+            atomicStore(&dgi_rc[slot].rad_rg, pack2x16float(blended.xy));
+            atomicStore(&dgi_rc[slot].rad_b_conf, pack2x16float(vec2<f32>(blended.z, conf)));
+            atomicStore(&dgi_rc[slot].cell_meta, old_cnt | frame16);
+            return;
+        }
+        if (existing == 0u) {
+            let ex = atomicCompareExchangeWeak(&dgi_rc[slot].tag_key, 0u, k.tag);
+            if (ex.exchanged || ex.old_value == k.tag) {
+                atomicStore(&dgi_rc[slot].wx_bits, bitcast<u32>(pos.x));
+                atomicStore(&dgi_rc[slot].wy_bits, bitcast<u32>(pos.y));
+                atomicStore(&dgi_rc[slot].wz_bits, bitcast<u32>(pos.z));
+                atomicStore(&dgi_rc[slot].normal_oct_lod, k.oct_lod);
+                atomicStore(&dgi_rc[slot].rad_rg, pack2x16float(safe_r.xy));
+                atomicStore(&dgi_rc[slot].rad_b_conf, pack2x16float(vec2<f32>(safe_r.z, 0.25)));
+                atomicStore(&dgi_rc[slot].cell_meta, 1u | frame16);
+                atomicAdd(&dgi_sched.rc_telemetry[2], 1u);
+                return;
+            }
+        }
+    }
+}
+
+fn dgi_volume_coverage(vol: GiVolumeDescGpu, pos: vec3<f32>) -> f32 {
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    if ((flags & 1u) == 0u) { return 0.0; }
+    let is_obb = (flags & 2u) != 0u;
+    let spacing = max(vol.spacing_and_flags.xyz, vec3<f32>(0.1));
+    if (is_obb) {
+        let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+        let rel = pos - vol.origin_or_center.xyz;
+        let local = vec3<f32>(dot(rel, vol.obb_axis_x.xyz), dot(rel, vol.obb_axis_y.xyz), dot(rel, vol.obb_axis_z.xyz));
+        let margin = he - abs(local);
+        let min_m = min(margin.x, min(margin.y, margin.z));
+        if (min_m <= 0.0) { return 0.0; }
+        let bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+        return bw * bw * (3.0 - 2.0 * bw);
+    } else {
+        let max_ext = vec3<f32>(7.0 * spacing.x, 3.0 * spacing.y, 7.0 * spacing.z);
+        let local = pos - vol.origin_or_center.xyz;
+        if (any(local < vec3<f32>(0.0)) || any(local > max_ext)) { return 0.0; }
+        let m3 = min(local, max_ext - local);
+        let min_m = min(m3.x, min(m3.y, m3.z));
+        let bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+        return bw * bw * (3.0 - 2.0 * bw);
+    }
+}
+
+fn dgi_sample_single_volume(vol_idx: u32, world_pos: vec3<f32>, normal: vec3<f32>, view_dir: vec3<f32>) -> vec4<f32> {
+    let vol = dgi_hdr.volumes[vol_idx];
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    if ((flags & 1u) == 0u) { return vec4<f32>(0.0); }
+    let is_obb = (flags & 2u) != 0u;
+    let spacing = max(vol.spacing_and_flags.xyz, vec3<f32>(0.1));
+    let min_s = min(spacing.x, min(spacing.y, spacing.z));
+    let anti_leak = (dgi_hdr.flags_frame.x & 32u) != 0u;
+    let eff_bs = select(min_s, min(min_s, 0.75), anti_leak);
+    let biased = world_pos + normal * (dgi_hdr.params0.x * eff_bs) + view_dir * (dgi_hdr.params0.y * eff_bs);
+
+    var grid_coord = vec3<f32>(0.0);
+    var border_w = 0.0;
+    if (is_obb) {
+        let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+        let rel = biased - vol.origin_or_center.xyz;
+        let local = vec3<f32>(dot(rel, vol.obb_axis_x.xyz), dot(rel, vol.obb_axis_y.xyz), dot(rel, vol.obb_axis_z.xyz));
+        let margin = he - abs(local);
+        let min_m = min(margin.x, min(margin.y, margin.z));
+        if (min_m <= 0.0) { return vec4<f32>(0.0); }
+        let obb_feather = min(max(vol.origin_or_center.w, 0.08), 0.25);
+        let bw = clamp(min_m / obb_feather, 0.0, 1.0);
+        border_w = bw * bw * (3.0 - 2.0 * bw);
+        grid_coord = (local + he) / spacing;
+    } else {
+        let max_ext = vec3<f32>(7.0 * spacing.x, 3.0 * spacing.y, 7.0 * spacing.z);
+        let local = biased - vol.origin_or_center.xyz;
+        if (any(local < vec3<f32>(0.0)) || any(local > max_ext)) { return vec4<f32>(0.0); }
+        let m3 = min(local, max_ext - local);
+        let min_m = min(m3.x, min(m3.y, m3.z));
+        let bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+        border_w = bw * bw * (3.0 - 2.0 * bw);
+        grid_coord = local / spacing;
+    }
+
+    let bx = clamp(i32(floor(grid_coord.x)), 0, DGI_GRID_X - 2);
+    let by = clamp(i32(floor(grid_coord.y)), 0, DGI_GRID_Y - 2);
+    let bz = clamp(i32(floor(grid_coord.z)), 0, DGI_GRID_Z - 2);
+    let f = clamp(grid_coord - vec3<f32>(f32(bx), f32(by), f32(bz)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let base_idx = u32(vol.anchor_and_base.w);
+
+    var acc = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    for (var c = 0; c < 8; c++) {
+        let dx = c & 1;
+        let dy = (c >> 1) & 1;
+        let dz = (c >> 2) & 1;
+        let sinfo = dgi_logical_to_slot(vol, bx + dx, by + dy, bz + dz);
+        let p = dgi_probes[base_idx + sinfo.slot];
+        let conf = p.reloc_conf.w;
+        let cls = p.state_meta.x;
+        if (conf <= 0.001 || p.state_meta.w != sinfo.tag || cls == DGI_CLASS_INSIDE_GEOM || cls == DGI_CLASS_INACTIVE) {
+            continue;
+        }
+        let trilin = select(1.0 - f.x, f.x, dx == 1)
+            * select(1.0 - f.y, f.y, dy == 1)
+            * select(1.0 - f.z, f.z, dz == 1);
+        if (trilin <= 1e-6) { continue; }
+        let probe_pos = sinfo.base_pos + p.reloc_conf.xyz;
+        var geom_w = 1.0;
+        var vis = 1.0;
+        if (anti_leak) {
+            let true_to_p = probe_pos - world_pos;
+            let true_dist = max(length(true_to_p), 1e-4);
+            let ndp = dot(true_to_p / true_dist, normal);
+            if (ndp <= 0.0) { continue; }
+            geom_w = ndp * ndp;
+            let b_vec = biased - probe_pos;
+            let b_dist = max(length(b_vec), 1e-4);
+            vis = dgi_eval_probe_vis(p, b_vec / b_dist, b_dist);
+        }
+        let w = trilin * geom_w * vis * conf;
+        if (w > 1e-7) {
+            acc += dgi_eval_probe_irrad(p, normal) * w;
+            w_sum += w;
+        }
+    }
+    if (w_sum > 1e-6) {
+        let norm_w = select(w_sum, max(w_sum, 0.08), anti_leak);
+        return vec4<f32>(acc / norm_w, select(max(border_w, 0.05), max(border_w, 0.999), is_obb && border_w > 0.25));
+    }
+    return vec4<f32>(0.0);
+}
+
+fn dgi_sample_one_level(world_pos: vec3<f32>, normal: vec3<f32>, view_dir: vec3<f32>) -> vec4<f32> {
+    let vc = min(dgi_hdr.counts.x, 8u);
+    for (var pass_obb = 0u; pass_obb < 2u; pass_obb++) {
+        let want_obb = pass_obb == 0u;
+        for (var i = 0u; i < vc; i++) {
+            let vol = dgi_hdr.volumes[i];
+            let is_obb = (bitcast<u32>(vol.spacing_and_flags.w) & 2u) != 0u;
+            if (is_obb != want_obb) { continue; }
+            if (dgi_volume_coverage(vol, world_pos) > 0.05) {
+                return dgi_sample_single_volume(i, world_pos, normal, view_dir);
+            }
+        }
+    }
+    return vec4<f32>(0.0);
+}
+
+fn dgi_is_backface_hit(hit: RayIntersection, ray_dir: vec3<f32>) -> bool {
+    let inst = instances[hit.instance_index];
+    let mat = materials[inst.inst_ids.y];
+    if ((mat.tex_and_flags.w & 64u) != 0u || mat.trans_ior_cut_ao.x > 0.05) {
+        return false;
+    }
+    if (!hit.front_face) {
+        return true;
+    }
+    let tri = mesh_tris[inst.inst_ids.x + hit.primitive_index];
+    let w0 = 1.0 - hit.barycentrics.x - hit.barycentrics.y;
+    let local_n = tri.n0.xyz * w0 + tri.n1.xyz * hit.barycentrics.x + tri.n2.xyz * hit.barycentrics.y;
+    let n_mat = mat3x3<f32>(inst.normal_col0.xyz, inst.normal_col1.xyz, inst.normal_col2.xyz);
+    let raw_wn = n_mat * local_n;
+    if (dot(raw_wn, raw_wn) > 1e-8) {
+        return dot(normalize(raw_wn), ray_dir) > 0.12;
+    }
+    return false;
+}
+
+@compute @workgroup_size(32, 1, 1)
+fn cs_probe_update(
+    @builtin(workgroup_id) wid: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    let sched_count = atomicLoad(&dgi_sched.indirect_dispatch[0]);
+    if (wid.x >= sched_count) { return; }
+    let p_idx = dgi_sched.scheduled_probes[wid.x];
+    let v_idx = p_idx / DGI_PROBES_PER_VOL;
+    let slot = p_idx % DGI_PROBES_PER_VOL;
+    let vol = dgi_hdr.volumes[v_idx];
+    let l_coord = dgi_slot_to_logical(vol, slot);
+    let sinfo = dgi_logical_to_slot(vol, l_coord.x, l_coord.y, l_coord.z);
+    let prev_p = dgi_probes[p_idx];
+    let spacing = max(vol.spacing_and_flags.xyz, vec3<f32>(0.2));
+    let ro = sinfo.base_pos + prev_p.reloc_conf.xyz;
+    let frame = params.dims_flags.z;
+    let max_dist = clamp(max(spacing.x, max(spacing.y, spacing.z)) * 4.5, 16.0, dgi_hdr.cam_fwd_dist.w);
+    let enable_ibl = (params.dims_flags.w & 32u) != 0u;
+
+    var seed = pcg_hash(p_idx * 7583u + lid * 1664525u + frame * 26699u + 113u);
+    let rot_phi = fract(f32(frame & 1023u) * 0.6180339887) * 2.0 * PI;
+    let y_fib = 1.0 - ((f32(lid) + 0.5) / 32.0) * 2.0;
+    let r_fib = sqrt(max(1.0 - y_fib * y_fib, 0.0));
+    let phi_fib = 2.39996323 * f32(lid) + rot_phi;
+    let dir = normalize(vec3<f32>(cos(phi_fib) * r_fib, y_fib, sin(phi_fib) * r_fib));
+
+    var rays = 1u;
+    local_tex_samples = 0u;
+    let hit = probe_query_hit(ro, dir, 0.008, max_dist);
+
+    var rad = vec3<f32>(0.0);
+    var dist_hit = max_dist;
+    var rflags = 0u;
+
+    if (hit.kind == 0u) {
+        rad = select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
+    } else {
+        rflags = 1u;
+        dist_hit = hit.t;
+        if (dgi_is_backface_hit(hit, dir)) {
+            rflags = 3u;
+        } else {
+            let hpos = ro + dir * hit.t;
+            let mat_s = sample_probe_hit_material(hit, dir);
+            if (mat_s.unlit) {
+                rad = clamp_secondary_firefly(mat_s.albedo + mat_s.emissive, 6.0);
+            } else if (mat_s.transmission > 0.05) {
+                let sky_b = select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
+                let beer = exp(-mat_s.sigma_a * clamp(mat_s.thickness, 0.01, 0.25));
+                rad = clamp_secondary_firefly(sky_b * beer * mat_s.transmission + mat_s.emissive, 6.0);
+                dist_hit = max_dist;
+            } else {
+                let hn = mat_s.normal;
+                let d_res = eval_probe_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, mat_s.roughness, &seed, &rays);
+                var multi_b = vec3<f32>(0.0);
+                if (u32(round(dgi_hdr.params0.w)) >= 2u) {
+                    let prev_gi = dgi_sample_one_level(hpos, hn, -dir);
+                    let safe_alb = clamp(mat_s.albedo, vec3<f32>(0.0), vec3<f32>(0.88)) * (1.0 - mat_s.metallic);
+                    multi_b = safe_alb * (1.0 / PI) * prev_gi.xyz * mat_s.occlusion;
+                }
+                rad = clamp_secondary_firefly(d_res + mat_s.emissive + multi_b, 5.5);
+                dgi_rc_inject(hpos, hn, rad);
+            }
+        }
+    }
+
+    wg_dgi_dir[lid] = dir;
+    wg_dgi_rad[lid] = rad;
+    wg_dgi_dist[lid] = dist_hit;
+    wg_dgi_flags[lid] = rflags;
+    if (lid == 0u) {
+        atomicStore(&wg_rays, 0u);
+        atomicStore(&wg_tex, 0u);
+    }
+    workgroupBarrier();
+    atomicAdd(&wg_rays, rays);
+    if (local_tex_samples > 0u) {
+        atomicAdd(&wg_tex, local_tex_samples);
+    }
+    workgroupBarrier();
+
+    if (lid == 0u) {
+        let wr = atomicLoad(&wg_rays);
+        let wt = atomicLoad(&wg_tex);
+        atomicAdd(&ray_counter[0], wr);
+        atomicAdd(&dgi_sched.telemetry[8], wr);
+        if (wt > 0u) { atomicAdd(&ray_counter[1], wt); }
+
+        let reloc_on = (dgi_hdr.flags_frame.x & 1u) != 0u;
+        let classify_on = (dgi_hdr.flags_frame.x & 2u) != 0u;
+        let min_s = min(spacing.x, min(spacing.y, spacing.z));
+        let min_clear = min_s * 0.24;
+        let max_off = spacing * 0.45;
+
+        var backface_cnt = 0u;
+        var hit_cnt = 0u;
+        var closest_bf_t = 1e9;
+        var closest_bf_dir = vec3<f32>(0.0);
+        var closest_ff_t = 1e9;
+        var closest_ff_dir = vec3<f32>(0.0);
+
+        var irr_acc = array<vec3<f32>, 6>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
+        var d_acc = array<f32, 6>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        var d2_acc = array<f32, 6>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        var min_d = array<f32, 6>(max_dist, max_dist, max_dist, max_dist, max_dist, max_dist);
+        var bf_acc = array<f32, 6>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        var w_acc = array<f32, 6>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+
+        for (var k = 0u; k < 32u; k++) {
+            let kd = wg_dgi_dir[k];
+            let kr = wg_dgi_rad[k];
+            let kt = wg_dgi_dist[k];
+            let kf = wg_dgi_flags[k];
+            let is_hit = (kf & 1u) != 0u;
+            let is_bf = (kf & 2u) != 0u;
+            if (is_hit) { hit_cnt += 1u; }
+            if (is_bf) {
+                backface_cnt += 1u;
+                if (kt < closest_bf_t) {
+                    closest_bf_t = kt;
+                    closest_bf_dir = kd;
+                }
+            } else if (is_hit && kt < closest_ff_t) {
+                closest_ff_t = kt;
+                closest_ff_dir = kd;
+            }
+
+            let aw = array<f32, 6>(
+                max(kd.x, 0.0), max(-kd.x, 0.0),
+                max(kd.y, 0.0), max(-kd.y, 0.0),
+                max(kd.z, 0.0), max(-kd.z, 0.0),
+            );
+            for (var ax = 0u; ax < 6u; ax++) {
+                let w = aw[ax];
+                if (w > 1e-4) {
+                    if (!is_bf) {
+                        irr_acc[ax] += kr * (w * PI * 0.5);
+                        d_acc[ax] += kt * w;
+                        d2_acc[ax] += (kt * kt) * w;
+                        if (w > 0.16 && kt < min_d[ax]) {
+                            min_d[ax] = kt;
+                        }
+                    } else {
+                        bf_acc[ax] += w;
+                    }
+                    w_acc[ax] += w;
+                }
+            }
+        }
+
+        var reloc = prev_p.reloc_conf.xyz;
+        let bf_ratio = f32(backface_cnt) / 32.0;
+        if (reloc_on) {
+            var push = vec3<f32>(0.0);
+            if (bf_ratio > 0.18 && closest_bf_t < min_s * 1.5) {
+                push += closest_bf_dir * min(closest_bf_t + min_clear * 0.65, min_s * 0.30);
+            } else if (closest_ff_t < min_clear) {
+                push -= closest_ff_dir * ((min_clear - closest_ff_t) * 0.65);
+            }
+            reloc = clamp(reloc + push, -max_off, max_off);
+        } else {
+            reloc = vec3<f32>(0.0);
+        }
+
+        var out_p = prev_p;
+        out_p.state_meta.w = sinfo.tag;
+        let prev_conf = prev_p.reloc_conf.w;
+        let reason_b = prev_p.state_meta.z & 0xFFu;
+        let reactive = select(0u, ((prev_p.state_meta.z >> 8u) & 0xFFu) - 1u, ((prev_p.state_meta.z >> 8u) & 0xFFu) > 0u);
+
+        if (classify_on && bf_ratio > 0.52) {
+            out_p.reloc_conf = vec4<f32>(reloc, 0.0);
+            out_p.state_meta.x = DGI_CLASS_INSIDE_GEOM;
+            out_p.state_meta.z = 8u | (reactive << 8u);
+            dgi_probes[p_idx] = out_p;
+            return;
+        }
+
+        let eff_hyst = select(select(dgi_hdr.params0.z, 0.20, reactive > 0u), 0.0, prev_conf < 0.05);
+        let alpha = 1.0 - clamp(eff_hyst, 0.0, 0.96);
+        var peak_irr = 0.0;
+
+        for (var ax = 0u; ax < 6u; ax++) {
+            let valid_w = max(w_acc[ax] - bf_acc[ax], 0.0);
+            let bfr = bf_acc[ax] / max(w_acc[ax], 1e-4);
+            if (valid_w > 1e-4) {
+                let new_irr = irr_acc[ax] / valid_w;
+                let new_d = d_acc[ax] / valid_w;
+                let new_d2 = d2_acc[ax] / valid_w;
+                let old_irr = prev_p.irrad[ax].xyz;
+                let blended = select(mix(old_irr, new_irr, alpha), new_irr, prev_conf < 0.05);
+                let err = length(new_irr - old_irr);
+                out_p.irrad[ax] = vec4<f32>(blended, err);
+                peak_irr = max(peak_irr, max(blended.x, max(blended.y, blended.z)));
+
+                let old_m = prev_p.moments[ax];
+                let bd = select(mix(old_m.x, new_d, alpha), new_d, prev_conf < 0.05);
+                let bd2 = select(mix(old_m.y, new_d2, alpha), new_d2, prev_conf < 0.05);
+                let bmin = select(mix(old_m.z, min_d[ax], max(alpha, 0.35)), min_d[ax], prev_conf < 0.05 || reactive > 0u);
+                out_p.moments[ax] = vec4<f32>(bd, bd2, bmin, bfr);
+            }
+        }
+
+        let new_conf = clamp(prev_conf + 0.34, 0.34, 1.0);
+        out_p.reloc_conf = vec4<f32>(reloc, new_conf);
+        if (classify_on && hit_cnt == 0u && peak_irr < 1e-5) {
+            out_p.state_meta.x = DGI_CLASS_INACTIVE;
+        } else if (length(reloc) > 0.02) {
+            out_p.state_meta.x = DGI_CLASS_RELOCATED;
+        } else {
+            out_p.state_meta.x = DGI_CLASS_ACTIVE;
+        }
+        out_p.state_meta.z = reason_b | (reactive << 8u);
+        dgi_probes[p_idx] = out_p;
+    }
+}
+"#,
+    include_str!("../material_brdf.wgsl"),
+    include_str!("../material_alpha.wgsl"),
+    r#"
+const DGI_GRID_X: i32 = 8;
+const DGI_GRID_Y: i32 = 4;
+const DGI_GRID_Z: i32 = 8;
+const DGI_PROBES_PER_VOL: u32 = 256u;
+const DGI_RC_MASK: u32 = 65535u;
+const DGI_CLASS_PENDING: u32 = 0u;
+const DGI_CLASS_ACTIVE: u32 = 1u;
+const DGI_CLASS_RELOCATED: u32 = 2u;
+const DGI_CLASS_INSIDE_GEOM: u32 = 3u;
+const DGI_CLASS_INACTIVE: u32 = 4u;
+const DGI_CLASS_INVALIDATED: u32 = 5u;
+
+struct GiVolumeDescGpu {
+    origin_or_center: vec4<f32>,
+    spacing_and_flags: vec4<f32>,
+    anchor_and_base: vec4<i32>,
+    obb_axis_x: vec4<f32>,
+    obb_axis_y: vec4<f32>,
+    obb_axis_z: vec4<f32>,
+};
+struct GiDirtyRegionGpu {
+    bmin_reason: vec4<f32>,
+    bmax_strength: vec4<f32>,
+};
+struct DragonGiHeaderGpu {
+    counts: vec4<u32>,
+    params0: vec4<f32>,
+    flags_frame: vec4<u32>,
+    rc_and_cam: vec4<f32>,
+    cam_fwd_dist: vec4<f32>,
+    volumes: array<GiVolumeDescGpu, 8>,
+    dirty_regions: array<GiDirtyRegionGpu, 16>,
+};
+struct DragonGiScheduleGpu {
+    indirect_dispatch: array<atomic<u32>, 4>,
+    telemetry: array<atomic<u32>, 12>,
+    rc_telemetry: array<atomic<u32>, 4>,
+    scheduled_probes: array<u32, 2048>,
+};
+struct DragonGiProbeGpu {
+    reloc_conf: vec4<f32>,
+    state_meta: vec4<u32>,
+    irrad: array<vec4<f32>, 6>,
+    moments: array<vec4<f32>, 6>,
+};
+struct RadianceCacheCellGpu {
+    tag_key: atomic<u32>,
+    cell_meta: atomic<u32>,
+    rad_rg: atomic<u32>,
+    rad_b_conf: atomic<u32>,
+    wx_bits: atomic<u32>,
+    wy_bits: atomic<u32>,
+    wz_bits: atomic<u32>,
+    normal_oct_lod: atomic<u32>,
+};
+fn dgi_pcg(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+fn dgi_pos_mod(a: i32, m: i32) -> i32 {
+    let r = a % m;
+    return select(r, r + m, r < 0);
+}
+struct DgiSlotInfo {
+    slot: u32,
+    tag: u32,
+    base_pos: vec3<f32>,
+};
+fn dgi_logical_to_slot(vol: GiVolumeDescGpu, lx: i32, ly: i32, lz: i32) -> DgiSlotInfo {
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    let is_obb = (flags & 2u) != 0u;
+    let spacing = vol.spacing_and_flags.xyz;
+    if (is_obb) {
+        let slot = u32((lz * DGI_GRID_Y + ly) * DGI_GRID_X + lx);
+        let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+        let local_off = vec3<f32>(-he.x + f32(lx) * spacing.x, -he.y + f32(ly) * spacing.y, -he.z + f32(lz) * spacing.z);
+        let wp = vol.origin_or_center.xyz
+            + vol.obb_axis_x.xyz * local_off.x
+            + vol.obb_axis_y.xyz * local_off.y
+            + vol.obb_axis_z.xyz * local_off.z;
+        let tag = max(dgi_pcg(u32(vol.anchor_and_base.x) * 73856093u + slot * 19349663u + 17u), 1u);
+        return DgiSlotInfo(slot, tag, wp);
+    } else {
+        let wx = vol.anchor_and_base.x + lx;
+        let wy = vol.anchor_and_base.y + ly;
+        let wz = vol.anchor_and_base.z + lz;
+        let tx = dgi_pos_mod(wx, DGI_GRID_X);
+        let ty = dgi_pos_mod(wy, DGI_GRID_Y);
+        let tz = dgi_pos_mod(wz, DGI_GRID_Z);
+        let slot = u32((tz * DGI_GRID_Y + ty) * DGI_GRID_X + tx);
+        let wp = vec3<f32>(f32(wx) * spacing.x, f32(wy) * spacing.y, f32(wz) * spacing.z);
+        let h = (bitcast<u32>(wx) * 73856093u)
+            ^ (bitcast<u32>(wy) * 19349663u)
+            ^ (bitcast<u32>(wz) * 83492791u)
+            ^ (bitcast<u32>(vol.anchor_and_base.w) * 2654435761u);
+        return DgiSlotInfo(slot, max(dgi_pcg(h), 1u), wp);
+    }
+}
+fn dgi_slot_to_logical(vol: GiVolumeDescGpu, slot: u32) -> vec3<i32> {
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    let is_obb = (flags & 2u) != 0u;
+    let sx = i32(slot % 8u);
+    let sy = i32((slot / 8u) % 4u);
+    let sz = i32(slot / 32u);
+    if (is_obb) { return vec3<i32>(sx, sy, sz); }
+    let ax = dgi_pos_mod(vol.anchor_and_base.x, DGI_GRID_X);
+    let ay = dgi_pos_mod(vol.anchor_and_base.y, DGI_GRID_Y);
+    let az = dgi_pos_mod(vol.anchor_and_base.z, DGI_GRID_Z);
+    return vec3<i32>(
+        dgi_pos_mod(sx - ax, DGI_GRID_X),
+        dgi_pos_mod(sy - ay, DGI_GRID_Y),
+        dgi_pos_mod(sz - az, DGI_GRID_Z),
+    );
+}
+fn dgi_eval_probe_irrad(p: DragonGiProbeGpu, n: vec3<f32>) -> vec3<f32> {
+    let n2 = n * n;
+    let ix = select(p.irrad[1].xyz, p.irrad[0].xyz, n.x >= 0.0);
+    let iy = select(p.irrad[3].xyz, p.irrad[2].xyz, n.y >= 0.0);
+    let iz = select(p.irrad[5].xyz, p.irrad[4].xyz, n.z >= 0.0);
+    return ix * n2.x + iy * n2.y + iz * n2.z;
+}
+fn dgi_eval_probe_vis(p: DragonGiProbeGpu, dir_from_probe: vec3<f32>, dist: f32) -> f32 {
+    let n2 = dir_from_probe * dir_from_probe;
+    let mx = select(p.moments[1], p.moments[0], dir_from_probe.x >= 0.0);
+    let my = select(p.moments[3], p.moments[2], dir_from_probe.y >= 0.0);
+    let mz = select(p.moments[5], p.moments[4], dir_from_probe.z >= 0.0);
+    let mean = mx.x * n2.x + my.x * n2.y + mz.x * n2.z;
+    let mean2 = mx.y * n2.x + my.y * n2.y + mz.y * n2.z;
+    let min_hit = mx.z * n2.x + my.z * n2.y + mz.z * n2.z;
+    var vis = 1.0;
+    if (dist > mean) {
+        let variance = max(mean2 - mean * mean, 0.0002);
+        let gap = dist - mean;
+        let cheb = variance / (variance + gap * gap);
+        let c3 = cheb * cheb * cheb;
+        vis = c3 * c3;
+    }
+    if (dist > min_hit + 0.02) {
+        let pen = clamp((dist - (min_hit + 0.02)) / 0.08, 0.0, 1.0);
+        let g = 1.0 - pen;
+        vis = vis * g * g * g;
+    }
+    return clamp(vis, 0.0, 1.0);
+}
+"#
+);
+
+/// Pure-compute (non-`rayQuery`) screen-space DragonGI multi-volume/clipmap evaluation,
+/// Shared World-Space Radiance Cache query & injection (`WS14`), and live diagnostic views (`WS47`).
+const PROD_DGI_APPLY_WGSL: &str = concat!(
+    include_str!("svgf_reprojection.wgsl"),
+    r#"
+const PI: f32 = 3.14159265359;
+const DGI_GRID_X: i32 = 8;
+const DGI_GRID_Y: i32 = 4;
+const DGI_GRID_Z: i32 = 8;
+const DGI_PROBES_PER_VOL: u32 = 256u;
+const DGI_RC_MASK: u32 = 65535u;
+const DGI_CLASS_PENDING: u32 = 0u;
+const DGI_CLASS_ACTIVE: u32 = 1u;
+const DGI_CLASS_RELOCATED: u32 = 2u;
+const DGI_CLASS_INSIDE_GEOM: u32 = 3u;
+const DGI_CLASS_INACTIVE: u32 = 4u;
+const DGI_CLASS_INVALIDATED: u32 = 5u;
+
+struct ProdParams {
+    cam_pos: vec4<f32>,
+    cam_right: vec4<f32>,
+    cam_up: vec4<f32>,
+    cam_fwd: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    sun_dir_int: vec4<f32>,
+    sun_col_rad: vec4<f32>,
+    sky_col_gi: vec4<f32>,
+    ground_col_ao: vec4<f32>,
+    area_pos_rad: vec4<f32>,
+    area_col_int: vec4<f32>,
+    area_size_on: vec4<f32>,
+    point_pos_rad: vec4<f32>,
+    point_col_int: vec4<f32>,
+    point_phys_cfg: vec4<f32>,
+    spot_pos_rad: vec4<f32>,
+    spot_col_int: vec4<f32>,
+    spot_dir_fog: vec4<f32>,
+    spot_cone_phys: vec4<f32>,
+    grading_wb_con: vec4<f32>,
+    grading_lift_vib: vec4<f32>,
+    grading_gam_vig: vec4<f32>,
+    grading_gain_tm: vec4<f32>,
+    dims_flags: vec4<u32>,
+    geometry_bases: vec4<u32>,
+    budget_cfg: vec4<u32>,
+    prev_cam_pos: vec4<f32>,
+    hdri_cfg: vec4<f32>,
+};
+
+struct GiVolumeDescGpu {
+    origin_or_center: vec4<f32>,
+    spacing_and_flags: vec4<f32>,
+    anchor_and_base: vec4<i32>,
+    obb_axis_x: vec4<f32>,
+    obb_axis_y: vec4<f32>,
+    obb_axis_z: vec4<f32>,
+};
+struct GiDirtyRegionGpu {
+    bmin_reason: vec4<f32>,
+    bmax_strength: vec4<f32>,
+};
+struct DragonGiHeaderGpu {
+    counts: vec4<u32>,
+    params0: vec4<f32>,
+    flags_frame: vec4<u32>,
+    rc_and_cam: vec4<f32>,
+    cam_fwd_dist: vec4<f32>,
+    volumes: array<GiVolumeDescGpu, 8>,
+    dirty_regions: array<GiDirtyRegionGpu, 16>,
+};
+struct DragonGiScheduleGpu {
+    indirect_dispatch: array<atomic<u32>, 4>,
+    telemetry: array<atomic<u32>, 12>,
+    rc_telemetry: array<atomic<u32>, 4>,
+    scheduled_probes: array<u32, 2048>,
+};
+struct DragonGiProbeGpu {
+    reloc_conf: vec4<f32>,
+    state_meta: vec4<u32>,
+    irrad: array<vec4<f32>, 6>,
+    moments: array<vec4<f32>, 6>,
+};
+struct RadianceCacheCellGpu {
+    tag_key: atomic<u32>,
+    cell_meta: atomic<u32>,
+    rad_rg: atomic<u32>,
+    rad_b_conf: atomic<u32>,
+    wx_bits: atomic<u32>,
+    wy_bits: atomic<u32>,
+    wz_bits: atomic<u32>,
+    normal_oct_lod: atomic<u32>,
+};
+
+@group(0) @binding(0) var<storage, read> params: ProdParams;
+@group(0) @binding(1) var<storage, read_write> hdr_fp16: array<vec2<u32>>;
+@group(0) @binding(2) var<storage, read_write> albedo_fp16: array<vec2<u32>>;
+@group(0) @binding(3) var<storage, read> gbuf_curr: array<vec4<u32>>;
+@group(0) @binding(4) var<storage, read> hit_positions: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> dgi_hdr: DragonGiHeaderGpu;
+@group(0) @binding(6) var<storage, read_write> dgi_sched: DragonGiScheduleGpu;
+@group(0) @binding(7) var<storage, read> dgi_probes: array<DragonGiProbeGpu>;
+@group(0) @binding(8) var<storage, read_write> dgi_rc: array<RadianceCacheCellGpu>;
+
+fn unpack_hdr16_w(p: vec2<u32>) -> vec4<f32> {
+    let rg = unpack2x16float(p.x);
+    let ba = unpack2x16float(p.y);
+    return vec4<f32>(rg.x, rg.y, ba.x, ba.y);
+}
+fn pack_hdr16_w(c: vec3<f32>, w: f32) -> vec2<u32> {
+    let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65000.0));
+    return vec2<u32>(pack2x16float(clamped.rg), pack2x16float(vec2<f32>(clamped.b, w)));
+}
+fn dgi_pcg(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+fn dgi_pos_mod(a: i32, m: i32) -> i32 {
+    let r = a % m;
+    return select(r, r + m, r < 0);
+}
+struct DgiSlotInfo {
+    slot: u32,
+    tag: u32,
+    base_pos: vec3<f32>,
+};
+fn dgi_logical_to_slot(vol: GiVolumeDescGpu, lx: i32, ly: i32, lz: i32) -> DgiSlotInfo {
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    let is_obb = (flags & 2u) != 0u;
+    let spacing = vol.spacing_and_flags.xyz;
+    if (is_obb) {
+        let slot = u32((lz * DGI_GRID_Y + ly) * DGI_GRID_X + lx);
+        let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+        let local_off = vec3<f32>(-he.x + f32(lx) * spacing.x, -he.y + f32(ly) * spacing.y, -he.z + f32(lz) * spacing.z);
+        let wp = vol.origin_or_center.xyz
+            + vol.obb_axis_x.xyz * local_off.x
+            + vol.obb_axis_y.xyz * local_off.y
+            + vol.obb_axis_z.xyz * local_off.z;
+        let tag = max(dgi_pcg(u32(vol.anchor_and_base.x) * 73856093u + slot * 19349663u + 17u), 1u);
+        return DgiSlotInfo(slot, tag, wp);
+    } else {
+        let wx = vol.anchor_and_base.x + lx;
+        let wy = vol.anchor_and_base.y + ly;
+        let wz = vol.anchor_and_base.z + lz;
+        let tx = dgi_pos_mod(wx, DGI_GRID_X);
+        let ty = dgi_pos_mod(wy, DGI_GRID_Y);
+        let tz = dgi_pos_mod(wz, DGI_GRID_Z);
+        let slot = u32((tz * DGI_GRID_Y + ty) * DGI_GRID_X + tx);
+        let wp = vec3<f32>(f32(wx) * spacing.x, f32(wy) * spacing.y, f32(wz) * spacing.z);
+        let h = (bitcast<u32>(wx) * 73856093u)
+            ^ (bitcast<u32>(wy) * 19349663u)
+            ^ (bitcast<u32>(wz) * 83492791u)
+            ^ (bitcast<u32>(vol.anchor_and_base.w) * 2654435761u);
+        return DgiSlotInfo(slot, max(dgi_pcg(h), 1u), wp);
+    }
+}
+fn dgi_eval_probe_irrad(p: DragonGiProbeGpu, n: vec3<f32>) -> vec3<f32> {
+    let n2 = n * n;
+    let ix = select(p.irrad[1].xyz, p.irrad[0].xyz, n.x >= 0.0);
+    let iy = select(p.irrad[3].xyz, p.irrad[2].xyz, n.y >= 0.0);
+    let iz = select(p.irrad[5].xyz, p.irrad[4].xyz, n.z >= 0.0);
+    return ix * n2.x + iy * n2.y + iz * n2.z;
+}
+fn dgi_eval_probe_moments(p: DragonGiProbeGpu, dir: vec3<f32>) -> vec3<f32> {
+    let n2 = dir * dir;
+    let mx = select(p.moments[1], p.moments[0], dir.x >= 0.0);
+    let my = select(p.moments[3], p.moments[2], dir.y >= 0.0);
+    let mz = select(p.moments[5], p.moments[4], dir.z >= 0.0);
+    return vec3<f32>(
+        mx.x * n2.x + my.x * n2.y + mz.x * n2.z,
+        mx.y * n2.x + my.y * n2.y + mz.y * n2.z,
+        mx.z * n2.x + my.z * n2.y + mz.z * n2.z,
+    );
+}
+fn dgi_eval_probe_vis(p: DragonGiProbeGpu, dir_from_probe: vec3<f32>, dist: f32) -> f32 {
+    let m = dgi_eval_probe_moments(p, dir_from_probe);
+    let mean = m.x;
+    let mean2 = m.y;
+    let min_hit = m.z;
+    var vis = 1.0;
+    if (dist > mean) {
+        let variance = max(mean2 - mean * mean, 0.0002);
+        let gap = dist - mean;
+        let cheb = variance / (variance + gap * gap);
+        let c3 = cheb * cheb * cheb;
+        vis = c3 * c3;
+    }
+    if (dist > min_hit + 0.02) {
+        let pen = clamp((dist - (min_hit + 0.02)) / 0.08, 0.0, 1.0);
+        let g = 1.0 - pen;
+        vis = vis * g * g * g;
+    }
+    return clamp(vis, 0.0, 1.0);
+}
+
+fn dgi_sample_single_volume(vol_idx: u32, world_pos: vec3<f32>, normal: vec3<f32>, view_dir: vec3<f32>) -> vec4<f32> {
+    let vol = dgi_hdr.volumes[vol_idx];
+    let flags = bitcast<u32>(vol.spacing_and_flags.w);
+    if ((flags & 1u) == 0u) { return vec4<f32>(0.0); }
+    let is_obb = (flags & 2u) != 0u;
+    let spacing = max(vol.spacing_and_flags.xyz, vec3<f32>(0.1));
+    let min_s = min(spacing.x, min(spacing.y, spacing.z));
+    let anti_leak = (dgi_hdr.flags_frame.x & 32u) != 0u;
+    let eff_bs = select(min_s, min(min_s, 0.75), anti_leak);
+    let biased = world_pos + normal * (dgi_hdr.params0.x * eff_bs) + view_dir * (dgi_hdr.params0.y * eff_bs);
+
+    var grid_coord = vec3<f32>(0.0);
+    var border_w = 0.0;
+    if (is_obb) {
+        let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+        let rel = biased - vol.origin_or_center.xyz;
+        let local = vec3<f32>(dot(rel, vol.obb_axis_x.xyz), dot(rel, vol.obb_axis_y.xyz), dot(rel, vol.obb_axis_z.xyz));
+        let margin = he - abs(local);
+        let min_m = min(margin.x, min(margin.y, margin.z));
+        if (min_m <= 0.0) { return vec4<f32>(0.0); }
+        let obb_feather = min(max(vol.origin_or_center.w, 0.08), 0.25);
+        let bw = clamp(min_m / obb_feather, 0.0, 1.0);
+        border_w = bw * bw * (3.0 - 2.0 * bw);
+        grid_coord = (local + he) / spacing;
+    } else {
+        let max_ext = vec3<f32>(7.0 * spacing.x, 3.0 * spacing.y, 7.0 * spacing.z);
+        let local = biased - vol.origin_or_center.xyz;
+        if (any(local < vec3<f32>(0.0)) || any(local > max_ext)) { return vec4<f32>(0.0); }
+        let m3 = min(local, max_ext - local);
+        let min_m = min(m3.x, min(m3.y, m3.z));
+        let bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+        border_w = bw * bw * (3.0 - 2.0 * bw);
+        grid_coord = local / spacing;
+    }
+
+    let bx = clamp(i32(floor(grid_coord.x)), 0, DGI_GRID_X - 2);
+    let by = clamp(i32(floor(grid_coord.y)), 0, DGI_GRID_Y - 2);
+    let bz = clamp(i32(floor(grid_coord.z)), 0, DGI_GRID_Z - 2);
+    let f = clamp(grid_coord - vec3<f32>(f32(bx), f32(by), f32(bz)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let base_idx = u32(vol.anchor_and_base.w);
+
+    var acc = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    for (var c = 0; c < 8; c++) {
+        let dx = c & 1;
+        let dy = (c >> 1) & 1;
+        let dz = (c >> 2) & 1;
+        let sinfo = dgi_logical_to_slot(vol, bx + dx, by + dy, bz + dz);
+        let p = dgi_probes[base_idx + sinfo.slot];
+        let conf = p.reloc_conf.w;
+        let cls = p.state_meta.x;
+        if (conf <= 0.001 || p.state_meta.w != sinfo.tag || cls == DGI_CLASS_INSIDE_GEOM || cls == DGI_CLASS_INACTIVE) {
+            continue;
+        }
+        let trilin = select(1.0 - f.x, f.x, dx == 1)
+            * select(1.0 - f.y, f.y, dy == 1)
+            * select(1.0 - f.z, f.z, dz == 1);
+        if (trilin <= 1e-6) { continue; }
+        let probe_pos = sinfo.base_pos + p.reloc_conf.xyz;
+        var geom_w = 1.0;
+        var vis = 1.0;
+        if (anti_leak) {
+            let true_to_p = probe_pos - world_pos;
+            let true_dist = max(length(true_to_p), 1e-4);
+            let ndp = dot(true_to_p / true_dist, normal);
+            if (ndp <= 0.0) { continue; }
+            geom_w = ndp * ndp;
+            let b_vec = biased - probe_pos;
+            let b_dist = max(length(b_vec), 1e-4);
+            vis = dgi_eval_probe_vis(p, b_vec / b_dist, b_dist);
+        }
+        let w = trilin * geom_w * vis * conf;
+        if (w > 1e-7) {
+            acc += dgi_eval_probe_irrad(p, normal) * w;
+            w_sum += w;
+        }
+    }
+    if (w_sum > 1e-6) {
+        let norm_w = select(w_sum, max(w_sum, 0.08), anti_leak);
+        return vec4<f32>(acc / norm_w, select(max(border_w, 0.05), max(border_w, 0.999), is_obb && border_w > 0.25));
+    }
+    return vec4<f32>(0.0);
+}
+
+// Deterministic smooth multi-volume OBB + Near/Mid/Far toroidal clipmap blend (`WS08` + `WS09`)
+fn dgi_sample_hierarchy_blend(world_pos: vec3<f32>, normal: vec3<f32>, view_dir: vec3<f32>) -> vec4<f32> {
+    let vc = min(dgi_hdr.counts.x, 8u);
+    var acc = vec3<f32>(0.0);
+    var cov_acc = 0.0;
+    for (var pass_obb = 0u; pass_obb < 2u; pass_obb++) {
+        let want_obb = pass_obb == 0u;
+        for (var i = 0u; i < vc; i++) {
+            if (cov_acc >= 0.995) { break; }
+            let vol = dgi_hdr.volumes[i];
+            let is_obb = (bitcast<u32>(vol.spacing_and_flags.w) & 2u) != 0u;
+            if (is_obb != want_obb) { continue; }
+            let res = dgi_sample_single_volume(i, world_pos, normal, view_dir);
+            if (res.w > 1e-4) {
+                let w = min(1.0 - cov_acc, res.w);
+                acc += res.xyz * w;
+                cov_acc += w;
+            }
+        }
+    }
+    if (cov_acc > 1e-4) {
+        return vec4<f32>(acc / cov_acc, clamp(cov_acc, 0.0, 1.0));
+    }
+    return vec4<f32>(0.0);
+}
+
+struct RcKeyInfo {
+    base_slot: u32,
+    tag: u32,
+    cell_center: vec3<f32>,
+    cell_size: f32,
+    oct_lod: u32,
+};
+fn dgi_rc_make_key(pos: vec3<f32>, n: vec3<f32>) -> RcKeyInfo {
+    let dist_cam = distance(pos, dgi_hdr.rc_and_cam.yzw);
+    let lod = u32(clamp(floor(log2(max(dist_cam * 0.11, 1.0))), 0.0, 4.0));
+    let cell_size = clamp(dgi_hdr.rc_and_cam.x, 0.20, 0.36) * f32(1u << lod);
+    let p_off = pos + n * (0.28 * cell_size);
+    let c = vec3<i32>(floor(p_off / cell_size));
+    let oct = select(0u, 1u, n.x >= 0.0)
+        | select(0u, 2u, n.y >= 0.0)
+        | select(0u, 4u, n.z >= 0.0);
+    let h1 = (bitcast<u32>(c.x) * 73856093u)
+        ^ (bitcast<u32>(c.y) * 19349663u)
+        ^ (bitcast<u32>(c.z) * 83492791u)
+        ^ (oct * 2654435761u)
+        ^ (lod * 374761393u);
+    let tag = max(dgi_pcg(h1 ^ 0x9E3779B9u), 1u);
+    let base_slot = dgi_pcg(h1) & DGI_RC_MASK;
+    let center = (vec3<f32>(c) + vec3<f32>(0.5)) * cell_size;
+    return RcKeyInfo(base_slot, tag, center, cell_size, oct | (lod << 8u));
+}
+
+fn dgi_rc_query(pos: vec3<f32>, n: vec3<f32>, record_stats: bool) -> vec4<f32> {
+    if ((dgi_hdr.flags_frame.x & 4u) == 0u) { return vec4<f32>(0.0); }
+    let k = dgi_rc_make_key(pos, n);
+    for (var step = 0u; step < 4u; step++) {
+        let slot = (k.base_slot + step) & DGI_RC_MASK;
+        if (atomicLoad(&dgi_rc[slot].tag_key) == k.tag) {
+            let sp = vec3<f32>(
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wx_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wy_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wz_bits)),
+            );
+            if (abs(dot(pos - sp, n)) <= 0.14 * k.cell_size && distance(pos, sp) <= 0.65 * k.cell_size) {
+                if (record_stats) { atomicAdd(&dgi_sched.rc_telemetry[0], 1u); }
+                let rg = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_rg));
+                let bc = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_b_conf));
+                return vec4<f32>(max(vec3<f32>(rg.x, rg.y, bc.x), vec3<f32>(0.0)), clamp(bc.y, 0.0, 1.0));
+            }
+        }
+    }
+    if (record_stats) { atomicAdd(&dgi_sched.rc_telemetry[1], 1u); }
+    return vec4<f32>(0.0);
+}
+
+fn dgi_rc_inject(pos: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) {
+    if ((dgi_hdr.flags_frame.x & 4u) == 0u) { return; }
+    let safe_r = clamp(radiance, vec3<f32>(0.0), vec3<f32>(32.0));
+    let k = dgi_rc_make_key(pos, n);
+    let frame16 = (dgi_hdr.flags_frame.y & 0xFFFFu) << 16u;
+    for (var step = 0u; step < 4u; step++) {
+        let slot = (k.base_slot + step) & DGI_RC_MASK;
+        let existing = atomicLoad(&dgi_rc[slot].tag_key);
+        if (existing == k.tag) {
+            let old_meta = atomicLoad(&dgi_rc[slot].cell_meta);
+            let old_cnt = min((old_meta & 0xFFu) + 1u, 24u);
+            let alpha = max(1.0 / f32(max(old_cnt, 1u)), 0.10);
+            let rg_old = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_rg));
+            let bc_old = unpack2x16float(atomicLoad(&dgi_rc[slot].rad_b_conf));
+            let blended = mix(vec3<f32>(rg_old.x, rg_old.y, bc_old.x), safe_r, alpha);
+            let conf = clamp(f32(old_cnt) / 6.0, 0.20, 1.0);
+            let sp_old = vec3<f32>(
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wx_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wy_bits)),
+                bitcast<f32>(atomicLoad(&dgi_rc[slot].wz_bits)),
+            );
+            let sp_new = mix(sp_old, pos, alpha);
+            atomicStore(&dgi_rc[slot].wx_bits, bitcast<u32>(sp_new.x));
+            atomicStore(&dgi_rc[slot].wy_bits, bitcast<u32>(sp_new.y));
+            atomicStore(&dgi_rc[slot].wz_bits, bitcast<u32>(sp_new.z));
+            atomicStore(&dgi_rc[slot].rad_rg, pack2x16float(blended.xy));
+            atomicStore(&dgi_rc[slot].rad_b_conf, pack2x16float(vec2<f32>(blended.z, conf)));
+            atomicStore(&dgi_rc[slot].cell_meta, old_cnt | frame16);
+            return;
+        }
+        if (existing == 0u) {
+            let ex = atomicCompareExchangeWeak(&dgi_rc[slot].tag_key, 0u, k.tag);
+            if (ex.exchanged || ex.old_value == k.tag) {
+                atomicStore(&dgi_rc[slot].wx_bits, bitcast<u32>(pos.x));
+                atomicStore(&dgi_rc[slot].wy_bits, bitcast<u32>(pos.y));
+                atomicStore(&dgi_rc[slot].wz_bits, bitcast<u32>(pos.z));
+                atomicStore(&dgi_rc[slot].normal_oct_lod, k.oct_lod);
+                atomicStore(&dgi_rc[slot].rad_rg, pack2x16float(safe_r.xy));
+                atomicStore(&dgi_rc[slot].rad_b_conf, pack2x16float(vec2<f32>(safe_r.z, 0.25)));
+                atomicStore(&dgi_rc[slot].cell_meta, 1u | frame16);
+                atomicAdd(&dgi_sched.rc_telemetry[2], 1u);
+                return;
+            }
+        }
+    }
+}
+
+struct NearestProbeInfo {
+    found: bool,
+    p_idx: u32,
+    vol_idx: u32,
+    is_obb: bool,
+    base_pos: vec3<f32>,
+    probe_pos: vec3<f32>,
+    min_s: f32,
+    border_w: f32,
+};
+
+fn dgi_find_nearest_probe(world_pos: vec3<f32>) -> NearestProbeInfo {
+    let vc = min(dgi_hdr.counts.x, 8u);
+    for (var pass_obb = 0u; pass_obb < 2u; pass_obb++) {
+        let want_obb = pass_obb == 0u;
+        for (var i = 0u; i < vc; i++) {
+            let vol = dgi_hdr.volumes[i];
+            let flags = bitcast<u32>(vol.spacing_and_flags.w);
+            if ((flags & 1u) == 0u) { continue; }
+            let is_obb = (flags & 2u) != 0u;
+            if (is_obb != want_obb) { continue; }
+            let spacing = max(vol.spacing_and_flags.xyz, vec3<f32>(0.1));
+            let min_s = min(spacing.x, min(spacing.y, spacing.z));
+            var gc = vec3<f32>(-1.0);
+            var bw = 0.0;
+            if (is_obb) {
+                let he = vec3<f32>(vol.obb_axis_x.w, vol.obb_axis_y.w, vol.obb_axis_z.w);
+                let rel = world_pos - vol.origin_or_center.xyz;
+                let local = vec3<f32>(dot(rel, vol.obb_axis_x.xyz), dot(rel, vol.obb_axis_y.xyz), dot(rel, vol.obb_axis_z.xyz));
+                let margin = he - abs(local);
+                let min_m = min(margin.x, min(margin.y, margin.z));
+                if (min_m > 0.0) {
+                    gc = (local + he) / spacing;
+                    bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+                }
+            } else {
+                let max_ext = vec3<f32>(7.0 * spacing.x, 3.0 * spacing.y, 7.0 * spacing.z);
+                let local = world_pos - vol.origin_or_center.xyz;
+                if (all(local >= vec3<f32>(0.0)) && all(local <= max_ext)) {
+                    gc = local / spacing;
+                    let m3 = min(local, max_ext - local);
+                    let min_m = min(m3.x, min(m3.y, m3.z));
+                    bw = clamp(min_m / max(vol.origin_or_center.w, 0.1), 0.0, 1.0);
+                }
+            }
+            if (gc.x >= 0.0) {
+                let lx = clamp(i32(round(gc.x)), 0, DGI_GRID_X - 1);
+                let ly = clamp(i32(round(gc.y)), 0, DGI_GRID_Y - 1);
+                let lz = clamp(i32(round(gc.z)), 0, DGI_GRID_Z - 1);
+                let sinfo = dgi_logical_to_slot(vol, lx, ly, lz);
+                let p_idx = u32(vol.anchor_and_base.w) + sinfo.slot;
+                let p = dgi_probes[p_idx];
+                return NearestProbeInfo(true, p_idx, i, is_obb, sinfo.base_pos, sinfo.base_pos + p.reloc_conf.xyz, min_s, bw);
+            }
+        }
+    }
+    return NearestProbeInfo(false, 0u, 0u, false, vec3<f32>(0.0), vec3<f32>(0.0), 1.0, 0.0);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_dragon_gi_apply(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let w = params.dims_flags.x;
+    let h = params.dims_flags.y;
+    if (gid.x >= w || gid.y >= h) { return; }
+    let idx = gid.y * w + gid.x;
+    let dbg_mode = dgi_hdr.flags_frame.w;
+    let hp = hit_positions[idx];
+    let curr_g = gbuf_curr[idx];
+    let cd = svgf_surface_range(curr_g);
+
+    if (!svgf_valid_range(cd) || hp.w <= 0.5) {
+        if (dbg_mode >= 26u && dbg_mode <= 33u) {
+            hdr_fp16[idx] = pack_hdr16_w(vec3<f32>(0.014, 0.018, 0.026), 0.0);
+            albedo_fp16[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+        } else if (dbg_mode == 41u) {
+            hdr_fp16[idx] = pack_hdr16_w(vec3<f32>(0.0), 0.0);
+            albedo_fp16[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+        }
+        return;
+    }
+
+    let hit_pos = hp.xyz;
+    let roughness = clamp(hp.w - 1.0, 0.0, 1.0);
+    let n = svgf_surface_normal(curr_g);
+    let v = normalize(params.cam_pos.xyz - hit_pos);
+
+    // Live DragonGI & Radiance Cache debug modes (`26..=33`, `WS47`)
+    if (dbg_mode >= 26u && dbg_mode <= 33u) {
+        var dbg = vec3<f32>(0.0);
+        let np = dgi_find_nearest_probe(hit_pos);
+        if (dbg_mode == 26u) {
+            let gi = dgi_sample_hierarchy_blend(hit_pos, n, v);
+            dbg = gi.xyz * (1.0 / PI);
+            if (np.found && distance(hit_pos, np.probe_pos) < 0.22) {
+                dbg = dgi_eval_probe_irrad(dgi_probes[np.p_idx], normalize(hit_pos - np.probe_pos + n * 0.1)) * (1.5 / PI) + vec3<f32>(0.08);
+            }
+        } else if (dbg_mode == 27u) {
+            if (np.found) {
+                let p = dgi_probes[np.p_idx];
+                let m = dgi_eval_probe_moments(p, n);
+                let std_d = sqrt(max(m.y - m.x * m.x, 0.0));
+                dbg = vec3<f32>(clamp(m.x / 14.0, 0.0, 1.0), clamp(m.z / 7.0, 0.0, 1.0), clamp(std_d / 5.0, 0.0, 1.0));
+            }
+        } else if (dbg_mode == 28u) {
+            if (np.found) {
+                let cls = dgi_probes[np.p_idx].state_meta.x;
+                if (cls == DGI_CLASS_ACTIVE) { dbg = vec3<f32>(0.10, 0.85, 0.32); }
+                else if (cls == DGI_CLASS_RELOCATED) { dbg = vec3<f32>(0.12, 0.72, 0.96); }
+                else if (cls == DGI_CLASS_INSIDE_GEOM) { dbg = vec3<f32>(0.95, 0.12, 0.16); }
+                else if (cls == DGI_CLASS_INACTIVE) { dbg = vec3<f32>(0.24, 0.26, 0.30); }
+                else if (cls == DGI_CLASS_INVALIDATED) { dbg = vec3<f32>(0.98, 0.62, 0.08); }
+                else { dbg = vec3<f32>(0.68, 0.28, 0.94); }
+                let marker = smoothstep(0.26, 0.10, distance(hit_pos, np.probe_pos));
+                dbg = dbg * (0.45 + 0.55 * max(n.y * 0.5 + 0.5, 0.2)) + vec3<f32>(marker * 0.45);
+            }
+        } else if (dbg_mode == 29u) {
+            if (np.found) {
+                let rel = dgi_probes[np.p_idx].reloc_conf.xyz;
+                let mag = clamp(length(rel) / max(np.min_s * 0.45, 0.05), 0.0, 1.0);
+                let dir_c = select(vec3<f32>(0.12), normalize(rel) * 0.5 + vec3<f32>(0.5), length(rel) > 0.01);
+                let orig_m = smoothstep(0.22, 0.08, distance(hit_pos, np.base_pos));
+                let corr_m = smoothstep(0.22, 0.08, distance(hit_pos, np.probe_pos));
+                dbg = mix(vec3<f32>(0.06, 0.08, 0.12), dir_c, mag)
+                    + vec3<f32>(orig_m * 0.65, corr_m * 0.75, 0.0);
+            }
+        } else if (dbg_mode == 30u) {
+            if (np.found) {
+                let p = dgi_probes[np.p_idx];
+                let conf = clamp(p.reloc_conf.w, 0.0, 1.0);
+                let age = f32((p.state_meta.z >> 16u) & 0xFFFFu);
+                let fresh = 1.0 - clamp(age / 48.0, 0.0, 1.0);
+                dbg = vec3<f32>(1.0 - conf, conf * fresh, fresh * 0.65);
+            }
+        } else if (dbg_mode == 31u) {
+            if (np.found) {
+                var base_c = vec3<f32>(0.20, 0.45, 0.95);
+                if (np.is_obb) { base_c = vec3<f32>(0.92, 0.25, 0.86); }
+                else if (np.min_s < 2.2) { base_c = vec3<f32>(0.15, 0.90, 0.38); }
+                else if (np.min_s < 7.0) { base_c = vec3<f32>(0.95, 0.72, 0.14); }
+                let grid = abs(fract(hit_pos / max(np.min_s, 0.2)) - vec3<f32>(0.5));
+                let edge = smoothstep(0.46, 0.495, max(grid.x, max(grid.y, grid.z)));
+                dbg = base_c * (0.35 + 0.65 * np.border_w) + vec3<f32>(edge * 0.30);
+            }
+        } else if (dbg_mode == 32u) {
+            let dc = min(dgi_hdr.counts.w, 16u);
+            var heat = 0.0;
+            for (var d = 0u; d < dc; d++) {
+                let dr = dgi_hdr.dirty_regions[d];
+                if (all(hit_pos >= dr.bmin_reason.xyz) && all(hit_pos <= dr.bmax_strength.xyz)) {
+                    heat = max(heat, clamp(dr.bmax_strength.w, 0.25, 1.0));
+                }
+            }
+            var react = 0.0;
+            if (np.found) {
+                react = clamp(f32((dgi_probes[np.p_idx].state_meta.z >> 8u) & 0xFFu) / 6.0, 0.0, 1.0);
+            }
+            dbg = vec3<f32>(max(heat, react * 0.85), heat * 0.32 + react * 0.45, 0.10 + (1.0 - max(heat, react)) * 0.16);
+        } else if (dbg_mode == 33u) {
+            let rc = dgi_rc_query(hit_pos, n, false);
+            let k = dgi_rc_make_key(hit_pos, n);
+            let g = abs(fract(hit_pos / max(k.cell_size, 0.1)) - vec3<f32>(0.5));
+            let line = smoothstep(0.47, 0.498, max(g.x, max(g.y, g.z))) * 0.12;
+            if (rc.w > 0.01) {
+                dbg = rc.xyz * rc.w + vec3<f32>(0.0, line, line * 0.5);
+            } else {
+                dbg = vec3<f32>(0.05 + line, 0.03, 0.11 + line);
+            }
+        }
+        hdr_fp16[idx] = pack_hdr16_w(dbg, 0.0);
+        albedo_fp16[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+        return;
+    }
+
+    let hw = unpack_hdr16_w(hdr_fp16[idx]);
+    let aw = unpack_hdr16_w(albedo_fp16[idx]);
+    var rad = hw.xyz;
+    let dgi_tag = hw.w;
+    let surf_alb = max(aw.xyz, vec3<f32>(0.04));
+    let demod = aw.w > 0.5;
+
+    if ((params.dims_flags.w & 256u) != 0u && dgi_tag > 0.0005) {
+        let is_checker_fill = dgi_tag >= 1.0;
+        let scale = select(dgi_tag, dgi_tag - 1.0, is_checker_fill);
+        let dgi_res = dgi_sample_hierarchy_blend(hit_pos, n, v);
+        var gi_demod = (dgi_res.xyz * (1.0 / PI)) * dgi_res.w;
+        if (is_checker_fill && dgi_res.w < 0.99 && (params.dims_flags.w & 32u) != 0u) {
+            gi_demod += params.sky_col_gi.xyz * 0.24 * (1.0 - dgi_res.w);
+        }
+        let add_demod = gi_demod * scale;
+        rad += select(add_demod * surf_alb, add_demod, demod);
+    }
+
+    if (dbg_mode == 41u) {
+        let dir_luma = max(-aw.w - 1.0, 0.0);
+        let ind_luma = dot(rad, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let dark_zone = select(0.0, 1.0, dir_luma < 0.002);
+        let leak_dbg = vec3<f32>(ind_luma * 12.0 * dark_zone, ind_luma * 2.0, dir_luma * 0.25);
+        hdr_fp16[idx] = pack_hdr16_w(leak_dbg, 0.0);
+        albedo_fp16[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
+        return;
+    }
+
+    let rc = dgi_rc_query(hit_pos, n, ((gid.x + gid.y) & 7u) == 0u);
+    if (dbg_mode == 0u && (params.dims_flags.w & 256u) != 0u) {
+        // WS14/WS35: Occlusion-safe rough reflection fill + Shared Radiance Cache primary injection
+        if (roughness > 0.55) {
+            let rdir = reflect(-v, n);
+            let refl_gi = dgi_sample_hierarchy_blend(hit_pos, rdir, v);
+            if (refl_gi.w > 0.05) {
+                let add_spec = (refl_gi.xyz * (1.0 / PI)) * (refl_gi.w * 0.028 * (1.0 - roughness * 0.5));
+                rad += select(add_spec, add_spec / surf_alb, demod);
+            }
+        }
+        if (rc.w > 0.15 && dgi_tag > 0.0005 && dgi_tag < 1.0) {
+            let rc_stabilize = rc.xyz * (rc.w * 0.04 * dgi_tag);
+            rad += select(rc_stabilize * surf_alb, rc_stabilize, demod);
+        }
+        let frame = params.dims_flags.z;
+        if ((gid.x & 3u) == (frame & 3u) && (gid.y & 3u) == ((frame >> 2u) & 3u)) {
+            let full_rad = select(rad, rad * surf_alb, demod);
+            dgi_rc_inject(hit_pos, n, full_rad);
+        }
+    }
+
+    hdr_fp16[idx] = pack_hdr16_w(rad, 0.0);
+}
+"#
 );
 
 const PROD_TEMPORAL_SVGF_WGSL: &str = concat!(
@@ -2101,6 +3845,9 @@ pub struct PersistentRtxEngine {
     rt_pipe: vk::Pipeline,
     rt_sm: vk::ShaderModule,
     probe_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    dgi_rc_maint_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    dgi_sched_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
+    dgi_apply_pipeline: (vk::DescriptorSetLayout, vk::PipelineLayout, vk::Pipeline, vk::ShaderModule),
     temp_dsl: vk::DescriptorSetLayout,
     temp_pl: vk::PipelineLayout,
     temp_pipe: vk::Pipeline,
@@ -2122,6 +3869,15 @@ pub struct PersistentRtxEngine {
     lights_buf: AllocatedBuffer,
     tsr_params_buf: AllocatedBuffer,
     ray_counter_buf: AllocatedBuffer,
+    dgi_header_buf: AllocatedBuffer,
+    dgi_schedule_buf: AllocatedBuffer,
+    dgi_probes_buf: AllocatedBuffer,
+    dgi_radiance_cache_buf: AllocatedBuffer,
+    dgi_gpu_cleared: bool,
+    dgi_world_instance_id: u64,
+    pub dragon_gi_ctrl: crate::dragon_gi::DragonGiController,
+    cached_dgi_objects: Vec<crate::dragon_gi::TrackedObjectSnapshot>,
+    last_dgi_gpu_ms: Option<f32>,
     scratch_pool: Option<AllocatedBuffer>,
     tsr_out_target: Option<(u32, u32, AllocatedBuffer)>,
     tsr_history_target: Option<(u32, u32, AllocatedBuffer)>,
@@ -2193,7 +3949,13 @@ impl PersistentRtxEngine {
     ) -> Result<Self> {
         let rt_spv =
             compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)?;
-        let probe_spv = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_probe_update", naga::ShaderStage::Compute)?;
+        let probe_spv =
+            compile_wgsl_to_spirv_rtx(PROBE_RT_WGSL, "cs_probe_update", naga::ShaderStage::Compute)?;
+        let dgi_apply_spv = compile_wgsl_to_spirv(
+            PROD_DGI_APPLY_WGSL,
+            "cs_dragon_gi_apply",
+            naga::ShaderStage::Compute,
+        )?;
         let temp_spv = compile_wgsl_to_spirv(
             PROD_TEMPORAL_SVGF_WGSL,
             "cs_temporal_svgf",
@@ -2207,6 +3969,16 @@ impl PersistentRtxEngine {
         let tsr_spv = compile_wgsl_to_spirv(
             PROD_TSR_RECONSTRUCT_WGSL,
             "cs_prod_tsr_reconstruct",
+            naga::ShaderStage::Compute,
+        )?;
+        let dgi_rc_maint_spv = compile_wgsl_to_spirv(
+            crate::dragon_gi::DRAGON_GI_MAINTENANCE_AND_SCHEDULE_WGSL,
+            "cs_radiance_cache_maintain",
+            naga::ShaderStage::Compute,
+        )?;
+        let dgi_sched_spv = compile_wgsl_to_spirv(
+            crate::dragon_gi::DRAGON_GI_MAINTENANCE_AND_SCHEDULE_WGSL,
+            "cs_dragon_gi_schedule",
             naga::ShaderStage::Compute,
         )?;
 
@@ -2280,12 +4052,21 @@ impl PersistentRtxEngine {
             sb(10),
             sb(11),
             sb(12),
+            sb(13),
+            sb(14),
+            sb(15),
+            sb(16),
         ];
         let temp_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7)];
         let res_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5)];
         let tsr_b = [sb(0), sb(1), sb(2), sb(3), sb(4)];
+        let dgi_b = [sb(0), sb(1), sb(2), sb(3)];
+        let dgi_apply_b = [sb(0), sb(1), sb(2), sb(3), sb(4), sb(5), sb(6), sb(7), sb(8)];
 
         let probe_pipeline = mk_cs(&probe_spv, c"cs_probe_update", &rt_b)?;
+        let dgi_rc_maint_pipeline = mk_cs(&dgi_rc_maint_spv, c"cs_radiance_cache_maintain", &dgi_b)?;
+        let dgi_sched_pipeline = mk_cs(&dgi_sched_spv, c"cs_dragon_gi_schedule", &dgi_b)?;
+        let dgi_apply_pipeline = mk_cs(&dgi_apply_spv, c"cs_dragon_gi_apply", &dgi_apply_b)?;
         let (rt_dsl, rt_pl, rt_pipe, rt_sm) = mk_cs(&rt_spv, c"cs_prod_rt", &rt_b)?;
         let (temp_dsl, temp_pl, temp_pipe, temp_sm) =
             mk_cs(&temp_spv, c"cs_temporal_svgf", &temp_b)?;
@@ -2300,7 +4081,7 @@ impl PersistentRtxEngine {
             },
             vk::DescriptorPoolSize {
                 ty: vk::DescriptorType::STORAGE_BUFFER,
-                descriptor_count: 64,
+                descriptor_count: 96,
             },
             vk::DescriptorPoolSize {
                 ty: vk::DescriptorType::SAMPLED_IMAGE,
@@ -2314,7 +4095,7 @@ impl PersistentRtxEngine {
         let dpool = unsafe {
             device.create_descriptor_pool(
                 &vk::DescriptorPoolCreateInfo::default()
-                    .max_sets(4)
+                    .max_sets(7)
                     .pool_sizes(&pool_sizes),
                 None,
             )?
@@ -2323,14 +4104,21 @@ impl PersistentRtxEngine {
             device.allocate_descriptor_sets(
                 &vk::DescriptorSetAllocateInfo::default()
                     .descriptor_pool(dpool)
-                    .set_layouts(&[rt_dsl, temp_dsl, res_dsl, tsr_dsl]),
+                    .set_layouts(&[
+                        rt_dsl,
+                        temp_dsl,
+                        res_dsl,
+                        tsr_dsl,
+                        dgi_sched_pipeline.0,
+                        dgi_apply_pipeline.0,
+                    ]),
             )?
         };
         let qpool = unsafe {
             device.create_query_pool(
                 &vk::QueryPoolCreateInfo::default()
                     .query_type(vk::QueryType::TIMESTAMP)
-                    .query_count(8),
+                    .query_count(9),
                 None,
             )?
         };
@@ -2374,8 +4162,42 @@ impl PersistentRtxEngine {
             mem.create_host_buffer(
                 device,
                 "prod_rtx_ray_counter",
-                &[0u8; 16 + 256 * 6 * 12],
+                &[0u8; 64],
                 vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let dgi_header_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "dragon_gi_header",
+                &vec![0u8; std::mem::size_of::<crate::dragon_gi::GpuDragonGiHeader>()],
+                vk::BufferUsageFlags::STORAGE_BUFFER,
+            )?
+        };
+        let dgi_schedule_buf = unsafe {
+            mem.create_host_buffer(
+                device,
+                "dragon_gi_schedule_indirect",
+                &vec![0u8; std::mem::size_of::<crate::dragon_gi::GpuDragonGiScheduleBuf>()],
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::INDIRECT_BUFFER,
+            )?
+        };
+        let dgi_probes_buf = unsafe {
+            mem.create_device_local_empty_buffer(
+                device,
+                "dragon_gi_probes_device_local",
+                (std::mem::size_of::<crate::dragon_gi::GpuDragonGiProbe>()
+                    * crate::dragon_gi::MAX_TOTAL_GI_PROBES) as u64,
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+            )?
+        };
+        let dgi_radiance_cache_buf = unsafe {
+            mem.create_device_local_empty_buffer(
+                device,
+                "dragon_gi_radiance_cache_device_local",
+                (std::mem::size_of::<crate::dragon_gi::GpuRadianceCacheCell>()
+                    * crate::dragon_gi::RADIANCE_CACHE_CELLS) as u64,
+                vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
             )?
         };
         let texture_sampler = unsafe {
@@ -2399,6 +4221,9 @@ impl PersistentRtxEngine {
             rt_pipe,
             rt_sm,
             probe_pipeline,
+            dgi_rc_maint_pipeline,
+            dgi_sched_pipeline,
+            dgi_apply_pipeline,
             temp_dsl,
             temp_pl,
             temp_pipe,
@@ -2420,6 +4245,15 @@ impl PersistentRtxEngine {
             lights_buf,
             tsr_params_buf,
             ray_counter_buf,
+            dgi_header_buf,
+            dgi_schedule_buf,
+            dgi_probes_buf,
+            dgi_radiance_cache_buf,
+            dgi_gpu_cleared: false,
+            dgi_world_instance_id: 0,
+            dragon_gi_ctrl: crate::dragon_gi::DragonGiController::new(),
+            cached_dgi_objects: Vec::new(),
+            last_dgi_gpu_ms: None,
             scratch_pool: None,
             tsr_out_target: None,
             tsr_history_target: None,
@@ -4337,9 +6171,20 @@ impl PersistentRtxEngine {
         let mut gpu_lights = [RtxLightGpu::zeroed(); MAX_RTX_LIGHTS];
         let mut light_count = 0usize;
         let mut sun_cast_shadows = true;
+        let mut tracked_dgi_lights: Vec<crate::dragon_gi::TrackedLightSnapshot> = Vec::with_capacity(32);
+        let cur_world_id = ctx.world.read().instance_id();
+        if self.dgi_world_instance_id != cur_world_id {
+            self.dgi_world_instance_id = cur_world_id;
+            self.dgi_gpu_cleared = false;
+            self.dragon_gi_ctrl.reset_all();
+            self.cached_dgi_objects.clear();
+            self.last_dgi_gpu_ms = None;
+        }
         {
             let w = ctx.world.read();
-            for ent in w.entities.values() {
+            let mut sorted_ents: Vec<_> = w.entities.values().collect();
+            sorted_ents.sort_unstable_by_key(|e| e.id);
+            for ent in sorted_ents {
                 let Some(ref l) = ent.light else { continue };
                 has_directional |= l.kind == LightKind::Directional;
                 has_skylight |= l.kind == LightKind::SkyLight;
@@ -4351,6 +6196,15 @@ impl PersistentRtxEngine {
                 let eff_int = ev.intensity;
                 let model = w.world_matrix(ent.id);
                 let wpos = model.w_axis.truncate();
+                if eff_int > 0.001 && l.kind != LightKind::SkyLight {
+                    tracked_dgi_lights.push(crate::dragon_gi::TrackedLightSnapshot {
+                        id_hash: ent.id.as_u128() as u64,
+                        pos: wpos,
+                        range: if l.kind == LightKind::Directional { 96.0 } else { l.radius.max(1.0) },
+                        color: Vec3::from_array(lc),
+                        intensity: eff_int,
+                    });
+                }
                 let local_axis = if l.kind == LightKind::Tube {
                     Vec3::X
                 } else {
@@ -4468,7 +6322,7 @@ impl PersistentRtxEngine {
         if gi_intensity > 0.001 || self.hdri_image.is_some() {
             flags |= 32;
         }
-        if settings.gi_enabled && (gi_intensity > 0.001 || self.hdri_image.is_some()) {
+        if settings.gi_enabled {
             flags |= 1;
         }
         if settings.ssr_enabled || settings.rt_enabled {
@@ -4480,15 +6334,29 @@ impl PersistentRtxEngine {
         if temporal_enabled {
             flags |= 16;
         }
-        let use_probes = flags & 33 == 33
-            && matches!(settings.gi_quality, engine_core::settings::GiQuality::Ultra)
-            && (settings.rtx_half_res_gi || (temporal_enabled && matches!(budget,
-                RayBudgetPreset::Performance1Spp | RayBudgetPreset::Balanced)));
-        if use_probes { flags |= 256; }
+        let dgi_debug_active = matches!(
+            settings.view_mode,
+            ViewportMode::ProbeIrradiance
+                | ViewportMode::ProbeDistance
+                | ViewportMode::ProbeClassification
+                | ViewportMode::ProbeRelocation
+                | ViewportMode::ProbeAgeConfidence
+                | ViewportMode::GiClipmaps
+                | ViewportMode::GiInvalidation
+                | ViewportMode::RadianceCache
+                | ViewportMode::LightLeakingDiagnostic
+        );
+        let use_probes = ((flags & 1) != 0
+            && !matches!(settings.gi_quality, engine_core::settings::GiQuality::Low))
+            || dgi_debug_active;
+        if use_probes {
+            flags |= 256;
+        }
         let lighting_signature = temporal_enabled.then(|| {
             use std::hash::{Hash, Hasher};
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             flags.hash(&mut hash);
+            (settings.view_mode as u32).hash(&mut hash);
             [gi_spp, sh_spp, ao_spp, refl_rough_max.to_bits()].hash(&mut hash);
             settings.rtx_half_res_gi.hash(&mut hash);
             bytemuck::cast_slice::<_, u8>(&gpu_lights[..light_count]).hash(&mut hash);
@@ -4638,6 +6506,93 @@ impl PersistentRtxEngine {
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
         self.ray_counter_buf.write_mapped(&[0u8; 16]);
 
+        // WS05-WS14: Prepare DragonGI frame header + localized dirty AABB diff + reset indirect dispatch header!
+        if self.cached_dgi_objects.is_empty() || tier_label != "Tier0_SteadyState" {
+            self.cached_dgi_objects.clear();
+            let w = ctx.world.read();
+            let mats = ctx.materials.read();
+            for ent in w.entities.values() {
+                if !ent.active || ent.mesh.is_none() {
+                    continue;
+                }
+                let (m, ok) = live_hierarchical_world_matrix(&w, ent.id);
+                if !ok {
+                    continue;
+                }
+                let center = m.w_axis.truncate();
+                let sc = Vec3::new(
+                    m.x_axis.truncate().length(),
+                    m.y_axis.truncate().length(),
+                    m.z_axis.truncate().length(),
+                )
+                .max(Vec3::splat(0.25));
+                let emiss = ent
+                    .material
+                    .as_deref()
+                    .and_then(|mn| mats.get(mn))
+                    .map(|mat| Vec3::from_array(mat.emissive) * mat.emissive_strength.max(1.0))
+                    .unwrap_or(Vec3::ZERO);
+                self.cached_dgi_objects.push(crate::dragon_gi::TrackedObjectSnapshot {
+                    id_hash: ent.id.as_u128() as u64,
+                    center,
+                    half_extents: sc * 0.5,
+                    emissive: emiss,
+                });
+            }
+        }
+        tracked_dgi_lights.push(crate::dragon_gi::TrackedLightSnapshot {
+            id_hash: 1,
+            pos: rig.position + sun_dir * 40.0,
+            range: 120.0,
+            color: Vec3::from_array(sun_lin),
+            intensity: sun_int,
+        });
+        let hdri_sig = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            self.hdri_image.is_some().hash(&mut h);
+            settings.hdri_intensity.to_bits().hash(&mut h);
+            settings.hdri_rotation_deg.to_bits().hash(&mut h);
+            sky_color.map(f32::to_bits).hash(&mut h);
+            gi_intensity.to_bits().hash(&mut h);
+            h.finish()
+        };
+        let mut eff_dgi_settings = settings.dragon_gi.clone();
+        match settings.gi_quality {
+            engine_core::settings::GiQuality::Medium => {
+                eff_dgi_settings.max_probes_per_frame = eff_dgi_settings.max_probes_per_frame.min(48);
+                eff_dgi_settings.multi_bounce_count = 1;
+            }
+            engine_core::settings::GiQuality::High => {
+                eff_dgi_settings.max_probes_per_frame = eff_dgi_settings.max_probes_per_frame.min(96);
+            }
+            engine_core::settings::GiQuality::Ultra => {
+                eff_dgi_settings.max_probes_per_frame = eff_dgi_settings.max_probes_per_frame.max(128);
+            }
+            _ => {}
+        }
+        let dgi_dbg_code = match settings.view_mode {
+            ViewportMode::Lit => 0u32,
+            other => other as u32,
+        };
+        let dgi_header = self.dragon_gi_ctrl.build_frame_header(
+            &eff_dgi_settings,
+            rig.position,
+            rig.forward,
+            &tracked_dgi_lights,
+            &self.cached_dgi_objects,
+            hdri_sig,
+            self.last_dgi_gpu_ms,
+            32,
+            dgi_dbg_code,
+        );
+        self.dgi_header_buf.write_mapped(bytemuck::bytes_of(&dgi_header));
+        // Reset indirect_dispatch = [0, 1, 1, 0] + telemetry[0..12] + rc_telemetry[0..4] (first 80 bytes)
+        let mut sched_init = [0u32; 20];
+        sched_init[1] = 1;
+        sched_init[2] = 1;
+        self.dgi_schedule_buf.write_mapped(bytemuck::cast_slice(&sched_init));
+
         let ping = (self.frame_index & 1) == 0;
         let (hist_in, hist_out) = if ping {
             (targets.history_a.buffer, targets.history_b.buffer)
@@ -4699,6 +6654,18 @@ impl PersistentRtxEngine {
                 .range(vk::WHOLE_SIZE)];
             let bi_out = [vk::DescriptorBufferInfo::default()
                 .buffer(targets.bgra_out.buffer)
+                .range(vk::WHOLE_SIZE)];
+            let bi_dgi_hdr = [vk::DescriptorBufferInfo::default()
+                .buffer(self.dgi_header_buf.buffer)
+                .range(vk::WHOLE_SIZE)];
+            let bi_dgi_sch = [vk::DescriptorBufferInfo::default()
+                .buffer(self.dgi_schedule_buf.buffer)
+                .range(vk::WHOLE_SIZE)];
+            let bi_dgi_prb = [vk::DescriptorBufferInfo::default()
+                .buffer(self.dgi_probes_buf.buffer)
+                .range(vk::WHOLE_SIZE)];
+            let bi_dgi_rc = [vk::DescriptorBufferInfo::default()
+                .buffer(self.dgi_radiance_cache_buf.buffer)
                 .range(vk::WHOLE_SIZE)];
             let rt_texture_infos: Vec<vk::DescriptorImageInfo> = self
                 .texture_views
@@ -4783,6 +6750,91 @@ impl PersistentRtxEngine {
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                     .buffer_info(&bi_lg),
                 vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(13)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(14)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_sch),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(15)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_prb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[0])
+                    .dst_binding(16)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_rc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[4])
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[4])
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_sch),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[4])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_prb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[4])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_rc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(0)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_p),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(1)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_alb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(4)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_pos),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(5)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_hdr),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(6)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_sch),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(7)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_prb),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(8)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_dgi_rc),
+                vk::WriteDescriptorSet::default()
                     .dst_set(self.dsets[1])
                     .dst_binding(0)
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
@@ -4848,6 +6900,11 @@ impl PersistentRtxEngine {
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                     .buffer_info(&bi_gc),
                 vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
                     .dst_set(self.dsets[2])
                     .dst_binding(5)
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
@@ -4887,6 +6944,11 @@ impl PersistentRtxEngine {
                     .dst_binding(4)
                     .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
                     .buffer_info(&bi_gc),
+                vk::WriteDescriptorSet::default()
+                    .dst_set(self.dsets[5])
+                    .dst_binding(3)
+                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                    .buffer_info(&bi_gc),
             ];
             unsafe { device.update_descriptor_sets(&ping_writes, &[]) };
         }
@@ -4907,13 +6969,29 @@ impl PersistentRtxEngine {
                 &vk::CommandBufferBeginInfo::default()
                     .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
             )?;
-            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 8);
+            device.cmd_reset_query_pool(self.cmd, self.qpool, 0, 9);
             device.cmd_write_timestamp(
                 self.cmd,
                 vk::PipelineStageFlags::TOP_OF_PIPE,
                 self.qpool,
                 0,
             );
+            if !self.dgi_gpu_cleared {
+                device.cmd_fill_buffer(self.cmd, self.dgi_probes_buf.buffer, 0, vk::WHOLE_SIZE, 0);
+                device.cmd_fill_buffer(self.cmd, self.dgi_radiance_cache_buf.buffer, 0, vk::WHOLE_SIZE, 0);
+                device.cmd_pipeline_barrier(
+                    self.cmd,
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::DependencyFlags::empty(),
+                    &[vk::MemoryBarrier::default()
+                        .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                        .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)],
+                    &[],
+                    &[],
+                );
+                self.dgi_gpu_cleared = true;
+            }
 
             if !dynamic_keys.is_empty() {
                 let skin = skinning
@@ -5130,21 +7208,99 @@ impl PersistentRtxEngine {
             );
 
             if use_probes {
-                device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.probe_pipeline.2);
-                device.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE,
-                    self.probe_pipeline.1, 0, &[self.dsets[0]], &[]);
-                if reuse_probes {
-                    device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER,
-                        vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(),
-                        &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)], &[], &[]);
+                let dgi_cs_barrier = [vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)];
+                // 1. Maintain Shared World-Space Radiance Cache (`WS14`: evict expired & dirty-AABB cells)
+                if eff_dgi_settings.radiance_cache_enabled {
+                    device.cmd_bind_pipeline(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.dgi_rc_maint_pipeline.2,
+                    );
+                    device.cmd_bind_descriptor_sets(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.dgi_rc_maint_pipeline.1,
+                        0,
+                        &[self.dsets[4]],
+                        &[],
+                    );
+                    device.cmd_dispatch(self.cmd, (crate::dragon_gi::RADIANCE_CACHE_CELLS as u32) / 256, 1, 1);
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &dgi_cs_barrier,
+                        &[],
+                        &[],
+                    );
                 }
-                device.cmd_dispatch(self.cmd, if reuse_probes { 6 } else { 24 }, 1, 1);
-                device.cmd_pipeline_barrier(self.cmd, vk::PipelineStageFlags::COMPUTE_SHADER,
-                    vk::PipelineStageFlags::COMPUTE_SHADER, vk::DependencyFlags::empty(),
-                    &[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                        .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)], &[], &[]);
+                // 2. GPU-driven Toroidal Clipmap Scroll, Classification & Adaptive Priority Scheduling (`WS07/WS08/WS10/WS13/WS40`)
+                let total_vol_probes = dgi_header.counts[0] * (crate::dragon_gi::PROBES_PER_VOLUME as u32);
+                if total_vol_probes > 0 {
+                    device.cmd_bind_pipeline(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.dgi_sched_pipeline.2,
+                    );
+                    device.cmd_bind_descriptor_sets(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.dgi_sched_pipeline.1,
+                        0,
+                        &[self.dsets[4]],
+                        &[],
+                    );
+                    device.cmd_dispatch(self.cmd, total_vol_probes.div_ceil(64), 1, 1);
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::DRAW_INDIRECT | vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &[vk::MemoryBarrier::default()
+                            .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                            .dst_access_mask(
+                                vk::AccessFlags::INDIRECT_COMMAND_READ
+                                    | vk::AccessFlags::SHADER_READ
+                                    | vk::AccessFlags::SHADER_WRITE,
+                            )],
+                        &[],
+                        &[],
+                    );
+                    // 3. Indirect Warp-Cooperative Hardware RayQuery Probe Update + Relocation (`WS05/WS06/WS11/WS40`)
+                    device.cmd_bind_pipeline(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.probe_pipeline.2,
+                    );
+                    device.cmd_bind_descriptor_sets(
+                        self.cmd,
+                        vk::PipelineBindPoint::COMPUTE,
+                        self.probe_pipeline.1,
+                        0,
+                        &[self.dsets[0]],
+                        &[],
+                    );
+                    device.cmd_dispatch_indirect(self.cmd, self.dgi_schedule_buf.buffer, 0);
+                    device.cmd_pipeline_barrier(
+                        self.cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &dgi_cs_barrier,
+                        &[],
+                        &[],
+                    );
+                }
             }
+            device.cmd_write_timestamp(
+                self.cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                self.qpool,
+                8,
+            );
             device.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, self.rt_pipe);
             device.cmd_bind_descriptor_sets(
                 self.cmd,
@@ -5167,6 +7323,31 @@ impl PersistentRtxEngine {
                 &[],
                 &[],
             );
+            if use_probes || matches!(dgi_dbg_code, 6 | 13 | 26..=33 | 41) {
+                device.cmd_bind_pipeline(
+                    self.cmd,
+                    vk::PipelineBindPoint::COMPUTE,
+                    self.dgi_apply_pipeline.2,
+                );
+                device.cmd_bind_descriptor_sets(
+                    self.cmd,
+                    vk::PipelineBindPoint::COMPUTE,
+                    self.dgi_apply_pipeline.1,
+                    0,
+                    &[self.dsets[5]],
+                    &[],
+                );
+                device.cmd_dispatch(self.cmd, gx, gy, 1);
+                device.cmd_pipeline_barrier(
+                    self.cmd,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::DependencyFlags::empty(),
+                    &cs_b,
+                    &[],
+                    &[],
+                );
+            }
             device.cmd_write_timestamp(
                 self.cmd,
                 vk::PipelineStageFlags::COMPUTE_SHADER,
@@ -5253,6 +7434,13 @@ impl PersistentRtxEngine {
                     .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                     .buffer(self.ray_counter_buf.buffer)
                     .size(self.ray_counter_buf.size),
+                vk::BufferMemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .buffer(self.dgi_schedule_buf.buffer)
+                    .size(80),
             ];
             device.cmd_pipeline_barrier(
                 self.cmd,
@@ -5292,7 +7480,7 @@ impl PersistentRtxEngine {
                 .unwrap()
                 .built = true;
         }
-        let mut ts = [0u64; 8];
+        let mut ts = [0u64; 9];
         unsafe {
             device.get_query_pool_results(
                 self.qpool,
@@ -5305,10 +7493,44 @@ impl PersistentRtxEngine {
             b.saturating_sub(a) as f64 * (timestamp_period_ns as f64) / 1_000_000.0
         };
         let build_ms = to_ms(ts[0], ts[1]);
-        let rt_ms = to_ms(ts[1], ts[2]);
+        let dgi_ms = to_ms(ts[1], ts[8]);
+        let rt_ms = to_ms(ts[8], ts[2]);
         let temp_ms = to_ms(ts[2], ts[3]);
         let res_ms = to_ms(ts[3], ts[4]);
         let total_ms = to_ms(ts[0], ts[4]);
+        if use_probes && dgi_ms > 0.0 {
+            self.last_dgi_gpu_ms = Some(dgi_ms as f32);
+        }
+
+        let mut dgi_telem = self.dragon_gi_ctrl.last_telemetry;
+        if let Some(sb_bytes) = self
+            .dgi_schedule_buf
+            .allocation
+            .as_ref()
+            .and_then(|a| a.mapped_slice())
+        {
+            let rd_u32 = |word_idx: usize| -> u32 {
+                let o = word_idx * 4;
+                u32::from_le_bytes([sb_bytes[o], sb_bytes[o + 1], sb_bytes[o + 2], sb_bytes[o + 3]])
+            };
+            dgi_telem.scheduled_probes_this_frame = rd_u32(0);
+            dgi_telem.active_probes = rd_u32(4);
+            dgi_telem.relocated_probes = rd_u32(5);
+            dgi_telem.inside_geometry_probes = rd_u32(6);
+            dgi_telem.inactive_probes = rd_u32(7);
+            dgi_telem.recently_invalidated_probes = rd_u32(8);
+            dgi_telem.pending_update_probes = rd_u32(9);
+            dgi_telem.high_priority_probes = rd_u32(10);
+            dgi_telem.low_priority_probes = rd_u32(11);
+            dgi_telem.probe_rays_traced = rd_u32(12);
+            dgi_telem.probe_rays_saved_by_classification = rd_u32(13);
+            dgi_telem.radiance_cache_hits = rd_u32(16);
+            dgi_telem.radiance_cache_misses = rd_u32(17);
+            dgi_telem.radiance_cache_active_cells = rd_u32(18);
+            dgi_telem.radiance_cache_evicted_cells = rd_u32(19);
+            dgi_telem.smoothed_gi_gpu_ms = self.dragon_gi_ctrl.scheduler.smoothed_gi_gpu_ms;
+            self.dragon_gi_ctrl.last_telemetry = dgi_telem;
+        }
 
         let actual_rays: u64 = self
             .ray_counter_buf
@@ -5515,12 +7737,18 @@ impl PersistentRtxEngine {
             gpu_hdr_resolve_ms: res_ms,
             gpu_total_ms: total_ms,
             gpu_actual_rays_traced: actual_rays,
-            updated_probe_count: if reuse_probes { 64 } else if use_probes { 256 } else { 0 },
+            updated_probe_count: dgi_telem.scheduled_probes_this_frame,
+            gpu_dragon_gi_ms: dgi_ms,
+            dragon_gi: dgi_telem,
             gpu_texture_samples: actual_texture_samples,
             gpu_rejected_alpha_candidates: rejected_alpha_candidates,
             gpu_texture_vram_bytes: tex_vram,
             actual_rays_per_pixel: actual_rays as f64 / ((width as f64) * (height as f64)).max(1.0),
-            device_local_vram_bytes: targets.vram_bytes + accel_vram + tex_vram,
+            device_local_vram_bytes: targets.vram_bytes
+                + accel_vram
+                + tex_vram
+                + self.dgi_probes_buf.size
+                + self.dgi_radiance_cache_buf.size,
             blas_tlas_vram_bytes: blas_compacted_bytes + st_ref.tlas_buf.size,
             frame_index: self.frame_index,
             hdr_format: "FP16_PACKED_DEMOD_SHARED_BLAS_COMPACTED (8 B/px)".to_string(),
@@ -6217,6 +8445,10 @@ impl PersistentRtxEngine {
         mem.free_buffer_immediate(device, self.lights_buf);
         mem.free_buffer_immediate(device, self.tsr_params_buf);
         mem.free_buffer_immediate(device, self.ray_counter_buf);
+        mem.free_buffer_immediate(device, self.dgi_header_buf);
+        mem.free_buffer_immediate(device, self.dgi_schedule_buf);
+        mem.free_buffer_immediate(device, self.dgi_probes_buf);
+        mem.free_buffer_immediate(device, self.dgi_radiance_cache_buf);
         device.destroy_descriptor_pool(self.dpool, None);
         for (_, texture) in self.texture_images.drain() {
             texture.free(device, mem);
@@ -6233,6 +8465,9 @@ impl PersistentRtxEngine {
         device.destroy_query_pool(self.qpool, None);
         for (dsl, pl, pipe, sm) in [
             self.probe_pipeline,
+            self.dgi_rc_maint_pipeline,
+            self.dgi_sched_pipeline,
+            self.dgi_apply_pipeline,
             (self.rt_dsl, self.rt_pl, self.rt_pipe, self.rt_sm),
             (self.temp_dsl, self.temp_pl, self.temp_pipe, self.temp_sm),
             (self.res_dsl, self.res_pl, self.res_pipe, self.res_sm),
@@ -6318,7 +8553,18 @@ mod tests {
 
     #[test]
     fn test_production_rtx_device_local_shaders_compile_spirv() {
-        compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_probe_update", naga::ShaderStage::Compute).unwrap();
+        let prb = compile_wgsl_to_spirv_rtx(
+            PROBE_RT_WGSL,
+            "cs_probe_update",
+            naga::ShaderStage::Compute,
+        )
+        .expect("PROBE_RT_WGSL must compile to SPIR-V 1.4");
+        let dgi_app = compile_wgsl_to_spirv(
+            PROD_DGI_APPLY_WGSL,
+            "cs_dragon_gi_apply",
+            naga::ShaderStage::Compute,
+        )
+        .expect("PROD_DGI_APPLY_WGSL must compile to SPIR-V");
         let rt = compile_wgsl_to_spirv_rtx(PROD_RT_WGSL, "cs_prod_rt", naga::ShaderStage::Compute)
             .expect("PROD_RT_WGSL must compile to SPIR-V 1.4");
         let temp = compile_wgsl_to_spirv(
@@ -6339,7 +8585,14 @@ mod tests {
             naga::ShaderStage::Compute,
         )
         .expect("PROD_TSR_RECONSTRUCT_WGSL must compile to SPIR-V");
-        assert!(rt.len() > 200 && temp.len() > 80 && res.len() > 80 && tsr.len() > 60);
+        assert!(
+            prb.len() > 200
+                && dgi_app.len() > 150
+                && rt.len() > 200
+                && temp.len() > 80
+                && res.len() > 80
+                && tsr.len() > 60
+        );
     }
 
     #[test]

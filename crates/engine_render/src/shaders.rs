@@ -121,11 +121,13 @@ pub fn compile_wgsl_to_spirv_rtx(
     entry_point: &str,
     stage: naga::ShaderStage,
 ) -> Result<Vec<u32>> {
+    let strip_wg = entry_point == "cs_probe_update";
     let key = format!(
-        "naga28-spv14-rtx_{}_{:?}_{}",
+        "naga28-spv14-rtx_{}_{:?}_{}{}",
         blake3_hex(wgsl_src.as_bytes()),
         stage,
-        entry_point
+        entry_point,
+        if strip_wg { "_wg_v1" } else { "" }
     );
     let mem_cache = SPIRV_MEM_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = mem_cache.lock() {
@@ -157,6 +159,11 @@ pub fn compile_wgsl_to_spirv_rtx(
     };
     let spv = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline_opts))
         .map_err(|e| anyhow::anyhow!("SPIR-V 1.4 RTX codegen error: {:?}", e))?;
+    let spv = if strip_wg {
+        clustered_workgroup_layout(&spv)
+    } else {
+        spv
+    };
     if let Ok(mut guard) = mem_cache.lock() {
         guard.insert(key, spv.clone());
     }
@@ -1727,6 +1734,47 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     if (mode == 25u) {
         let env_vis = linear_to_srgb(apply_tonemap((env_diff_contrib + env_spec_contrib) * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
         return vec4<f32>(env_vis, 1.0);
+    }
+    // Mandato 48 WS15 & WS47: Live DragonGI & Anti-Leak Diagnostic Views in Raster/Fallback Mode (modes 26..33, 41)
+    if (mode >= 26u && mode <= 33u) {
+        let cam_d = length(in.world_pos - scene.cam_pos_exp.xyz);
+        if (mode == 26u || mode == 33u) {
+            let p_vis = linear_to_srgb(apply_tonemap(ambient_gi * pc_exp_or_default(scene.cam_pos_exp.w), tm_id));
+            return vec4<f32>(p_vis, 1.0);
+        }
+        if (mode == 27u) {
+            var min_pd = 32.0;
+            for (var pi: u32 = 0u; pi < 32u; pi = pi + 1u) {
+                let pr = scene.gi_probe_pos_rad[pi];
+                if (pr.w > 0.05) {
+                    min_pd = min(min_pd, length(in.world_pos - pr.xyz));
+                }
+            }
+            return vec4<f32>(clamp(min_pd / 16.0, 0.0, 1.0), clamp(1.0 - min_pd / 12.0, 0.0, 1.0), 0.35, 1.0);
+        }
+        if (mode == 28u) {
+            // Active vs Occluded vs Far-LowPriority probe coverage classification
+            let has_near = select(0.0, 1.0, dot(max(ambient_gi - env_diff_contrib, vec3<f32>(0.0)), vec3<f32>(1.0)) > 0.002);
+            return vec4<f32>(mix(vec3<f32>(0.25, 0.45, 0.85), vec3<f32>(0.15, 0.85, 0.28), has_near), 1.0);
+        }
+        if (mode == 29u || mode == 30u || mode == 32u) {
+            return vec4<f32>(clamp(scalar_ao, 0.0, 1.0), clamp(1.0 - cam_d / 32.0, 0.0, 1.0), 0.45, 1.0);
+        }
+        if (mode == 31u) {
+            // 3-Level Near (5.25m) / Mid (15.75m) / Far (49m) Clipmap Cascade Bands
+            let c_col = select(
+                select(vec3<f32>(0.85, 0.35, 1.0), vec3<f32>(0.25, 0.65, 1.0), cam_d < 15.75),
+                vec3<f32>(0.20, 0.95, 0.35),
+                cam_d < 5.25
+            );
+            return vec4<f32>(c_col, 1.0);
+        }
+    }
+    if (mode == 41u) {
+        let ind_luma = dot(ambient_gi, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let dir_luma = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let dark_zone = select(0.0, 1.0, dir_luma < 0.002);
+        return vec4<f32>(clamp(vec3<f32>(ind_luma * 12.0 * dark_zone, ind_luma * 2.0, dir_luma * 0.25), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
     }
 
     // Emissive RGB contribution (modulated by optional emissive_tex) — NEVER attenuated by AO (§42)!

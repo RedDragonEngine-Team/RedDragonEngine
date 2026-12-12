@@ -290,6 +290,9 @@ pub struct RenderSettings {
     /// Mandato 35 WS12: Photometric calibration mode (locks EV100 neutral exposure & disables artistic bloom/vignette).
     #[serde(default)]
     pub photometric_calibration_mode: bool,
+    /// Mandato 48 WS05-WS15: DragonGI production settings (clipmaps, relocation, classification, multi-volume, radiance cache).
+    #[serde(default)]
+    pub dragon_gi: crate::dragon_gi::DragonGiSettings,
 }
 
 impl Default for RenderSettings {
@@ -347,6 +350,7 @@ impl Default for RenderSettings {
             hdri_diffuse_intensity: 1.0,
             show_editor_floor_grid: true,
             photometric_calibration_mode: false,
+            dragon_gi: crate::dragon_gi::DragonGiSettings::default(),
         }
     }
 }

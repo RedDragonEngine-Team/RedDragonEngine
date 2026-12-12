@@ -21,7 +21,7 @@ use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 
-const MAX_HIZ_OBJECTS: usize = 4096;
+const MAX_HIZ_OBJECTS: usize = 65_536;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, Default)]

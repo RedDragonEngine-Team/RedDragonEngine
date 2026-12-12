@@ -1436,6 +1436,176 @@ fn build_scene(ctx: &EngineContext, scene_idx: usize) -> Result<(SceneStats, Cam
             sun_int = 0.06;
             "21_urban_night_street"
         }
+        21 => {
+            // 22. Mandato 48 WS12 + WS50 Scene 07: GI Light Leakage Laboratory (Two Hermetically Sealed Rooms separated by 0.16m Thin Wall!)
+            let enclosure: &[(&str, &str, Vec3, Vec3)] = &[
+                ("LeakLabFloor", "m43_cornell_white", Vec3::new(0.0, -0.15, 0.0), Vec3::new(12.4, 0.30, 7.6)),
+                ("LeakLabCeiling", "m43_cornell_white", Vec3::new(0.0, 3.35, 0.0), Vec3::new(12.4, 0.30, 7.6)),
+                ("LeakLabBackWall", "m43_cornell_white", Vec3::new(0.0, 1.60, -3.65), Vec3::new(12.4, 3.6, 0.30)),
+                ("LeakLabFrontWall", "m43_cornell_white", Vec3::new(0.0, 1.60, 3.65), Vec3::new(12.4, 3.6, 0.30)),
+                ("LeakLabLeftRedA", "m43_warm_coral_wall", Vec3::new(-6.05, 1.60, 0.0), Vec3::new(0.30, 3.6, 7.6)),
+                ("LeakLabRightWhiteB", "m43_cornell_white", Vec3::new(6.05, 1.60, 0.0), Vec3::new(0.30, 3.6, 7.6)),
+                // Thin 0.16m dividing wall at x = 0.0 completely sealing Room A (x < -0.08) from pitch-dark Room B (x > +0.08)!
+                ("ThinPartitionWall_16cm", "m43_divider_wall", Vec3::new(0.0, 1.60, 0.0), Vec3::new(0.16, 3.6, 7.6)),
+                // Solid column in Room A overlapping a probe lattice node to exercise GPU Probe Relocation & InsideGeometry classification
+                ("RoomAProbeObstacle", "m43_cornell_white", Vec3::new(-1.5, 1.60, 0.0), Vec3::new(0.95, 3.2, 0.95)),
+                ("RoomAEmissivePanel", "m43_emissive_warm", Vec3::new(-4.8, 1.75, -1.2), Vec3::new(0.30, 1.6, 1.8)),
+            ];
+            {
+                let mut w = ctx.world.write();
+                for (en, mn, pos, sc) in enclosure {
+                    w.spawn(Entity::new(*en).with_mesh("m41_pillar", *mn).with_transform(Transform {
+                        position: *pos,
+                        rotation: Quat::IDENTITY,
+                        scale: *sc,
+                    }));
+                }
+                for (nm, x) in [
+                    ("RoomA_NearWallSphere", -0.55_f32),
+                    ("RoomA_MidSphere", -2.4),
+                    ("RoomB_DarkNearWallSphere", 0.55),
+                    ("RoomB_DarkMidSphere", 2.1),
+                    ("RoomB_DarkFarSphere", 3.8),
+                ] {
+                    w.spawn(
+                        Entity::new(nm)
+                            .with_mesh("m41_sphere", "m43_cornell_white")
+                            .with_transform(Transform::from_xyz(x, 0.75, -0.4)),
+                    );
+                }
+            }
+            // Intense light strictly in Room A ONLY (zero lights in Room B!)
+            spawn_point_light(ctx, "RoomAIntenseSource", Vec3::new(-2.6, 2.35, 0.4), [1.0, 0.95, 0.88], 140.0, 14.0);
+            entity_count = 15;
+            mesh_count = 2;
+            tris = 4600;
+            aabb_min = Vec3::new(-6.2, -0.3, -3.8);
+            aabb_max = Vec3::new(6.2, 3.5, 3.8);
+            if std::env::var_os("RDE_LEAK_LIT_ROOM").is_some() {
+                camera.position = Vec3::new(-4.2, 1.55, 2.55);
+                camera.target = Vec3::new(-0.15, 1.15, -0.45);
+            } else {
+                camera.position = Vec3::new(4.2, 1.55, 2.55);
+                camera.target = Vec3::new(0.15, 1.15, -0.45);
+            }
+            camera.fov_degrees = 52.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "22_gi_light_leakage_laboratory"
+        }
+        22 => {
+            // 23. Mandato 48 WS08 + WS09 + WS50 Scene 08: Large World GI Clipmap Streaming & Multi-Volume OBB District
+            ctx.world.write().spawn(
+                Entity::new("StreamingGround")
+                    .with_mesh("m41_floor", "m41_matte_concrete")
+                    .with_transform(Transform {
+                        position: Vec3::new(0.0, 0.0, -12.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(4.0, 1.0, 5.5),
+                    }),
+            );
+            entity_count += 1;
+            // Multi-block corridor with colored bounce pavilions + real weathered industrial GLB assets
+            for blk in -3..=2 {
+                let bz = blk as f32 * 10.5;
+                let l_mat = if blk % 2 == 0 { "m43_warm_coral_wall" } else { "m43_cornell_green" };
+                let r_mat = if blk % 2 == 0 { "m43_cornell_white" } else { "m41_brushed_gold" };
+                {
+                    let mut w = ctx.world.write();
+                    w.spawn(Entity::new(format!("BlockLeft_{blk}")).with_mesh("m41_pillar", l_mat).with_transform(Transform {
+                        position: Vec3::new(-5.2, 2.2, bz),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.4, 4.4, 7.2),
+                    }));
+                    w.spawn(Entity::new(format!("BlockRight_{blk}")).with_mesh("m41_pillar", r_mat).with_transform(Transform {
+                        position: Vec3::new(5.2, 2.2, bz),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(1.4, 4.4, 7.2),
+                    }));
+                    w.spawn(Entity::new(format!("BlockCanopy_{blk}")).with_mesh("m41_pillar", "m43_divider_wall").with_transform(Transform {
+                        position: Vec3::new(-3.2, 3.8, bz),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::new(2.8, 0.25, 4.5),
+                    }));
+                    w.spawn(Entity::new(format!("BlockProbeSphere_{blk}")).with_mesh("m41_sphere", "m43_cornell_white").with_transform(
+                        Transform::from_xyz(-2.2, 0.85, bz),
+                    ));
+                }
+                entity_count += 4;
+                spawn_point_light(
+                    ctx,
+                    &format!("BlockWarmLamp_{blk}"),
+                    Vec3::new(-3.4, 2.9, bz),
+                    if blk % 2 == 0 { [1.0, 0.65, 0.32] } else { [0.35, 0.85, 1.0] },
+                    34.0,
+                    11.0,
+                );
+                if let Ok((mc, ec, tr, mn, mx, p)) = spawn_glb_asset(
+                    ctx,
+                    "industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+                    &format!("stream_crate_{blk}"),
+                    Vec3::new(2.6, 0.0, bz),
+                    1.0,
+                    None,
+                ) {
+                    assets_loaded.push(p);
+                    mesh_count += mc;
+                    entity_count += ec;
+                    tris += tr;
+                    aabb_min = aabb_min.min(mn);
+                    aabb_max = aabb_max.max(mx);
+                }
+            }
+            tris += 28000;
+            aabb_min = aabb_min.min(Vec3::new(-18.0, 0.0, -42.0));
+            aabb_max = aabb_max.max(Vec3::new(18.0, 6.0, 26.0));
+            camera.position = Vec3::new(0.0, 1.85, 18.0);
+            camera.target = Vec3::new(-0.5, 1.55, -24.0);
+            camera.fov_degrees = 54.0;
+            sun_dir = [0.42, 0.72, 0.35];
+            sun_int = 2.2;
+            "23_large_world_gi_clipmap_streaming"
+        }
+        23 => {
+            // 24. Mandato 48 WS13 + WS50 Scene 04: Dynamic Interior (Animated Door, Light Switch & Moving Object GI Invalidation)
+            let slabs: &[(&str, &str, Vec3, Vec3)] = &[
+                ("DynFloor", "m43_cornell_white", Vec3::new(0.0, -0.12, 0.0), Vec3::new(10.0, 0.24, 7.6)),
+                ("DynCeiling", "m43_cornell_white", Vec3::new(0.0, 3.22, 0.0), Vec3::new(10.0, 0.24, 7.6)),
+                ("DynBack", "m43_cornell_white", Vec3::new(0.0, 1.55, -3.6), Vec3::new(10.0, 3.4, 0.24)),
+                ("DynFront", "m43_cornell_white", Vec3::new(0.0, 1.55, 3.6), Vec3::new(10.0, 3.4, 0.24)),
+                ("DynLeftCoral", "m43_warm_coral_wall", Vec3::new(-4.85, 1.55, 0.0), Vec3::new(0.24, 3.4, 7.4)),
+                ("DynRightWhite", "m43_cornell_white", Vec3::new(4.85, 1.55, 0.0), Vec3::new(0.24, 3.4, 7.4)),
+                ("DynDivNorth", "m43_divider_wall", Vec3::new(0.0, 1.55, -2.35), Vec3::new(0.28, 3.4, 2.7)),
+                ("DynDivSouth", "m43_divider_wall", Vec3::new(0.0, 1.55, 2.35), Vec3::new(0.28, 3.4, 2.7)),
+                ("DynamicSlidingDoor", "m43_door_panel", Vec3::new(0.0, 1.55, 0.0), Vec3::new(0.30, 3.3, 2.05)),
+                ("DynamicMovingPedestal", "m43_cornell_green", Vec3::new(1.85, 0.55, 0.0), Vec3::new(0.75, 1.1, 0.75)),
+            ];
+            {
+                let mut w = ctx.world.write();
+                for (en, mn, pos, sc) in slabs {
+                    w.spawn(Entity::new(*en).with_mesh("m41_pillar", *mn).with_transform(Transform {
+                        position: *pos,
+                        rotation: Quat::IDENTITY,
+                        scale: *sc,
+                    }));
+                }
+                w.spawn(Entity::new("DynReceiverSphere").with_mesh("m41_sphere", "m43_cornell_white").with_transform(
+                    Transform::from_xyz(2.15, 1.45, -0.65),
+                ));
+            }
+            spawn_point_light(ctx, "DynamicToggleLamp", Vec3::new(-2.4, 2.1, 0.0), [1.0, 0.62, 0.26], 95.0, 12.0);
+            entity_count = 12;
+            mesh_count = 2;
+            tris = 3200;
+            aabb_min = Vec3::new(-5.0, -0.2, -3.8);
+            aabb_max = Vec3::new(5.0, 3.4, 3.8);
+            camera.position = Vec3::new(3.65, 1.55, 2.55);
+            camera.target = Vec3::new(0.20, 1.30, -0.45);
+            camera.fov_degrees = 52.0;
+            sun_dir = [0.0, 1.0, 0.0];
+            sun_int = 0.0;
+            "24_dynamic_interior_gi_invalidation"
+        }
         _ => {
             // 7. Anime Cinematic Stylized Scene (Real FSB Operator with StylizedToon + Cel Ramp)
             let (mc, ec, tr, mn, mx, p) = spawn_glb_asset(
@@ -1699,7 +1869,7 @@ impl ShowcaseApp {
         let mut scene_reports = Vec::new();
         let mut pass_timings_report = Vec::new();
 
-        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] {
+        for scene_idx in [0, 4, 5, 2, 6, 1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] {
             if scene_idx >= 7 && std::env::var_os("RDE_SCENES").is_none() { continue; }
             if let Ok(only) = std::env::var("RDE_SCENES") {
                 if !only.split(',').any(|s| s.parse::<usize>().ok() == Some(scene_idx)) { continue; }
@@ -1736,7 +1906,23 @@ impl ShowcaseApp {
             renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::Off;
             if let Ok(vm) = std::env::var("RDE_VIEW_MODE") {
                 match vm.as_str() {
-                    "indirect" => renderer.settings.view_mode = ViewportMode::IndirectDiffuse,
+                    "indirect" | "indirect_diffuse" => renderer.settings.view_mode = ViewportMode::IndirectDiffuse,
+                    "indirect_specular" => renderer.settings.view_mode = ViewportMode::IndirectSpecular,
+                    "direct_diffuse" => renderer.settings.view_mode = ViewportMode::DirectDiffuse,
+                    "direct_specular" => renderer.settings.view_mode = ViewportMode::DirectSpecular,
+                    "transmission" => renderer.settings.view_mode = ViewportMode::TransmissionOnly,
+                    "subsurface" => renderer.settings.view_mode = ViewportMode::SubsurfaceOnly,
+                    "environment" => renderer.settings.view_mode = ViewportMode::EnvironmentOnly,
+                    "emissive" => renderer.settings.view_mode = ViewportMode::EmissiveOnly,
+                    "probe_irradiance" => renderer.settings.view_mode = ViewportMode::ProbeIrradiance,
+                    "probe_distance" => renderer.settings.view_mode = ViewportMode::ProbeDistance,
+                    "probe_class" => renderer.settings.view_mode = ViewportMode::ProbeClassification,
+                    "probe_reloc" => renderer.settings.view_mode = ViewportMode::ProbeRelocation,
+                    "probe_conf" => renderer.settings.view_mode = ViewportMode::ProbeAgeConfidence,
+                    "gi_clipmaps" => renderer.settings.view_mode = ViewportMode::GiClipmaps,
+                    "gi_invalidation" => renderer.settings.view_mode = ViewportMode::GiInvalidation,
+                    "radiance_cache" => renderer.settings.view_mode = ViewportMode::RadianceCache,
+                    "light_leak" => renderer.settings.view_mode = ViewportMode::LightLeakingDiagnostic,
                     "shadow" => renderer.settings.view_mode = ViewportMode::ShadowVisibility,
                     "ssr" => renderer.settings.view_mode = ViewportMode::SsrConfidence,
                     "ao" => renderer.settings.view_mode = ViewportMode::AoOnly,
@@ -1747,6 +1933,69 @@ impl ShowcaseApp {
                     "history" => renderer.settings.raster_temporal_debug = engine_render::view_mode::RasterTemporalDebug::HistoryRejection,
                     _ => {}
                 }
+            }
+            renderer.settings.dragon_gi.authored_volumes.clear();
+            let naive_leak = std::env::var_os("RDE_DGI_NAIVE_LEAK").is_some();
+            let no_dgi_probes = std::env::var_os("RDE_DGI_NO_PROBES").is_some();
+            renderer.settings.dragon_gi.relocation_enabled = !naive_leak;
+            renderer.settings.dragon_gi.classification_enabled = !naive_leak;
+            renderer.settings.dragon_gi.anti_leak_visibility_enabled = !naive_leak;
+            renderer.settings.dragon_gi.radiance_cache_enabled = !naive_leak && !no_dgi_probes;
+            if no_dgi_probes {
+                renderer.settings.gi_quality = engine_core::settings::GiQuality::Low;
+            }
+            if scene_idx == 21 {
+                // Hermetically dark Room B calibration: zero sky, zero HDRI, authored Apartment GI OBB spanning both rooms!
+                renderer.settings.fog_density = 0.0;
+                renderer.settings.bloom_intensity = 0.0;
+                renderer.settings.gi_intensity = 0.0;
+                renderer.settings.hdri_intensity = 0.0;
+                renderer.settings.sky_color = [0.0, 0.0, 0.0];
+                renderer.settings.ground_bounce_color = [0.0, 0.0, 0.0];
+                renderer.settings.exposure = 1.0;
+                let mut vol = engine_render::dragon_gi::AuthoredGiVolume::from_preset(
+                    "TwoRoomLeakLabOBB",
+                    engine_render::dragon_gi::GiVolumePresetKind::Apartment,
+                    Vec3::new(0.0, 1.55, 0.0),
+                );
+                vol.half_extents = [5.8, 1.65, 3.4];
+                renderer.settings.dragon_gi.authored_volumes.push(vol);
+            } else if scene_idx == 22 {
+                // Multi-volume GI District: concurrent Apartment + Building + Street OBBs layered over 3 toroidal clipmaps!
+                renderer.settings.dragon_gi.authored_volumes.push(
+                    engine_render::dragon_gi::AuthoredGiVolume::from_preset(
+                        "Block0_Apartment",
+                        engine_render::dragon_gi::GiVolumePresetKind::Apartment,
+                        Vec3::new(-2.8, 1.8, 0.0),
+                    ),
+                );
+                renderer.settings.dragon_gi.authored_volumes.push(
+                    engine_render::dragon_gi::AuthoredGiVolume::from_preset(
+                        "North_Building",
+                        engine_render::dragon_gi::GiVolumePresetKind::Building,
+                        Vec3::new(0.0, 3.0, -18.0),
+                    ),
+                );
+                renderer.settings.dragon_gi.authored_volumes.push(
+                    engine_render::dragon_gi::AuthoredGiVolume::from_preset(
+                        "Main_Street_Corridor",
+                        engine_render::dragon_gi::GiVolumePresetKind::Street,
+                        Vec3::new(0.0, 3.0, -8.0),
+                    ),
+                );
+            } else if scene_idx == 23 {
+                renderer.settings.fog_density = 0.0;
+                renderer.settings.bloom_intensity = 0.0;
+                renderer.settings.gi_intensity = 0.0;
+                renderer.settings.sky_color = [0.0, 0.0, 0.0];
+                renderer.settings.exposure = 1.05;
+                let mut vol = engine_render::dragon_gi::AuthoredGiVolume::from_preset(
+                    "DynamicInteriorOBB",
+                    engine_render::dragon_gi::GiVolumePresetKind::Apartment,
+                    Vec3::new(0.0, 1.55, 0.0),
+                );
+                vol.half_extents = [4.7, 1.6, 3.4];
+                renderer.settings.dragon_gi.authored_volumes.push(vol);
             }
 
             if scene_idx == 7 || scene_idx == 8 {
@@ -1821,6 +2070,30 @@ impl ShowcaseApp {
                     for e in w.entities.values_mut() {
                         if e.name == "DynamicShadowPendulum" {
                             e.transform.rotation = Quat::from_rotation_z(0.37 + mf as f32 * 0.008);
+                        }
+                    }
+                    w.invalidate_caches();
+                }
+                if scene_idx == 22 {
+                    // Continuous camera streaming across 32 meters to exercise toroidal GI clipmap scrolling & recycling!
+                    let t = mf as f32 / (count.max(2) - 1) as f32;
+                    let z_cam = 18.0 - t * 32.0;
+                    camera.position = Vec3::new((t * 3.14).sin() * 1.1, 1.85, z_cam);
+                    camera.target = Vec3::new(-0.4, 1.55, z_cam - 16.0);
+                }
+                if scene_idx == 23 {
+                    // Dynamic door opening (frames >= 10) + moving pedestal + light intensity shift!
+                    let door_t = ((mf as f32 - 8.0) / 10.0).clamp(0.0, 1.0);
+                    let mut w = ctx.world.write();
+                    for e in w.entities.values_mut() {
+                        if e.name == "DynamicSlidingDoor" {
+                            e.transform.position.z = -door_t * 2.15;
+                        } else if e.name == "DynamicMovingPedestal" {
+                            e.transform.position.z = (mf as f32 * 0.08).sin() * 0.9;
+                        } else if e.name == "DynamicToggleLamp" {
+                            if let Some(ref mut lc) = e.light {
+                                lc.intensity = if mf < 4 { 20.0 } else { 115.0 };
+                            }
                         }
                     }
                     w.invalidate_caches();
@@ -2035,6 +2308,7 @@ impl ShowcaseApp {
                 "wall_fps":1000.0*cpu_samples.len() as f64/cpu_samples.iter().sum::<f64>(),
                 "cluster_candidates_selected_overflows_peak":cluster_counts,
                 "rtx_last_frame":rt_metrics,
+                "dragon_gi_telemetry": renderer.dragon_gi_telemetry(),
                 "frame_signature":signature,"tracked_local_bytes":tracked,
                 "waits_acquire_fence_present_ms":waits,"timestamp_count":pass_n,
                 "validation":renderer.validation_counts(),

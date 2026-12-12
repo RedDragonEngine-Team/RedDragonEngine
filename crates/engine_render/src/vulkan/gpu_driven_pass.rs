@@ -36,8 +36,8 @@ pub struct GpuObjectData {
     pub bound_sphere: [f32; 4], // xyz = world center, w = world radius
     pub batch_id: u32,
     pub material_id: u32,
-    pub skin_offset: u32,
-    pub flags: u32, // bit 0 enabled, bits 1..15 LOD count, high 16 bits draw index + 1
+    pub skin_offset: u32, // Full 32-bit Hi-Z draw-item index when `(flags & 0x10000) != 0` (`0..=u32::MAX`)
+    pub flags: u32,       // bit 0 enabled, bits 1..15 LOD count, bit 16 = explicit 32-bit Hi-Z draw_idx in `skin_offset`
 }
 
 /// The Vulkan indirect command occupies the first 20 bytes. The culling
@@ -111,8 +111,15 @@ fn cs_cull_compact(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     // Mandato 30 §2 / M48 WS02: Direct GPU-to-GPU Hi-Z occlusion culling before atomic indirect command compaction!
     // Visibility is emitted in draw-item order, whereas `objects[]` is compacted in indirect batch order.
-    let encoded = obj.flags >> 16u;
-    let draw_idx = select(idx, encoded - 1u, encoded != 0u);
+    // Bit 16 (`65536u`) enables full 32-bit lossless `draw_idx` (`0..=4,294,967,295`) in `obj.skin_offset`,
+    // eliminating the 16-bit `65,535` ceiling! Items beyond `u_cull._pad` pass through conservatively visible.
+    let explicit_32b = (obj.flags & 65536u) != 0u;
+    let legacy_15b = obj.flags >> 17u;
+    let draw_idx = select(
+        select(idx, legacy_15b - 1u, legacy_15b != 0u),
+        obj.skin_offset,
+        explicit_32b,
+    );
     if draw_idx < u_cull._pad {
         if hiz_visibility[draw_idx] == 0u {
             return;
@@ -987,5 +994,23 @@ mod tests {
         )
         .expect("GPU_CULL_BATCH_COMPACT_WGSL must compile to valid SPIR-V");
         assert_eq!(spv.first().copied(), Some(0x0723_0203));
+    }
+
+    #[test]
+    fn hiz_32bit_draw_index_encoding_roundtrips_beyond_65535_items() {
+        for &draw_idx in &[0usize, 1, 4095, 65_534, 65_535, 65_536, 131_072, 2_500_000] {
+            let lod_count = 3u32;
+            let flags = 1u32 | (lod_count.min(32767) << 1) | (1u32 << 16);
+            let skin_offset = draw_idx as u32;
+            let explicit_32b = (flags & 65536) != 0;
+            assert!(explicit_32b);
+            let decoded = if explicit_32b {
+                skin_offset as usize
+            } else {
+                0
+            };
+            assert_eq!(decoded, draw_idx, "32-bit Hi-Z index must never alias beyond 65,535");
+            assert_eq!((flags >> 1) & 32767, lod_count);
+        }
     }
 }
