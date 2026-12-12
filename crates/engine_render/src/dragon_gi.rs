@@ -591,9 +591,16 @@ impl DynamicGiInvalidationTracker {
             }
         };
 
+        // Preserve input order for stable dirty-region merging. Avoid two quadratic
+        // scans when thousands of local lights are tracked.
+        let mut previous = std::collections::HashMap::with_capacity(self.prev_lights.len());
+        for light in &self.prev_lights {
+            previous.entry(light.id_hash).or_insert(light);
+        }
+        let current: std::collections::HashSet<_> = lights.iter().map(|l| l.id_hash).collect();
         // 1. Check added / modified lights
         for cur in lights {
-            if let Some(prev) = self.prev_lights.iter().find(|p| p.id_hash == cur.id_hash) {
+            if let Some(prev) = previous.get(&cur.id_hash) {
                 let moved = cur.pos.distance(prev.pos) > 0.08;
                 let int_delta = (cur.intensity - prev.intensity).abs() > prev.intensity.abs().max(0.1) * 0.08;
                 let col_delta = (cur.color - prev.color).length() > 0.06;
@@ -606,7 +613,7 @@ impl DynamicGiInvalidationTracker {
                     } else {
                         GiInvalidationReason::LightColorOrMove
                     };
-                    push_region(&mut dirty, bmin, bmax, reason, 0.85);
+                    push_region(&mut dirty, bmin, bmax, reason, if cur.intensity <= 0.0 { 1.0 } else { 0.85 });
                 }
             } else {
                 let r = cur.range.clamp(1.5, 28.0);
@@ -621,14 +628,14 @@ impl DynamicGiInvalidationTracker {
         }
         // Check turned-off / removed lights
         for prev in &self.prev_lights {
-            if !lights.iter().any(|c| c.id_hash == prev.id_hash) {
+            if !current.contains(&prev.id_hash) {
                 let r = prev.range.clamp(1.5, 28.0);
                 push_region(
                     &mut dirty,
                     prev.pos - Vec3::splat(r),
                     prev.pos + Vec3::splat(r),
                     GiInvalidationReason::LightToggleOrIntensity,
-                    0.95,
+                    1.0,
                 );
             }
         }
@@ -971,6 +978,12 @@ impl DragonGiController {
                             if world_p.cmpge(bmin).all() && world_p.cmple(bmax).all() {
                                 let reason_u = dr.bmin_reason[3].to_bits();
                                 probe.state_meta[0] = DragonGiProbeClass::RecentlyInvalidated as u32;
+                                // Removed lights must not re-enter the next bounce through stale history.
+                                if reason_u == GiInvalidationReason::LightToggleOrIntensity as u32
+                                    && dr.bmax_strength[3] >= 1.0
+                                {
+                                    probe.reloc_conf[3] = 0.0;
+                                }
                                 probe.state_meta[2] = (reason_u & 0xFF) | (6 << 8);
                                 break;
                             }
@@ -1223,7 +1236,7 @@ impl DragonGiController {
                 for (ax, w) in axes {
                     if w > 1e-4 {
                         // Cosine-weighted irradiance integral normalization (`PI` over hemisphere average)
-                        irr_acc[ax] += rad * (w * std::f32::consts::PI * 0.5);
+                        irr_acc[ax] += rad * (w * std::f32::consts::PI);
                         d_acc[ax] += best_t * w;
                         d2_acc[ax] += (best_t * best_t) * w;
                         if w > 0.35 {
@@ -1909,6 +1922,9 @@ fn cs_dragon_gi_schedule(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (all(world_p >= bmin) && all(world_p <= bmax)) {
             let reason = bitcast<u32>(dgi_hdr.dirty_regions[i].bmin_reason.w) & 0xFFu;
             p.state_meta.x = DGI_CLASS_INVALIDATED;
+            if (reason == 2u && dgi_hdr.dirty_regions[i].bmax_strength.w >= 1.0) {
+                p.reloc_conf.w = 0.0;
+            }
             p.state_meta.z = reason | (6u << 8u);
             break;
         }
@@ -2123,6 +2139,29 @@ fn dgi_slot_to_logical(vol: GiVolumeDescGpu, slot: u32) -> vec3<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lower_hemisphere_constant_radiance_integrates_to_pi_l() {
+        let mut ctrl = DragonGiController::new();
+        let settings = DragonGiSettings::default();
+        let hdr = ctrl.build_frame_header(
+            &settings, Vec3::ZERO, Vec3::NEG_Z, &[], &[], 1, None, 32, 0,
+        );
+        let sky = Vec3::new(0.25, 1.0, 3.0);
+        ctrl.step_cpu_fallback(&hdr, &[], &[], Vec3::Y, Vec3::ZERO, sky);
+        // The CPU sky model returns constant 0.12 * sky below the horizon.
+        // Every ray contributing to the -Y lobe sees that same radiance.
+        let expected = sky * (0.12 * std::f32::consts::PI);
+        let mut checked = 0;
+        for probe in &ctrl.cpu_probes {
+            if probe.reloc_conf[3] > 0.0 {
+                let actual = eval_single_probe_irradiance(probe, Vec3::NEG_Y);
+                assert!((actual - expected).abs().max_element() < 1e-5, "{actual:?}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
+    }
 
     #[test]
     fn ws05_uninitialized_and_invalid_probes_contribute_strictly_zero_light() {

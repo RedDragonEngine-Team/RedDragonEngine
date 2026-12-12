@@ -2374,7 +2374,8 @@ fn cs_probe_update(
                 let w = aw[ax];
                 if (w > 1e-4) {
                     if (!is_bf) {
-                        irr_acc[ax] += kr * (w * PI * 0.5);
+                        // valid_w already normalises over this hemisphere. E = PI * mean_cos(L).
+                        irr_acc[ax] += kr * (w * PI);
                         d_acc[ax] += kt * w;
                         d2_acc[ax] += (kt * kt) * w;
                         if (w > 0.16 && kt < min_d[ax]) {
