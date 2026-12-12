@@ -20,6 +20,7 @@ pub(crate) enum EditorTab {
     AnimBlueprint,
     StaticMeshEditor(String),
     BehaviorTree,
+    DialogueEditor(String),
     InputActionEditor(String),
     InputMappingContextEditor(String),
 }
@@ -37,6 +38,7 @@ impl EditorTab {
             Self::AnimBlueprint => "🦴 ABP_BaseCharacter".into(),
             Self::StaticMeshEditor(name) => format!("🧊 {}", name),
             Self::BehaviorTree => "🧠 Behavior Tree".into(),
+            Self::DialogueEditor(name) => format!("💬 {}", name),
             Self::InputActionEditor(name) => format!("🎮 {}", name),
             Self::InputMappingContextEditor(name) => format!("🗺 {}", name),
         }
@@ -136,6 +138,11 @@ impl EditorApp {
         if self.show_bt_window {
             self.show_bt_window = false;
             self.open_editor_tab(EditorTab::BehaviorTree);
+        }
+        if self.show_dialogue_window {
+            self.show_dialogue_window = false;
+            let name = self.dialogue_editor_state.active_id.clone();
+            self.open_editor_tab(EditorTab::DialogueEditor(name));
         }
     }
 
@@ -436,6 +443,21 @@ impl EditorApp {
                     }
                     EditorTab::BehaviorTree => {
                         self.draw_behavior_tree_editor_body(ui);
+                    }
+                    EditorTab::DialogueEditor(ref dlg_name) => {
+                        if !dlg_name.is_empty()
+                            && self.dialogue_editor_state.graphs.contains_key(dlg_name)
+                        {
+                            self.dialogue_editor_state.active_id = dlg_name.clone();
+                        }
+                        let cdir = self.current_project.content_dir();
+                        if let Some(msg) = crate::dialogue_editor::draw_dialogue_editor(
+                            ui,
+                            &mut self.dialogue_editor_state,
+                            &cdir,
+                        ) {
+                            self.show_toast(msg);
+                        }
                     }
                     EditorTab::InputActionEditor(ref action_name) => {
                         let cdir = self.current_project.content_dir();

@@ -18,6 +18,7 @@ mod blueprint_viewport;
 mod character_debug;
 mod class_picker;
 mod combat_editor;
+mod dialogue_editor;
 mod docking;
 mod dragon_graphics_studio;
 mod enhanced_input_editor;
@@ -390,6 +391,7 @@ pub(crate) struct EditorApp {
     pub(crate) urban_world_editor: urban_world_editor::UrbanWorldEditorState,
     pub(crate) vehicle_editor: vehicle_editor::VehicleEditorState,
     pub(crate) combat_editor: combat_editor::CombatEditorState,
+    pub(crate) dialogue_editor_state: dialogue_editor::DialogueEditorState,
     pub(crate) dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState,
     widget_bp_state: blueprint_editor::BlueprintEditorState,
     class_picker: class_picker::ClassPickerState,
@@ -1343,6 +1345,7 @@ impl EditorApp {
             urban_world_editor: urban_world_editor::UrbanWorldEditorState::default(),
             vehicle_editor: vehicle_editor::VehicleEditorState::default(),
             combat_editor: combat_editor::CombatEditorState::default(),
+            dialogue_editor_state: dialogue_editor::DialogueEditorState::default(),
             dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState::default(),
             widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
             class_picker: class_picker::ClassPickerState::default(),

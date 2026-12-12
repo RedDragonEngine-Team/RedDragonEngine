@@ -500,6 +500,21 @@ impl InteractionSystem {
         }
     }
 
+    pub fn focused_target_id(&self, source_id: ActorId) -> Option<ActorId> {
+        self.focused_target.get(&source_id).copied()
+    }
+
+    pub fn set_focused_target_id(&mut self, source_id: ActorId, target_id: Option<ActorId>) {
+        match target_id {
+            Some(tid) => {
+                self.focused_target.insert(source_id, tid);
+            }
+            None => {
+                self.focused_target.remove(&source_id);
+            }
+        }
+    }
+
     fn cell_of(&self, p: Vec3) -> IVec3 {
         IVec3::new(
             (p.x / self.cell_size_m).floor() as i32,

@@ -16,6 +16,7 @@ pub mod demo_labs;
 pub mod dialogue;
 pub mod dialogue_graph;
 pub mod dragon_cinematics_suite;
+pub mod dragon_interaction;
 pub mod dragon_narrative_ai;
 pub mod dragon_services;
 pub mod economy;

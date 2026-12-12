@@ -305,6 +305,7 @@ impl EditorApp {
                 }
             }
             EditorTab::Level
+            | EditorTab::DialogueEditor(_)
             | EditorTab::StaticMeshEditor(_)
             | EditorTab::InputActionEditor(_)
             | EditorTab::InputMappingContextEditor(_) => {}
@@ -566,6 +567,16 @@ impl EditorApp {
                     self.show_toast("Nulla da annullare nella Scena");
                 }
             }
+            EditorTab::DialogueEditor(_) => {
+                if let Some(prev) = self.dialogue_editor_state.undo_stack.pop() {
+                    let act = self.dialogue_editor_state.active_id.clone();
+                    if let Some(cur) = self.dialogue_editor_state.graphs.get(&act) {
+                        self.dialogue_editor_state.redo_stack.push(cur.clone());
+                    }
+                    self.dialogue_editor_state.graphs.insert(act, prev);
+                    self.show_toast("↩ Undo Dialogue Graph (Ctrl+Z)");
+                }
+            }
             EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
@@ -754,6 +765,16 @@ impl EditorApp {
                         .info("Undo", "Redid last scene operation (Ctrl+Y)");
                 } else {
                     self.show_toast("Nulla da ripristinare nella Scena");
+                }
+            }
+            EditorTab::DialogueEditor(_) => {
+                if let Some(next) = self.dialogue_editor_state.redo_stack.pop() {
+                    let act = self.dialogue_editor_state.active_id.clone();
+                    if let Some(cur) = self.dialogue_editor_state.graphs.get(&act) {
+                        self.dialogue_editor_state.undo_stack.push(cur.clone());
+                    }
+                    self.dialogue_editor_state.graphs.insert(act, next);
+                    self.show_toast("↪ Redo Dialogue Graph (Ctrl+Y)");
                 }
             }
             EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
