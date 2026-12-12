@@ -1940,6 +1940,7 @@ impl VulkanRenderer {
                     struct TempBatch {
                         mat_name: String,
                         is_transparent: bool,
+                        is_masked: bool,
                         ds: vk::DescriptorSet,
                         vb: vk::Buffer,
                         skinned_mesh: Option<String>,
@@ -1967,6 +1968,7 @@ impl VulkanRenderer {
                             continue;
                         }
                         let is_transparent = item.translucent;
+                        let is_masked = item.alpha_params[1] > 0.5;
                         let key = (
                             item.mat_name.clone(),
                             item.mesh_name.clone(),
@@ -1974,6 +1976,9 @@ impl VulkanRenderer {
                         );
                         if let Some(&b_idx) = bucket_map.get(&key) {
                             temp_batches[b_idx].member_indices.push(idx);
+                            if is_masked {
+                                temp_batches[b_idx].is_masked = true;
+                            }
                         } else {
                             let ds = self
                                 .material_textures
@@ -1985,6 +1990,7 @@ impl VulkanRenderer {
                             temp_batches.push(TempBatch {
                                 mat_name: item.mat_name.clone(),
                                 is_transparent,
+                                is_masked,
                                 ds,
                                 vb: gm.vb.buffer,
                                 skinned_mesh: gm.skin.is_some().then(|| item.mesh_name.clone()),
@@ -2006,6 +2012,7 @@ impl VulkanRenderer {
                     temp_batches.sort_by_key(|b| {
                         (
                             b.is_transparent,
+                            b.is_masked,
                             vk::Handle::as_raw(b.ds),
                             vk::Handle::as_raw(b.vb),
                         )
@@ -2041,6 +2048,7 @@ impl VulkanRenderer {
                                 super::scene_cache::PersistentGpuBatch {
                                     mat_name: tb.mat_name.clone(),
                                     is_transparent: tb.is_transparent,
+                                    is_masked: tb.is_masked,
                                     ds: tb.ds,
                                     vb: tb.vb,
                                     skinned_mesh: tb.skinned_mesh.clone(),
@@ -2417,6 +2425,8 @@ impl VulkanRenderer {
                 .set_shadow_work(shadow_triangles, self.scene_cache.last_shadow_draw_calls);
             let hdr = self.raster_resolve.as_ref().filter(|_|resolve_enabled);
             let pipeline_fill = hdr.map_or(self.pipeline_fill, |r|r.hdr_fill);
+            let pipeline_depth_prepass = hdr.map(|r| r.hdr_depth_prepass);
+            let pipeline_fill_early_z = hdr.map(|r| r.hdr_fill_early_z);
             let pipeline_wireframe = hdr.map_or(self.pipeline_wireframe, |r|r.hdr_wire);
             let pipeline_vfx_alpha = hdr.map_or(self.pipeline_vfx_alpha, |r|r.hdr_alpha);
             let pipeline_vfx_additive = hdr.map_or(self.pipeline_vfx_additive, |r|r.hdr_add);
@@ -2557,12 +2567,8 @@ impl VulkanRenderer {
                 );
             }
 
-            // Mandato 44 WS08: Skip redundant 3D rasterization when Production RTX owns 100% of the viewport!
+            // Mandato 45 WS01: Adaptive Vertex-Only Depth Prepass + 100% Hardware Early-Z Opaque PBR!
             if !render_rtx && gpu_driven_active {
-                // TRUE GPU-DRIVEN INSTANCED MULTI-DRAW INDIRECT PATH (Mandato 11D §4, §6, §7, §8):
-                // 1. Set 1 (`gpu_objects`, `visible_indices`) is already bound ONCE for this `slot`
-                // 2. Push sentinel `ObjectPush` (`emissive_flags.w = -1.0`) ONCE (ZERO per-entity push constants!)
-                // 3. Emit ONE `vkCmdDrawIndexedIndirect` per compatible `(ds, vb)` batch run!
                 if let Some(ref mut gdp) = self.gpu_driven_pass {
                     let inst_pc = ObjectPush {
                         model: Mat4::IDENTITY.to_cols_array_2d(),
@@ -2580,15 +2586,95 @@ impl VulkanRenderer {
                     );
 
                     let batches = &self.scene_cache.cached_batches;
+                    let use_depth_prepass = self.settings.view_mode != ViewportMode::Wireframe
+                        && pipeline_depth_prepass.is_some()
+                        && self.scene_cache.cached_gpu_objects.len() >= 128;
+
+                    if use_depth_prepass {
+                        if let Some(pre_pipe) = pipeline_depth_prepass {
+                            self.device.cmd_bind_pipeline(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                pre_pipe,
+                            );
+                            let mut bi = 0usize;
+                            while bi < batches.len() {
+                                let b = &batches[bi];
+                                if b.is_transparent || b.is_masked {
+                                    bi += 1;
+                                    continue;
+                                }
+                                let mut run_len = 1u32;
+                                if gdp.multi_draw_indirect_supported {
+                                    while bi + (run_len as usize) < batches.len() {
+                                        let next = &batches[bi + (run_len as usize)];
+                                        if !next.is_transparent
+                                            && !next.is_masked
+                                            && next.vb == b.vb
+                                            && next.ib == b.ib
+                                            && next.index_type == b.index_type
+                                        {
+                                            run_len += 1;
+                                        } else {
+                                            break;
+                                        }
+                                    }
+                                }
+                                let vb = b
+                                    .skinned_mesh
+                                    .as_ref()
+                                    .and_then(|name| self.mesh_cache.get(name))
+                                    .map_or(b.vb, |mesh| mesh.vertex_buffer(slot));
+                                if last_bound_vb != Some(vb) {
+                                    self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
+                                    self.device
+                                        .cmd_bind_index_buffer(cmd, b.ib, 0, b.index_type);
+                                    last_bound_vb = Some(vb);
+                                }
+                                gdp.record_draw_indexed_indirect(
+                                    &self.device,
+                                    cmd,
+                                    slot,
+                                    bi as u32,
+                                    run_len,
+                                );
+                                bi += run_len as usize;
+                            }
+                            last_bound_vb = None;
+                        }
+                    }
+
+                    let opaque_pipe = if self.settings.view_mode != ViewportMode::Wireframe {
+                        pipeline_fill_early_z.unwrap_or(active_pipeline)
+                    } else {
+                        active_pipeline
+                    };
+                    let mut cur_pipe = vk::Pipeline::null();
                     let mut bi = 0usize;
                     while bi < batches.len() {
                         let b = &batches[bi];
-                        // Merge consecutive batches with identical (ds, vb, ib, index_type) into a SINGLE Multi-Draw Indirect call!
+                        let want_pipe = if b.is_masked || b.is_transparent {
+                            active_pipeline
+                        } else {
+                            opaque_pipe
+                        };
+                        if cur_pipe != want_pipe {
+                            self.device.cmd_bind_pipeline(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                want_pipe,
+                            );
+                            cur_pipe = want_pipe;
+                            state_binds += 1;
+                        }
+                        // Merge consecutive batches with identical (is_masked, ds, vb, ib, index_type) into a SINGLE Multi-Draw Indirect call!
                         let mut run_len = 1u32;
                         if gdp.multi_draw_indirect_supported {
                             while bi + (run_len as usize) < batches.len() {
                                 let next = &batches[bi + (run_len as usize)];
-                                if next.ds == b.ds
+                                if next.is_masked == b.is_masked
+                                    && next.is_transparent == b.is_transparent
+                                    && next.ds == b.ds
                                     && next.vb == b.vb
                                     && next.ib == b.ib
                                     && next.index_type == b.index_type
@@ -2632,6 +2718,13 @@ impl VulkanRenderer {
                         );
                         draw_calls += 1;
                         bi += run_len as usize;
+                    }
+                    if cur_pipe != active_pipeline {
+                        self.device.cmd_bind_pipeline(
+                            cmd,
+                            vk::PipelineBindPoint::GRAPHICS,
+                            active_pipeline,
+                        );
                     }
                     // Readback reflects a completed frame slot. Candidate counts
                     // across all LOD commands would double-count the same objects.

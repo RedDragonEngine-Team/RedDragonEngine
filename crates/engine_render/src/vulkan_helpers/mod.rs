@@ -837,6 +837,149 @@ pub(crate) unsafe fn create_scene_pipelines(
     ))
 }
 
+/// Mandato 45 WS01: Adaptive Vertex-Only Depth Prepass + 100% Hardware Early-Z Opaque PBR Pipeline!
+/// - `hdr_depth_prepass`: Vertex-only (no fragment shader, zero color writes, `LESS`), fills Hi-Z depth buffer cleanly.
+/// - `hdr_fill_early_z`: Strips all `/*EARLY_Z_DISCARD*/ discard;` statements from `SCENE_WGSL` so SPIR-V emits ZERO
+///   `OpDemoteToHelperInvocation`/`OpKill` instructions, unlocking 100% NVIDIA Hardware Early-Z + Hi-Z (`LESS_OR_EQUAL`, no ROP blend)!
+pub(crate) unsafe fn create_depth_prepass_and_early_z_pipelines(
+    device: &ash::Device,
+    render_pass: vk::RenderPass,
+    desc_layout: vk::DescriptorSetLayout,
+    gpu_inst_desc_layout: Option<vk::DescriptorSetLayout>,
+    pipeline_cache: vk::PipelineCache,
+) -> Result<(vk::Pipeline, vk::Pipeline)> {
+    let source = SCENE_WGSL
+        .replace("const HDR_TARGET: bool = false;", "const HDR_TARGET: bool = true;")
+        .replace("/*EARLY_Z_DISCARD*/ discard;", "{}");
+    let vs_spv = compile_wgsl_to_spirv(&source, "vs_main", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(&source, "fs_hdr", naga::ShaderStage::Fragment)?;
+    let vs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+
+    let vs_stage = vk::PipelineShaderStageCreateInfo::default()
+        .stage(vk::ShaderStageFlags::VERTEX)
+        .module(vs_mod)
+        .name(c"vs_main");
+    let stages_depth = [vs_stage];
+    let stages_early_z = [
+        vs_stage,
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs_mod)
+            .name(c"fs_hdr"),
+    ];
+
+    let binding = [vk::VertexInputBindingDescription::default()
+        .binding(0)
+        .stride(std::mem::size_of::<Vertex>() as u32)
+        .input_rate(vk::VertexInputRate::VERTEX)];
+    let attrs = [
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(12),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(24),
+        vk::VertexInputAttributeDescription::default()
+            .location(3)
+            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .offset(32),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default()
+        .vertex_binding_descriptions(&binding)
+        .vertex_attribute_descriptions(&attrs);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .line_width(1.0);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+
+    let depth_pre = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(true)
+        .depth_write_enable(true)
+        .depth_compare_op(vk::CompareOp::LESS);
+    let depth_ez = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(true)
+        .depth_write_enable(true)
+        .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
+
+    let no_write = vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::empty());
+    let opaque_write = vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::RGBA);
+    let blend_pre = [no_write; 5];
+    let blend_ez = [opaque_write; 5];
+    let cb_pre = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_pre);
+    let cb_ez = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_ez);
+
+    let pc_range = [vk::PushConstantRange::default()
+        .stage_flags(vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT)
+        .offset(0)
+        .size(std::mem::size_of::<ObjectPush>() as u32)];
+    let mut layouts = vec![desc_layout];
+    if let Some(inst_layout) = gpu_inst_desc_layout {
+        layouts.push(inst_layout);
+    }
+    let pipeline_layout = device.create_pipeline_layout(
+        &vk::PipelineLayoutCreateInfo::default()
+            .set_layouts(&layouts)
+            .push_constant_ranges(&pc_range),
+        None,
+    )?;
+
+    let info_pre = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages_depth)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth_pre)
+        .color_blend_state(&cb_pre)
+        .dynamic_state(&ds)
+        .layout(pipeline_layout)
+        .render_pass(render_pass);
+    let info_ez = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages_early_z)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth_ez)
+        .color_blend_state(&cb_ez)
+        .dynamic_state(&ds)
+        .layout(pipeline_layout)
+        .render_pass(render_pass);
+
+    let res = device.create_graphics_pipelines(pipeline_cache, &[info_pre, info_ez], None);
+    device.destroy_pipeline_layout(pipeline_layout, None);
+    device.destroy_shader_module(vs_mod, None);
+    device.destroy_shader_module(fs_mod, None);
+    let pipelines =
+        res.map_err(|(_, e)| anyhow::anyhow!("Early-Z / Depth prepass pipeline creation failed: {:?}", e))?;
+    Ok((pipelines[0], pipelines[1]))
+}
+
 pub(crate) unsafe fn create_sky_pipeline(
     device: &ash::Device,
     render_pass: vk::RenderPass,

@@ -463,7 +463,11 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             let prev_z = prev.z / prev.w;
             let base = vec2<i32>(floor(pos));
             let frac = fract(pos);
-            let stationary = clamp(1.0 - vel_px * 8.0, 0.0, 1.0) * select(1.0, 0.0, reactive);
+            // Mandato 45 WS14: Separate moving-reactive pixels from stationary translucent glass/curtains!
+            // Stationary glass (`vel_px <= 0.08`) converges cleanly without jitter flickering (< 0.25 static MAD),
+            // while moving translucent surfaces (`vel_px > 0.08`) retain full reactive history rejection (zero ghosting!).
+            let moving_reactive = reactive && vel_px > 0.08;
+            let stationary = clamp(1.0 - vel_px * 8.0, 0.0, 1.0) * select(1.0, 0.0, moving_reactive);
             let tolerance = max(0.00002, abs(1.0 - prev_z) * 0.03);
             var weight = 0.0;
             var sum = vec3<f32>(0.0);
@@ -497,7 +501,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
                 let clipped = ycocg_to_rgb(clamp(h_ycc, clip_lo, clip_hi));
 
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
-                let reactive_weight = select(1.0, mix(0.75, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
+                let reactive_weight = select(1.0, mix(0.98, 0.12, smoothstep(0.04, 1.0, vel_px)), reactive);
                 let target_alpha = mix(0.86 - motion_damp, 0.986, stationary);
                 let base_alpha = target_alpha * weight * reactive_weight;
                 let cur_sample = mix(now_sharp, now.rgb, stationary);

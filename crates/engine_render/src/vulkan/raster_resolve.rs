@@ -90,6 +90,8 @@ pub(super) struct RasterResolve {
     extent: vk::Extent2D,
     images: Vec<Image>,
     pub hdr_fill: vk::Pipeline,
+    pub hdr_depth_prepass: vk::Pipeline,
+    pub hdr_fill_early_z: vk::Pipeline,
     pub hdr_wire: vk::Pipeline,
     pub hdr_alpha: vk::Pipeline,
     pub hdr_add: vk::Pipeline,
@@ -231,6 +233,8 @@ impl RasterResolve {
             extent,
             images: Vec::new(),
             hdr_fill: vk::Pipeline::null(),
+            hdr_depth_prepass: vk::Pipeline::null(),
+            hdr_fill_early_z: vk::Pipeline::null(),
             hdr_wire: vk::Pipeline::null(),
             hdr_alpha: vk::Pipeline::null(),
             hdr_add: vk::Pipeline::null(),
@@ -317,6 +321,9 @@ impl RasterResolve {
             device, r.scene_pass, scene_layout, inst_layout, pipeline_cache, true)?;
         device.destroy_pipeline_layout(layout, None);
         (r.hdr_fill, r.hdr_wire, r.hdr_alpha, r.hdr_add) = (fill, wire, alpha, add);
+        let (depth_pre, early_z) = crate::vulkan_helpers::create_depth_prepass_and_early_z_pipelines(
+            device, r.scene_pass, scene_layout, inst_layout, pipeline_cache)?;
+        (r.hdr_depth_prepass, r.hdr_fill_early_z) = (depth_pre, early_z);
         let (sky_layout, sky) = crate::vulkan_helpers::create_sky_pipeline(
             device, r.scene_pass, scene_layout, pipeline_cache, true)?;
         device.destroy_pipeline_layout(sky_layout, None);
@@ -939,7 +946,7 @@ impl Drop for RasterResolve {
     fn drop(&mut self) {
         unsafe {
             let d = &self.device;
-            for pipe in [self.hdr_fill,self.hdr_wire,self.hdr_alpha,self.hdr_add,self.hdr_sky] {
+            for pipe in [self.hdr_fill,self.hdr_depth_prepass,self.hdr_fill_early_z,self.hdr_wire,self.hdr_alpha,self.hdr_add,self.hdr_sky] {
                 d.destroy_pipeline(pipe,None);
             }
             d.destroy_pipeline(self.motion_pipeline, None);

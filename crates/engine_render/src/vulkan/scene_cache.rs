@@ -159,6 +159,7 @@ pub struct PersistentDrawItem {
 pub struct PersistentGpuBatch {
     pub mat_name: String,
     pub is_transparent: bool,
+    pub is_masked: bool,
     pub ds: vk::DescriptorSet,
     pub vb: vk::Buffer,
     pub(crate) skinned_mesh: Option<String>,

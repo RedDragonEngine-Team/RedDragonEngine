@@ -772,7 +772,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let raw_s = clamp(max(dir_shadow, contact_shadow), 0.0, 1.0);
         let shadow_alpha = smoothstep(0.02, 0.94, raw_s) * 0.74;
         if (shadow_alpha < 0.004) {
-            discard;
+            /*EARLY_Z_DISCARD*/ discard;
         }
         return vec4<f32>(0.010, 0.012, 0.020, shadow_alpha);
     }
@@ -798,7 +798,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let raw_albedo = obj_base_color.rgb * in.color.rgb * tex_sample.rgb;
     let surface_alpha = material_surface_alpha(obj_base_color.a, in.color.a, tex_sample.a);
     if (surface_alpha < select(0.02, alpha_params.x, masked)) {
-        discard;
+        /*EARLY_Z_DISCARD*/ discard;
     }
     let alpha = select(surface_alpha, 1.0, masked);
 
@@ -931,7 +931,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         }
 
         if (p_alpha < 0.015) {
-            discard;
+            /*EARLY_Z_DISCARD*/ discard;
         }
         if (HDR_TARGET && mode == 0u) { return vec4<f32>(hdr_rgb, p_alpha); }
         let exposed = hdr_rgb * pc_exp_or_default(scene.cam_pos_exp.w);
