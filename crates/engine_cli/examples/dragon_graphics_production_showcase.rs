@@ -1971,7 +1971,9 @@ fn reference_compare(
     anyhow::ensure!(!pt.primitives.is_empty(), "Incomplete reference geometry");
     pt.sky_zenith = Vec3::ZERO;
     pt.sky_horizon = Vec3::ZERO;
-    let max_bounces = 8u32;
+    let max_bounces = std::env::var("RDE_PT_BOUNCES")
+        .map_or(Ok(8u32), |v| v.parse())?;
+    anyhow::ensure!((1..=64).contains(&max_bounces), "invalid bounce limit");
     let mut report = serde_json::Map::new();
     report.insert("scene".into(), json!(name));
     report.insert("reference_resolution".into(), json!([w, h]));
@@ -2369,6 +2371,58 @@ impl ShowcaseApp {
                 renderer.settings.sky_color = [0.06, 0.09, 0.18];
                 renderer.settings.bloom_intensity = 0.12;
                 renderer.settings.exposure = 0.7;
+            }
+            // Controlled ablations: keep the GI quality, camera and source powers fixed.
+            if let Ok(config) = std::env::var("RDE_ABLATION") {
+                for option in config.split(',') {
+                    match option {
+                        "no_cache" => renderer.settings.dragon_gi.radiance_cache_enabled = false,
+                        "no_relocation" => renderer.settings.dragon_gi.relocation_enabled = false,
+                        "single_bounce" => renderer.settings.dragon_gi.multi_bounce_count = 1,
+                        "no_denoise" => renderer.settings.rtx_temporal_denoise = false,
+                        "no_reflections" => {
+                            renderer.settings.ssr_enabled = false;
+                            renderer.settings.rt_enabled = false;
+                        }
+                        "no_contact" => renderer.settings.contact_shadows_enabled = false,
+                        _ => anyhow::bail!("Unknown RDE_ABLATION entry {option}"),
+                    }
+                }
+            }
+            if rt && std::env::var_os("RDE_ENERGY_LADDER").is_some() {
+                let mut ladder = Vec::new();
+                // Include the first frame, before the normal benchmark warmup.
+                renderer.reset_rtx_temporal_history();
+                let mut sum = [0.0_f64; 2];
+                let mut since = 0;
+                for frame in 1..=1024 {
+                    renderer.render_frame(&ctx, &camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+                    anyhow::ensure!(renderer.last_frame_signature.features.rt_rayquery_pass, "RTX fallback");
+                    // Pairs are sampled on the same frame and never included in benchmark timings.
+                    if frame <= 16 || frame % 8 == 0 {
+                        let mean = |(w,h,pixels,bad): (u32,u32,Vec<[f32;3]>,usize)| -> Result<f64> {
+                            anyhow::ensure!(bad == 0 && !pixels.is_empty() && pixels.len() == (w*h) as usize, "invalid HDR capture");
+                            Ok(pixels.iter().map(|p| 0.2126*p[0] as f64 + 0.7152*p[1] as f64 + 0.0722*p[2] as f64).sum::<f64>() / pixels.len() as f64)
+                        };
+                        let raw = mean(renderer.readback_rtx_hdr_linear_image_raw()?)?;
+                        let filtered = mean(renderer.readback_rtx_hdr_linear_image()?)?;
+                        sum[0] += raw;
+                        sum[1] += filtered;
+                        since += 1;
+                        if matches!(frame, 1 | 16 | 64 | 256 | 1024) {
+                            ladder.push(json!({
+                                "frame":frame, "pre_svgf":raw, "post_svgf":filtered,
+                                "interval_samples":since, "mean_pre":sum[0]/since as f64,
+                                "mean_post":sum[1]/since as f64,
+                                "gi":renderer.dragon_gi_telemetry(),
+                                "gpu":renderer.last_rtx_production_metrics(),
+                            }));
+                            sum = [0.0; 2];
+                            since = 0;
+                        }
+                    }
+                }
+                std::fs::write(root.join(format!("{}_energy.json",stats.name)),serde_json::to_vec_pretty(&ladder)?)?;
             }
             // Warmup 12 frames so TAA/XeSS history, shadow atlas, and GPU caches settle.
             for wf in 0..12 {
