@@ -305,10 +305,52 @@ pub struct CanonicalPunctualLight {
     pub source_radius: f32,
     pub cos_inner: f32,
     pub cos_outer: f32,
+    #[serde(default)]
+    pub rect_size: [f32; 2],
+    #[serde(default)]
+    pub two_sided: bool,
     pub cast_shadows: bool,
 }
 
 impl CanonicalPunctualLight {
+    /// One uniform sample on an analytic emitter. Intensity already includes
+    /// the area (radiance times area), so 1/pdf_A cancels that conversion.
+    pub fn sample_incident_at(&self, receiver: Vec3, uv: [f32; 2]) -> Option<(Vec3, f32, Vec3)> {
+        let n = self.emission_dir;
+        let [u, v] = uv;
+        let (x, y) = match self.kind {
+            LightKind::Rect => ((u - 0.5) * self.rect_size[0], (v - 0.5) * self.rect_size[1]),
+            LightKind::Disk => {
+                let r = u.sqrt() * self.source_radius;
+                let (sin, cos) = (v * std::f32::consts::TAU).sin_cos();
+                (r * cos, r * sin)
+            }
+            _ => return self.evaluate_incident_at(receiver),
+        };
+        let up = if n.y.abs() > 0.92 { Vec3::X } else { Vec3::Y };
+        let t = up.cross(n).normalize_or_zero();
+        let delta = self.position + t * x + n.cross(t) * y - receiver;
+        let dist = delta.length();
+        if dist <= 0.002 || dist >= self.range {
+            return None;
+        }
+        let wi = delta / dist;
+        let projected = -n.dot(wi);
+        let cosine = if self.two_sided { projected.abs() } else { projected.max(0.0) };
+        if cosine <= 0.0 {
+            return None;
+        }
+        let q = dist / self.range;
+        let attenuation = if self.physical_mode {
+            // A finite uniform area has already been sampled. Softening the
+            // distance by the emitter radius would count its size twice.
+            (1.0 - q.powi(4)).powi(2) / delta.length_squared()
+        } else {
+            (1.0 - q).powi(2) * std::f32::consts::PI * 1.35 / (1.0 + 0.16 * delta.length_squared())
+        };
+        Some((wi, dist, self.linear_color * (self.scene_intensity * attenuation * cosine)))
+    }
+
     /// Evaluates incident radiance `Li` and direction `wi` (surface -> light) + distance `dist` at `world_pos`,
     /// using the exact same attenuation law as `SCENE_WGSL` (`shaders.rs:1024-1063`).
     pub fn evaluate_incident_at(&self, world_pos: Vec3) -> Option<(Vec3, f32, Vec3)> {
@@ -405,6 +447,8 @@ pub fn extract_canonical_lights(world: &World) -> Vec<CanonicalPunctualLight> {
             source_radius: ev.source_radius,
             cos_inner: inner.cos(),
             cos_outer: outer.cos(),
+            rect_size: [lc.rect_width.max(0.1), lc.rect_height.max(0.1)],
+            two_sided: lc.two_sided,
             cast_shadows: lc.cast_shadows,
         });
     }
@@ -775,5 +819,44 @@ mod tests {
         let mut bad_grid = base.clone();
         bad_grid.overlays_disabled = false;
         assert!(validate_scientific_alignment(&base, &bad_grid).is_err());
+    }
+}
+
+#[cfg(test)]
+mod planar_receiver_tests {
+    use super::*;
+
+    #[test]
+    fn disk_irradiance_matches_solid_angle_and_rejects_back_face() {
+        let mut light = CanonicalPunctualLight {
+            kind: LightKind::Disk,
+            position: Vec3::Y,
+            emission_dir: Vec3::NEG_Y,
+            linear_color: Vec3::ONE,
+            scene_intensity: std::f32::consts::PI,
+            physical_mode: true,
+            range: 1e5,
+            source_radius: 1.0,
+            rect_size: [2.0; 2],
+            two_sided: false,
+            cos_inner: 0.0,
+            cos_outer: 0.0,
+            cast_shadows: false,
+        };
+        for d in [0.25_f32, 1.0, 4.0] {
+            light.position = Vec3::Y * d;
+            let mut integral = 0.0_f64;
+            for k in 0..4096 {
+                let u = (k as f32 + 0.5) / 4096.0;
+                let (wi, _, li) = light.sample_incident_at(Vec3::ZERO, [u, 0.125]).unwrap();
+                integral += (wi.y * li.x) as f64;
+            }
+            let expected = std::f64::consts::PI / (1.0 + (d as f64).powi(2));
+            assert!((integral / 4096.0 / expected - 1.0).abs() < 1e-5);
+        }
+        light.kind = LightKind::Rect;
+        assert!(light.sample_incident_at(Vec3::Y * 5.0, [0.5; 2]).is_none());
+        light.two_sided = true;
+        assert!(light.sample_incident_at(Vec3::Y * 5.0, [0.5; 2]).is_some());
     }
 }

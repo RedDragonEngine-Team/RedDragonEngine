@@ -703,14 +703,19 @@ impl PtScene {
         hit_n: Vec3,
         v: Vec3,
         mat: &PtMaterial,
-        f0: Vec3,
+        rng: &mut u32,
     ) -> Vec3 {
         if self.punctual_lights.is_empty() {
             return Vec3::ZERO;
         }
         let mut sum = Vec3::ZERO;
         for pl in &self.punctual_lights {
-            let Some((wi, dist, li)) = pl.evaluate_incident_at(hit_pos) else {
+            let uv = match pl.kind {
+                engine_core::world::LightKind::Rect | engine_core::world::LightKind::Disk =>
+                    [xorshift32(rng), xorshift32(rng)],
+                _ => [0.5; 2],
+            };
+            let Some((wi, dist, li)) = pl.sample_incident_at(hit_pos, uv) else {
                 continue;
             };
             let ndl = hit_n.dot(wi);
@@ -738,7 +743,6 @@ impl PtScene {
                 mat.clearcoat,
                 mat.clearcoat_roughness,
             );
-            let _ = f0;
             sum += (fd + fs) * ndl * li * vis;
         }
         sum
@@ -934,7 +938,7 @@ impl PtScene {
 
                 if hit.mat.emissive.max_element() <= 0.01 {
                     let direct_pl =
-                        self.eval_punctual_lights_nee(hit.pos, hit.normal, v, &hit.mat, f0);
+                        self.eval_punctual_lights_nee(hit.pos, hit.normal, v, &hit.mat, rng);
                     radiance += throughput * direct_pl;
                     let mut nee_sum = throughput * direct_pl;
                     if kd.max_element() > 0.01 {
