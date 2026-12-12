@@ -1403,12 +1403,12 @@ fn cs_prod_rt(
                 contact_ao = mix(1.0, ao_unocc / f32(gi_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
             }
             contact_ao *= material.occlusion;
-            let a_mb = 2.0404 * albedo - vec3<f32>(0.3324);
-            let b_mb = -4.7951 * albedo + vec3<f32>(0.6417);
-            let c_mb = 2.7552 * albedo + vec3<f32>(0.6903);
-            let colored_ao = max(vec3<f32>(contact_ao), ((contact_ao * a_mb + b_mb) * contact_ao + c_mb) * contact_ao);
+            // The first intersection already resolves visibility. A nearby lit wall
+            // contributes radiance even when its distance makes contact AO zero.
+            // Cosine sampling cancels Lambert's cosine / PI. Sky intensity belongs
+            // to environment evaluation, never to a shadow-tested local emitter.
             let traced_gi = gi_acc / f32(gi_spp);
-            indirect_diff = kd * albedo * traced_gi * gi_scale * colored_ao;
+            indirect_diff = kd * albedo * traced_gi * material.occlusion;
             if ((flags & 256u) != 0u) {
                 dgi_diff_tag = 0.24 * gi_scale * contact_ao * (1.0 - metallic);
             }
