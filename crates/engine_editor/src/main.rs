@@ -28,6 +28,7 @@ mod import_dialog;
 mod landscape_tools;
 mod material_editor;
 mod metasound;
+mod npc_targeting_editor;
 mod packager;
 mod pro_editor_tools;
 mod profiler_panel;
@@ -392,6 +393,7 @@ pub(crate) struct EditorApp {
     pub(crate) vehicle_editor: vehicle_editor::VehicleEditorState,
     pub(crate) combat_editor: combat_editor::CombatEditorState,
     pub(crate) dialogue_editor_state: dialogue_editor::DialogueEditorState,
+    pub(crate) npc_targeting_state: npc_targeting_editor::NpcTargetingEditorState,
     pub(crate) dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState,
     widget_bp_state: blueprint_editor::BlueprintEditorState,
     class_picker: class_picker::ClassPickerState,
@@ -1346,6 +1348,7 @@ impl EditorApp {
             vehicle_editor: vehicle_editor::VehicleEditorState::default(),
             combat_editor: combat_editor::CombatEditorState::default(),
             dialogue_editor_state: dialogue_editor::DialogueEditorState::default(),
+            npc_targeting_state: npc_targeting_editor::NpcTargetingEditorState::default(),
             dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState::default(),
             widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
             class_picker: class_picker::ClassPickerState::default(),

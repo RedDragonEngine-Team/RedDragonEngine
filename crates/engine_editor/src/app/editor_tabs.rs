@@ -21,6 +21,7 @@ pub(crate) enum EditorTab {
     StaticMeshEditor(String),
     BehaviorTree,
     DialogueEditor(String),
+    NpcAndTargetingEditor,
     InputActionEditor(String),
     InputMappingContextEditor(String),
 }
@@ -39,6 +40,7 @@ impl EditorTab {
             Self::StaticMeshEditor(name) => format!("🧊 {}", name),
             Self::BehaviorTree => "🧠 Behavior Tree".into(),
             Self::DialogueEditor(name) => format!("💬 {}", name),
+            Self::NpcAndTargetingEditor => "🧑 NPC & Targeting".into(),
             Self::InputActionEditor(name) => format!("🎮 {}", name),
             Self::InputMappingContextEditor(name) => format!("🗺 {}", name),
         }
@@ -456,6 +458,18 @@ impl EditorApp {
                             &mut self.dialogue_editor_state,
                             &cdir,
                         ) {
+                            self.show_toast(msg);
+                        }
+                    }
+                    EditorTab::NpcAndTargetingEditor => {
+                        let cdir = self.current_project.content_dir();
+                        if let Some(msg) =
+                            crate::npc_targeting_editor::draw_npc_and_targeting_editor(
+                                ui,
+                                &mut self.npc_targeting_state,
+                                &cdir,
+                            )
+                        {
                             self.show_toast(msg);
                         }
                     }

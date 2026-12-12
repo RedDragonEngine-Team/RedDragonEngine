@@ -1457,8 +1457,12 @@ impl EditorApp {
                                         self.show_quests_window = !self.show_quests_window;
                                         ui.close_menu();
                                     }
-                                    if draw_menu_row(ui, MenuIcon::Dialogue, Color32::from_rgb(112, 196, 162), "Dialoghi & Playtester", None, "Alberi di dialogo ramificati e test rapido") {
+                                    if draw_menu_row(ui, MenuIcon::Dialogue, Color32::from_rgb(112, 196, 162), "Dialoghi & Visual Graph Editor", None, "Editor visuale a nodi, condizioni e step debugger") {
                                         self.show_dialogue_window = !self.show_dialogue_window;
+                                        ui.close_menu();
+                                    }
+                                    if draw_menu_row(ui, MenuIcon::Settings, Color32::from_rgb(86, 214, 246), "DragonNPC & Targeting Studio", None, "Authoring NPC, fazioni, patrol NavMesh e profili lock-on/GAS") {
+                                        self.open_editor_tab(crate::app::editor_tabs::EditorTab::NpcAndTargetingEditor);
                                         ui.close_menu();
                                     }
                                 },

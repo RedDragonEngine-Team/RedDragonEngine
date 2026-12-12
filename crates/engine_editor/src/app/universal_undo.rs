@@ -306,6 +306,7 @@ impl EditorApp {
             }
             EditorTab::Level
             | EditorTab::DialogueEditor(_)
+            | EditorTab::NpcAndTargetingEditor
             | EditorTab::StaticMeshEditor(_)
             | EditorTab::InputActionEditor(_)
             | EditorTab::InputMappingContextEditor(_) => {}
@@ -577,7 +578,9 @@ impl EditorApp {
                     self.show_toast("↩ Undo Dialogue Graph (Ctrl+Z)");
                 }
             }
-            EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
+            EditorTab::NpcAndTargetingEditor
+            | EditorTab::InputActionEditor(_)
+            | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
 
@@ -777,7 +780,9 @@ impl EditorApp {
                     self.show_toast("↪ Redo Dialogue Graph (Ctrl+Y)");
                 }
             }
-            EditorTab::InputActionEditor(_) | EditorTab::InputMappingContextEditor(_) => {}
+            EditorTab::NpcAndTargetingEditor
+            | EditorTab::InputActionEditor(_)
+            | EditorTab::InputMappingContextEditor(_) => {}
         }
     }
 }
