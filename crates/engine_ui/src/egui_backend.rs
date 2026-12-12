@@ -161,21 +161,17 @@ impl DragonUiEguiBackend {
     ) {
         runtime.tick(dt);
 
-        // Scale from tree's design resolution (e.g. 1920x1080) into actual `vp_rect` cleanly
-        let design_w = runtime.tree.design_resolution[0].max(320.0);
-        let design_h = runtime.tree.design_resolution[1].max(200.0);
-        let scale_x = vp_rect.width() / design_w;
-        let scale_y = vp_rect.height() / design_h;
-        let ui_scale = scale_x.min(scale_y).clamp(0.35, 3.0);
-
-        let profile =
-            ViewportProfile::new(design_w as u32, design_h as u32, 1.0);
+        // Let anchors use the spare axis without stretching icons or hit targets.
+        if !vp_rect.is_positive() {
+            return;
+        }
+        let (profile, ui_scale) = fitted_canvas(vp_rect.size(), runtime.tree.design_resolution);
         let (cmds, mut tel) = runtime.build_composite_draw_list(profile);
         let paint_vp = UiRect {
             x: 0.0,
             y: 0.0,
-            width: design_w,
-            height: design_h,
+            width: profile.logical_width(),
+            height: profile.logical_height(),
         };
         tel.paint_stats = runtime.paint_compiler.compile(&cmds, paint_vp, runtime.clock_seconds().to_bits() as u64);
         runtime.telemetry = tel;
@@ -183,8 +179,8 @@ impl DragonUiEguiBackend {
         // Route pointer & keyboard navigation in design-space coordinates
         let to_design = |p: Pos2| -> [f32; 2] {
             [
-                (p.x - vp_rect.left()) / scale_x.max(1e-4),
-                (p.y - vp_rect.top()) / scale_y.max(1e-4),
+                (p.x - vp_rect.left()) / ui_scale,
+                (p.y - vp_rect.top()) / ui_scale,
             ]
         };
 
@@ -338,7 +334,7 @@ impl DragonUiEguiBackend {
             egui_ctx,
             painter,
             vp_rect,
-            [scale_x, scale_y],
+            [ui_scale; 2],
             ui_scale,
             &cmds,
             Some(runtime),
@@ -401,7 +397,13 @@ impl DragonUiEguiBackend {
         clock_s: f32,
     ) {
         let clipped = painter.with_clip_rect(vp_rect);
-        for item in items {
+        let mut occupied = Vec::new();
+        // Keep the locked target at its projected position. Resolve other labels
+        // in stable draw order without moving their character reticles.
+        let locked = |item: &&ProjectedWorldUiItem| {
+            matches!(item, ProjectedWorldUiItem::EnemyNameplate { locked_on: true, .. })
+        };
+        for item in items.iter().filter(locked).chain(items.iter().filter(|i| !locked(i))) {
             match item {
                 ProjectedWorldUiItem::EnemyNameplate {
                     screen_pos,
@@ -421,9 +423,12 @@ impl DragonUiEguiBackend {
                         vp_rect.left() + screen_pos[0],
                         vp_rect.top() + screen_pos[1],
                     );
-                    if !vp_rect.expand(40.0).contains(pos) {
+                    if !vp_rect.contains(pos) || *hp <= 0.0 {
                         continue;
                     }
+                    let Some(pos) = place_nameplate(pos, vp_rect, s, *is_boss, *locked_on, &mut occupied) else {
+                        continue;
+                    };
                     // Yellow 4-corner Lock-On Bracket Reticle around body + Gold Chevron (`WS70`, matches ref_05.jpg!)
                     if *locked_on {
                         let bc = Pos2::new(
@@ -2858,4 +2863,60 @@ fn paint_world_map_cartography(
             );
         }
     }
+}
+
+fn fitted_canvas(size: Vec2, design: [f32; 2]) -> (ViewportProfile, f32) {
+    let scale = (size.x / design[0].max(320.0)).min(size.y / design[1].max(200.0));
+    let logical = size / scale;
+    let profile = ViewportProfile::new(logical.x.round() as u32, logical.y.round() as u32, 1.0);
+    (profile, scale)
+}
+
+#[test]
+fn fitted_canvas_preserves_design_and_reaches_viewport_edges() {
+    for (w, h) in [(786, 752), (480, 270), (1280, 720), (1920, 1080), (2560, 1440),
+                   (3440, 1440), (3840, 2160), (7680, 4320)] {
+        let size = Vec2::new(w as f32, h as f32);
+        let (p, scale) = fitted_canvas(size, [1920.0, 1080.0]);
+        assert!(p.logical_width() >= 1920.0 && p.logical_height() >= 1080.0);
+        assert!((p.logical_width() * scale - size.x).abs() <= scale * 0.51);
+        assert!((p.logical_height() * scale - size.y).abs() <= scale * 0.51);
+    }
+}
+
+fn place_nameplate(
+    head: Pos2, viewport: Rect, scale: f32, boss: bool, locked: bool, occupied: &mut Vec<Rect>,
+) -> Option<Pos2> {
+    let half_width = (if boss { 96.0 } else { 75.0 }) * scale;
+    let above = (if locked { 42.0 } else { 26.0 }) * scale + 2.0;
+    let below = 9.0 * scale;
+    if viewport.width() < 2.0 * half_width || viewport.height() < above + below {
+        return None;
+    }
+    let x = head.x.clamp(viewport.left() + half_width, viewport.right() - half_width);
+    let mut y = head.y.clamp(viewport.top() + above, viewport.bottom() - below);
+    for _ in 0..4 {
+        let bounds = Rect::from_min_max(Pos2::new(x - half_width, y - above),
+                                        Pos2::new(x + half_width, y + below));
+        if bounds.top() < viewport.top() - 0.01 {
+            break;
+        }
+        if !occupied.iter().any(|other| other.intersects(bounds)) {
+            occupied.push(bounds);
+            return Some(Pos2::new(x, y));
+        }
+        y -= above + below + 4.0;
+    }
+    None
+}
+
+#[test]
+fn overlapping_nameplates_keep_lock_and_separate_bars() {
+    let viewport = Rect::from_min_size(Pos2::ZERO, Vec2::new(786.0, 752.0));
+    let head = Pos2::new(300.0, 240.0);
+    let mut occupied = Vec::new();
+    assert_eq!(place_nameplate(head, viewport, 1.0, true, true, &mut occupied), Some(head));
+    let second = place_nameplate(head, viewport, 1.0, false, false, &mut occupied).unwrap();
+    assert!(second.y < head.y);
+    assert!(!occupied[0].intersects(occupied[1]));
 }
