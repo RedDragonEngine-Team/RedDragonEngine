@@ -8605,6 +8605,12 @@ impl PersistentRtxEngine {
             .map(|t| (t.bgra_out.buffer, t.width, t.height))
     }
 
+    pub(crate) fn tsr_output_buffer(&self) -> Option<(vk::Buffer, u32, u32)> {
+        self.tsr_out_target
+            .as_ref()
+            .map(|(w, h, b)| (b.buffer, *w, *h))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_frame_tsr_reconstructed(
         &mut self,

@@ -3531,33 +3531,50 @@ impl VulkanRenderer {
                     _ => self.settings.rtx_ray_budget,
                 };
                 let (rw, rh) = (self.extent.width, self.extent.height);
-                let rtx_result = self.render_production_rtx_with_skins(
-                    ctx,
-                    camera,
-                    rw,
-                    rh,
-                    budget,
-                    self.settings.rtx_temporal_denoise,
-                    false,
-                    None,
-                    Some(slot),
-                );
+                let rtx_scale = self.settings.render_scale.clamp(0.35, 1.0);
+                let use_rtx_upscale = rtx_scale < 0.995 && !self.uses_rtx_dynamic_geometry();
+                let rtx_result = if use_rtx_upscale {
+                    self.render_production_rtx_tsr_reconstructed_frame(
+                        ctx,
+                        camera,
+                        rw,
+                        rh,
+                        rtx_scale,
+                        0.25,
+                        budget,
+                        None,
+                    )
+                    .map(|m| (m.gpu_total_ms, m.internal_metrics.gpu_actual_rays_traced, m.internal_metrics.profiler.active_local_lights))
+                } else {
+                    self.render_production_rtx_with_skins(
+                        ctx,
+                        camera,
+                        rw,
+                        rh,
+                        budget,
+                        self.settings.rtx_temporal_denoise,
+                        false,
+                        None,
+                        Some(slot),
+                    )
+                    .map(|m| (m.gpu_total_ms, m.gpu_actual_rays_traced, m.profiler.active_local_lights))
+                };
                 let rtx_metrics = match rtx_result {
                     Ok(metrics) => Some(metrics),
                     // Never fall through to vertex buffers that were not written.
                     Err(error) if self.uses_rtx_dynamic_geometry() => return Err(error),
                     Err(_) => None,
                 };
-                if let Some(metrics) = rtx_metrics {
-                    self.last_rtx_gpu_ms = metrics.gpu_total_ms;
-                    if let Some((src_buf, bw, bh)) =
+                if let Some((gpu_total_ms, rays_traced, active_lights)) = rtx_metrics {
+                    self.last_rtx_gpu_ms = gpu_total_ms;
+                    let src_opt = if use_rtx_upscale {
+                        self.prod_rtx.as_ref().and_then(|p| p.tsr_output_buffer())
+                    } else {
                         self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer())
-                    {
+                    };
+                    if let Some((src_buf, bw, bh)) = src_opt {
                         if bw == rw && bh == rh {
-                            rtx_frame = Some((
-                                metrics.gpu_actual_rays_traced,
-                                metrics.profiler.active_local_lights,
-                            ));
+                            rtx_frame = Some((rays_traced, active_lights));
                             let sc_img = self.swapchain_images[img_idx];
                             let to_dst = [vk::ImageMemoryBarrier::default()
                                 .old_layout(vk::ImageLayout::PRESENT_SRC_KHR)
