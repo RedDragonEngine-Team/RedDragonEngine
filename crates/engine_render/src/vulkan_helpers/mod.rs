@@ -484,16 +484,49 @@ pub(crate) unsafe fn create_ui_overlay_render_pass(
     scene_render_pass(device, color_fmt, false, true)
 }
 
+#[allow(dead_code)]
 pub(crate) unsafe fn create_sampled_scene_pass(
     device: &ash::Device,
     color_fmt: vk::Format,
 ) -> Result<vk::RenderPass> {
-    scene_render_pass(device, color_fmt, true, false)
+    create_sampled_scene_pass_with_formats(
+        device,
+        color_fmt,
+        vk::Format::R16G16B16A16_SFLOAT,
+        color_fmt,
+    )
+}
+
+pub(crate) unsafe fn create_sampled_scene_pass_with_formats(
+    device: &ash::Device,
+    color_fmt: vk::Format,
+    normal_fmt: vk::Format,
+    env_fmt: vk::Format,
+) -> Result<vk::RenderPass> {
+    scene_render_pass_with_formats(device, color_fmt, normal_fmt, env_fmt, true, false)
 }
 
 unsafe fn scene_render_pass(
     device: &ash::Device,
     color_fmt: vk::Format,
+    sampled: bool,
+    overlay: bool,
+) -> Result<vk::RenderPass> {
+    scene_render_pass_with_formats(
+        device,
+        color_fmt,
+        vk::Format::R16G16B16A16_SFLOAT,
+        color_fmt,
+        sampled,
+        overlay,
+    )
+}
+
+unsafe fn scene_render_pass_with_formats(
+    device: &ash::Device,
+    color_fmt: vk::Format,
+    normal_fmt: vk::Format,
+    env_fmt: vk::Format,
     sampled: bool,
     overlay: bool,
 ) -> Result<vk::RenderPass> {
@@ -545,8 +578,8 @@ unsafe fn scene_render_pass(
     // Extra Lit targets: normal/roughness, environment specular, specular and diffuse response.
     let mut colors = vec![0];
     if sampled {
-        for format in [vk::Format::R16G16B16A16_SFLOAT,color_fmt,
-                       vk::Format::R8G8B8A8_UNORM,vk::Format::R8G8B8A8_UNORM] {
+        for format in [normal_fmt, env_fmt,
+                       vk::Format::R8G8B8A8_UNORM, vk::Format::R8G8B8A8_UNORM] {
             colors.push(attachments.len() as u32);
             attachments.push(attachments[0].format(format).load_op(vk::AttachmentLoadOp::DONT_CARE));
         }
@@ -695,7 +728,9 @@ pub(crate) unsafe fn create_scene_pipelines(
         .depth_test_enable(true)
         .depth_write_enable(true)
         .depth_compare_op(vk::CompareOp::LESS);
-    let blend_att = [vk::PipelineColorBlendAttachmentState::default()
+    // Mandato 43 WS01/WS10: Opaque pipeline writes MRTs 1..4 without redundant ROP blending;
+    // Translucent & additive pipelines mask off MRTs 1..4 so glass/particles never corrupt GBuffer normals/env!
+    let alpha_blend_0 = vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(true)
         .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
         .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
@@ -703,8 +738,17 @@ pub(crate) unsafe fn create_scene_pipelines(
         .src_alpha_blend_factor(vk::BlendFactor::ONE)
         .dst_alpha_blend_factor(vk::BlendFactor::ZERO)
         .alpha_blend_op(vk::BlendOp::ADD)
-        .color_write_mask(vk::ColorComponentFlags::RGBA);5];
-    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att[..if hdr {5} else {1}]);
+        .color_write_mask(vk::ColorComponentFlags::RGBA);
+    let gbuf_opaque = vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::RGBA);
+    let gbuf_masked = vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(false)
+        .color_write_mask(vk::ColorComponentFlags::empty());
+    let blend_att_opaque = [alpha_blend_0, gbuf_opaque, gbuf_opaque, gbuf_opaque, gbuf_opaque];
+    let blend_att_translucent = [alpha_blend_0, gbuf_masked, gbuf_masked, gbuf_masked, gbuf_masked];
+    let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att_opaque[..if hdr {5} else {1}]);
+    let cb_translucent = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_att_translucent[..if hdr {5} else {1}]);
     let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
 
@@ -755,7 +799,7 @@ pub(crate) unsafe fn create_scene_pipelines(
         .depth_test_enable(true)
         .depth_write_enable(false)
         .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
-    let blend_add_att = [vk::PipelineColorBlendAttachmentState::default()
+    let add_blend_0 = vk::PipelineColorBlendAttachmentState::default()
         .blend_enable(true)
         .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
         .dst_color_blend_factor(vk::BlendFactor::ONE)
@@ -763,10 +807,13 @@ pub(crate) unsafe fn create_scene_pipelines(
         .src_alpha_blend_factor(vk::BlendFactor::ONE)
         .dst_alpha_blend_factor(vk::BlendFactor::ONE)
         .alpha_blend_op(vk::BlendOp::ADD)
-        .color_write_mask(vk::ColorComponentFlags::RGBA);5];
+        .color_write_mask(vk::ColorComponentFlags::RGBA);
+    let blend_add_att = [add_blend_0, gbuf_masked, gbuf_masked, gbuf_masked, gbuf_masked];
     let cb_add = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend_add_att[..if hdr {5} else {1}]);
 
-    let info_vfx_alpha = info_fill.depth_stencil_state(&depth_vfx);
+    let info_vfx_alpha = info_fill
+        .depth_stencil_state(&depth_vfx)
+        .color_blend_state(&cb_translucent);
     let info_vfx_additive = info_fill
         .depth_stencil_state(&depth_vfx)
         .color_blend_state(&cb_add);

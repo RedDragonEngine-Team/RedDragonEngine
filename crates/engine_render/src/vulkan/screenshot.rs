@@ -8,7 +8,7 @@ use std::sync::Arc;
 const MAX_PENDING_SCREENSHOTS: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Capture { Display, Raw, Motion, Scene }
+enum Capture { Display, Raw, Motion, Scene, ResolvedHdr }
 
 pub(super) struct ScreenshotRequest {
     path: PathBuf,
@@ -49,7 +49,7 @@ impl ScreenshotReadback {
         )?;
         let mut pixels = std::slice::from_raw_parts(ptr.cast::<u8>(), self.byte_count).to_vec();
         device.unmap_memory(self.staging.memory);
-        if self.request.kind == Capture::Scene {
+        if matches!(self.request.kind, Capture::Scene | Capture::ResolvedHdr) {
             let rgb = pixels.chunks_exact(8).flat_map(|px| [0,2,4].map(|i|
                 half::f16::from_le_bytes([px[i],px[i+1]]).to_f32())).collect::<Vec<_>>();
             anyhow::ensure!(rgb.iter().all(|v|v.is_finite()), "Non-finite raster radiance");
@@ -112,6 +112,11 @@ impl VulkanRenderer {
         self.queue_frame_capture(ctx,path,Capture::Scene)
     }
 
+    /// Mandato 43 WS01: Unexposed linear HDR output AFTER temporal reconstruction / composition and BEFORE display tone mapping.
+    pub fn request_resolved_hdr_exr(&mut self, ctx: &EngineContext, path: &Path) -> Result<()> {
+        self.queue_frame_capture(ctx, path, Capture::ResolvedHdr)
+    }
+
     /// Diagnostic only: copy the next TAA velocity attachment. The file contains
     /// little-endian u32 width/height followed by RGBA16F texels, tightly packed.
     /// RG = previous minus current NDC, B = 1 minus previous depth, A = validity/reactivity.
@@ -145,7 +150,7 @@ impl VulkanRenderer {
             "Screenshot queue is full"
         );
         anyhow::ensure!(
-            matches!(kind,Capture::Motion | Capture::Scene)
+            matches!(kind, Capture::Motion | Capture::Scene | Capture::ResolvedHdr)
                 || matches!(
                     self.swapchain_format,
                     vk::Format::B8G8R8A8_UNORM
@@ -181,11 +186,16 @@ impl VulkanRenderer {
         cmd: vk::CommandBuffer,
         image_index: usize,
         hdr_source: Option<(vk::Image, vk::Extent2D)>,
+        resolved_hdr_source: Option<(vk::Image, vk::Extent2D)>,
         motion_source: Option<(vk::Image, vk::Extent2D)>,
     ) -> Option<ScreenshotReadback> {
         let request = self.screenshot_requests.pop_front()?;
-        let (image, extent, layout, pixel_bytes) = if matches!(request.kind,Capture::Motion | Capture::Scene) {
-            let source = if request.kind == Capture::Scene { hdr_source } else { motion_source };
+        let (image, extent, layout, pixel_bytes) = if matches!(request.kind, Capture::Motion | Capture::Scene | Capture::ResolvedHdr) {
+            let source = match request.kind {
+                Capture::Scene => hdr_source,
+                Capture::ResolvedHdr => resolved_hdr_source,
+                _ => motion_source,
+            };
             let Some((image, extent)) = source else {
                 request.report(Err(anyhow::anyhow!(
                     "Requested raster attachment unavailable for transfer"
@@ -235,7 +245,7 @@ impl VulkanRenderer {
         let to_transfer = image_barrier
             .old_layout(layout)
             .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-            .src_access_mask(if matches!(request.kind,Capture::Motion | Capture::Scene) {
+            .src_access_mask(if matches!(request.kind, Capture::Motion | Capture::Scene | Capture::ResolvedHdr) {
                 vk::AccessFlags::COLOR_ATTACHMENT_WRITE | vk::AccessFlags::SHADER_READ
             } else {
                 vk::AccessFlags::empty()
@@ -274,7 +284,7 @@ impl VulkanRenderer {
             .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
             .new_layout(layout)
             .src_access_mask(vk::AccessFlags::TRANSFER_READ)
-            .dst_access_mask(if matches!(request.kind,Capture::Motion | Capture::Scene) {
+            .dst_access_mask(if matches!(request.kind, Capture::Motion | Capture::Scene | Capture::ResolvedHdr) {
                 vk::AccessFlags::SHADER_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
             } else {
                 vk::AccessFlags::empty()
@@ -290,7 +300,7 @@ impl VulkanRenderer {
             cmd,
             vk::PipelineStageFlags::TRANSFER,
             vk::PipelineStageFlags::HOST
-                | if matches!(request.kind,Capture::Motion | Capture::Scene) {
+                | if matches!(request.kind, Capture::Motion | Capture::Scene | Capture::ResolvedHdr) {
                     vk::PipelineStageFlags::FRAGMENT_SHADER
                         | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
                 } else {
@@ -343,6 +353,10 @@ impl Drop for VulkanRenderer {
         unsafe {
             let completed = self.device.device_wait_idle();
             self.finish_all_screenshots(completed);
+            #[cfg(all(windows, target_pointer_width = "64"))]
+            {
+                self.xess_upscaler = None;
+            }
             for request in self.screenshot_requests.drain(..) {
                 request.report(Err(anyhow::anyhow!(
                     "Renderer closed before a screenshot frame was acquired"

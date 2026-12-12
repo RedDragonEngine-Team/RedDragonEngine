@@ -792,7 +792,8 @@ impl VulkanRenderer {
                 {
                     let ns_per_tick = self.timestamp_period_ns as f64;
                     self.last_gpu_frame_ms =
-                        (ts[2].saturating_sub(ts[0]) as f64 * ns_per_tick) / 1_000_000.0;
+                        (ts[2].saturating_sub(ts[0]) as f64 * ns_per_tick) / 1_000_000.0
+                            + self.last_rtx_gpu_ms;
                     completed_gpu_ms = Some(self.last_gpu_frame_ms);
                     self.last_ui_gpu_ms =
                         (ts[2].saturating_sub(ts[1]) as f64 * ns_per_tick) / 1_000_000.0;
@@ -1047,10 +1048,42 @@ impl VulkanRenderer {
             }
             let resolve_enabled = needs_resolve && self.raster_resolve.is_some();
             let scale = if resolve_enabled { scale } else { 1.0 };
-            let internal = vk::Extent2D {
+            #[cfg(all(windows, target_pointer_width = "64"))]
+            let xess_active_extent = if resolve_enabled
+                && aa == RasterAa::Taa
+                && !ssr_diagnostic
+                && self.settings.view_mode == ViewportMode::Lit
+                && viewport_rect.is_none()
+            {
+                if let Some(xess) = self.xess_upscaler.as_mut() {
+                    let q = xess.quality;
+                    match xess.ensure_initialized(
+                        &self.instance,
+                        self.physical_device,
+                        self.extent,
+                        q,
+                        self.pipeline_cache,
+                    ) {
+                        Ok(req_in) => Some(req_in),
+                        Err(e) => {
+                            eprintln!("[XeSS Init Warning] Disabling XeSS, using DragonTemporal: {e:#}");
+                            self.xess_upscaler = None;
+                            None
+                        }
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            #[cfg(not(all(windows, target_pointer_width = "64")))]
+            let xess_active_extent: Option<vk::Extent2D> = None;
+
+            let internal = xess_active_extent.unwrap_or(vk::Extent2D {
                 width: ((self.extent.width as f32 * scale).round() as u32).max(1),
                 height: ((self.extent.height as f32 * scale).round() as u32).max(1),
-            };
+            });
             self.raster_internal_extent = internal;
             if !resolve_enabled {
                 if let Some(resolve) = self.raster_resolve.as_mut() {
@@ -1112,9 +1145,25 @@ impl VulkanRenderer {
                 .raster_detail
                 .shadow_quality
                 .unwrap_or(self.settings.gi_quality);
+            #[cfg(all(windows, target_pointer_width = "64"))]
+            let xess_jitter_xy = match (self.raster_resolve.as_ref(), xess_active_extent) {
+                (Some(resolve), Some(_)) => {
+                    Some(super::xess_probe::halton_jitter_offset(resolve.sequence, 32))
+                }
+                _ => None,
+            };
             let view_proj = match self.raster_resolve.as_ref() {
                 Some(resolve) if resolve_enabled && aa == RasterAa::Taa => {
-                    super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h)
+                    #[cfg(all(windows, target_pointer_width = "64"))]
+                    if let Some([jx, jy]) = xess_jitter_xy {
+                        super::raster_resolve::jitter_with_offset(stable_view_proj, jx, jy, vp_w, vp_h)
+                    } else {
+                        super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h)
+                    }
+                    #[cfg(not(all(windows, target_pointer_width = "64")))]
+                    {
+                        super::raster_resolve::jitter(stable_view_proj, resolve.sequence, vp_w, vp_h)
+                    }
                 }
                 _ => stable_view_proj,
             };
@@ -1254,6 +1303,221 @@ impl VulkanRenderer {
 
             let sky_color = environment.sky_color;
             let ground_color = self.settings.ground_bounce_color;
+
+            // Mandato 43 WS02: True Dynamic Off-Screen 3D World-Space GI Bounce Probes & Door/Wall Slab Occluders.
+            // Operates on the full world scene cache (`cached_draw_items` + `light_scene.local_lights`),
+            // 100% independent of camera frustum so off-screen lights, colored walls, and doors work persistently!
+            let mut gi_occ_min = [[0.0_f32; 4]; 4];
+            let mut gi_occ_max = [[0.0_f32; 4]; 4];
+            let mut gi_probe_pos_rad = [[0.0_f32; 4]; 8];
+            let mut gi_probe_col_nrm = [[0.0_f32; 4]; 8];
+            if self.settings.gi_enabled && self.settings.screen_bounce {
+                use glam::Vec3;
+                // 1. Collect up to 4 dynamic / interior wall & door slab occluders
+                let mut occ_candidates: Vec<(i32, Vec3, Vec3)> = Vec::new();
+                for item in &self.scene_cache.cached_draw_items {
+                    if item.translucent {
+                        continue;
+                    }
+                    let sx = item.model.x_axis.truncate().length();
+                    let sy = item.model.y_axis.truncate().length();
+                    let sz = item.model.z_axis.truncate().length();
+                    let mname = item.mat_name.to_ascii_lowercase();
+                    let is_named_occ = mname.contains("door")
+                        || mname.contains("divider")
+                        || mname.contains("partition")
+                        || mname.contains("occluder");
+                    let is_vertical_slab = sy >= 1.1
+                        && ((sx <= 0.65 && sz >= 0.85) || (sz <= 0.65 && sx >= 0.85))
+                        && sx.max(sz) <= 16.0;
+                    if is_named_occ || is_vertical_slab {
+                        let half = Vec3::new(sx * 0.5, sy * 0.5, sz * 0.5).max(Vec3::splat(0.04));
+                        let prio = if mname.contains("door") {
+                            0
+                        } else if is_named_occ {
+                            1
+                        } else {
+                            2
+                        };
+                        occ_candidates.push((
+                            prio,
+                            item.world_center - half,
+                            item.world_center + half,
+                        ));
+                    }
+                }
+                occ_candidates.sort_by_key(|c| c.0);
+                let active_occs: Vec<(Vec3, Vec3)> = occ_candidates
+                    .into_iter()
+                    .take(4)
+                    .map(|(_, mn, mx)| (mn, mx))
+                    .collect();
+                for (oi, (mn, mx)) in active_occs.iter().enumerate() {
+                    gi_occ_min[oi] = [mn.x, mn.y, mn.z, 1.0];
+                    gi_occ_max[oi] = [mx.x, mx.y, mx.z, 0.0];
+                }
+
+                let cpu_seg_occluded = |p0: Vec3, p1: Vec3| -> bool {
+                    let d = p1 - p0;
+                    if d.length_squared() < 0.01 {
+                        return false;
+                    }
+                    let inv = Vec3::new(
+                        if d.x.abs() > 1e-6 { 1.0 / d.x } else { 1e6 },
+                        if d.y.abs() > 1e-6 { 1.0 / d.y } else { 1e6 },
+                        if d.z.abs() > 1e-6 { 1.0 / d.z } else { 1e6 },
+                    );
+                    for &(bmin, bmax) in &active_occs {
+                        let t1 = (bmin - p0) * inv;
+                        let t2 = (bmax - p0) * inv;
+                        let tmin_v = t1.min(t2);
+                        let tmax_v = t1.max(t2);
+                        let t_enter = tmin_v.x.max(tmin_v.y).max(tmin_v.z).max(0.04);
+                        let t_exit = tmax_v.x.min(tmax_v.y).min(tmax_v.z).min(0.96);
+                        if t_enter < t_exit {
+                            return true;
+                        }
+                    }
+                    false
+                };
+
+                // 2. Build candidate world-space GI bounce probes from emissive meshes + lit diffuse walls/floors
+                let mut probe_cands: Vec<(f32, Vec3, f32, Vec3, f32)> = Vec::new();
+                let all_lights = &self.scene_cache.cached_lights.local_lights;
+                for item in self.scene_cache.cached_draw_items.iter().take(512) {
+                    if item.translucent || item.world_radius > 60.0 || item.world_radius < 0.12 {
+                        continue;
+                    }
+                    let em_str = item.pbr_params[2].max(0.0);
+                    let em_col = Vec3::new(
+                        item.emissive_flags[0],
+                        item.emissive_flags[1],
+                        item.emissive_flags[2],
+                    ) * em_str;
+                    if em_col.max_element() > 0.25 {
+                        let rad = (item.world_radius * 5.5).clamp(3.0, 18.0);
+                        let bounce = em_col * (item.world_radius.clamp(0.20, 2.2) * 0.32);
+                        let power = (bounce.x * 0.2126 + bounce.y * 0.7152 + bounce.z * 0.0722) * rad;
+                        probe_cands.push((power, item.world_center, rad, bounce, 0.0));
+                        continue;
+                    }
+                    let metallic = item.pbr_params[1].clamp(0.0, 1.0);
+                    if metallic > 0.75 {
+                        continue;
+                    }
+                    let albedo = Vec3::new(
+                        item.color[0].powf(2.2),
+                        item.color[1].powf(2.2),
+                        item.color[2].powf(2.2),
+                    ) * (1.0 - metallic);
+                    if albedo.max_element() < 0.03 {
+                        continue;
+                    }
+                    // Determine dominant surface normal for slab walls/floors, or omnidirectional for props
+                    let ax = item.model.x_axis.truncate();
+                    let ay = item.model.y_axis.truncate();
+                    let az = item.model.z_axis.truncate();
+                    let (lx, ly, lz) = (ax.length(), ay.length(), az.length());
+                    let (mut surf_n, mut axis_code) = if lx <= ly * 0.35 && lx <= lz * 0.35 {
+                        let n = ax.normalize_or_zero();
+                        (n, if n.x >= 0.0 { 1.0 } else { 2.0 })
+                    } else if ly <= lx * 0.35 && ly <= lz * 0.35 {
+                        let n = ay.normalize_or_zero();
+                        (n, if n.y >= 0.0 { 3.0 } else { 4.0 })
+                    } else if lz <= lx * 0.35 && lz <= ly * 0.35 {
+                        let n = az.normalize_or_zero();
+                        (n, if n.z >= 0.0 { 5.0 } else { 6.0 })
+                    } else {
+                        (Vec3::ZERO, 0.0)
+                    };
+
+                    let mut incident = Vec3::ZERO;
+                    let mut dominant_light_dir = Vec3::ZERO;
+                    for l in all_lights {
+                        let to_l = l.pos - item.world_center;
+                        let d2 = to_l.length_squared();
+                        if d2 < 0.01 || d2 > l.radius * l.radius {
+                            continue;
+                        }
+                        let dist = d2.sqrt();
+                        let ldir = to_l / dist;
+                        if surf_n.length_squared() > 0.5 && surf_n.dot(ldir) < 0.0 {
+                            // Flip two-sided wall normal toward the illuminating room!
+                            surf_n = -surf_n;
+                            axis_code = match axis_code as i32 {
+                                1 => 2.0,
+                                2 => 1.0,
+                                3 => 4.0,
+                                4 => 3.0,
+                                5 => 6.0,
+                                6 => 5.0,
+                                _ => 0.0,
+                            };
+                        }
+                        let cos_i = if surf_n.length_squared() > 0.5 {
+                            surf_n.dot(ldir).max(0.0)
+                        } else {
+                            0.65
+                        };
+                        if cos_i <= 0.01 {
+                            continue;
+                        }
+                        let p_start = item.world_center + surf_n * 0.08;
+                        if cpu_seg_occluded(p_start, l.pos) {
+                            continue;
+                        }
+                        let q: f32 = (dist / l.radius.max(0.1)).clamp(0.0, 1.0);
+                        let win = (1.0_f32 - q * q).max(0.0).powi(2);
+                        let att = win / (1.0 + d2 * 0.5);
+                        let lcol = Vec3::from_array(l.color) * (l.intensity * cos_i * att);
+                        incident += lcol;
+                        dominant_light_dir += ldir * lcol.length();
+                    }
+                    if environment.sun_intensity > 0.05 {
+                        let cos_s = if surf_n.length_squared() > 0.5 {
+                            surf_n.dot(sun_dir).abs().max(0.2)
+                        } else {
+                            0.5
+                        };
+                        incident += Vec3::from_array(environment.sun_color)
+                            * (environment.sun_intensity * 0.18 * cos_s);
+                    }
+                    if incident.max_element() < 0.02 {
+                        continue;
+                    }
+                    let offset_n = if surf_n.length_squared() > 0.5 {
+                        surf_n
+                    } else {
+                        dominant_light_dir.normalize_or_zero()
+                    };
+                    let probe_pos = item.world_center + offset_n * 0.14;
+                    let rad = (item.world_radius * 2.6).clamp(3.2, 16.0);
+                    let area_factor = (item.world_radius * 0.35).clamp(0.18, 0.95);
+                    let bounce = albedo * incident * (std::f32::consts::FRAC_1_PI * area_factor);
+                    let sat_boost = 1.0 + (albedo.max_element() - albedo.min_element()) * 0.85;
+                    let power = (bounce.x * 0.2126 + bounce.y * 0.7152 + bounce.z * 0.0722)
+                        * rad
+                        * sat_boost;
+                    probe_cands.push((power, probe_pos, rad, bounce, axis_code));
+                }
+                probe_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
+                for (pi, &(_, pos, rad, rgb, axis_code)) in probe_cands.iter().take(8).enumerate() {
+                    let (prev_pos_arr, prev_rgb_arr) = self.dynamic_gi_probe_history[pi];
+                    let prev_pos = Vec3::from_array(prev_pos_arr);
+                    let prev_rgb = Vec3::from_array(prev_rgb_arr);
+                    let smoothed = if prev_rgb.max_element() > 0.0001
+                        && prev_pos.distance_squared(pos) < 0.09
+                    {
+                        rgb.lerp(prev_rgb, 0.75)
+                    } else {
+                        rgb
+                    };
+                    self.dynamic_gi_probe_history[pi] = (pos.to_array(), smoothed.to_array());
+                    gi_probe_pos_rad[pi] = [pos.x, pos.y, pos.z, rad];
+                    gi_probe_col_nrm[pi] = [smoothed.x, smoothed.y, smoothed.z, axis_code];
+                }
+            }
+
             let uniforms = SceneUniforms {
                 view_proj: view_proj.to_cols_array_2d(),
                 light_view_proj: light_view_proj.to_cols_array_2d(),
@@ -1300,6 +1564,10 @@ impl VulkanRenderer {
                     (super::env_ibl::ENV_LEVELS - 1) as f32,
                 ],
                 inverse_vp: view_proj.inverse().to_cols_array_2d(),
+                gi_probe_pos_rad,
+                gi_probe_col_nrm,
+                gi_occ_min,
+                gi_occ_max,
                 env_params2: [
                     self.settings.hdri_background_intensity.max(0.0),
                     self.settings.hdri_specular_intensity.max(0.0),
@@ -2491,13 +2759,24 @@ impl VulkanRenderer {
                         live_ssr_ran = s_ok;
                         live_half_res_vfx_ran = v_ok;
                         live_hybrid_compose_ran = hyb_ok;
+                        #[cfg(all(windows, target_pointer_width = "64"))]
+                        let xess_out_view = if xess_active_extent.is_some() {
+                            self.xess_upscaler.as_ref().and_then(|x| x.output_view())
+                        } else {
+                            None
+                        };
+                        #[cfg(not(all(windows, target_pointer_width = "64")))]
+                        let xess_out_view: Option<vk::ImageView> = None;
+
                         resolve.bind_live_outputs(
                             if s_ok { Some(lp.ssr_out_view()) } else { None },
-                            if hyb_ok {
-                                Some(lp.hybrid_hdr_out_view())
-                            } else {
-                                None
-                            },
+                            xess_out_view.or_else(|| {
+                                if hyb_ok {
+                                    Some(lp.hybrid_hdr_out_view())
+                                } else {
+                                    None
+                                }
+                            }),
                             if v_ok {
                                 Some(lp.vfx_upsampled_view())
                             } else {
@@ -2534,8 +2813,24 @@ impl VulkanRenderer {
                 } else {
                     0.0
                 };
-                let hybrid_weight = if live_hybrid_compose_ran { 0.35 } else { 0.0 };
+                let hybrid_weight = if xess_active_extent.is_some() {
+                    0.0
+                } else if live_hybrid_compose_ran {
+                    0.35
+                } else {
+                    0.0
+                };
                 let vfx_weight = if live_half_res_vfx_ran { 0.65 } else { 0.0 };
+                let eff_exp = self.settings.effective_exposure();
+                let ts_ns = self.timestamp_period_ns;
+                self.last_xess_gpu_ms = 0.0;
+                #[cfg(all(windows, target_pointer_width = "64"))]
+                let xess_arg = match (self.xess_upscaler.as_mut(), xess_jitter_xy) {
+                    (Some(xup), Some(jxy)) if xess_active_extent.is_some() => {
+                        Some((xup, jxy, eff_exp, ts_ns, &mut self.last_xess_gpu_ms))
+                    }
+                    _ => None,
+                };
                 resolve.record(
                     cmd,
                     img_idx,
@@ -2556,6 +2851,8 @@ impl VulkanRenderer {
                     hybrid_weight,
                     vfx_weight,
                     scene_dyn_off,
+                    #[cfg(all(windows, target_pointer_width = "64"))]
+                    xess_arg,
                 );
                 let overlay = vk::RenderPassBeginInfo::default()
                     .render_pass(self.ui_overlay_render_pass)
@@ -2645,6 +2942,7 @@ impl VulkanRenderer {
             // Mandato 21 Part VII P0 #1 — Live Production Hybrid/Full RTX Composition directly in the main frame loop!
             // Always active even when UI/HUD/Gizmos are present (never gated on `ui_scratch_draws.is_empty()`!).
             let mut rtx_frame = None;
+            self.last_rtx_gpu_ms = 0.0;
             if render_rtx {
                 let budget = match self.settings.rtx_production_mode {
                     super::rtx_production::RtxProductionMode::FullRtReference => {
@@ -2671,6 +2969,7 @@ impl VulkanRenderer {
                     Err(_) => None,
                 };
                 if let Some(metrics) = rtx_metrics {
+                    self.last_rtx_gpu_ms = metrics.gpu_total_ms;
                     if let Some((src_buf, bw, bh)) =
                         self.prod_rtx.as_ref().and_then(|p| p.bgra_output_buffer())
                     {
@@ -2843,7 +3142,10 @@ impl VulkanRenderer {
             let hdr_source = self.raster_resolve.as_ref()
                 .filter(|_|resolve_enabled && self.settings.view_mode == ViewportMode::Lit)
                 .and_then(|r|r.hdr_image().map(|image|(image,internal)));
-            let screenshot = self.record_screenshot_copy(cmd, img_idx, hdr_source, motion_source);
+            let resolved_hdr_source = self.raster_resolve.as_ref()
+                .filter(|_|resolve_enabled && self.settings.view_mode == ViewportMode::Lit)
+                .and_then(|r|r.resolved_hdr_image().map(|image|(image, self.extent)));
+            let screenshot = self.record_screenshot_copy(cmd, img_idx, hdr_source, resolved_hdr_source, motion_source);
 
             let render_finished_sem =
                 self.render_finished_sems[img_idx % self.render_finished_sems.len()];

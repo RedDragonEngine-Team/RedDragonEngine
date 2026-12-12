@@ -135,9 +135,12 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let start = view_pos + view_n * 0.03;
     var prev_pos = start;
     var was_in_front = false;
+    // Mandato 43 WS05: Interleaved Gradient Noise step offset eliminates ray-march staircase banding with zero stationary flicker
+    let ign = fract(52.9829189 * fract(0.06711056 * pixel.x + 0.00583715 * pixel.y));
+    let stbn = select(0.5, ign, is_beauty_mode);
 
     for (var i = 1u; i <= max_steps; i = i + 1u) {
-        let t = f32(i) * step_len;
+        let t = (f32(i) - 0.5 + stbn) * step_len;
         let sample_pos = start + refl_dir * t;
         if (sample_pos.z >= -0.001) { break; }
         let projected = project_to_pixel(sample_pos);
@@ -183,10 +186,32 @@ fn ssr_trace_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let screen_fade = edge_fade(hit_uv, u.ray_params.w);
     let confidence = rough_fade * screen_fade;
     if (is_beauty_mode) {
-        // A hit supplies incoming radiance. Remove the hit's own environment reflection.
+        // Mandato 43 WS05: Roughness-dependent 5-tap ray-cone reconstruction (crisp mirrors, smooth glossy rough metals/floors)
         let hp = clamp(vec2<i32>(hit_pixel), vec2<i32>(0), max_pix);
-        let hit_rgb = max(textureLoad(normal_rough_tex, hp, 0).rgb -
+        let cone_px = i32(round(clamp(hit_t * roughness * 3.2, 0.0, 6.0)));
+        var hit_rgb = max(textureLoad(normal_rough_tex, hp, 0).rgb -
                           textureLoad(environment_tex, hp, 0).rgb, vec3<f32>(0.0));
+        if (cone_px > 0) {
+            var acc = hit_rgb * 2.0;
+            var wsum = 2.0;
+            let offsets = array<vec2<i32>, 4>(
+                vec2<i32>(cone_px, 0),
+                vec2<i32>(-cone_px, 0),
+                vec2<i32>(0, cone_px),
+                vec2<i32>(0, -cone_px)
+            );
+            for (var k = 0; k < 4; k++) {
+                let sp = clamp(hp + offsets[k], vec2<i32>(0), max_pix);
+                let sd = textureLoad(depth_tex, sp, 0);
+                if (sd < 0.9999) {
+                    let c = max(textureLoad(normal_rough_tex, sp, 0).rgb -
+                                textureLoad(environment_tex, sp, 0).rgb, vec3<f32>(0.0));
+                    acc += c;
+                    wsum += 1.0;
+                }
+            }
+            hit_rgb = acc / wsum;
+        }
         let distance_weight = 1.0 - smoothstep(0.65 * max_dist, max_dist, hit_t);
         let facing = 1.0 - smoothstep(0.0, 1.0, refl_dir.z);
         textureStore(ssr_out, pix, vec4<f32>(hit_rgb, confidence * distance_weight * facing));

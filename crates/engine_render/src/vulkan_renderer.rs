@@ -111,6 +111,10 @@ pub(crate) struct SceneUniforms {
     /// x = background intensity, y = specular intensity, z = diffuse intensity, w = reserved.
     env_params2: [f32; 4],
     inverse_vp: [[f32;4];4],
+    gi_probe_pos_rad: [[f32; 4]; 8],
+    gi_probe_col_nrm: [[f32; 4]; 8],
+    gi_occ_min: [[f32; 4]; 4],
+    gi_occ_max: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -434,6 +438,13 @@ pub struct VulkanRenderer {
     pub last_frame_signature: crate::render_graph::FrameGraphExecutionSignature,
     /// Mandato 34 WS01/WS36: raw per-iteration GPU timestamps (ms) of the last offscreen raster benchmark.
     pub last_offscreen_gpu_samples_ms: Vec<f64>,
+    /// Mandato 43 WS02: Temporal hysteresis state for 8 world-space dynamic GI bounce probes `(pos, rgb)`.
+    pub(crate) dynamic_gi_probe_history: [([f32; 3], [f32; 3]); 8],
+    /// Mandato 43 WS19: Hardware GPU milliseconds measured for RTX Hybrid / Hardware RT & XeSS dispatches.
+    pub last_rtx_gpu_ms: f64,
+    pub last_xess_gpu_ms: f64,
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    pub(crate) xess_upscaler: Option<xess_probe::XessProductionUpscaler>,
     last_requested_extent: (u32, u32),
     frame_counter: u64,
 
@@ -1619,6 +1630,11 @@ impl VulkanRenderer {
                 last_present_wait_ms: 0.0,
                 last_frame_signature: crate::render_graph::FrameGraphExecutionSignature::default(),
                 last_offscreen_gpu_samples_ms: Vec::new(),
+                dynamic_gi_probe_history: [([0.0; 3], [0.0; 3]); 8],
+                last_rtx_gpu_ms: 0.0,
+                last_xess_gpu_ms: 0.0,
+                #[cfg(all(windows, target_pointer_width = "64"))]
+                xess_upscaler: None,
                 last_requested_extent: (extent.width, extent.height),
                 frame_counter: 0,
                 pbr_albedo_image,

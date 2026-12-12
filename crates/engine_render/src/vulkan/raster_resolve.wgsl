@@ -87,7 +87,7 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
         if z >= 1.0 { continue; }
         let delta = world_at(q,z) - origin;
         let d2 = dot(delta,delta);
-        if d2 < 0.0001 || d2 > 4.0 { continue; }
+        if d2 < 0.0001 || d2 > 2.56 { continue; }
         let wi = delta * inverseSqrt(d2);
         let form = max(dot(n,wi)-0.035,0.0) * max(dot(surface_normal(q),-wi),0.0);
         if form <= 0.0 { continue; }
@@ -95,13 +95,16 @@ fn local_bounce(p: vec2<i32>) -> vec3<f32> {
         let blocker = world_at(mid,textureLoad(depth,mid,0));
         let eye = settings.cam_pos_exp.xyz;
         if distance(eye,blocker)+0.04 < min(distance(eye,origin),distance(eye,origin+delta)) { continue; }
+        // Mandato 43 WS02: Distance-complementary near-field weight prevents double-counting with 3D World-Space GI Probes
+        let near_w = 1.0 - smoothstep(0.45, 1.60, sqrt(d2));
         let incoming = max(textureLoad(scene,q,0).rgb - textureLoad(environment,q,0).rgb,vec3<f32>(0.0));
-        sum += incoming * (form / (1.0 + d2));
+        sum += incoming * (form * near_w / (1.0 + d2));
     }
     return rho * sum * (clamp(settings.gi_pz.w,0.0,1.0) / f32(taps));
 }
 
-fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
+fn compose_pre_temporal(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
+    if settings.mode_snap.x != 0.0 { return base; }
     var composed = base;
     if params.options.w > 0.001 && params.options.z != 5.0 {
         let ssr = textureLoad(ssr_tex, pixel, 0);
@@ -112,6 +115,11 @@ fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
     if (u32(settings.grading_gain_flags.w) & 128u) != 0u && settings.gi_px.w >= 1.5 {
         composed += local_bounce(pixel);
     }
+    return composed;
+}
+
+fn compose_live_outputs(base: vec3<f32>, pixel: vec2<i32>) -> vec3<f32> {
+    var composed = base;
     if params.internal.z > 0.001 {
         let hybrid = textureLoad(hybrid_tex, pixel, 0).rgb;
         composed = mix(composed, hybrid, clamp(params.internal.z, 0.0, 1.0));
@@ -204,8 +212,11 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     let hi = clamp(vec2<i32>(ceil(params.viewport.xy + params.viewport.zw - 0.5)) - 1, lo, dimensions - 1);
     let output_lo = clamp(vec2<i32>(ceil(params.output_viewport.xy - 0.5)), vec2<i32>(0), output_dimensions - 1);
     let output_hi = clamp(vec2<i32>(ceil(params.output_viewport.xy + params.output_viewport.zw - 0.5)) - 1, output_lo, output_dimensions - 1);
-    var now = textureLoad(scene, pixel, 0);
     let z = textureLoad(depth, pixel, 0);
+    let raw_center = textureLoad(scene, pixel, 0);
+    let pre_composed_center = compose_pre_temporal(raw_center.rgb, pixel);
+    let pre_extra_hdr = pre_composed_center - raw_center.rgb;
+    var now = vec4<f32>(pre_composed_center, raw_center.a);
     var out: Resolved;
     out.next_history = vec4<f32>(now.rgb, 1.0 - z);
     out.display = now;
@@ -215,6 +226,14 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
         return out;
     }
     if any(vec2<i32>(frag.xy) < output_lo) || any(vec2<i32>(frag.xy) > output_hi) { return out; }
+    // Mode 6.0 = Intel XeSS-SR Live Upscaled Linear HDR Output bound at `hybrid_tex` (@binding 5)!
+    if params.options.z == 6.0 {
+        let xess_scene = textureLoad(hybrid_tex, vec2<i32>(frag.xy), 0).rgb;
+        let composed_xess = compose_pre_temporal(xess_scene, pixel);
+        out.next_history = vec4<f32>(composed_xess, 1.0 - z);
+        out.display = vec4<f32>(display_rgb(composed_xess, pixel, frag), 1.0);
+        return out;
+    }
     if any(dimensions != output_dimensions) {
         now = vec4<f32>(fxaa_sample(sample_pos - 0.5, lo, hi), now.a);
         out.display = now;
@@ -240,7 +259,7 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
             let sp = clamp(pixel + vec2<i32>(x, y), lo, hi);
-            let c = textureLoad(scene, sp, 0).rgb;
+            let c = max(textureLoad(scene, sp, 0).rgb + pre_extra_hdr, vec3<f32>(0.0));
             let sz = textureLoad(depth, sp, 0);
             if sz < closest_z {
                 closest_z = sz;
@@ -319,16 +338,19 @@ fn fs_resolve(@builtin(position) frag: vec4<f32>) -> Resolved {
             if weight > 0.001 {
                 debug_rejection = vec3<f32>(1.0 - weight, weight, debug_rejection.z);
                 let h_rgb = sum / weight;
-                // DragonTemporal 2.0: YCoCg variance clipping (gamma = 1.25) eliminates RGB color-bleed halos!
+                // Mandato 43 WS09: Motion-adaptive variance clipping + true 16-phase Halton stationary convergence (< 0.35 static MAD without blur!)
+                let stationary = clamp(1.0 - vel_px * 4.0, 0.0, 1.0) * select(1.0, 0.0, reactive);
+                let clip_gamma = mix(1.20, 2.35, stationary);
                 let h_ycc = rgb_to_ycocg(h_rgb);
-                let clip_lo = max(ycc_min, ycc_m1 - 1.25 * ycc_sigma);
-                let clip_hi = min(ycc_max, ycc_m1 + 1.25 * ycc_sigma);
+                let clip_lo = max(ycc_min, ycc_m1 - clip_gamma * ycc_sigma);
+                let clip_hi = min(ycc_max, ycc_m1 + clip_gamma * ycc_sigma);
                 let clipped = ycocg_to_rgb(clamp(h_ycc, clip_lo, clip_hi));
 
                 // Motion-adaptive feedback + Karis luma weighting (stops sub-pixel edge shimmering & ghosting!)
                 let motion_damp = clamp(vel_px * 0.04, 0.0, 0.25);
-                let reactive_weight = select(1.0, mix(0.65, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
-                let base_alpha = (0.86 - motion_damp) * weight * reactive_weight;
+                let reactive_weight = select(1.0, mix(0.75, 0.12, smoothstep(0.0, 1.0, vel_px)), reactive);
+                let target_alpha = mix(0.86 - motion_damp, 0.948, stationary);
+                let base_alpha = target_alpha * weight * reactive_weight;
                 let w_cur = (1.0 - base_alpha) * karis_weight(now.rgb);
                 let w_his = base_alpha * karis_weight(clipped);
                 resolved = (now.rgb * w_cur + clipped * w_his) / max(w_cur + w_his, 0.0001);

@@ -2,7 +2,7 @@
 use crate::shaders::ShaderStage;
 use crate::view_mode::{RasterAa, RasterTemporalDebug};
 use crate::vulkan_helpers::{
-    create_attachment, create_fullscreen_pipeline, create_sampled_scene_pass,
+    create_attachment, create_fullscreen_pipeline, create_sampled_scene_pass_with_formats,
 };
 use anyhow::Result;
 use ash::vk;
@@ -45,15 +45,23 @@ impl HistoryCamera {
             && self.configuration == current.configuration
             && self.asset_versions == current.asset_versions
             && self.viewport == current.viewport
-            && self.eye.distance_squared(current.eye) < 9.0
-            && self.direction.dot(current.direction) > 0.9
-            && (self.fov - current.fov).abs() < 3.0
+            && self.eye.distance_squared(current.eye) < 0.04
+            && self.direction.dot(current.direction) > 0.985
+            && (self.fov - current.fov).abs() < 1.5
             && self
                 .lighting
                 .iter()
                 .zip(current.lighting)
                 .all(|(&a, b)| (a - b).abs() < 0.2 * (a.abs() + 0.1))
     }
+}
+
+pub(super) fn jitter_with_offset(matrix: Mat4, jx: f32, jy: f32, width: f32, height: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::new(
+        (2.0 * jx) / width.max(1.0),
+        (2.0 * jy) / height.max(1.0),
+        0.0,
+    )) * matrix
 }
 
 pub(super) fn jitter(matrix: Mat4, step: usize, width: f32, height: f32) -> Mat4 {
@@ -119,6 +127,12 @@ pub(super) struct RasterResolve {
 impl RasterResolve {
     pub fn hdr_image(&self) -> Option<vk::Image> {
         self.motion_dump_supported.then(||self.images[0].0)
+    }
+
+    /// Mandato 43 WS01: Post-composition, post-temporal-resolve linear HDR image (`next_history`).
+    pub fn resolved_hdr_image(&self) -> Option<vk::Image> {
+        self.motion_dump_supported
+            .then(|| self.images[2 + (self.output_side ^ 1)].0)
     }
 
     pub fn surface_views(&self) -> [vk::ImageView;2] {
@@ -259,6 +273,25 @@ impl RasterResolve {
         } else {
             color_usage
         };
+        // Mandato 43 WS01: Compact 24 B/px 5-MRT GBuffer (-25% bandwidth vs 32 B/px):
+        // MRT1 normal_rough = A2B10G10R10_UNORM_PACK32 (4 B/px, 0.09° oct-normal + 10-bit roughness)
+        // MRT2 environment  = B10G11R11_UFLOAT_PACK32  (4 B/px, non-negative HDR IBL radiance)
+        let supports_color = |f: vk::Format| {
+            instance
+                .get_physical_device_format_properties(pd, f)
+                .optimal_tiling_features
+                .contains(color)
+        };
+        let normal_fmt = if supports_color(vk::Format::A2B10G10R10_UNORM_PACK32) {
+            vk::Format::A2B10G10R10_UNORM_PACK32
+        } else {
+            HISTORY_FORMAT
+        };
+        let env_fmt = if supports_color(vk::Format::B10G11R11_UFLOAT_PACK32) {
+            vk::Format::B10G11R11_UFLOAT_PACK32
+        } else {
+            HISTORY_FORMAT
+        };
         for (fmt, usage, aspect) in [
             (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
             (
@@ -266,11 +299,11 @@ impl RasterResolve {
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
                 vk::ImageAspectFlags::DEPTH,
             ),
-            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
-            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
             (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
-            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
-            (HISTORY_FORMAT, color_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
+            (HISTORY_FORMAT, motion_usage, vk::ImageAspectFlags::COLOR),
+            (normal_fmt, color_usage, vk::ImageAspectFlags::COLOR),
+            (env_fmt, color_usage, vk::ImageAspectFlags::COLOR),
             (vk::Format::R8G8B8A8_UNORM, color_usage, vk::ImageAspectFlags::COLOR),
             (vk::Format::R8G8B8A8_UNORM, color_usage, vk::ImageAspectFlags::COLOR),
         ] {
@@ -278,7 +311,7 @@ impl RasterResolve {
                 instance, pd, device, extent, fmt, usage, aspect,
             )?);
         }
-        r.scene_pass = create_sampled_scene_pass(device, HISTORY_FORMAT)?;
+        r.scene_pass = create_sampled_scene_pass_with_formats(device, HISTORY_FORMAT, normal_fmt, env_fmt)?;
         // Identical descriptor and push layouts to the direct swapchain pipelines.
         let (layout, fill, wire, alpha, add) = crate::vulkan_helpers::create_scene_pipelines(
             device, r.scene_pass, scene_layout, inst_layout, pipeline_cache, true)?;
@@ -552,6 +585,14 @@ impl RasterResolve {
         hybrid_blend_weight: f32,
         vfx_blend_weight: f32,
         scene_offset: u32,
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        mut xess_exec: Option<(
+            &mut super::xess_probe::XessProductionUpscaler,
+            [f32; 2],
+            f32,
+            f32,
+            &mut f64,
+        )>,
     ) {
         let d = &self.device;
         let prev = self.previous.filter(|p| p.continuous(&current));
@@ -561,9 +602,9 @@ impl RasterResolve {
         };
         let has_translucent =
             self.contains_translucent || items.iter().any(|item| item.translucent);
-        let push = Push {
-            clip_to_previous: current.reproject(prev.unwrap_or(current))
-                .to_cols_array_2d(),
+        let clip_to_prev_mat = current.reproject(prev.unwrap_or(current));
+        let mut push = Push {
+            clip_to_previous: clip_to_prev_mat.to_cols_array_2d(),
             viewport: current.viewport,
             output_viewport,
             internal: [
@@ -791,9 +832,42 @@ impl RasterResolve {
             }
         }
         d.cmd_end_render_pass(cmd);
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        let mut xess_ran = false;
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        if !ssr_diagnostic && mode == RasterAa::Taa && debug == RasterTemporalDebug::Off {
+            if let Some((xess_up, jitter_xy, exp_scale, ts_ns, out_ms)) = xess_exec.as_mut() {
+                match xess_up.record_execute(
+                    cmd,
+                    self.images[0].0,
+                    self.images[0].2,
+                    self.extent,
+                    self.images[1].2,
+                    self.images[4].2,
+                    internal,
+                    self.extent,
+                    clip_to_prev_mat,
+                    *jitter_xy,
+                    *exp_scale,
+                    prev.is_none(),
+                    *ts_ns,
+                ) {
+                    Ok(ms) => {
+                        **out_ms = ms;
+                        push.options[2] = 6.0;
+                        xess_ran = true;
+                    }
+                    Err(e) => {
+                        eprintln!("[XeSS Warning] Falling back to DragonTemporal: {e:#}");
+                    }
+                }
+            }
+        }
+        #[cfg(all(windows, target_pointer_width = "64"))]
+        let _ = xess_ran;
         d.cmd_pipeline_barrier(
             cmd,
-            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+            vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT | vk::PipelineStageFlags::COMPUTE_SHADER,
             vk::PipelineStageFlags::FRAGMENT_SHADER,
             vk::DependencyFlags::empty(),
             &[vk::MemoryBarrier::default()

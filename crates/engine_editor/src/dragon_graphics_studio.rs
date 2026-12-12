@@ -351,6 +351,9 @@ pub struct DragonGraphicsStudioState {
     pub live_cas_sharpen: f32,
     /// Mandato 41 WS31: Active consolidated M40/M41 quality profile.
     pub active_m41_profile: engine_render::ultimate_image_m40::M40ProfileKind,
+    /// Mandato 43 WS20: Live GI bounce strength (`0..2`) & optional Intel XeSS quality preset (`100..=106`, `0` = DragonTemporal).
+    pub live_gi_bounce_strength: f32,
+    pub live_xess_quality: i32,
     pub hdri_preset_idx: usize,
     pub hdri_scan_dir: String,
     pub discovered_hdris: Vec<std::path::PathBuf>,
@@ -526,6 +529,8 @@ impl Default for DragonGraphicsStudioState {
             live_ssr_enabled: true,
             live_cas_sharpen: 0.35,
             active_m41_profile: engine_render::ultimate_image_m40::M40ProfileKind::RasterUltra,
+            live_gi_bounce_strength: 0.75,
+            live_xess_quality: 0,
             hdri_preset_idx: 0,
             hdri_scan_dir: "D:\\materiale-per-engine".into(),
             discovered_hdris: Vec::new(),
@@ -628,6 +633,7 @@ impl DragonGraphicsStudioState {
         settings.color_grading.contrast = self.live_contrast.clamp(0.5, 1.8);
         settings.ssr_enabled = self.live_ssr_enabled;
         settings.temporal_sharpen = self.live_cas_sharpen.clamp(0.0, 1.0);
+        settings.gi_bounce_strength = self.live_gi_bounce_strength.clamp(0.0, 2.0);
     }
 
     /// Mandato 41 WS28/WS31: Applies one of the 9 consolidated M40/M41 quality profiles directly to studio + renderer state.

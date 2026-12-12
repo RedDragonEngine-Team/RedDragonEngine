@@ -389,7 +389,9 @@ fn sample_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, sun_dir: vec3<f32>
         var depth_sum = 0.0;
         let size = vec2<f32>(textureDimensions(shadow_map));
         for (var k = 0u; k < 8u; k++) {
-            let at = clamp(uv + poisson[k] * (5.0 / size), 1.0 / size, 0.5 - 1.0 / size);
+            let bp = poisson[k];
+            let brot = vec2<f32>(bp.x * ca - bp.y * sa, bp.x * sa + bp.y * ca);
+            let at = clamp(uv + brot * (5.5 / size), 1.0 / size, 0.5 - 1.0 / size);
             let d = textureLoad(shadow_map, vec2<i32>(at * size), 0);
             if d < ref_z {
                 blockers += 1.0;
@@ -493,6 +495,84 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
         vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
     }
     return vis * 0.25;
+}
+
+// Mandato 43 WS02: Exact segment-AABB intersection test for dynamic wall & door GI occlusion (zero room-to-room light leaking).
+fn gi_segment_occluded(p0: vec3<f32>, p1: vec3<f32>) -> bool {
+    let dir = p1 - p0;
+    let seg_len = length(dir);
+    if (seg_len < 0.08) {
+        return false;
+    }
+    let inv_d = vec3<f32>(1.0) / select(dir, vec3<f32>(1e-6), abs(dir) < vec3<f32>(1e-6));
+    for (var o = 0u; o < 4u; o = o + 1u) {
+        if (scene.gi_occ_min[o].w < 0.5) {
+            continue;
+        }
+        let bmin = scene.gi_occ_min[o].xyz;
+        let bmax = scene.gi_occ_max[o].xyz;
+        let t1 = (bmin - p0) * inv_d;
+        let t2 = (bmax - p0) * inv_d;
+        let tmin_v = min(t1, t2);
+        let tmax_v = max(t1, t2);
+        let t_enter = max(max(tmin_v.x, tmin_v.y), max(tmin_v.z, 0.03));
+        let t_exit = min(min(tmax_v.x, tmax_v.y), min(tmax_v.z, 0.97));
+        if (t_enter < t_exit) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn decode_probe_axis(code: f32) -> vec3<f32> {
+    let c = i32(round(code));
+    if (c == 1) { return vec3<f32>(1.0, 0.0, 0.0); }
+    if (c == 2) { return vec3<f32>(-1.0, 0.0, 0.0); }
+    if (c == 3) { return vec3<f32>(0.0, 1.0, 0.0); }
+    if (c == 4) { return vec3<f32>(0.0, -1.0, 0.0); }
+    if (c == 5) { return vec3<f32>(0.0, 0.0, 1.0); }
+    if (c == 6) { return vec3<f32>(0.0, 0.0, -1.0); }
+    return vec3<f32>(0.0, 0.0, 0.0);
+}
+
+// Mandato 43 WS02: True 3D World-Space Dynamic GI Volume (off-screen lights, colored walls, dynamic emissives & doors).
+fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    var total_gi = vec3<f32>(0.0);
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        let pr = scene.gi_probe_pos_rad[k];
+        if (pr.w <= 0.05) {
+            continue;
+        }
+        let to_p = pr.xyz - world_pos;
+        let dist2 = dot(to_p, to_p);
+        let max_r = pr.w;
+        if (dist2 < 0.002 || dist2 >= max_r * max_r) {
+            continue;
+        }
+        let dist = sqrt(dist2);
+        let wi = to_p / dist;
+        let ndl_gi = max(dot(normal, wi), 0.0);
+        if (ndl_gi <= 0.001) {
+            continue;
+        }
+        let cn = scene.gi_probe_col_nrm[k];
+        var emitter_cos = 1.0;
+        if (cn.w >= 0.5) {
+            let p_axis = decode_probe_axis(cn.w);
+            emitter_cos = max(dot(p_axis, -wi), 0.0);
+            if (emitter_cos <= 0.001) {
+                continue;
+            }
+        }
+        if (gi_segment_occluded(world_pos + normal * 0.04, pr.xyz)) {
+            continue;
+        }
+        let q = clamp(dist / max_r, 0.0, 1.0);
+        let window_falloff = pow(max(1.0 - q * q, 0.0), 2.0);
+        let atten = window_falloff / (1.0 + dist2 * 0.35);
+        total_gi += cn.xyz * (ndl_gi * emitter_cos * atten);
+    }
+    return total_gi;
 }
 
 var<private> surface: SurfaceOutput;
@@ -1188,9 +1268,10 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         return vec4<f32>(vec3<f32>(scalar_ao), 1.0);
     }
 
-    // Jiménez Multi-Bounce Colored AO + Lagarde Specular Occlusion
+    // Jiménez Multi-Bounce Colored AO + Jiménez Ground Truth Specular Occlusion (GTSO, Mandato 43 WS05)
     let colored_ao = gtao_multi_bounce(scalar_ao, base_albedo);
-    let spec_occ = compute_specular_occlusion(ndv, scalar_ao, roughness);
+    let gtso = clamp(pow(ndv + scalar_ao, exp2(-16.0 * eff_roughness - 1.0)) - 1.0 + scalar_ao, 0.0, 1.0);
+    let spec_occ = min(compute_specular_occlusion(ndv, scalar_ao, roughness), gtso);
 
     // 6-axis probe irradiance plus split-sum environment reflection (Mandato 35 WS11: true uniform branches
     // eliminate eager `OpSelect` evaluation of both HDRI texture/SH9 and analytic `12x pow` sky on every pixel!).
@@ -1205,10 +1286,12 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     } else {
         gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
     }
-    let trans_diff_scale = select(1.0, 0.12, is_transmissive);
+    let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);
+    let trans_diff_scale = select(1.0, clamp(alpha * 0.25, 0.02, 0.20), is_glass_like);
     var ambient_gi = vec3<f32>(0.0);
     if (enable_gi_bounce && !is_ab_legacy_left) {
-        ambient_gi = kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale;
+        let world_dyn_gi = eval_world_dynamic_gi(in.world_pos, n) * clamp(scene.gi_pz.w, 0.0, 2.0);
+        ambient_gi = kd_ibl * base_albedo * (gi_irrad + world_dyn_gi) * colored_ao * trans_diff_scale;
     }
 
     var spec_response = vec3<f32>(0.0);
@@ -1380,6 +1463,16 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         }
     }
     if (linear_target) {
+        // Mandato 43 WS10: Physical dielectric glass blending — preserves 100% of crisp Fresnel reflections
+        // without SRC_ALPHA dimming highlights to 14%, and eliminates the opaque gray diffuse veil!
+        if (is_glass_like && alpha < 0.98) {
+            let f_glass = clamp(0.04 + 0.96 * pow(1.0 - ndv, 5.0), 0.04, 0.96);
+            let eff_glass_a = clamp(max(alpha * 0.45, f_glass), 0.04, 0.98);
+            let spec_only = max((ibl_spec + spec_sun * ndl * sun_radiance * shadow_vis) * anti_tile_mod * fog_visibility + emissive, vec3<f32>(0.0));
+            let diff_only = max(color - spec_only, vec3<f32>(0.0));
+            let glass_rgb = (diff_only * (alpha * 0.40) + spec_only) / eff_glass_a;
+            return vec4<f32>(clamp(glass_rgb, vec3<f32>(0.0), vec3<f32>(65504.0)), eff_glass_a);
+        }
         return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(65504.0)), alpha);
     }
     // Real-time Post-Processing: HDR Bloom glow + White Balance + Lift/Gamma/Gain + Tone Mapping + Contrast/Vibrance/Vignette
@@ -1451,40 +1544,8 @@ pub const SKY_WGSL: &str = concat!(
 const HDR_TARGET: bool = false;
 "#,
     include_str!("surface_output.wgsl"),
+    include_str!("scene_uniforms.wgsl"),
     r#"
-struct SceneUniforms {
-    view_proj: mat4x4<f32>,
-    light_view_proj: mat4x4<f32>,
-    sun_dir_int: vec4<f32>,
-    sky_gi: vec4<f32>,
-    ground_and_color_levels: vec4<f32>,
-    cam_pos_exp: vec4<f32>,
-    mode_snap: vec4<f32>,
-    point_pos_rad: array<vec4<f32>, 8>,
-    point_col_int: array<vec4<f32>, 8>,
-    point_dir_type: array<vec4<f32>, 8>,
-    point_spot_rect: array<vec4<f32>, 8>,
-    post_fx: vec4<f32>,
-    gi_px: vec4<f32>,
-    gi_nx: vec4<f32>,
-    gi_pz: vec4<f32>,
-    gi_nz: vec4<f32>,
-    local_shadow_vp: array<mat4x4<f32>, 3>,
-    local_shadow_idx: vec4<f32>,
-    sun_color_sh: vec4<f32>,
-    character_contact_ao: vec4<f32>,
-    grading_wb_contrast: vec4<f32>,
-    grading_lift_vib: vec4<f32>,
-    grading_gamma_ab: vec4<f32>,
-    grading_gain_flags: vec4<f32>,
-    rt_and_viewport: vec4<f32>,
-    sky_environment: vec4<f32>,
-    ground_environment: vec4<f32>,
-    env_sh: array<vec4<f32>, 9>,
-    env_params: vec4<f32>,
-    env_params2: vec4<f32>,
-};
-
 @group(0) @binding(0)
 var<uniform> scene: SceneUniforms;
 @group(0) @binding(12) var env_tex: texture_2d<f32>;
