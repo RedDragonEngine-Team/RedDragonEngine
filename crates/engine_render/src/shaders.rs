@@ -521,7 +521,60 @@ fn sample_local_shadow_pcf(world_pos: vec3<f32>, normal: vec3<f32>, ldir: vec3<f
     return vis * inv_taps;
 }
 
-// Mandato 43 WS02: Exact segment-AABB intersection test for dynamic wall & door GI occlusion (zero room-to-room light leaking).
+// Mandato 44 WS04: True 360-degree Omnidirectional Dual-Paraboloid Point Light Shadow Sampler (100% camera-independent!).
+// Tile 1 = Front (+Z) hemisphere, Tile 2 = Back (-Z) hemisphere; zero dependence on camera position or look target!
+fn sample_point_omnidirectional_shadow(
+    world_pos: vec3<f32>,
+    normal: vec3<f32>,
+    light_pos: vec3<f32>,
+    light_rad: f32,
+    clip_xy: vec2<f32>,
+) -> f32 {
+    let raw_v = world_pos - light_pos;
+    let raw_dist = length(raw_v);
+    if (raw_dist >= light_rad || raw_dist < 0.02) {
+        return 1.0;
+    }
+    let ldir = -raw_v / raw_dist;
+    let ndl_loc = clamp(dot(normal, ldir), 0.0, 1.0);
+    // Distance- & slope-adaptive normal offset bias (scales naturally with scene size & light radius)
+    let scale_bias = clamp(light_rad * 0.0022, 0.006, 0.028);
+    let biased = (world_pos + normal * (scale_bias * (0.45 + 1.15 * (1.0 - ndl_loc)))) - light_pos;
+    let dist = length(biased);
+    let d = biased / max(dist, 0.0001);
+    let is_front = d.z >= 0.0;
+    let tile_off = select(vec2<f32>(0.0, 0.5), vec2<f32>(0.5, 0.0), is_front);
+    let denom = abs(d.z) + 1.0;
+    let uv01 = (d.xy / denom) * 0.5 + vec2<f32>(0.5);
+    if (uv01.x < 0.004 || uv01.x > 0.996 || uv01.y < 0.004 || uv01.y > 0.996) {
+        return 1.0;
+    }
+    let uv = tile_off + uv01 * 0.5;
+    let slope_bias = max(0.0032 * (1.0 - ndl_loc), 0.0009);
+    let ref_z = clamp(dist / max(light_rad, 0.05), 0.0, 1.0) - slope_bias;
+    let quality = scene.sky_environment.w;
+    if (quality < 0.5) {
+        return textureSampleCompare(shadow_map, shadow_sampler, uv, ref_z);
+    }
+    let texel = 1.0 / 2048.0;
+    let base_angle = ign_noise(clip_xy + vec2<f32>(31.0, 17.0)) * 6.2831853;
+    let min_b = tile_off + vec2<f32>(0.002);
+    let max_b = tile_off + vec2<f32>(0.498);
+    let taps = select(6u, 8u, quality >= 1.5);
+    let inv_taps = 1.0 / f32(taps);
+    let spread = clamp(1.1 + (dist / max(light_rad, 1.0)) * 2.4, 1.1, 3.6) * texel;
+    var vis = 0.0;
+    for (var k: u32 = 0u; k < taps; k = k + 1u) {
+        let r_v = sqrt((f32(k) + 0.5) * inv_taps);
+        let th_v = f32(k) * 2.3999632 + base_angle;
+        let rot = vec2<f32>(cos(th_v), sin(th_v)) * r_v;
+        let suv = clamp(uv + rot * spread, min_b, max_b);
+        vis = vis + textureSampleCompare(shadow_map, shadow_sampler, suv, ref_z);
+    }
+    return vis * inv_taps;
+}
+
+// Mandato 44 WS01: Exact segment-AABB intersection test across up to 16 dynamic wall, floor & door GI occluders.
 fn gi_segment_occluded(p0: vec3<f32>, p1: vec3<f32>) -> bool {
     let dir = p1 - p0;
     let seg_len = length(dir);
@@ -529,7 +582,7 @@ fn gi_segment_occluded(p0: vec3<f32>, p1: vec3<f32>) -> bool {
         return false;
     }
     let inv_d = vec3<f32>(1.0) / select(dir, vec3<f32>(1e-6), abs(dir) < vec3<f32>(1e-6));
-    for (var o = 0u; o < 4u; o = o + 1u) {
+    for (var o = 0u; o < 16u; o = o + 1u) {
         if (scene.gi_occ_min[o].w < 0.5) {
             break;
         }
@@ -559,10 +612,10 @@ fn decode_probe_axis(code: f32) -> vec3<f32> {
     return vec3<f32>(0.0, 0.0, 0.0);
 }
 
-// Mandato 43 WS02: True 3D World-Space Dynamic GI Volume (off-screen lights, colored walls, dynamic emissives & doors).
+// Mandato 44 WS01/WS02: Scalable 32-Probe World-Space Multi-Bounce Dynamic GI Volume (physically energy-conserving, zero arbitrary white-point hack).
 fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     var total_gi = vec3<f32>(0.0);
-    for (var k = 0u; k < 8u; k = k + 1u) {
+    for (var k = 0u; k < 32u; k = k + 1u) {
         let pr = scene.gi_probe_pos_rad[k];
         if (pr.w <= 0.05) {
             break;
@@ -573,8 +626,8 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         if (dist2 < 0.002 || dist2 >= max_r * max_r) {
             continue;
         }
-        let dist = sqrt(dist2);
-        let wi = to_p / dist;
+        let inv_dist = inverseSqrt(dist2);
+        let wi = to_p * inv_dist;
         let ndl_gi = max(dot(normal, wi), 0.0);
         if (ndl_gi <= 0.001) {
             continue;
@@ -591,16 +644,10 @@ fn eval_world_dynamic_gi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         if (gi_segment_occluded(world_pos + normal * 0.04, pr.xyz)) {
             continue;
         }
-        let q = clamp(dist / max_r, 0.0, 1.0);
-        let window_falloff = pow(max(1.0 - q * q, 0.0), 2.0);
-        let atten = window_falloff / (1.0 + dist2 * 0.35);
-        // Preserve natural architectural white point on downward-facing ceilings (preventing overly saturated peach ceiling bounce)
-        var probe_rgb = cn.xyz;
-        if (normal.y < -0.35) {
-            let lum_p = dot(probe_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-            probe_rgb = mix(vec3<f32>(lum_p), probe_rgb, 0.55) * 0.82;
-        }
-        total_gi += probe_rgb * (ndl_gi * emitter_cos * atten);
+        let q2 = clamp(dist2 / (max_r * max_r), 0.0, 1.0);
+        let one_m_q2 = 1.0 - q2;
+        let atten = (one_m_q2 * one_m_q2) / (1.0 + dist2 * 0.35);
+        total_gi += cn.xyz * (ndl_gi * emitter_cos * atten);
     }
     return total_gi;
 }
@@ -1147,14 +1194,20 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);
     let trans_diff_scale = select(1.0, clamp(alpha * 0.25, 0.02, 0.20), is_glass_like);
 
-    // Real-time Dynamic Local Lights (up to 8: Point, Spot & Rect Area Lights in Cook-Torrance GGX!)
-    // Mandato 22.01B: Supports both Legacy attenuation (raw_type < 10) and Physical 1/d² Karis/Frostbite attenuation (raw_type >= 10).
-    let pl_count = min(u32(scene.mode_snap.w + 0.5), 8u);
+    // Real-time Dynamic Local & Area Lights (Mandato 44 WS03: up to 32 simultaneous Point, Spot, Rect, Disk, Sphere & Tube lights!)
+    let pl_count = min(u32(scene.mode_snap.w + 0.5), 32u);
+    let omni_light_idx = select(-1.0, scene.local_shadow_idx.w - 100.0, scene.local_shadow_idx.w >= 99.5);
     var local_shadow_acc: f32 = 0.0;
     var local_weight_acc: f32 = 0.0;
     for (var i: u32 = 0u; i < pl_count; i = i + 1u) {
         let lp = scene.point_pos_rad[i].xyz;
         let rad = max(scene.point_pos_rad[i].w, 0.05);
+        // Fast squared-distance light cull before area-light projection math (keeps 32-light pass ultra fast!)
+        let rough_d = lp - in.world_pos;
+        let max_cull_r = rad + 3.0;
+        if (dot(rough_d, rough_d) > max_cull_r * max_cull_r) {
+            continue;
+        }
         let raw_type = u32(scene.point_dir_type[i].w + 0.5);
         let is_physical = raw_type >= 10u;
         let ltype = select(raw_type, raw_type - 10u, is_physical);
@@ -1285,12 +1338,16 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
             }
 
             if (att > 0.00001) {
-                // Sample real-time Shadow Atlas if this local light owns tile 1, 2, or 3!
+                // Sample real-time Shadow Atlas:
+                // - True 360-degree Dual-Paraboloid Omnidirectional shadow (Tiles 1 & 2) when `i == omni_light_idx`!
+                // - Otherwise perspective PCSS Vogel shadow map from Atlas Tile 1, 2, or 3!
                 var local_vis = 1.0;
                 let fi = f32(i);
-                if (abs(scene.local_shadow_idx.x - fi) < 0.25) {
+                if (omni_light_idx >= -0.25 && abs(omni_light_idx - fi) < 0.25) {
+                    local_vis = sample_point_omnidirectional_shadow(in.world_pos, n_geom, lp, rad, in.clip_pos.xy);
+                } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.x - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 0u, in.clip_pos.xy);
-                } else if (abs(scene.local_shadow_idx.y - fi) < 0.25) {
+                } else if (omni_light_idx < -0.25 && abs(scene.local_shadow_idx.y - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 1u, in.clip_pos.xy);
                 } else if (abs(scene.local_shadow_idx.z - fi) < 0.25) {
                     local_vis = sample_local_shadow_pcf(in.world_pos, n_geom, ldir, 2u, in.clip_pos.xy);
@@ -1487,7 +1544,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         return vec4<f32>(d_vis, 1.0);
     }
     if (mode == 12u) {
-        let lc_ratio = clamp(f32(pl_count) / 8.0, 0.0, 1.0);
+        let lc_ratio = clamp(f32(pl_count) / 32.0, 0.0, 1.0);
         let heat = mix(vec3<f32>(0.08, 0.28, 0.85), vec3<f32>(0.95, 0.22, 0.12), lc_ratio);
         return vec4<f32>(heat, 1.0);
     }
@@ -1879,9 +1936,27 @@ struct VsIn {
     @location(3) color: vec4<f32>,
 };
 
+fn project_shadow_vertex(pos: vec3<f32>) -> vec4<f32> {
+    let dp_signed_r = spc.alpha_params.w;
+    if (abs(dp_signed_r) <= 0.001) {
+        return spc.light_mvp * vec4<f32>(pos, 1.0);
+    }
+    // Mandato 44 WS04: True 360-degree Dual-Paraboloid Omnidirectional Hemisphere Projection (100% camera-independent!)
+    let hemi = select(-1.0, 1.0, dp_signed_r > 0.0);
+    let max_r = abs(dp_signed_r);
+    let lp = (spc.light_mvp * vec4<f32>(pos, 1.0)).xyz;
+    let dist = length(lp);
+    let d = lp / max(dist, 0.0001);
+    let dz = d.z * hemi;
+    let denom = max(dz + 1.0, 0.08);
+    let xy = d.xy / denom;
+    let z = select(clamp(dist / max_r, 0.0, 1.0), 1.5, dz < -0.25);
+    return vec4<f32>(xy, z, 1.0);
+}
+
 @vertex
 fn vs_shadow(in: VsIn) -> @builtin(position) vec4<f32> {
-    return spc.light_mvp * vec4<f32>(in.pos, 1.0);
+    return project_shadow_vertex(in.pos);
 }
 
 struct MaskedShadowVertex {
@@ -1895,7 +1970,7 @@ struct MaskedShadowVertex {
 
 @vertex
 fn vs_shadow_masked(in: VsIn) -> MaskedShadowVertex {
-    return MaskedShadowVertex(spc.light_mvp * vec4<f32>(in.pos, 1.0), in.uv, in.color.a);
+    return MaskedShadowVertex(project_shadow_vertex(in.pos), in.uv, in.color.a);
 }
 
 @fragment

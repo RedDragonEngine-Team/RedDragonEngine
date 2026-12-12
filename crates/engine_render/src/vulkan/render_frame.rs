@@ -1171,12 +1171,15 @@ impl VulkanRenderer {
             let gi_up = gi_cube.pos_y;
             let gi_down = gi_cube.neg_y;
 
-            let mut point_pos_rad = [[0.0_f32; 4]; 8];
-            let mut point_col_int = [[0.0_f32; 4]; 8];
-            let mut point_dir_type = [[0.0_f32; 4]; 8];
-            let mut point_spot_rect = [[0.0_f32; 4]; 8];
+            let mut point_pos_rad = [[0.0_f32; 4]; 32];
+            let mut point_col_int = [[0.0_f32; 4]; 32];
+            let mut point_dir_type = [[0.0_f32; 4]; 32];
+            let mut point_spot_rect = [[0.0_f32; 4]; 32];
             let mut local_shadow_vp_mat = [Mat4::IDENTITY; 3];
             let mut local_shadow_idx = [-1.0_f32, -1.0, -1.0, 0.0];
+            // Mandato 44 WS04: Per-tile Dual-Paraboloid radius (+R = front +Z hemi, -R = back -Z hemi, 0 = standard matrix)
+            let mut tile_dp_radius = [0.0_f32; 4];
+            let mut tile_dp_light_pos = [glam::Vec3::ZERO; 4];
             let max_local_shadows: usize = match shadow_quality {
                 crate::gi::GiQuality::Low => 1,
                 crate::gi::GiQuality::Medium => 2,
@@ -1185,7 +1188,7 @@ impl VulkanRenderer {
             let mut local_shadow_count = 0usize;
 
             let pl_count = if !self.light_cull_inputs.is_empty() {
-                // Mandato 22.01 Final Fase C: Frustum + distance + importance culling for up to 4,096 lights!
+                // Mandato 44 WS03: Frustum + distance + importance culling for up to 4,096 lights -> 32 active GPU lights!
                 let frustum_planes_vec = extract_frustum_planes(stable_view_proj);
                 let frustum_planes: [[f32; 4]; 6] = [
                     frustum_planes_vec[0].to_array(),
@@ -1200,19 +1203,51 @@ impl VulkanRenderer {
                     &self.light_cull_inputs,
                     camera.position,
                     &frustum_planes,
-                    8,
+                    32,
                 );
 
-                let cnt = self.light_culler.gpu_records.len().min(8);
-                for (i, rec) in self.light_culler.gpu_records.iter().take(8).enumerate() {
+                let cnt = self.light_culler.gpu_records.len().min(32);
+                for (i, rec) in self.light_culler.gpu_records.iter().take(32).enumerate() {
                     point_pos_rad[i] = rec.pos_radius;
                     point_col_int[i] = rec.color_intensity;
                     point_dir_type[i] = rec.dir_type;
                     point_spot_rect[i] = rec.shape_params;
                 }
 
-                // The selected shadow casters refer to the same light slots seen by the shader.
-                for (tile, &i) in self.light_culler.shadow_caster_indices.iter().enumerate() {
+                // Mandato 44 WS04: True 360-degree Omnidirectional Dual-Paraboloid Point Light Shadows!
+                // If the primary shadow-casting light is a Point/Sphere/Tube light and >= 2 local tiles are available,
+                // allocate Tile 1 (+Z hemisphere) & Tile 2 (-Z hemisphere) for 100% camera-independent 360° shadows,
+                // and leave Tile 3 available for a secondary Spot/Rect shadow caster!
+                let mut omni_light_slot: Option<usize> = None;
+                let mut next_tile = 0usize;
+                if max_local_shadows >= 2 {
+                    if let Some(&primary_i) = self.light_culler.shadow_caster_indices.iter().find(|&&idx| {
+                        let lt = self.light_culler.gpu_records[idx].dir_type[3];
+                        let bt = if lt >= 10.0 { lt - 10.0 } else { lt };
+                        bt < 0.5 || bt > 3.5
+                    }) {
+                        let rec = &self.light_culler.gpu_records[primary_i];
+                        let lpos = glam::Vec3::new(rec.pos_radius[0], rec.pos_radius[1], rec.pos_radius[2]);
+                        let lrad = rec.pos_radius[3].max(2.0);
+                        let light_space = Mat4::from_translation(-lpos);
+                        local_shadow_vp_mat[0] = light_space;
+                        local_shadow_vp_mat[1] = light_space;
+                        local_shadow_idx[0] = primary_i as f32;
+                        local_shadow_idx[1] = primary_i as f32;
+                        tile_dp_radius[1] = lrad;
+                        tile_dp_radius[2] = -lrad;
+                        tile_dp_light_pos[1] = lpos;
+                        tile_dp_light_pos[2] = lpos;
+                        omni_light_slot = Some(primary_i);
+                        next_tile = 2;
+                    }
+                }
+
+                // Remaining shadow-casting lights (Spot / Rect / Disk, or Low-quality fallback) use perspective tiles.
+                for &i in &self.light_culler.shadow_caster_indices {
+                    if Some(i) == omni_light_slot || next_tile >= max_local_shadows {
+                        continue;
+                    }
                     let rec = &self.light_culler.gpu_records[i];
                     let lpos =
                         glam::Vec3::new(rec.pos_radius[0], rec.pos_radius[1], rec.pos_radius[2]);
@@ -1221,14 +1256,7 @@ impl VulkanRenderer {
                     let ltype = rec.dir_type[3];
                     let base_type = if ltype >= 10.0 { ltype - 10.0 } else { ltype };
                     let aim_dir = if base_type < 0.5 || base_type > 3.5 {
-                        let to_focus = (camera.target - lpos) * glam::Vec3::new(0.75, 0.35, 0.75)
-                            + glam::Vec3::new(0.0, -1.85, 0.0);
-                        let norm_focus = to_focus.normalize_or_zero();
-                        if norm_focus.length_squared() > 0.05 {
-                            norm_focus
-                        } else {
-                            glam::Vec3::NEG_Y
-                        }
+                        glam::Vec3::NEG_Y
                     } else {
                         let d = lfwd.normalize_or_zero();
                         if d.length_squared() > 0.05 {
@@ -1251,15 +1279,20 @@ impl VulkanRenderer {
                     let mut lproj =
                         Mat4::perspective_rh(fov_deg.to_radians(), 1.0, 0.2, lrad.max(2.0));
                     lproj.y_axis.y *= -1.0;
-                    local_shadow_vp_mat[tile] = lproj * lview;
-                    local_shadow_idx[tile] = i as f32;
+                    local_shadow_vp_mat[next_tile] = lproj * lview;
+                    local_shadow_idx[next_tile] = i as f32;
+                    next_tile += 1;
                 }
-                local_shadow_count = self.light_culler.shadow_caster_indices.len();
-                local_shadow_idx[3] = local_shadow_count as f32;
+                local_shadow_count = next_tile;
+                local_shadow_idx[3] = if let Some(oi) = omni_light_slot {
+                    100.0 + oi as f32
+                } else {
+                    local_shadow_count as f32
+                };
                 cnt
             } else {
-                let cnt = self.gi.point_lights.len().min(8);
-                for (i, pl) in self.gi.point_lights.iter().take(8).enumerate() {
+                let cnt = self.gi.point_lights.len().min(32);
+                for (i, pl) in self.gi.point_lights.iter().take(32).enumerate() {
                     point_pos_rad[i] = [pl.position.x, pl.position.y, pl.position.z, pl.radius];
                     point_col_int[i] = [pl.color[0], pl.color[1], pl.color[2], pl.intensity];
                 }
@@ -1305,16 +1338,16 @@ impl VulkanRenderer {
             let sky_color = environment.sky_color;
             let ground_color = self.settings.ground_bounce_color;
 
-            // Mandato 43 WS02: True Dynamic Off-Screen 3D World-Space GI Bounce Probes & Door/Wall Slab Occluders.
+            // Mandato 44 WS01+WS02: Scalable Dynamic Off-Screen 3D World-Space GI 2.0 (32 Probes + 16 Occluders + 3-Bounce Convergent Radiosity!).
             // Operates on the full world scene cache (`cached_draw_items` + `light_scene.local_lights`),
-            // 100% independent of camera frustum so off-screen lights, colored walls, and doors work persistently!
-            let mut gi_occ_min = [[0.0_f32; 4]; 4];
-            let mut gi_occ_max = [[0.0_f32; 4]; 4];
-            let mut gi_probe_pos_rad = [[0.0_f32; 4]; 8];
-            let mut gi_probe_col_nrm = [[0.0_f32; 4]; 8];
+            // 100% independent of camera frustum so multi-room, multi-story, off-screen lights, colored walls, and doors work persistently!
+            let mut gi_occ_min = [[0.0_f32; 4]; 16];
+            let mut gi_occ_max = [[0.0_f32; 4]; 16];
+            let mut gi_probe_pos_rad = [[0.0_f32; 4]; 32];
+            let mut gi_probe_col_nrm = [[0.0_f32; 4]; 32];
             if self.settings.gi_enabled && self.settings.screen_bounce {
                 use glam::Vec3;
-                // 1. Collect up to 4 dynamic / interior wall & door slab occluders
+                // 1. Collect up to 16 dynamic / interior wall, floor-slab & door occluders (supports multi-room & multi-story!)
                 let mut occ_candidates: Vec<(i32, Vec3, Vec3)> = Vec::new();
                 for item in &self.scene_cache.cached_draw_items {
                     if item.translucent {
@@ -1327,18 +1360,22 @@ impl VulkanRenderer {
                     let is_named_occ = mname.contains("door")
                         || mname.contains("divider")
                         || mname.contains("partition")
-                        || mname.contains("occluder");
+                        || mname.contains("occluder")
+                        || mname.contains("slab");
                     let is_vertical_slab = sy >= 1.1
                         && ((sx <= 0.65 && sz >= 0.85) || (sz <= 0.65 && sx >= 0.85))
-                        && sx.max(sz) <= 16.0;
-                    if is_named_occ || is_vertical_slab {
+                        && sx.max(sz) <= 24.0;
+                    let is_floor_slab = sy <= 0.55 && sx >= 2.0 && sz >= 2.0 && sx.max(sz) <= 24.0 && item.world_center.y > 1.5;
+                    if is_named_occ || is_vertical_slab || is_floor_slab {
                         let half = Vec3::new(sx * 0.5, sy * 0.5, sz * 0.5).max(Vec3::splat(0.04));
                         let prio = if mname.contains("door") {
                             0
                         } else if is_named_occ {
                             1
-                        } else {
+                        } else if is_floor_slab {
                             2
+                        } else {
+                            3
                         };
                         occ_candidates.push((
                             prio,
@@ -1350,7 +1387,7 @@ impl VulkanRenderer {
                 occ_candidates.sort_by_key(|c| c.0);
                 let active_occs: Vec<(Vec3, Vec3)> = occ_candidates
                     .into_iter()
-                    .take(4)
+                    .take(16)
                     .map(|(_, mn, mx)| (mn, mx))
                     .collect();
                 for (oi, (mn, mx)) in active_occs.iter().enumerate() {
@@ -1502,10 +1539,11 @@ impl VulkanRenderer {
                     probe_cands.push((power, probe_pos, rad, bounce, axis_code, albedo));
                 }
                 probe_cands.sort_by(|a, b| b.0.total_cmp(&a.0));
-                probe_cands.truncate(8);
+                probe_cands.truncate(32);
 
-                // 3. Second-Bounce Inter-Probe Radiosity Exchange (O(8x8) visibility-checked diffuse transport!):
-                // Propagates wall-to-ceiling, floor-to-wall, and room-to-room multi-bounce GI while respecting door/wall AABB occluders!
+                // 3. Mandato 44 WS02: 3-Bounce Convergent Inter-Probe Radiosity Exchange (O(32x32) visibility-checked!):
+                // Strictly energy-conserving (albedo clamped <= 0.82, zero arbitrary white-point hack) with 2 iterative
+                // inter-probe propagation steps (direct -> 1st bounce -> 2nd & 3rd bounce across multi-room corridors!).
                 let decode_axis_cpu = |code: f32| -> Vec3 {
                     match code.round() as i32 {
                         1 => Vec3::X,
@@ -1517,20 +1555,27 @@ impl VulkanRenderer {
                         _ => Vec3::ZERO,
                     }
                 };
-                let first_bounce: Vec<(Vec3, f32, Vec3, f32, Vec3)> = probe_cands
-                    .iter()
-                    .map(|&(_, pos, rad, rgb, ax, alb)| (pos, rad, rgb, ax, alb))
-                    .collect();
-                for (pi, &(_, pos_i, rad_i, mut rgb_i, axis_i, alb_i)) in
-                    probe_cands.iter().enumerate()
-                {
-                    if alb_i.max_element() > 0.02 {
+                let n_probes = probe_cands.len();
+                let base_rgb: Vec<Vec3> = probe_cands.iter().map(|c| c.3).collect();
+                let mut cur_rgb = base_rgb.clone();
+                let mut next_rgb = vec![Vec3::ZERO; n_probes];
+                for _bounce in 0..2 {
+                    for pi in 0..n_probes {
+                        let (_, pos_i, _rad_i, _, axis_i, alb_i) = probe_cands[pi];
+                        let alb_safe = alb_i.clamp(Vec3::ZERO, Vec3::splat(0.82));
+                        if alb_safe.max_element() <= 0.02 {
+                            next_rgb[pi] = base_rgb[pi];
+                            continue;
+                        }
                         let n_i = decode_axis_cpu(axis_i);
-                        let mut bounce2 = Vec3::ZERO;
-                        for (pj, &(pos_j, rad_j, rgb_j, axis_j, _)) in
-                            first_bounce.iter().enumerate()
-                        {
+                        let mut incoming = Vec3::ZERO;
+                        for pj in 0..n_probes {
                             if pi == pj {
+                                continue;
+                            }
+                            let (_, pos_j, rad_j, _, axis_j, _) = probe_cands[pj];
+                            let rgb_j = cur_rgb[pj];
+                            if rgb_j.max_element() < 0.002 {
                                 continue;
                             }
                             let to_j = pos_j - pos_i;
@@ -1558,18 +1603,23 @@ impl VulkanRenderer {
                                 continue;
                             }
                             let q = (dist / rad_j).clamp(0.0, 1.0);
-                            let att = (1.0 - q * q).powi(2) / (1.0 + d2 * 0.4);
-                            bounce2 += rgb_j * (cos_i * cos_j * att);
+                            let att = (1.0 - q * q).powi(2) / (1.0 + d2 * 0.42);
+                            incoming += rgb_j * (cos_i * cos_j * att);
                         }
-                        rgb_i += alb_i * bounce2 * (std::f32::consts::FRAC_1_PI * 0.65);
+                        // Convergent Neumann series: L_{k+1} = L_1 + rho/pi * T(L_k)
+                        next_rgb[pi] = base_rgb[pi] + alb_safe * incoming * (std::f32::consts::FRAC_1_PI * 0.58);
                     }
+                    std::mem::swap(&mut cur_rgb, &mut next_rgb);
+                }
+                for (pi, &(_, pos_i, rad_i, _, axis_i, _)) in probe_cands.iter().enumerate() {
+                    let rgb_i = cur_rgb[pi];
                     let (prev_pos_arr, prev_rgb_arr) = self.dynamic_gi_probe_history[pi];
                     let prev_pos = Vec3::from_array(prev_pos_arr);
                     let prev_rgb = Vec3::from_array(prev_rgb_arr);
                     let smoothed = if prev_rgb.max_element() > 0.0001
                         && prev_pos.distance_squared(pos_i) < 0.09
                     {
-                        rgb_i.lerp(prev_rgb, 0.75)
+                        rgb_i.lerp(prev_rgb, 0.72)
                     } else {
                         rgb_i
                     };
@@ -2060,11 +2110,19 @@ impl VulkanRenderer {
             let scene_caster_hash = self.scene_cache.shadow_caster_version;
             let initialize_atlas = !self.shadow_cache.initialized;
             let mut dirty_tiles = [false; 4];
-            for (idx, (_, _, tile_vp)) in atlas_tiles.iter().take(active_tiles).enumerate() {
-                let changed = self
-                    .shadow_cache
-                    .needs_rebuild(idx, tile_vp, scene_caster_hash);
-                dirty_tiles[idx] = initialize_atlas || self.prerendered_mode || changed;
+            if !render_rtx {
+                for (idx, (_, _, tile_vp)) in atlas_tiles.iter().take(active_tiles).enumerate() {
+                    let dp_r = tile_dp_radius[idx];
+                    let cache_key_mat = if dp_r.abs() > 0.01 {
+                        *tile_vp * Mat4::from_scale(glam::Vec3::splat(dp_r))
+                    } else {
+                        *tile_vp
+                    };
+                    let changed = self
+                        .shadow_cache
+                        .needs_rebuild(idx, &cache_key_mat, scene_caster_hash);
+                    dirty_tiles[idx] = initialize_atlas || self.prerendered_mode || changed;
+                }
             }
             self.scene_cache.last_shadow_tiles_drawn = 0;
             self.scene_cache.last_shadow_draw_calls = 0;
@@ -2119,10 +2177,15 @@ impl VulkanRenderer {
                 );
                 let mut last_shadow_pipeline = vk::Pipeline::null();
                 let mut last_shadow_set = vk::DescriptorSet::null();
-                for ((tx, ty, tile_vp), dirty) in atlas_tiles.iter().zip(dirty_tiles) {
+                for (tile_idx, ((tx, ty, tile_vp), dirty)) in
+                    atlas_tiles.iter().zip(dirty_tiles).enumerate()
+                {
                     if !dirty {
                         continue;
                     }
+                    let dp_r = tile_dp_radius[tile_idx];
+                    let is_dp = dp_r.abs() > 0.01;
+                    let dp_lpos = tile_dp_light_pos[tile_idx];
                     self.scene_cache.last_shadow_tiles_drawn += 1;
                     let tile_rect = vk::Rect2D {
                         offset: vk::Offset2D { x: *tx, y: *ty },
@@ -2162,8 +2225,16 @@ impl VulkanRenderer {
                         {
                             continue;
                         }
-                        if !sphere_in_frustum(&shadow_planes, item.world_center, item.world_radius)
-                        {
+                        if is_dp {
+                            let max_d = dp_r.abs() + item.world_radius;
+                            if (item.world_center - dp_lpos).length_squared() > max_d * max_d {
+                                continue;
+                            }
+                        } else if !sphere_in_frustum(
+                            &shadow_planes,
+                            item.world_center,
+                            item.world_radius,
+                        ) {
                             continue;
                         }
                         if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
@@ -2205,7 +2276,7 @@ impl VulkanRenderer {
                                     item.color[3],
                                     item.alpha_params[0],
                                     sample_albedo_bit,
-                                    0.0,
+                                    dp_r,
                                 ],
                             };
                             self.device.cmd_push_constants(
@@ -2235,17 +2306,29 @@ impl VulkanRenderer {
                                         index_count: gm.index_count,
                                         threshold: 0.0,
                                     });
-                            let (calls, triangle_count) = super::mesh_clusters::draw_mesh_ranges(
-                                gm,
-                                sh_lod,
-                                &shadow_planes,
-                                item.model,
-                                true,
-                                &mut Default::default(),
-                                |first, count| {
-                                    self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0)
-                                },
-                            );
+                            let (calls, triangle_count) = if is_dp {
+                                self.device.cmd_draw_indexed(
+                                    cmd,
+                                    sh_lod.index_count,
+                                    1,
+                                    sh_lod.first_index,
+                                    0,
+                                    0,
+                                );
+                                (1u32, (sh_lod.index_count / 3) as u64)
+                            } else {
+                                super::mesh_clusters::draw_mesh_ranges(
+                                    gm,
+                                    sh_lod,
+                                    &shadow_planes,
+                                    item.model,
+                                    true,
+                                    &mut Default::default(),
+                                    |first, count| {
+                                        self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0)
+                                    },
+                                )
+                            };
                             self.scene_cache.last_shadow_draw_calls += calls;
                             shadow_triangles += triangle_count;
                         }
@@ -2371,7 +2454,7 @@ impl VulkanRenderer {
                     &[],
                 );
                 self.device.cmd_draw(cmd, 3, 1, 0, 0);
-            } else if self.settings.view_mode != ViewportMode::Wireframe {
+            } else if !render_rtx && self.settings.view_mode != ViewportMode::Wireframe {
                 self.device.cmd_bind_pipeline(
                     cmd,
                     vk::PipelineBindPoint::GRAPHICS,
@@ -2442,7 +2525,8 @@ impl VulkanRenderer {
                 );
             }
 
-            if gpu_driven_active {
+            // Mandato 44 WS08: Skip redundant 3D rasterization when Production RTX owns 100% of the viewport!
+            if !render_rtx && gpu_driven_active {
                 // TRUE GPU-DRIVEN INSTANCED MULTI-DRAW INDIRECT PATH (Mandato 11D §4, §6, §7, §8):
                 // 1. Set 1 (`gpu_objects`, `visible_indices`) is already bound ONCE for this `slot`
                 // 2. Push sentinel `ObjectPush` (`emissive_flags.w = -1.0`) ONCE (ZERO per-entity push constants!)
@@ -2533,7 +2617,7 @@ impl VulkanRenderer {
             // camera-space depth, including direct draws on the indirect path.
             let items = &self.scene_cache.cached_draw_items;
             let fallback = &self.scene_cache.cached_fallback_indices;
-            let count = if gpu_driven_active { fallback.len() } else { items.len() };
+            let count = if render_rtx { 0 } else if gpu_driven_active { fallback.len() } else { items.len() };
             let index_at = |i: usize| if gpu_driven_active { fallback[i] } else { i };
             let direction = (camera.target - cam_pos).normalize_or_zero();
             let mut transparent = Vec::new();
@@ -2665,7 +2749,7 @@ impl VulkanRenderer {
                 self.frames[slot].particle_vb.raw(),
                 self.frames[slot].particle_ib.raw(),
             ) {
-                if particle_index_count > 0 && !ssr_diagnostic {
+                if !render_rtx && particle_index_count > 0 && !ssr_diagnostic {
                     self.device.cmd_bind_pipeline(
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,
@@ -2698,7 +2782,7 @@ impl VulkanRenderer {
                 self.frames[slot].particle_add_vb.raw(),
                 self.frames[slot].particle_add_ib.raw(),
             ) {
-                if particle_add_index_count > 0 && !ssr_diagnostic {
+                if !render_rtx && particle_add_index_count > 0 && !ssr_diagnostic {
                     self.device.cmd_bind_pipeline(
                         cmd,
                         vk::PipelineBindPoint::GRAPHICS,

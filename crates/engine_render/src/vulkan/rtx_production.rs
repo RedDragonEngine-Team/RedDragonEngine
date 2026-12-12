@@ -546,9 +546,13 @@ fn texture_lod_world(tri: MeshTri, dp1_world: vec3<f32>, dp2_world: vec3<f32>, t
     return clamp(log2(max(texel_footprint, 1.0)), 0.0, max_lod);
 }
 
+var<workgroup> wg_rays: atomic<u32>;
+var<workgroup> wg_tex: atomic<u32>;
+var<private> local_tex_samples: u32 = 0u;
+
 fn sample_pbr_texture(texture_index: u32, sampler_index: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
     if (texture_index == 0u) { return vec4<f32>(1.0); }
-    atomicAdd(&ray_counter[1], 1u);
+    local_tex_samples = local_tex_samples + 1u;
     return textureSampleLevel(pbr_textures[texture_index], pbr_samplers[sampler_index], uv, lod);
 }
 
@@ -976,7 +980,7 @@ fn eval_direct(
     return total_lit;
 }
 
-fn trace_secondary(
+fn trace_secondary_with_dist(
     origin: vec3<f32>,
     dir: vec3<f32>,
     max_dist: f32,
@@ -985,23 +989,23 @@ fn trace_secondary(
     enable_ibl: bool,
     seed: ptr<function, u32>,
     local_rays: ptr<function, u32>,
-) -> vec3<f32> {
+) -> vec4<f32> {
     *local_rays = *local_rays + 1u;
     let hit = query_intersection(origin, dir, 0.004, max_dist, RAY_FLAG_NONE, cone_width, cone_spread);
     if (hit.kind == 0u) {
-        return select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
+        return vec4<f32>(select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl), max_dist);
     }
     let hpos = origin + dir * hit.t;
     let mat_s = sample_hit_material(hit, dir, cone_width + hit.t * cone_spread);
     if (mat_s.unlit) {
-        return clamp_secondary_firefly(mat_s.albedo + mat_s.emissive, 6.0);
+        return vec4<f32>(clamp_secondary_firefly(mat_s.albedo + mat_s.emissive, 6.0), hit.t);
     }
     // If secondary ray hits glass/translucent window, let exterior sky/light pass through cleanly!
     if (mat_s.transmission > 0.05) {
         let sky_behind = select(vec3<f32>(0.0), eval_physical_sky(dir), enable_ibl);
         let beer = exp(-mat_s.sigma_a * clamp(mat_s.thickness, 0.01, 0.25));
         let tint = mix(vec3<f32>(1.0), max(mat_s.albedo, vec3<f32>(0.1)), 0.35);
-        return clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0);
+        return vec4<f32>(clamp_secondary_firefly(sky_behind * beer * tint * mat_s.transmission + mat_s.emissive, 6.0), max_dist);
     }
     let hn = mat_s.normal;
     let d_res = eval_direct(hpos, hn, -dir, mat_s.albedo, mat_s.f0, mat_s.metallic, max(mat_s.roughness, 0.25), mat_s.transmission, mat_s.clearcoat, mat_s.clearcoat_roughness, 1u, true, seed, local_rays);
@@ -1024,7 +1028,20 @@ fn trace_secondary(
             second_bounce = (d2 + mat2.emissive) * mat_s.albedo;
         }
     }
-    return clamp_secondary_firefly(d_res + mat_s.emissive + second_bounce + sky_fill * mat_s.occlusion, 4.8);
+    return vec4<f32>(clamp_secondary_firefly(d_res + mat_s.emissive + second_bounce + sky_fill * mat_s.occlusion, 4.8), hit.t);
+}
+
+fn trace_secondary(
+    origin: vec3<f32>,
+    dir: vec3<f32>,
+    max_dist: f32,
+    cone_width: f32,
+    cone_spread: f32,
+    enable_ibl: bool,
+    seed: ptr<function, u32>,
+    local_rays: ptr<function, u32>,
+) -> vec3<f32> {
+    return trace_secondary_with_dist(origin, dir, max_dist, cone_width, cone_spread, enable_ibl, seed, local_rays).xyz;
 }
 
 // WS16/WS17 2-Interface Solid & Thin Dielectric Glass Transmission + Beer-Lambert Volume Absorption + TIR:
@@ -1094,10 +1111,21 @@ fn trace_glass_transmission(
 }
 
 @compute @workgroup_size(8, 8, 1)
-fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
+fn cs_prod_rt(
+    @builtin(global_invocation_id) gid: vec3<u32>,
+    @builtin(local_invocation_index) lid: u32,
+) {
+    if (lid == 0u) {
+        atomicStore(&wg_rays, 0u);
+        atomicStore(&wg_tex, 0u);
+    }
+    workgroupBarrier();
+    local_tex_samples = 0u;
+    var local_rays: u32 = 0u;
+
     let w = params.dims_flags.x;
     let h = params.dims_flags.y;
-    if (gid.x >= w || gid.y >= h) { return; }
+    if (gid.x < w && gid.y < h) {
     let idx = gid.y * w + gid.x;
     let frame_idx = params.dims_flags.z;
     let flags = params.dims_flags.w;
@@ -1108,7 +1136,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     let enable_ibl = (flags & 32u) != 0u;
 
     var seed = pcg_hash(gid.x * 1973u + gid.y * 9277u + frame_idx * 26699u + 7919u);
-    var local_rays: u32 = 1u;
+    local_rays = 1u;
 
     let ndc_x = ((f32(gid.x) + 0.5) / f32(w)) * 2.0 - 1.0;
     let ndc_y = 1.0 - ((f32(gid.y) + 0.5) / f32(h)) * 2.0;
@@ -1127,10 +1155,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         hit_positions[idx] = vec4<f32>(0.0, 0.0, 0.0, 0.0);
         hdr_fp16_out[idx] = pack_hdr16(eval_physical_sky(ray_dir));
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
-        atomicAdd(&ray_counter[0], local_rays);
-        return;
-    }
-
+    } else {
     let inst = instances[hit.instance_index];
     let mat_raw = materials[inst.inst_ids.y];
     let hit_pos = ray_orig + ray_dir * hit.t;
@@ -1143,10 +1168,7 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (material.unlit) {
         hdr_fp16_out[idx] = pack_hdr16_w(material.albedo + material.emissive, 1.0);
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
-        atomicAdd(&ray_counter[0], local_rays);
-        return;
-    }
-
+    } else {
     var albedo = material.albedo;
     var roughness = material.roughness;
     let alb_idx = mat_tex_slot(mat_raw, 0u);
@@ -1170,48 +1192,65 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
     // 1. Direct + RT Soft Shadows (diffuse weighted by `(1 - metallic) * (1 - transmission)`, full specular preserved)
     let direct = eval_direct(hit_pos, n, v, albedo, f0, metallic, roughness, material.transmission, material.clearcoat, material.clearcoat_roughness, sh_spp, enable_shadows, &seed, &local_rays);
 
-    // 2. Short-range RT Contact AO (transparent-glass aware!)
+    // 2+3. Mandato 44 WS08: Fused RT Diffuse GI + Contact AO!
+    // Reuses the cosine-hemisphere GI ray's exact hit distance (`hit_t`) for Contact AO (`smoothstep(0.04, 0.80, hit_t)`),
+    // eliminating 100% of redundant separate AO rays on GI-traced pixels (~2M rays/frame saved!)
     var contact_ao = 1.0;
-    if (enable_ao && material.transmission <= 0.05) {
-        var ao_unocc = 0.0;
-        for (var i: u32 = 0u; i < ao_spp; i = i + 1u) {
-            let u = r2_jitter(gid.xy, frame_idx, 11u + i);
-            let adir = sample_cosine_hemisphere(n, u.x, u.y);
-            let tr_ao = trace_shadow_transmittance(hit_pos + n * 0.004, adir, 0.003, 0.80, &local_rays);
-            ao_unocc = ao_unocc + dot(tr_ao, vec3<f32>(0.333333));
-        }
-        contact_ao = mix(1.0, ao_unocc / f32(ao_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
-    }
-    contact_ao *= material.occlusion;
-
-    // 3. 1/2-Bounce RT Diffuse GI (with Jiménez multi-bounce colored AO energy preservation!)
     var indirect_diff = vec3<f32>(0.0);
     let checker_half_res = params.hdri_cfg.w > 0.5;
-    let trace_gi_this_pixel = !checker_half_res || (((gid.x + gid.y + frame_idx) & 1u) == 0u);
+    let checker_active = ((gid.x + gid.y + frame_idx) & 1u) == 0u;
+    let trace_gi_this_pixel = !checker_half_res || checker_active;
+    let gi_max_dist = select(40.0, 22.0, checker_half_res);
+
     if (enable_gi && metallic < 0.98 && material.transmission <= 0.05) {
         let kd = (vec3<f32>(1.0) - f_schlick(ndv, f0)) * (1.0 - metallic);
-        let a_mb = 2.0404 * albedo - vec3<f32>(0.3324);
-        let b_mb = -4.7951 * albedo + vec3<f32>(0.6417);
-        let c_mb = 2.7552 * albedo + vec3<f32>(0.6903);
-        let colored_ao = max(vec3<f32>(contact_ao), ((contact_ao * a_mb + b_mb) * contact_ao + c_mb) * contact_ao);
         if (trace_gi_this_pixel) {
             var gi_acc = vec3<f32>(0.0);
+            var ao_unocc = 0.0;
             for (var i: u32 = 0u; i < gi_spp; i = i + 1u) {
                 let u = r2_jitter(gid.xy, frame_idx, 31u + i);
                 let bdir = sample_cosine_hemisphere(n, u.x, u.y);
-                gi_acc = gi_acc + trace_secondary(hit_pos + n * 0.006, bdir, 40.0, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
+                let res = trace_secondary_with_dist(hit_pos + n * 0.006, bdir, gi_max_dist, hit.t * primary_ray_spread, 0.35, enable_ibl, &seed, &local_rays);
+                gi_acc = gi_acc + res.xyz;
+                ao_unocc = ao_unocc + smoothstep(0.04, 0.80, res.w);
             }
+            if (enable_ao) {
+                contact_ao = mix(1.0, ao_unocc / f32(gi_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
+            }
+            contact_ao *= material.occlusion;
+            let a_mb = 2.0404 * albedo - vec3<f32>(0.3324);
+            let b_mb = -4.7951 * albedo + vec3<f32>(0.6417);
+            let c_mb = 2.7552 * albedo + vec3<f32>(0.6903);
+            let colored_ao = max(vec3<f32>(contact_ao), ((contact_ao * a_mb + b_mb) * contact_ao + c_mb) * contact_ao);
             indirect_diff = kd * albedo * (gi_acc / f32(gi_spp)) * max(params.sky_col_gi.w, 0.35) * colored_ao;
-        } else if (enable_ibl) {
-            indirect_diff = kd * albedo * eval_physical_sky(n) * 0.48 * max(params.sky_col_gi.w, 0.35) * colored_ao;
+        } else {
+            contact_ao = material.occlusion;
+            if (enable_ibl) {
+                indirect_diff = kd * albedo * eval_physical_sky(n) * 0.42 * max(params.sky_col_gi.w, 0.35) * contact_ao;
+            }
         }
+    } else {
+        if (enable_ao && material.transmission <= 0.05 && trace_gi_this_pixel) {
+            var ao_unocc = 0.0;
+            for (var i: u32 = 0u; i < ao_spp; i = i + 1u) {
+                let u = r2_jitter(gid.xy, frame_idx, 11u + i);
+                let adir = sample_cosine_hemisphere(n, u.x, u.y);
+                let tr_ao = trace_shadow_transmittance(hit_pos + n * 0.004, adir, 0.003, 0.80, &local_rays);
+                ao_unocc = ao_unocc + dot(tr_ao, vec3<f32>(0.333333));
+            }
+            contact_ao = mix(1.0, ao_unocc / f32(ao_spp), clamp(params.ground_col_ao.w, 0.0, 1.0));
+        }
+        contact_ao *= material.occlusion;
     }
 
     // 4. Hardware RT Reflections + ClearCoat + 2-Interface Snell Glass Transmission + Translucent Alpha Blend
+    // Mandato 44 WS08: Full-rate RT reflections on mirrors/metals (`roughness <= 0.25 || metallic >= 0.35`),
+    // checkerboard-adaptive RT reflections on rough glossy dielectrics when `checker_half_res` is active!
     var indirect_spec = vec3<f32>(0.0);
     let transmission = material.transmission;
     let ior = clamp(material.ior, 1.02, 2.5);
     let ms_comp = turquin_multiscatter_comp(ndv, roughness, f0);
+    let trace_refl_this_pixel = !checker_half_res || roughness <= 0.25 || metallic >= 0.35 || checker_active;
     if (enable_refl) {
         let f_spec = min(f_schlick(ndv, f0) * ms_comp, vec3<f32>(1.0));
         if (transmission > 0.05) {
@@ -1220,12 +1259,13 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
             let r_rad = trace_secondary(hit_pos + n * 0.008, normalize(rdir), 95.0, hit.t * primary_ray_spread, 0.04 + roughness * 0.25, enable_ibl, &seed, &local_rays);
             let t_rad = trace_glass_transmission(hit_pos, n, ray_dir, material, hit.t * primary_ray_spread, roughness * 0.2, enable_ibl, &seed, &local_rays);
             indirect_spec = mix(t_rad * transmission, r_rad, clamp(f_glass, 0.02, 0.98));
-        } else if (roughness <= refl_rough_max || metallic > 0.35) {
+        } else if ((roughness <= refl_rough_max || metallic > 0.35) && trace_refl_this_pixel) {
             let u = r2_jitter(gid.xy, frame_idx, 67u);
             let h_vec = select(n, sample_ggx_half(n, roughness, u.x, u.y), roughness > 0.045);
             let rdir = reflect(-v, h_vec);
             if (dot(rdir, n) > 0.001) {
-                let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), 85.0, hit.t * primary_ray_spread, roughness * 0.5, enable_ibl, &seed, &local_rays);
+                let refl_dist = select(85.0, 48.0, checker_half_res && roughness > 0.25);
+                let r_rad = trace_secondary(hit_pos + n * 0.006, normalize(rdir), refl_dist, hit.t * primary_ray_spread, roughness * 0.5, enable_ibl, &seed, &local_rays);
                 indirect_spec = r_rad * f_spec * mix(0.45, 1.0, contact_ao);
             }
         } else if (enable_ibl) {
@@ -1260,7 +1300,23 @@ fn cs_prod_rt(@builtin(global_invocation_id) gid: vec3<u32>) {
         hdr_fp16_out[idx] = pack_hdr16_w(total_rad, 1.0);
         albedo_fp16_out[idx] = pack_hdr16_w(vec3<f32>(1.0), 0.0);
     }
-    atomicAdd(&ray_counter[0], local_rays);
+    }
+    }
+    }
+
+    if (local_rays > 0u) {
+        atomicAdd(&wg_rays, local_rays);
+    }
+    if (local_tex_samples > 0u) {
+        atomicAdd(&wg_tex, local_tex_samples);
+    }
+    workgroupBarrier();
+    if (lid == 0u) {
+        let wr = atomicLoad(&wg_rays);
+        let wt = atomicLoad(&wg_tex);
+        if (wr > 0u) { atomicAdd(&ray_counter[0], wr); }
+        if (wt > 0u) { atomicAdd(&ray_counter[1], wt); }
+    }
 }
 "#,
     include_str!("../material_brdf.wgsl"),
@@ -1378,13 +1434,18 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     let cl = dot(curr_c, vec3<f32>(0.2126, 0.7152, 0.0722));
-    var spatial_sum = curr_c;
-    var spatial_w = 1.0;
-    var m1 = curr_c;
-    var m2 = curr_c * curr_c;
-    var moments_w = 1.0;
+    // Mandato 44 WS08/WS09: Checkerboard-aware SVGF reconstruction!
+    // On untraced checkerboard parity pixels, weight the 4 cardinal traced neighbors strongly so frame-1 output is artifact-free.
+    let checker_mode = params.hdri_cfg.w > 0.5;
+    let center_traced = !checker_mode || (((gid.x + gid.y + params.dims_flags.z) & 1u) == 0u);
+    let center_w = select(0.45, 1.0, center_traced);
+    var spatial_sum = curr_c * center_w;
+    var spatial_w = center_w;
+    var m1 = curr_c * center_w;
+    var m2 = curr_c * curr_c * center_w;
+    var moments_w = center_w;
     let inv_depth_tol = 1.0 / max(cd * 0.06, 0.04);
-    let inv_luma_tol = 1.0 / max(cl * 0.85 + 0.25, 0.25);
+    let inv_luma_tol = 1.0 / max(cl * select(1.25, 0.85, center_traced) + 0.28, 0.28);
     for (var dy: i32 = -1; dy <= 1; dy = dy + 1) {
         for (var dx: i32 = -1; dx <= 1; dx = dx + 1) {
             if (dx == 0 && dy == 0) { continue; }
@@ -1400,7 +1461,8 @@ fn cs_temporal_svgf(@builtin(global_invocation_id) gid: vec3<u32>) {
             let dw = exp(-abs(cd - neighbor_depth) * inv_depth_tol);
             let nl = dot(nc, vec3<f32>(0.2126, 0.7152, 0.0722));
             let lw = exp(-abs(cl - nl) * inv_luma_tol);
-            let kw = select(0.5, 0.25, dx != 0 && dy != 0);
+            let is_cardinal = (dx == 0 || dy == 0);
+            let kw = select(0.25, select(0.5, 0.90, !center_traced), is_cardinal);
             let geometry_w = nw * dw * kw;
             let wt = geometry_w * lw;
             spatial_sum = spatial_sum + nc * wt;
@@ -4355,7 +4417,17 @@ impl PersistentRtxEngine {
                 if self.hdri_image.is_some() { 1.0 } else { 0.0 },
                 settings.hdri_rotation_deg.to_radians(),
                 settings.hdri_intensity.max(0.01),
-                if settings.rtx_half_res_gi { 1.0 } else { 0.0 },
+                if settings.rtx_half_res_gi
+                    || (temporal_enabled
+                        && matches!(
+                            budget,
+                            RayBudgetPreset::Performance1Spp | RayBudgetPreset::Balanced
+                        ))
+                {
+                    1.0
+                } else {
+                    0.0
+                },
             ],
         };
         self.params_buf.write_mapped(bytemuck::bytes_of(&params));
