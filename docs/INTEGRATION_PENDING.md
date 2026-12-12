@@ -59,3 +59,6 @@ L'unico file toccato fuori da `engine_render` e `engine_cli/examples` è il pann
   - Aggiungere toggle materiale/profilo per 3-ray Cauchy dispersion su grandi vetrate architettoniche in RTX Hybrid.
   - Installare MSVC C++ Build Tools + checkout NVIDIA NRD SDK per sbloccare denoising hardware RTX.
 
+
+## M47 · checkpoint parziale
+Il lavoro grafico isolato parte da 77d87de sul branch feature/mandato-47-unified-light-transport. Consultare MANDATO_47_HANDOFF.md e MANDATO_47_FINAL_TECHNOLOGY_MATRIX.md prima di integrare. Riesaminare insieme ABI SceneUniforms, layout shader, firma RenderGraph, nuovi campi delle metriche RTX e del pannello Studio. Nessun aggiornamento gameplay o modifica agli asset originali è richiesto. Evitare merge automatici.
