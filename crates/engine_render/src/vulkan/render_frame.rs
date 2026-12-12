@@ -1543,7 +1543,8 @@ impl VulkanRenderer {
                         let Some(gm) = self.mesh_cache.get(&item.mesh_name) else {
                             continue;
                         };
-                        if gm.hierarchy.is_some() && !item.translucent {
+                        // Transparent instances must be ordered per camera, outside indirect batches.
+                        if gm.hierarchy.is_some() || item.translucent {
                             self.scene_cache.cached_fallback_indices.push(idx);
                             continue;
                         }
@@ -2197,91 +2198,59 @@ impl VulkanRenderer {
                         .saturating_sub(gdp.last_gpu_visible_instances);
                 }
 
-                // Render shadow-catcher fallback items in order
-                for &idx in &self.scene_cache.cached_fallback_indices {
-                    let item = &self.scene_cache.cached_draw_items[idx];
-                    if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
-                        culled_entities += 1;
-                        continue;
-                    }
-                    if let Some(gm) = self.mesh_cache.get(&item.mesh_name) {
-                        let ds = self
-                            .material_textures
-                            .get(&item.mat_name)
-                            .map(|(_, _, _, d)| *d)
-                            .unwrap_or(self.scene_desc_set);
-                        if ds != last_bound_ds {
-                            self.device.cmd_bind_descriptor_sets(
-                                cmd,
-                                vk::PipelineBindPoint::GRAPHICS,
-                                self.scene_pipeline_layout,
-                                0,
-                                &[ds],
-                                &scene_dynamic_offsets,
-                            );
-                            last_bound_ds = ds;
-                            state_binds += 1;
-                        }
-                        let pc = ObjectPush {
-                            model: item.model.to_cols_array_2d(),
-                            base_color: item.color,
-                            pbr_params: item.pbr_params,
-                            emissive_flags: item.emissive_flags,
-                            alpha_params: item.alpha_params,
-                        };
-                        self.device.cmd_push_constants(
+            }
+
+            // Preserve cached indices for Hi-Z. Order only the transparent tail by
+            // camera-space depth, including direct draws on the indirect path.
+            let items = &self.scene_cache.cached_draw_items;
+            let fallback = &self.scene_cache.cached_fallback_indices;
+            let count = if gpu_driven_active { fallback.len() } else { items.len() };
+            let index_at = |i: usize| if gpu_driven_active { fallback[i] } else { i };
+            let direction = (camera.target - cam_pos).normalize_or_zero();
+            let mut transparent = Vec::new();
+            for pass in 0..2 {
+                if pass == 1 {
+                    if self.profile_gpu_passes {
+                        self.device.cmd_write_timestamp(
                             cmd,
-                            self.scene_pipeline_layout,
-                            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                            0,
-                            bytemuck::bytes_of(&pc),
+                            vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                            self.timestamp_query_pool,
+                            query_base + 6,
                         );
-                        let distance = item.world_center.distance(cam_pos);
-                        let fov_scale = lod_distance_scale;
-                        let previous = self
-                            .entity_lod_state
-                            .get(&item.entity_id)
-                            .copied()
-                            .unwrap_or(0);
-                        let (chosen, lod_range) =
-                            gm.select_lod_with_hysteresis(distance * fov_scale, previous);
-                        self.entity_lod_state.insert(item.entity_id, chosen);
-                        let vb = gm.vertex_buffer(slot);
-                        if last_bound_vb != Some(vb) {
-                            self.device.cmd_bind_vertex_buffers(cmd, 0, &[vb], &[0]);
-                            self.device
-                                .cmd_bind_index_buffer(cmd, gm.ib.buffer, 0, gm.index_type);
-                            last_bound_vb = Some(vb);
-                            state_binds += 1;
-                        }
-                        let (calls, submitted) = super::mesh_clusters::draw_mesh_ranges(
-                            gm,
-                            lod_range,
-                            &frustum_planes,
-                            item.model,
-                            self.settings.vertex_snap_grid <= 0.0,
-                            &mut dragon_geometry,
-                            |first, count| self.device.cmd_draw_indexed(cmd, count, 1, first, 0, 0),
+                    }
+                    if transparent.is_empty() {
+                        break;
+                    }
+                    transparent.sort_by(|a: &(f32, usize), b| b.0.total_cmp(&a.0));
+                    if self.settings.view_mode != ViewportMode::Wireframe {
+                        self.device.cmd_bind_pipeline(
+                            cmd,
+                            vk::PipelineBindPoint::GRAPHICS,
+                            pipeline_vfx_alpha,
                         );
-                        draw_calls += calls;
-                        triangles += submitted;
+                        state_binds += 1;
                     }
                 }
-            } else {
-                // Traditional CPU frustum-culled per-entity draw path (reliable fallback & optimal for tiny scenes)
                 let prev_hiz_vis: &[u32] = self
                     .live_compute_passes
                     .as_ref()
                     .filter(|_| scene_unchanged)
                     .map(|lp| lp.last_hiz_visibility.as_slice())
                     .unwrap_or(&[]);
-                for (item_idx, item) in self.scene_cache.cached_draw_items.iter().enumerate() {
+                let draws = if pass == 0 { count } else { transparent.len() };
+                for i in 0..draws {
+                    let item_idx = if pass == 0 { index_at(i) } else { transparent[i].1 };
+                    let item = &items[item_idx];
+                    if pass == 0 && item.translucent {
+                        transparent.push(((item.world_center - cam_pos).dot(direction), item_idx));
+                        continue;
+                    }
                     if !sphere_in_frustum(&frustum_planes, item.world_center, item.world_radius) {
                         culled_entities += 1;
                         continue;
                     }
                     // Mandato 29 §2: Real Hi-Z GPU occlusion draw culling from completed previous frame!
-                    if !item.translucent && !prev_hiz_vis.is_empty() {
+                    if !gpu_driven_active && !item.translucent && !prev_hiz_vis.is_empty() {
                         if let Some(&vis) = prev_hiz_vis.get(item_idx) {
                             if vis == 0 {
                                 culled_entities += 1;
@@ -2355,14 +2324,6 @@ impl VulkanRenderer {
                 }
             }
 
-            if self.profile_gpu_passes {
-                self.device.cmd_write_timestamp(
-                    cmd,
-                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                    self.timestamp_query_pool,
-                    query_base + 6,
-                );
-            }
             // 1b. Draw Niagara VFX Alpha Batch (Depth-Read-Only, Soft Smoke/Dust/Water/Decals)
             let vfx_pc = ObjectPush {
                 model: Mat4::IDENTITY.to_cols_array_2d(),
