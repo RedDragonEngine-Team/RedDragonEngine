@@ -1,0 +1,433 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "m40_vs_m41_comparisons": [
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_01_modern_living_room.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_01_modern_living_room.png",
+      "metrics": {
+        "changed_pixels_pct": 0.0017843364197530865,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_01_modern_living_room.png",
+        "height": 1080,
+        "mae_rgb_0_255": 0.0002999614197530864,
+        "psnr_db": 76.2701416015625,
+        "ssim": 0.9999984502792358,
+        "width": 1920
+      },
+      "scene": "01_modern_living_room"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_02_cozy_stone_house.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_02_cozy_stone_house.png",
+      "metrics": {
+        "changed_pixels_pct": 8.199845679012345,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_02_cozy_stone_house.png",
+        "height": 1080,
+        "mae_rgb_0_255": 0.7051972415123456,
+        "psnr_db": 39.94303512573242,
+        "ssim": 0.9978589415550232,
+        "width": 1920
+      },
+      "scene": "02_cozy_stone_house"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_03_fsb_operator_studio.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_03_fsb_operator_studio.png",
+      "metrics": {
+        "changed_pixels_pct": 4.476948302469136,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_03_fsb_operator_studio.png",
+        "height": 1080,
+        "mae_rgb_0_255": 0.6483540702160494,
+        "psnr_db": 44.681549072265625,
+        "ssim": 0.9986615180969238,
+        "width": 1920
+      },
+      "scene": "03_fsb_operator_studio"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_04_hardsurface_weapons_props.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_04_hardsurface_weapons_props.png",
+      "metrics": {
+        "changed_pixels_pct": 8.470437885802468,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_04_hardsurface_weapons_props.png",
+        "height": 1080,
+        "mae_rgb_0_255": 0.7122733410493827,
+        "psnr_db": 43.226837158203125,
+        "ssim": 0.9980910420417786,
+        "width": 1920
+      },
+      "scene": "04_hardsurface_weapons_props"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_05_reflective_glass_showroom.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_05_reflective_glass_showroom.png",
+      "metrics": {
+        "changed_pixels_pct": 10.950472608024691,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_05_reflective_glass_showroom.png",
+        "height": 1080,
+        "mae_rgb_0_255": 1.2100043402777778,
+        "psnr_db": 36.005279541015625,
+        "ssim": 0.9934120178222656,
+        "width": 1920
+      },
+      "scene": "05_reflective_glass_showroom"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_06_night_wet_neon_urban.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_06_night_wet_neon_urban.png",
+      "metrics": {
+        "changed_pixels_pct": 7.923659336419753,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_06_night_wet_neon_urban.png",
+        "height": 1080,
+        "mae_rgb_0_255": 0.880005787037037,
+        "psnr_db": 37.34983825683594,
+        "ssim": 0.9947087168693542,
+        "width": 1920
+      },
+      "scene": "06_night_wet_neon_urban"
+    },
+    {
+      "m40_baseline_png": "D:\\rde-m41-evidence\\screenshots\\m40_baseline_07_anime_cinematic_stylized.png",
+      "m41_prod_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_07_anime_cinematic_stylized.png",
+      "metrics": {
+        "changed_pixels_pct": 47.05164930555556,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m40_vs_m41_delta_07_anime_cinematic_stylized.png",
+        "height": 1080,
+        "mae_rgb_0_255": 1.977170138888889,
+        "psnr_db": 37.26325988769531,
+        "ssim": 0.9946967363357544,
+        "width": 1920
+      },
+      "scene": "07_anime_cinematic_stylized"
+    }
+  ],
+  "mandato": "MANDATO_41_GPU_BENCHMARKS",
+  "multires_benchmarks": [
+    {
+      "draw_calls": 3,
+      "gpu_avg_ms": 0.50671488,
+      "gpu_fps_1pct_low": 811.2036964930041,
+      "gpu_fps_p50": 1973.496416762026,
+      "gpu_p50_ms": 0.476064,
+      "gpu_p95_ms": 0.48448,
+      "gpu_p99_ms": 1.232736,
+      "height": 720,
+      "label": "720p",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_multires_720p_living_room.png",
+      "triangles": 3970,
+      "vram_allocated_mb": 2238.085250854492,
+      "width": 1280
+    },
+    {
+      "draw_calls": 3,
+      "gpu_avg_ms": 1.06664704,
+      "gpu_fps_1pct_low": 554.1467912684199,
+      "gpu_fps_p50": 937.5172503174058,
+      "gpu_p50_ms": 1.035104,
+      "gpu_p95_ms": 1.052032,
+      "gpu_p99_ms": 1.804576,
+      "height": 1080,
+      "label": "1080p",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_multires_1080p_living_room.png",
+      "triangles": 3970,
+      "vram_allocated_mb": 2238.085250854492,
+      "width": 1920
+    },
+    {
+      "draw_calls": 3,
+      "gpu_avg_ms": 1.9145676800000002,
+      "gpu_fps_1pct_low": 387.938525709462,
+      "gpu_fps_p50": 522.3111256113965,
+      "gpu_p50_ms": 1.7912,
+      "gpu_p95_ms": 2.565088,
+      "gpu_p99_ms": 2.577728,
+      "height": 1440,
+      "label": "1440p",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_multires_1440p_living_room.png",
+      "triangles": 3970,
+      "vram_allocated_mb": 2238.085250854492,
+      "width": 2560
+    },
+    {
+      "draw_calls": 3,
+      "gpu_avg_ms": 3.31022464,
+      "gpu_fps_1pct_low": 216.75348366198943,
+      "gpu_fps_p50": 302.0943013704351,
+      "gpu_p50_ms": 3.202336,
+      "gpu_p95_ms": 3.861696,
+      "gpu_p99_ms": 4.613536,
+      "height": 2160,
+      "label": "4K",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_multires_4K_living_room.png",
+      "triangles": 3970,
+      "vram_allocated_mb": 2238.085250854492,
+      "width": 3840
+    }
+  ],
+  "renderer": "VulkanRenderer (realtime hardware GPU, vk::QueryType::TIMESTAMP)",
+  "scenes_1080p": [
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\modernlivingroom.glb"
+      ],
+      "cpu_frame_p50_ms": 2.2020999999999997,
+      "entity_count": 1637,
+      "gpu_fps_1pct_low": 122.14044783528041,
+      "gpu_fps_p50": 1063.8297872340427,
+      "gpu_frame_p50_ms": 0.94,
+      "gpu_frame_p95_ms": 7.379616,
+      "gpu_frame_p99_ms": 8.187296,
+      "light_count": 3,
+      "material_count": 295,
+      "mesh_count": 1637,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "01_modern_living_room",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_01_modern_living_room.png",
+      "triangle_count": 2439918
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\Cozy Stone Village House GLB\\Cozy Stone Village House.glb"
+      ],
+      "cpu_frame_p50_ms": 12.462900000000001,
+      "entity_count": 483,
+      "gpu_fps_1pct_low": 85.12342215224699,
+      "gpu_fps_p50": 89.83705713924313,
+      "gpu_frame_p50_ms": 11.131264,
+      "gpu_frame_p95_ms": 11.691232,
+      "gpu_frame_p99_ms": 11.747648,
+      "light_count": 14,
+      "material_count": 349,
+      "mesh_count": 483,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "02_cozy_stone_house",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_02_cozy_stone_house.png",
+      "triangle_count": 14270408
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb"
+      ],
+      "cpu_frame_p50_ms": 8.547600000000001,
+      "entity_count": 42,
+      "gpu_fps_1pct_low": 110.81167334491685,
+      "gpu_fps_p50": 126.98399798450998,
+      "gpu_frame_p50_ms": 7.875008,
+      "gpu_frame_p95_ms": 9.006528,
+      "gpu_frame_p99_ms": 9.02432,
+      "light_count": 2,
+      "material_count": 362,
+      "mesh_count": 41,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "03_fsb_operator_studio",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_03_fsb_operator_studio.png",
+      "triangle_count": 114266
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\sword_08.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\mac10.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_control_panel_metal_rusty_ybkidhl_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_railway_station_electrical_metal_small_01_xmviaiw_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 5.737500000000001,
+      "entity_count": 9,
+      "gpu_fps_1pct_low": 182.07984711119397,
+      "gpu_fps_p50": 199.9309038796192,
+      "gpu_frame_p50_ms": 5.001728,
+      "gpu_frame_p95_ms": 5.270016,
+      "gpu_frame_p99_ms": 5.492096,
+      "light_count": 2,
+      "material_count": 369,
+      "mesh_count": 8,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "04_hardsurface_weapons_props",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_04_hardsurface_weapons_props.png",
+      "triangle_count": 2015842
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_military_crate_wood_old_03_wlkice0_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_sawmill_water_tank_plastic_weathered_ybvqciw_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 7.0306,
+      "entity_count": 7,
+      "gpu_fps_1pct_low": 145.20160953080133,
+      "gpu_fps_p50": 166.1447506233751,
+      "gpu_frame_p50_ms": 6.018848,
+      "gpu_frame_p95_ms": 6.490912,
+      "gpu_frame_p99_ms": 6.886976,
+      "light_count": 2,
+      "material_count": 371,
+      "mesh_count": 2,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "05_reflective_glass_showroom",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_05_reflective_glass_showroom.png",
+      "triangle_count": 2000160
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_balustrade_panel_concrete_weathered_wlpncaf_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_scrap_block_concrete_weathered_03_vlrqfhs_raw.glb",
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\industrial_miscellaneous_roof_tile_concrete_weathered_27_vkqueio_raw.glb"
+      ],
+      "cpu_frame_p50_ms": 5.2119,
+      "entity_count": 6,
+      "gpu_fps_1pct_low": 120.97773235467187,
+      "gpu_fps_p50": 196.1202703635599,
+      "gpu_frame_p50_ms": 5.098912,
+      "gpu_frame_p95_ms": 7.754144,
+      "gpu_frame_p99_ms": 8.265984,
+      "light_count": 2,
+      "material_count": 374,
+      "mesh_count": 3,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "06_night_wet_neon_urban",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_06_night_wet_neon_urban.png",
+      "triangle_count": 3004756
+    },
+    {
+      "assets_loaded": [
+        "D:\\materiale-per-engine\\3d\\Modelli 3d\\fsb_operator.glb"
+      ],
+      "cpu_frame_p50_ms": 3.2859,
+      "entity_count": 42,
+      "gpu_fps_1pct_low": 62.85513149293509,
+      "gpu_fps_p50": 340.6885724876262,
+      "gpu_frame_p50_ms": 2.935232,
+      "gpu_frame_p95_ms": 15.570592,
+      "gpu_frame_p99_ms": 15.9096,
+      "light_count": 0,
+      "material_count": 374,
+      "mesh_count": 41,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "scene": "07_anime_cinematic_stylized",
+      "screenshot_png": "D:\\rde-m41-evidence\\screenshots\\m41_prod_07_anime_cinematic_stylized.png",
+      "triangle_count": 114266
+    }
+  ],
+  "ssr_on_vs_off": [
+    {
+      "gpu_off_ms": 3.015232,
+      "gpu_on_ms": 4.238368,
+      "metrics": {
+        "changed_pixels_pct": 52.77835648148148,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_delta_05_reflective_glass_showroom.png",
+        "height": 1080,
+        "mae_rgb_0_255": 19.00269965277778,
+        "psnr_db": 17.570589065551758,
+        "ssim": 0.7970409989356995,
+        "width": 1920
+      },
+      "scene": "05_reflective_glass_showroom",
+      "ssr_off_png": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_off_05_reflective_glass_showroom.png",
+      "ssr_on_png": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_on_05_reflective_glass_showroom.png"
+    },
+    {
+      "gpu_off_ms": 3.789728,
+      "gpu_on_ms": 4.477856,
+      "metrics": {
+        "changed_pixels_pct": 50.896412037037045,
+        "heatmap": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_delta_06_night_wet_neon_urban.png",
+        "height": 1080,
+        "mae_rgb_0_255": 14.74878375771605,
+        "psnr_db": 20.81451416015625,
+        "ssim": 0.8709039688110352,
+        "width": 1920
+      },
+      "scene": "06_night_wet_neon_urban",
+      "ssr_off_png": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_off_06_night_wet_neon_urban.png",
+      "ssr_on_png": "D:\\rde-m41-evidence\\screenshots\\m41_ssr_on_06_night_wet_neon_urban.png"
+    }
+  ],
+  "stability_soak": {
+    "profile_switches_verified": 9,
+    "soak_elapsed_s": 0.2382373,
+    "soak_frames": 300,
+    "soak_gpu_p50_ms": 0.620416,
+    "soak_gpu_p99_ms": 0.90704,
+    "vulkan_errors": 0
+  },
+  "temporal_sequences": [
+    {
+      "frames": 120,
+      "gpu_p50_ms": 0.687392,
+      "gpu_p95_ms": 7.982144,
+      "gpu_p99_ms": 9.133888,
+      "keyframe_ssims": [
+        0.9920377135276794,
+        0.9783990383148193,
+        0.9491927027702332,
+        0.9130563735961914
+      ],
+      "keyframes": [
+        "D:\\rde-m41-evidence\\frame_sequences\\seq1_living_room_slow_orbit_f000.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq1_living_room_slow_orbit_f030.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq1_living_room_slow_orbit_f060.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq1_living_room_slow_orbit_f090.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq1_living_room_slow_orbit_f119.png"
+      ],
+      "sequence": "seq1_living_room_slow_orbit"
+    },
+    {
+      "frames": 120,
+      "gpu_p50_ms": 9.852864,
+      "gpu_p95_ms": 11.320416,
+      "gpu_p99_ms": 68.997696,
+      "keyframe_ssims": [
+        0.7413964867591858,
+        0.39237290620803833,
+        0.8506831526756287,
+        0.7346085906028748
+      ],
+      "keyframes": [
+        "D:\\rde-m41-evidence\\frame_sequences\\seq2_stone_house_fast_pan_f000.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq2_stone_house_fast_pan_f030.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq2_stone_house_fast_pan_f060.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq2_stone_house_fast_pan_f090.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq2_stone_house_fast_pan_f119.png"
+      ],
+      "sequence": "seq2_stone_house_fast_pan"
+    },
+    {
+      "frames": 120,
+      "gpu_p50_ms": 7.251392,
+      "gpu_p95_ms": 7.748448,
+      "gpu_p99_ms": 61.115072,
+      "keyframe_ssims": [
+        0.6627757549285889,
+        0.6760033369064331,
+        0.7858631014823914,
+        0.6293227672576904
+      ],
+      "keyframes": [
+        "D:\\rde-m41-evidence\\frame_sequences\\seq3_reflective_showroom_dynamic_f000.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq3_reflective_showroom_dynamic_f030.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq3_reflective_showroom_dynamic_f060.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq3_reflective_showroom_dynamic_f090.png",
+        "D:\\rde-m41-evidence\\frame_sequences\\seq3_reflective_showroom_dynamic_f119.png"
+      ],
+      "sequence": "seq3_reflective_showroom_dynamic"
+    }
+  ]
+}
