@@ -33,6 +33,7 @@ mod packager;
 mod pro_editor_tools;
 mod profiler_panel;
 mod project_browser;
+mod quest_editor;
 mod templates;
 mod theme;
 mod ue5_panels;
@@ -394,6 +395,7 @@ pub(crate) struct EditorApp {
     pub(crate) combat_editor: combat_editor::CombatEditorState,
     pub(crate) dialogue_editor_state: dialogue_editor::DialogueEditorState,
     pub(crate) npc_targeting_state: npc_targeting_editor::NpcTargetingEditorState,
+    pub(crate) quest_editor_state: quest_editor::QuestEditorState,
     pub(crate) dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState,
     widget_bp_state: blueprint_editor::BlueprintEditorState,
     class_picker: class_picker::ClassPickerState,
@@ -1349,6 +1351,7 @@ impl EditorApp {
             combat_editor: combat_editor::CombatEditorState::default(),
             dialogue_editor_state: dialogue_editor::DialogueEditorState::default(),
             npc_targeting_state: npc_targeting_editor::NpcTargetingEditorState::default(),
+            quest_editor_state: quest_editor::QuestEditorState::default(),
             dragon_graphics_studio: dragon_graphics_studio::DragonGraphicsStudioState::default(),
             widget_bp_state: blueprint_editor::BlueprintEditorState::for_widget(),
             class_picker: class_picker::ClassPickerState::default(),

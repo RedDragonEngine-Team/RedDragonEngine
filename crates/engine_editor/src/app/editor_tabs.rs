@@ -21,6 +21,7 @@ pub(crate) enum EditorTab {
     StaticMeshEditor(String),
     BehaviorTree,
     DialogueEditor(String),
+    QuestEditor(String),
     NpcAndTargetingEditor,
     InputActionEditor(String),
     InputMappingContextEditor(String),
@@ -40,6 +41,7 @@ impl EditorTab {
             Self::StaticMeshEditor(name) => format!("🧊 {}", name),
             Self::BehaviorTree => "🧠 Behavior Tree".into(),
             Self::DialogueEditor(name) => format!("💬 {}", name),
+            Self::QuestEditor(name) => format!("📜 {}", name),
             Self::NpcAndTargetingEditor => "🧑 NPC & Targeting".into(),
             Self::InputActionEditor(name) => format!("🎮 {}", name),
             Self::InputMappingContextEditor(name) => format!("🗺 {}", name),
@@ -145,6 +147,11 @@ impl EditorApp {
             self.show_dialogue_window = false;
             let name = self.dialogue_editor_state.active_id.clone();
             self.open_editor_tab(EditorTab::DialogueEditor(name));
+        }
+        if self.show_quests_window {
+            self.show_quests_window = false;
+            let name = self.quest_editor_state.active_quest_id.clone();
+            self.open_editor_tab(EditorTab::QuestEditor(name));
         }
     }
 
@@ -470,6 +477,21 @@ impl EditorApp {
                                 &cdir,
                             )
                         {
+                            self.show_toast(msg);
+                        }
+                    }
+                    EditorTab::QuestEditor(ref q_name) => {
+                        if !q_name.is_empty()
+                            && self.quest_editor_state.quests.contains_key(q_name)
+                        {
+                            self.quest_editor_state.active_quest_id = q_name.clone();
+                        }
+                        let cdir = self.current_project.content_dir();
+                        if let Some(msg) = crate::quest_editor::draw_quest_editor(
+                            ui,
+                            &mut self.quest_editor_state,
+                            &cdir,
+                        ) {
                             self.show_toast(msg);
                         }
                     }

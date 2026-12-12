@@ -306,6 +306,7 @@ impl EditorApp {
             }
             EditorTab::Level
             | EditorTab::DialogueEditor(_)
+            | EditorTab::QuestEditor(_)
             | EditorTab::NpcAndTargetingEditor
             | EditorTab::StaticMeshEditor(_)
             | EditorTab::InputActionEditor(_)
@@ -579,6 +580,7 @@ impl EditorApp {
                 }
             }
             EditorTab::NpcAndTargetingEditor
+            | EditorTab::QuestEditor(_)
             | EditorTab::InputActionEditor(_)
             | EditorTab::InputMappingContextEditor(_) => {}
         }
@@ -781,6 +783,7 @@ impl EditorApp {
                 }
             }
             EditorTab::NpcAndTargetingEditor
+            | EditorTab::QuestEditor(_)
             | EditorTab::InputActionEditor(_)
             | EditorTab::InputMappingContextEditor(_) => {}
         }
