@@ -288,6 +288,10 @@ pub(crate) struct StandaloneGame {
     pub(crate) hud: Option<UiTree>,
     pub(crate) has_survival_inventory: bool,
     pub(crate) inventory_open: bool,
+    pub(crate) action_rpg: Option<engine_gameplay::action_rpg_runtime::ActionRpgSession>,
+    pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
+    pub(crate) tick_ctrl: engine_core::lifecycle::EngineTickController,
+    pub(crate) action_rpg_rtx: bool,
     #[cfg(feature = "plugin_survival_horror")]
     pub(crate) remake_inventory: RemakeInventory,
     pub(crate) player_hp: f32,
@@ -975,6 +979,22 @@ impl StandaloneGame {
                 ),
             );
         }
+        let action_rpg = if base_dir.join("Content").join("Data").join("abilities.json").exists() {
+            let s = engine_gameplay::action_rpg_runtime::ActionRpgSession::load_from_project_dir(&base_dir);
+            ctx.logger.info(
+                "ActionRPG",
+                format!(
+                    "Loaded Action RPG session '{}' ({}, {} enemies, {} pickups)",
+                    s.project_name,
+                    s.zone_name,
+                    s.enemies.len(),
+                    s.pickups.len()
+                ),
+            );
+            Some(s)
+        } else {
+            None
+        };
         let game = Self {
             city,
             window: None,
@@ -1000,6 +1020,10 @@ impl StandaloneGame {
             hud,
             has_survival_inventory,
             inventory_open: false,
+            action_rpg,
+            dragon_input: engine_core::dragon_input::DragonInput::new(),
+            tick_ctrl: engine_core::lifecycle::EngineTickController::default(),
+            action_rpg_rtx: false,
             #[cfg(feature = "plugin_survival_horror")]
             remake_inventory: RemakeInventory::default(),
             player_hp: 100.0,
@@ -2184,6 +2208,116 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         });
+                                }
+                                // Mandato 49 — Live Data-Driven Action RPG HUD (Palermo / MetallariVsTruzzi)
+                                if let Some(ref mut arpg) = self.action_rpg {
+                                    let plan = self.tick_ctrl.advance(dt);
+                                    if self.inventory_open || arpg.active_dialogue.is_some() {
+                                        self.dragon_input.push_context(engine_core::dragon_input::InputContextKind::Ui);
+                                    } else {
+                                        self.dragon_input.pop_context(engine_core::dragon_input::InputContextKind::Ui);
+                                    }
+                                    let mut mx = 0.0f32;
+                                    let mut mz = 0.0f32;
+                                    if self.keys.contains(&KeyCode::KeyA) { mx -= 1.0; }
+                                    if self.keys.contains(&KeyCode::KeyD) { mx += 1.0; }
+                                    if self.keys.contains(&KeyCode::KeyW) { mz -= 1.0; }
+                                    if self.keys.contains(&KeyCode::KeyS) { mz += 1.0; }
+                                    self.dragon_input.set_axis_2d("Move", [mx, mz]);
+                                    if self.keys.contains(&KeyCode::KeyJ) {
+                                        self.dragon_input.set_action("Attack", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
+                                    }
+                                    if self.keys.contains(&KeyCode::KeyK) {
+                                        self.dragon_input.set_action("HeavyAttack", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
+                                    }
+                                    if self.keys.contains(&KeyCode::KeyE) {
+                                        self.dragon_input.set_action("Interact", engine_core::dragon_input::ActionTriggerState::Pressed, 0.12);
+                                    }
+                                    if self.keys.contains(&KeyCode::F5) {
+                                        let _ = arpg.save_atomic(&self.base_dir.join("Saves").join("quicksave.json"));
+                                    }
+                                    for _ in 0..plan.fixed_steps {
+                                        arpg.step_fixed(&mut self.dragon_input, plan.fixed_dt);
+                                    }
+
+                                    // Top-Left: Zone & Quest Tracker
+                                    egui::Area::new(egui::Id::new("runtime_arpg_quest"))
+                                        .fixed_pos(egui::pos2(scr.left() + 14.0, scr.top() + 14.0))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 14, 20, 215))
+                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(210, 60, 45)))
+                                                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                                                .rounding(egui::Rounding::same(6.0))
+                                                .show(ui, |ui| {
+                                                    ui.colored_label(
+                                                        egui::Color32::from_rgb(255, 195, 70),
+                                                        egui::RichText::new(&arpg.zone_name).strong().size(14.0),
+                                                    );
+                                                    if let Some(ref q) = arpg.active_quest {
+                                                        ui.colored_label(
+                                                            egui::Color32::from_rgb(230, 235, 245),
+                                                            egui::RichText::new(format!("Missione: {}", q.title)).strong().size(12.0),
+                                                        );
+                                                        if let Some(obj) = q.objectives.get(q.current_step).or_else(|| q.objectives.last()) {
+                                                            ui.colored_label(
+                                                                egui::Color32::from_rgb(170, 225, 180),
+                                                                egui::RichText::new(format!("• {} ({}/{})", obj.description, obj.progress, obj.required)).size(11.5),
+                                                            );
+                                                        }
+                                                    }
+                                                });
+                                        });
+
+                                    // Bottom-Left: HP, Stamina, Weapon, Combo & Controls
+                                    egui::Area::new(egui::Id::new("runtime_arpg_status"))
+                                        .fixed_pos(egui::pos2(scr.left() + 14.0, scr.bottom() - 108.0))
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(12, 14, 20, 225))
+                                                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(80, 90, 110)))
+                                                .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                                                .rounding(egui::Rounding::same(6.0))
+                                                .show(ui, |ui| {
+                                                    ui.set_min_width(280.0);
+                                                    let hp_f = (arpg.health / arpg.max_health.max(1.0)).clamp(0.0, 1.0);
+                                                    let st_f = (arpg.stamina / arpg.max_stamina.max(1.0)).clamp(0.0, 1.0);
+                                                    ui.add(egui::ProgressBar::new(hp_f).fill(egui::Color32::from_rgb(215, 50, 55)).text(format!("HP {:.0}/{:.0}", arpg.health, arpg.max_health)));
+                                                    ui.add_space(3.0);
+                                                    ui.add(egui::ProgressBar::new(st_f).fill(egui::Color32::from_rgb(55, 185, 110)).text(format!("STAMINA {:.0}/{:.0}", arpg.stamina, arpg.max_stamina)));
+                                                    ui.add_space(4.0);
+                                                    let wpn = arpg.equipped_weapon.as_ref().map(|w| w.name.as_str()).unwrap_or("Pugni / Disarmato");
+                                                    ui.colored_label(
+                                                        egui::Color32::from_rgb(235, 215, 140),
+                                                        egui::RichText::new(format!("Arma: {}  |  Combo: x{}", wpn, arpg.combo_step)).size(11.5).strong(),
+                                                    );
+                                                    ui.colored_label(
+                                                        egui::Color32::from_rgb(165, 175, 195),
+                                                        egui::RichText::new("[WASD] Muovi  [J/K] Attacco  [E] Interagisci  [F5] Salva").size(10.5),
+                                                    );
+                                                });
+                                        });
+
+                                    // Center-Bottom: Active NPC Dialogue
+                                    if let Some((speaker, line)) = arpg.active_dialogue.clone() {
+                                        egui::Area::new(egui::Id::new("runtime_arpg_dialogue"))
+                                            .fixed_pos(egui::pos2(scr.center().x - 240.0, scr.bottom() - 125.0))
+                                            .show(ui_ctx, |ui| {
+                                                egui::Frame::none()
+                                                    .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 26, 240))
+                                                    .stroke(egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(240, 185, 65)))
+                                                    .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+                                                    .rounding(egui::Rounding::same(8.0))
+                                                    .show(ui, |ui| {
+                                                        ui.set_min_width(480.0);
+                                                        ui.colored_label(egui::Color32::from_rgb(255, 200, 80), egui::RichText::new(speaker).strong().size(13.0));
+                                                        ui.label(egui::RichText::new(line).color(egui::Color32::WHITE).size(12.5));
+                                                        if ui.button("Chiudi dialogo").clicked() {
+                                                            arpg.active_dialogue = None;
+                                                        }
+                                                    });
+                                            });
+                                    }
                                 }
                                 // Bottom-Right Survival Horror Status Bar (matches Editor PIE!)
                                 if has_inv {

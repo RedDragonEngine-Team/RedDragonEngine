@@ -186,6 +186,7 @@ impl ActionRpgSession {
     }
 
     /// Loads project data from a standard `<project>/Content/Data` directory if present.
+    /// 100% generic: discovers `attributes.json`, `items.json`, `enemies*.json`, and `quest*.json`.
     pub fn load_from_project_dir(project_dir: &Path) -> Self {
         let proj_name = project_dir
             .file_name()
@@ -194,8 +195,11 @@ impl ActionRpgSession {
             .to_string();
         let mut session = Self::new(proj_name, "Urban District");
         let data_dir = project_dir.join("Content").join("Data");
+        if !data_dir.is_dir() {
+            return session;
+        }
 
-        // Load protagonist attributes if present
+        // 1. Protagonist attributes
         if let Ok(raw) = std::fs::read_to_string(data_dir.join("attributes.json")) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
                 if let Some(hp) = v.get("max_health").and_then(|x| x.as_f64()) {
@@ -208,6 +212,148 @@ impl ActionRpgSession {
                 }
             }
         }
+
+        // 2. Items & Weapons (items.json)
+        if let Ok(raw) = std::fs::read_to_string(data_dir.join("items.json")) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(items) = v.get("items").and_then(|x| x.as_array()) {
+                    for (idx, it) in items.iter().take(6).enumerate() {
+                        let id = it.get("id").and_then(|x| x.as_str()).unwrap_or("item").to_string();
+                        let name = it.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+                        let equippable = it
+                            .get("capabilities")
+                            .and_then(|c| c.get("equippable"))
+                            .and_then(|x| x.as_bool())
+                            .unwrap_or(false);
+                        let mut dmg = 0.0f32;
+                        if let Some(mods) = it.get("equip_modifiers").and_then(|x| x.as_array()) {
+                            for m in mods {
+                                if let Some(arr) = m.as_array() {
+                                    if arr.first().and_then(|x| x.as_str()) == Some("Strength") {
+                                        if let Some(mag) = arr.get(1).and_then(|o| o.get("magnitude")).and_then(|x| x.as_f64()) {
+                                            dmg += mag as f32;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let item = RuntimeItem {
+                            id: id.clone(),
+                            name,
+                            damage_bonus: dmg,
+                            heal_amount: if !equippable { 25.0 } else { 0.0 },
+                            equippable,
+                            quantity: 1,
+                        };
+                        if idx == 0 && equippable {
+                            session.pickups.push(RuntimeWorldPickup {
+                                id: format!("pickup_{id}"),
+                                item,
+                                position: Vec3::new(3.0, 0.0, 2.0),
+                                collected: false,
+                            });
+                        } else {
+                            session.inventory.push(item);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Scan Data directory for `enemies*.json` and `quest*.json`
+        if let Ok(entries) = std::fs::read_dir(&data_dir) {
+            for entry in entries.flatten() {
+                let fname = entry.file_name().to_string_lossy().to_string();
+                if fname.starts_with("enemies") && fname.ends_with(".json") {
+                    if let Ok(raw) = std::fs::read_to_string(entry.path()) {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            let faction = v.get("faction").and_then(|x| x.as_str()).unwrap_or("Rivals").to_string();
+                            if let Some(archs) = v.get("archetypes").and_then(|x| x.as_array()) {
+                                for (i, a) in archs.iter().take(5).enumerate() {
+                                    let id = a.get("id").and_then(|x| x.as_str()).unwrap_or("enemy").to_string();
+                                    let name = a.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+                                    let hp = a.get("hp").and_then(|x| x.as_f64()).unwrap_or(80.0) as f32;
+                                    let dmg = a.get("damage").and_then(|x| x.as_f64()).unwrap_or(10.0) as f32;
+                                    let angle = (i as f32) * 1.25;
+                                    let pos = Vec3::new(12.0 + angle.cos() * 4.5, 0.0, 8.0 + angle.sin() * 4.5);
+                                    session.enemies.push(RuntimeEnemy {
+                                        id: format!("{id}_{i}"),
+                                        name,
+                                        faction: faction.clone(),
+                                        position: pos,
+                                        home_position: pos,
+                                        velocity: Vec3::ZERO,
+                                        health: hp,
+                                        max_health: hp,
+                                        attack_power: dmg,
+                                        detection_radius: 14.0,
+                                        attack_range: 1.9,
+                                        state: EnemyAiState::Idle,
+                                        state_timer: 0.0,
+                                        attack_cooldown: 0.0,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                } else if fname.starts_with("quest") && fname.ends_with(".json") {
+                    if let Ok(raw) = std::fs::read_to_string(entry.path()) {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                            let qid = v.get("quest_id").and_then(|x| x.as_str()).unwrap_or("quest_main").to_string();
+                            let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("Main Quest").to_string();
+                            if let Some(dist) = v.get("district").and_then(|x| x.as_str()) {
+                                session.zone_name = dist.to_string();
+                            }
+                            let mut objectives = Vec::new();
+                            if let Some(objs) = v.get("objectives").and_then(|x| x.as_array()) {
+                                for o in objs {
+                                    let oid = o.get("id").and_then(|x| x.as_str()).unwrap_or("obj").to_string();
+                                    let desc = o.get("desc").and_then(|x| x.as_str()).unwrap_or("Complete objective").to_string();
+                                    let req = o.get("required_kills").and_then(|x| x.as_u64()).unwrap_or(1) as u32;
+                                    objectives.push(RuntimeQuestObjective {
+                                        id: oid,
+                                        description: desc,
+                                        kind: ObjectiveKind::DefeatEnemies { count: req },
+                                        progress: 0,
+                                        required: req,
+                                        completed: false,
+                                    });
+                                }
+                            }
+                            if !objectives.is_empty() {
+                                session.active_quest = Some(RuntimeQuest {
+                                    id: qid,
+                                    title,
+                                    active: true,
+                                    completed: false,
+                                    objectives,
+                                    current_step: 0,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Add friendly district contact NPC near spawn if none present
+        if session.npcs.is_empty() {
+            let q_desc = session
+                .active_quest
+                .as_ref()
+                .and_then(|q| q.objectives.first())
+                .map(|o| o.description.clone())
+                .unwrap_or_else(|| "Esplora il quartiere e parla con i residenti.".to_string());
+            session.npcs.push(RuntimeNpc {
+                id: "npc_district_contact".into(),
+                name: "Contatto di Quartiere".into(),
+                position: Vec3::new(-2.5, 0.0, 2.0),
+                greeting: format!("Benvenuto in {}! Obiettivo: {}", session.zone_name, q_desc),
+                completion_line: "Ottimo lavoro, il quartiere è al sicuro!".into(),
+                talked: false,
+            });
+        }
+
         session
     }
 
