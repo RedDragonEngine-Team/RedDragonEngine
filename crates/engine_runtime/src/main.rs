@@ -2969,6 +2969,7 @@ impl ApplicationHandler for StandaloneGame {
                                         player_pos_now,
                                     );
                                     let holster_sway = self.player_secondary_motion.holster_socket_delta_quat();
+                                    let mut active_weapon_base_tip: Option<(Vec3, Vec3)> = None;
                                     if let Some(ref sess) = self.m50_session {
                                         let force_hand_env = std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
                                             .is_some_and(|v| v == "1");
@@ -2982,23 +2983,38 @@ impl ApplicationHandler for StandaloneGame {
                                             let (_, h_rot, h_pos) = (player_mat * globals[h_idx]).to_scale_rotation_translation();
 
                                             let mut eval_wsm = wsm.clone();
+                                            let st_lower = sm.current_state.to_ascii_lowercase();
+                                            let is_running = st_lower.contains("run") || st_lower.contains("sprint");
+                                            let is_moving = is_running || st_lower.contains("walk") || st_lower.contains("strafe");
+                                            let is_blocking = self.keys.contains(&KeyCode::KeyV)
+                                                || self.keys.contains(&KeyCode::ControlLeft)
+                                                || self.keys.contains(&KeyCode::ControlRight);
+                                            let active_atk_tag = attack.map(|(tag, _)| tag);
+                                            eval_wsm.resolve_grip_profile(
+                                                is_blocking,
+                                                is_moving,
+                                                is_running,
+                                                active_atk_tag,
+                                            );
                                             if force_hand_env && w_idx == sess.active_weapon_idx {
                                                 eval_wsm.state = engine_gameplay::weapon_state::WeaponLifecycleState::Equipped;
                                                 eval_wsm.hand_socket_blend = 1.0;
                                                 eval_wsm.left_hand_ik_weight = if eval_wsm.spec.two_handed_grip { 1.0 } else { 0.0 };
                                                 eval_wsm.world_body_active = false;
                                             }
-                                            let (mut wpos, mut wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
-                                                (b_pos, b_rot),
-                                                (h_pos, h_rot),
-                                                holster_sway,
-                                            );
+                                            let (mut wpos, mut wrot, wscl, left_grip, left_grip_rot, left_pole, weapon_tip) =
+                                                eval_wsm.evaluate_world_attachment_with_profile(
+                                                    (b_pos, b_rot),
+                                                    (h_pos, h_rot),
+                                                    holster_sway,
+                                                );
                                             if w_idx == sess.active_weapon_idx {
+                                                active_weapon_base_tip = Some((wpos, weapon_tip));
                                                 if let Some(lg) = left_grip {
                                                     let _ = engine_animation::procedural_ik::apply_hand_ik(
                                                         skel, &mut pose, player_pos_now, player_rot_now,
-                                                        rig_scl, true, lg, None,
-                                                        Vec3::from_array(eval_wsm.spec.left_elbow_pole_hint),
+                                                        rig_scl, true, lg, left_grip_rot,
+                                                        left_pole,
                                                         eval_wsm.left_hand_ik_weight,
                                                     );
                                                 }
@@ -3065,6 +3081,9 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         }
+                                    }
+                                    if let Some(ref mut sess) = self.m50_session {
+                                        sess.last_weapon_base_tip = active_weapon_base_tip;
                                     }
                                 } else if let Some(ref ws) = self.weapon_socket {
                                     let in_hand = attack.is_some()

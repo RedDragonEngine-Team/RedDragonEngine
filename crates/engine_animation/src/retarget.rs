@@ -544,10 +544,12 @@ pub fn retarget_clip(
         for kf in src_kfs {
             src_clip.sample_pose_into(kf.time, src, &mut src_pose_buf);
             let src_globals = src.compute_global_bone_matrices(&src_pose_buf);
-            let g_src_anim = src_globals[src_bone_idx]
-                .to_scale_rotation_translation()
-                .1
-                .normalize();
+            let raw_src_q = src_globals[src_bone_idx].to_scale_rotation_translation().1;
+            let g_src_anim = if raw_src_q.is_finite() && raw_src_q.length_squared() > 1e-8 {
+                raw_src_q.normalize()
+            } else {
+                g_src_bind_rot[src_bone_idx]
+            };
             let g_dst_desired = (g_src_anim * offset_q[dst_idx]).normalize();
 
             let mut g_dst_parent = dst_root_rot;
@@ -559,7 +561,12 @@ pub fn retarget_clip(
                     parent_matrix *= local.to_mat4();
                 }
             }
-            let dst_rot = (g_dst_parent.inverse() * g_dst_desired).normalize();
+            let raw_dst_rot = g_dst_parent.inverse() * g_dst_desired;
+            let dst_rot = if raw_dst_rot.is_finite() && raw_dst_rot.length_squared() > 1e-8 {
+                raw_dst_rot.normalize()
+            } else {
+                dst_bind.rotation
+            };
 
             // Imported armatures can sit above Hips. Convert the desired model-space
             // position through the animated parent exactly once, including its unit scale.
@@ -567,7 +574,12 @@ pub fn retarget_clip(
                 let src_world_pos = src_globals[src_bone_idx].w_axis.truncate();
                 let dst_world_pos = p_dst_bind[dst_idx]
                     + (src_world_pos - p_src_bind[src_bone_idx]) * profile.root_height_scale;
-                parent_matrix.inverse().transform_point3(dst_world_pos)
+                let candidate = parent_matrix.inverse().transform_point3(dst_world_pos);
+                if candidate.is_finite() {
+                    candidate
+                } else {
+                    dst_bind.translation
+                }
             } else {
                 dst_bind.translation
             };

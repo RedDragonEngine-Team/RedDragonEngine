@@ -138,6 +138,14 @@ pub struct CharacterDebugState {
     pub studio_new_weapon_id: String,
     pub studio_new_clip_tag: String,
     pub studio_status_msg: String,
+
+    // --- M53-bis Training Mode, Slow-Mo, Frame-Step & Live IK/Grip Tuning ---
+    pub training_mode_active: bool,
+    pub training_time_scale: f32,
+    pub training_paused: bool,
+    pub training_step_frame: bool,
+    pub training_ik_weight: f32,
+    pub training_selected_grip_profile: engine_gameplay::weapon_state::WeaponGripProfileKind,
 }
 
 impl CharacterDebugState {
@@ -224,6 +232,12 @@ impl CharacterDebugState {
             studio_new_weapon_id: "wpn_custom_prop".into(),
             studio_new_clip_tag: "CustomMixamoAction".into(),
             studio_status_msg: String::new(),
+            training_mode_active: false,
+            training_time_scale: 1.0,
+            training_paused: false,
+            training_step_frame: false,
+            training_ik_weight: 0.92,
+            training_selected_grip_profile: engine_gameplay::weapon_state::WeaponGripProfileKind::ArmedIdle,
         }
     }
 
@@ -1255,6 +1269,7 @@ impl CharacterDebugState {
                                             play_clip_solo: "CombatIdle".into(),
                                             initial_world_position: Some([2.5, 0.25, 2.0]),
                                             initial_world_euler_deg: None,
+                                            grip_profiles: Default::default(),
                                         };
                                         if let Ok(js) = serde_json::to_string_pretty(&spec) {
                                             let dst = w_dir.join(format!("{wid}.weapon.json"));
@@ -1560,6 +1575,49 @@ impl CharacterDebugState {
                         ui.checkbox(&mut self.foot_ik_enabled, "Ground-Adaptive Foot IK + Pelvis Lowering + Stance Lock");
                         ui.checkbox(&mut self.hand_ik_enabled, "Two-Bone Hand IK (Off-Hand Guitar Neck / Steering Wheel / Door Handle)");
                         ui.checkbox(&mut self.aim_look_at_enabled, "Spine / Neck / Head Aim Offset & Look-At");
+                        ui.separator();
+                        let p95_cm = self.foot_ik.p95_foot_slip_m() * 100.0;
+                        let slip_color = if p95_cm < 2.0 { Color32::from_rgb(90, 230, 140) } else { Color32::from_rgb(245, 165, 65) };
+                        ui.colored_label(
+                            slip_color,
+                            format!("Live Foot Slip P95: {:.2} cm (Target < 2.00 cm)", p95_cm),
+                        );
+                        ui.add(egui::Slider::new(&mut self.training_ik_weight, 0.0..=1.0).text("Foot IK Weight"));
+                        if let Some(leg0) = self.foot_ik.legs.first_mut() {
+                            let mut min_deg = leg0.chain.min_bend_rad.to_degrees();
+                            let mut max_deg = leg0.chain.max_bend_rad.to_degrees();
+                            if ui.add(egui::Slider::new(&mut min_deg, 1.0..=45.0).text("Knee Min Bend (deg)")).changed() {
+                                let rad = min_deg.to_radians();
+                                for l in &mut self.foot_ik.legs { l.chain.min_bend_rad = rad; }
+                            }
+                            if ui.add(egui::Slider::new(&mut max_deg, 90.0..=165.0).text("Knee Max Bend (deg)")).changed() {
+                                let rad = max_deg.to_radians();
+                                for l in &mut self.foot_ik.legs { l.chain.max_bend_rad = rad; }
+                            }
+                        }
+                        ui.separator();
+                        ui.heading("Training Mode · Slow-Mo · Frame-Step · 14-State Grip");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut self.training_mode_active, "Training Mode");
+                            ui.checkbox(&mut self.training_paused, "Pause");
+                            if ui.button("Step +1 Frame").clicked() {
+                                self.training_paused = true;
+                                self.training_step_frame = true;
+                            }
+                        });
+                        ui.add(egui::Slider::new(&mut self.training_time_scale, 0.05..=2.0).text("Time Scale (Slow-Mo)"));
+                        egui::ComboBox::from_label("Weapon Grip Profile (14 States)")
+                            .selected_text(format!("{:?}", self.training_selected_grip_profile))
+                            .show_ui(ui, |ui| {
+                                use engine_gameplay::weapon_state::WeaponGripProfileKind as G;
+                                for g in [
+                                    G::World, G::Pickup, G::HolsteredBack, G::Draw, G::Guard,
+                                    G::ArmedIdle, G::ArmedWalk, G::ArmedRun, G::LightAttack,
+                                    G::HeavyAttack, G::Combo, G::InstrumentPlay, G::Sheathe, G::Drop,
+                                ] {
+                                    ui.selectable_value(&mut self.training_selected_grip_profile, g, format!("{g:?}"));
+                                }
+                            });
                         ui.separator();
                         ui.label(format!(
                             "Pelvis Lowering Offset: {:+.3} m | Equipment Stance: {:?}",
@@ -2057,6 +2115,7 @@ mod locomotion_bridge_tests {
             play_clip_solo: "Idle".into(),
             initial_world_position: Some([1.5, 0.2, 1.5]),
             initial_world_euler_deg: None,
+            grip_profiles: Default::default(),
         };
         std::fs::write(
             zc_dir.join("Content/Data/weapons/zerocode_blade.weapon.json"),

@@ -471,6 +471,9 @@ impl ComputeSkinMesh {
         }
         let mut latest = GpuSkinningUniform::for_compute(&palette[..self.joints.len()], count)
             .expect("compacted palette within compute limit");
+        if std::env::var_os("RDE_DISABLE_GPU_DQS").is_none() {
+            latest.enable_dqs_if_rigid(&palette[..self.joints.len()]);
+        }
         latest.flags[3] = self.morph_count as u32;
         if self.secondary_weights {
             latest.flags[0] |= 2;

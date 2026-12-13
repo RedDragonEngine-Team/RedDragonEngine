@@ -9,6 +9,48 @@
 
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// 14 distinct per-state weapon grip & attachment profiles (100% data-driven & generic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum WeaponGripProfileKind {
+    World,
+    Pickup,
+    #[default]
+    HolsteredBack,
+    Draw,
+    Guard,
+    ArmedIdle,
+    ArmedWalk,
+    ArmedRun,
+    LightAttack,
+    HeavyAttack,
+    Combo,
+    InstrumentPlay,
+    Sheathe,
+    Drop,
+}
+
+/// Per-state grip offsets, wrist orientation, elbow pole hint, and weapon tip marker
+/// defined directly in weapon/hand local space so no single offset is reused across all states.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WeaponGripPoseProfile {
+    pub primary_socket: WeaponSocketBinding,
+    #[serde(default)]
+    pub secondary_grip_local_offset: [f32; 3],
+    #[serde(default)]
+    pub secondary_wrist_local_euler_deg: [f32; 3],
+    #[serde(default = "default_left_pole")]
+    pub secondary_elbow_pole_hint: [f32; 3],
+    #[serde(default = "default_one")]
+    pub secondary_ik_weight: f32,
+    #[serde(default = "default_weapon_tip_offset")]
+    pub weapon_tip_local_offset: [f32; 3],
+}
+
+fn default_weapon_tip_offset() -> [f32; 3] {
+    [0.0, 0.92, 0.0]
+}
 
 /// Canonical 12-state weapon lifecycle (`WS46`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -125,6 +167,10 @@ pub struct WeaponAuthoringSpec {
     pub initial_world_position: Option<[f32; 3]>,
     #[serde(default)]
     pub initial_world_euler_deg: Option<[f32; 3]>,
+    /// Optional 14-state per-pose grip profiles (World, Pickup, HolsteredBack, Draw, Guard,
+    /// ArmedIdle, ArmedWalk, ArmedRun, LightAttack, HeavyAttack, Combo, InstrumentPlay, Sheathe, Drop).
+    #[serde(default)]
+    pub grip_profiles: HashMap<WeaponGripProfileKind, WeaponGripPoseProfile>,
 }
 
 fn default_left_pole() -> [f32; 3] {
@@ -195,6 +241,14 @@ pub struct WeaponStateMachine {
     pub hand_socket_blend: f32,
     /// `0.0` = left hand free, `1.0` = left hand locked onto `left_hand_grip_local_offset` via Two-Hand IK (`WS50`).
     pub left_hand_ik_weight: f32,
+    /// Active per-state grip profile (dynamically selected from locomotion/combat/performance state).
+    #[serde(default)]
+    pub active_grip_profile: WeaponGripProfileKind,
+    /// Previous frame world-space weapon base/tip for swept trajectory hit detection.
+    #[serde(skip)]
+    pub prev_weapon_base_world: Option<Vec3>,
+    #[serde(skip)]
+    pub prev_weapon_tip_world: Option<Vec3>,
 }
 
 impl WeaponStateMachine {
@@ -223,7 +277,65 @@ impl WeaponStateMachine {
             socket_event_fired: false,
             world_position: world_pos,
             world_rotation,
+            active_grip_profile: if in_hand {
+                WeaponGripProfileKind::ArmedIdle
+            } else if initial_state.is_on_world_ground() {
+                WeaponGripProfileKind::World
+            } else {
+                WeaponGripProfileKind::HolsteredBack
+            },
+            prev_weapon_base_world: None,
+            prev_weapon_tip_world: None,
         }
+    }
+
+    /// Selects the active per-state grip profile from current gameplay context.
+    pub fn resolve_grip_profile(
+        &mut self,
+        is_guarding: bool,
+        is_moving: bool,
+        is_running: bool,
+        active_attack_tag: Option<&str>,
+    ) -> WeaponGripProfileKind {
+        let profile = match self.state {
+            WeaponLifecycleState::World | WeaponLifecycleState::AvailableForPickup => {
+                WeaponGripProfileKind::World
+            }
+            WeaponLifecycleState::PickingUp => WeaponGripProfileKind::Pickup,
+            WeaponLifecycleState::Holstered | WeaponLifecycleState::InInventory => {
+                WeaponGripProfileKind::HolsteredBack
+            }
+            WeaponLifecycleState::Drawing => WeaponGripProfileKind::Draw,
+            WeaponLifecycleState::ReturningToHolster => WeaponGripProfileKind::Sheathe,
+            WeaponLifecycleState::Dropping | WeaponLifecycleState::Thrown => {
+                WeaponGripProfileKind::Drop
+            }
+            WeaponLifecycleState::Equipped | WeaponLifecycleState::Attacking => {
+                if self.performance != InstrumentPerformanceMode::Inactive {
+                    WeaponGripProfileKind::InstrumentPlay
+                } else if let Some(tag) = active_attack_tag {
+                    let lower = tag.to_ascii_lowercase();
+                    if lower.contains("heavy") || lower.contains("smash") || lower.contains("overhead") {
+                        WeaponGripProfileKind::HeavyAttack
+                    } else if lower.contains("combo") || lower.contains("spin") || lower.contains("finisher") {
+                        WeaponGripProfileKind::Combo
+                    } else {
+                        WeaponGripProfileKind::LightAttack
+                    }
+                } else if is_guarding {
+                    WeaponGripProfileKind::Guard
+                } else if is_running {
+                    WeaponGripProfileKind::ArmedRun
+                } else if is_moving {
+                    WeaponGripProfileKind::ArmedWalk
+                } else {
+                    WeaponGripProfileKind::ArmedIdle
+                }
+            }
+            WeaponLifecycleState::Disabled => WeaponGripProfileKind::HolsteredBack,
+        };
+        self.active_grip_profile = profile;
+        profile
     }
 
     /// Evaluates proximity in `World` / `AvailableForPickup` and returns emitted lifecycle events.
@@ -511,6 +623,98 @@ impl WeaponStateMachine {
         });
         (pos, rot, scl, left_grip_world)
     }
+
+    /// Evaluates state-specific weapon attachment using `grip_profiles` (when authored for `active_grip_profile`),
+    /// returning `(world_pos, world_rot, scale, secondary_hand_target_pos, secondary_hand_target_rot, elbow_pole, tip_world)`.
+    #[allow(clippy::type_complexity)]
+    pub fn evaluate_world_attachment_with_profile(
+        &self,
+        back_bone_world: (Vec3, Quat),
+        hand_bone_world: (Vec3, Quat),
+        holster_secondary_delta: Quat,
+    ) -> (Vec3, Quat, Vec3, Option<Vec3>, Option<Quat>, Vec3, Vec3) {
+        if self.state.is_on_world_ground()
+            || (self.state == WeaponLifecycleState::PickingUp && !self.socket_event_fired)
+        {
+            let scl = Vec3::splat(self.spec.right_hand_socket.scale);
+            let tip = self.world_position + self.world_rotation * Vec3::new(0.0, 0.92 * scl.y, 0.0);
+            return (
+                self.world_position,
+                self.world_rotation,
+                scl,
+                None,
+                None,
+                Vec3::from_array(self.spec.left_elbow_pole_hint),
+                tip,
+            );
+        }
+
+        let back_sock = self
+            .spec
+            .grip_profiles
+            .get(&WeaponGripProfileKind::HolsteredBack)
+            .map(|p| &p.primary_socket)
+            .unwrap_or(&self.spec.back_socket);
+        let active_prof = self.spec.grip_profiles.get(&self.active_grip_profile);
+        let hand_sock = active_prof
+            .map(|p| &p.primary_socket)
+            .unwrap_or(&self.spec.right_hand_socket);
+
+        let b_rot_local = Quat::from_euler(
+            glam::EulerRot::YXZ,
+            back_sock.local_euler_deg[1].to_radians(),
+            back_sock.local_euler_deg[0].to_radians(),
+            back_sock.local_euler_deg[2].to_radians(),
+        ) * holster_secondary_delta;
+        let b_pos = back_bone_world.0 + back_bone_world.1 * Vec3::from_array(back_sock.local_offset);
+        let b_rot = (back_bone_world.1 * b_rot_local).normalize();
+
+        let h_rot_local = Quat::from_euler(
+            glam::EulerRot::YXZ,
+            hand_sock.local_euler_deg[1].to_radians(),
+            hand_sock.local_euler_deg[0].to_radians(),
+            hand_sock.local_euler_deg[2].to_radians(),
+        );
+        let h_pos = hand_bone_world.0 + hand_bone_world.1 * Vec3::from_array(hand_sock.local_offset);
+        let h_rot = (hand_bone_world.1 * h_rot_local).normalize();
+
+        let a = self.hand_socket_blend.clamp(0.0, 1.0);
+        let pos = b_pos.lerp(h_pos, a);
+        let rot = b_rot.slerp(h_rot, a).normalize();
+        let scl_scalar = back_sock.scale * (1.0 - a) + hand_sock.scale * a;
+        let scl = Vec3::splat(scl_scalar);
+
+        let sec_offset = active_prof
+            .map(|p| p.secondary_grip_local_offset)
+            .unwrap_or(self.spec.left_hand_grip_local_offset);
+        let sec_pole = active_prof
+            .map(|p| p.secondary_elbow_pole_hint)
+            .unwrap_or(self.spec.left_elbow_pole_hint);
+        let sec_weight_mult = active_prof.map(|p| p.secondary_ik_weight).unwrap_or(1.0);
+        let tip_local = active_prof
+            .map(|p| p.weapon_tip_local_offset)
+            .unwrap_or([0.0, 0.92, 0.0]);
+        let tip_world = pos + rot * (Vec3::from_array(tip_local) * scl_scalar);
+
+        let effective_ik = self.left_hand_ik_weight * sec_weight_mult;
+        let (left_pos, left_rot) = if effective_ik > 0.02 {
+            let lp = pos + rot * Vec3::from_array(sec_offset);
+            let lr = active_prof.map(|p| {
+                let local_q = Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    p.secondary_wrist_local_euler_deg[1].to_radians(),
+                    p.secondary_wrist_local_euler_deg[0].to_radians(),
+                    p.secondary_wrist_local_euler_deg[2].to_radians(),
+                );
+                (rot * local_q).normalize()
+            });
+            (Some(lp), lr)
+        } else {
+            (None, None)
+        };
+
+        (pos, rot, scl, left_pos, left_rot, Vec3::from_array(sec_pole), tip_world)
+    }
 }
 
 #[cfg(test)]
@@ -552,6 +756,7 @@ mod tests {
             play_clip_solo: "GuitarPlayingSolo".into(),
             initial_world_position: None,
             initial_world_euler_deg: Some([-18.0, -35.0, 0.0]),
+            grip_profiles: HashMap::new(),
         }
     }
 
