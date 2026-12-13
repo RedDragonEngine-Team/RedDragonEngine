@@ -554,6 +554,68 @@ pub fn soft_clamp_rotation(bind_rot: Quat, pose_rot: Quat, limit: JointLimitSpec
     (clamped, true)
 }
 
+/// Real-time Stride Warping (`WS33`): adapts leg swing amplitude around bind pose to match
+/// actual controller speed vs clip natural speed within safe biomechanical bounds `[0.65, 1.35]`.
+pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], stride_scale: f32) {
+    let s = stride_scale.clamp(0.65, 1.35);
+    if (s - 1.0).abs() < 0.015 {
+        return;
+    }
+    let n = skeleton.bones.len().min(poses.len());
+    for name in ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"] {
+        if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
+            let bind = skeleton.bones[i].local_bind_pose.rotation;
+            let delta = (bind.inverse() * poses[i].rotation).normalize();
+            let (axis, angle) = delta.to_axis_angle();
+            if axis.is_finite() && angle.is_finite() && angle > 1e-4 {
+                let warped_angle = (angle * s).clamp(0.0, 2.45);
+                poses[i].rotation = (bind * Quat::from_axis_angle(axis, warped_angle)).normalize();
+            }
+        }
+    }
+}
+
+/// Real-time Orientation Warping (`WS34`): smoothly distributes movement-vs-facing yaw delta
+/// (`[-45 deg, +45 deg]`) across pelvis (45%), lower spine (35%), and chest (20%) for natural
+/// diagonal, strafe, and lock-on locomotion without robotic leg twisting.
+pub fn apply_orientation_warping(
+    skeleton: &Skeleton,
+    poses: &mut [BoneTransform],
+    move_vs_facing_yaw_rad: f32,
+) {
+    let clamped = move_vs_facing_yaw_rad.clamp(-0.785, 0.785);
+    if clamped.abs() < 0.015 {
+        return;
+    }
+    let n = skeleton.bones.len().min(poses.len());
+    for (name, share) in [("Hips", 0.45_f32), ("Spine", -0.25_f32), ("Spine1", -0.20_f32)] {
+        if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
+            let yaw_q = Quat::from_rotation_y(clamped * share);
+            poses[i].rotation = (yaw_q * poses[i].rotation).normalize();
+        }
+    }
+}
+
+/// Sync-Group Phase Matcher (`WS35`): preserves normalized gait phase `[0.0, 1.0)` across
+/// Walk <-> Run <-> Sprint <-> Strafe transitions so feet never crossfade out-of-phase.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct SyncGroupPhaseMatcher {
+    pub normalized_phase: f32,
+}
+
+impl SyncGroupPhaseMatcher {
+    pub fn advance(&mut self, dt_s: f32, active_clip_duration_s: f32) -> f32 {
+        let dur = active_clip_duration_s.max(0.1);
+        self.normalized_phase = (self.normalized_phase + dt_s / dur).rem_euclid(1.0);
+        self.normalized_phase
+    }
+
+    /// Returns the exact sample time (in seconds) in `target_clip_duration_s` matching the current gait phase.
+    pub fn matched_time_s(&self, target_clip_duration_s: f32) -> f32 {
+        self.normalized_phase * target_clip_duration_s.max(0.1)
+    }
+}
+
 /// Deterministic post-IK Twist Distribution & Anatomical Joint Constraints (Fase 2 / WS18-WS19):
 /// 1. Distributes forearm/upper-arm axial pronation-supination twist onto Twist bones when present.
 /// 2. Couples subtle clavicle elevation when the upper arm lifts overhead (prevents armpit/shoulder pinch).

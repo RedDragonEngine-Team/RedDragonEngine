@@ -157,6 +157,16 @@ pub enum StyleRank {
     SSS,
 }
 
+/// Multi-hit animation window (`WS47`) for clips with 2+ distinct impacts (e.g. `Jab Cross`,
+/// `Uppercut Jab`, `Combo Punch`, `Jab To Elbow Punch`). Deduplicates per `(target_id, hit_index)`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct MultiHitWindow {
+    pub hit_index: u8,
+    pub t_start: f32,
+    pub t_end: f32,
+    pub damage_scale: f32,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ComboTracker {
     pub hit_count: u32,
@@ -166,6 +176,8 @@ pub struct ComboTracker {
     pub active_elapsed_s: f32,
     pub buffered_attack_id: Option<String>,
     pub hit_targets_this_swing: HashSet<CombatantId>,
+    #[serde(default)]
+    pub hit_targets_by_index: HashSet<(CombatantId, u8)>,
 }
 
 impl ComboTracker {
@@ -195,6 +207,19 @@ impl ComboTracker {
         self.active_attack_id = Some(attack_id.into());
         self.active_elapsed_s = 0.0;
         self.hit_targets_this_swing.clear();
+        self.hit_targets_by_index.clear();
+    }
+
+    /// Multi-hit deduplication guard (`WS47`): allows distinct `hit_index` impacts (e.g. Jab=0, Cross=1)
+    /// during a single multi-hit clip while preventing accidental double-hits within the same hit window.
+    pub fn record_multi_hit(&mut self, target_id: CombatantId, hit_index: u8, style_points: f32) -> bool {
+        if !self.hit_targets_by_index.insert((target_id, hit_index)) {
+            return false;
+        }
+        self.hit_count += 1;
+        self.style_score += style_points.max(5.0);
+        self.decay_timer_s = 4.0;
+        true
     }
 
     pub fn record_hit(&mut self, target_id: CombatantId, style_points: f32) -> bool {
@@ -1081,5 +1106,28 @@ mod tests {
         assert_eq!(whiff_hits, 0);
         assert_eq!(AnatomicalHurtboxZone::from_relative_height(1.65, 1.80), AnatomicalHurtboxZone::Head);
         assert!((AnatomicalHurtboxZone::Head.damage_multiplier() - 1.35).abs() < 1e-5);
+
+        // WS47 Multi-Hit Animation Events (Jab Cross = 2 distinct hits, zero double-hit per hit_index)
+        let windows = [
+            MultiHitWindow { hit_index: 0, t_start: 0.15, t_end: 0.35, damage_scale: 0.65 },
+            MultiHitWindow { hit_index: 1, t_start: 0.50, t_end: 0.72, damage_scale: 1.00 },
+        ];
+        for dt in [1.0_f32 / 30.0, 1.0 / 60.0, 1.0 / 144.0] {
+            combo.start_attack("jab_cross");
+            let mut landed = 0usize;
+            let mut prev = 0.0_f32;
+            while prev < 1.0 {
+                let curr = (prev + dt).min(1.0);
+                for w in &windows {
+                    if interval_overlaps_window(prev, curr, w.t_start, w.t_end)
+                        && combo.record_multi_hit(99, w.hit_index, 12.0)
+                    {
+                        landed += 1;
+                    }
+                }
+                prev = curr;
+            }
+            assert_eq!(landed, 2, "Jab Cross must land exactly 2 distinct hits at dt={dt}");
+        }
     }
 }

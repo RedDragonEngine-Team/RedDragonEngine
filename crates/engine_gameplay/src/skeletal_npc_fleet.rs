@@ -273,6 +273,15 @@ impl SkeletalNpcFleet {
             ("DialogueGesture", "Salvo/talk_animate_hands.fbx", true),
             ("GuitarPlaying", "EngineMixamo/Guitar Playing.fbx", true),
             ("PlayingDrums", "EngineMixamo/Playing Drums.fbx", true),
+            ("PunchElbow", "MixamoM55/Jab To Elbow Punch.fbx", false),
+            ("KneeStrike", "MixamoM55/Illegal Knee.fbx", false),
+            ("Headbutt", "MixamoM55/Illegal Headbutt.fbx", false),
+            ("ComboPunch", "MixamoM55/Combo Punch.fbx", false),
+            ("PunchUppercut", "MixamoM55/Uppercut Jab.fbx", false),
+            ("DrunkIdle", "MixamoM55/drunk idle.fbx", true),
+            ("DrunkWalk", "MixamoM55/drunk walk.fbx", true),
+            ("DrunkRun", "MixamoM55/drunk run forward.fbx", true),
+            ("DrunkTurn", "MixamoM55/drunk turn.fbx", false),
         ];
         for &(tag, rel, looping) in fallback_pairs {
             if clips.contains_key(tag) {
