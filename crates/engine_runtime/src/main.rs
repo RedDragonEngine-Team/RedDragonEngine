@@ -220,6 +220,7 @@ pub(crate) struct RuntimeZombie {
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 struct ProtagonistRigConfig {
+    instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     character_model: Option<String>,
     character_scale: Option<f32>,
     character_material: Option<String>,
@@ -375,6 +376,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_sm: Option<AnimStateMachine>,
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
+    instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) player_rig_scale: f32,
@@ -1491,6 +1493,7 @@ impl StandaloneGame {
             remy_sm,
             remy_clips,
             remy_morph_tracks,
+            instrument_grip: protagonist_rig_cfg.instrument_grip,
             player_limiters: remy_parts.iter()
                 .filter(|_| using_custom_rig && protagonist_rig_cfg.limit_skin_strain)
                 .map(|(key, mesh)| (key.clone(), engine_animation::player_skin::StrainLimiter::new(mesh)))
@@ -2713,7 +2716,6 @@ impl ApplicationHandler for StandaloneGame {
                                         player_pos_now,
                                     );
                                     let holster_sway = self.player_secondary_motion.holster_socket_delta_quat();
-                                    let mut pending_left_ik: Option<(Vec3, [f32; 3], f32)> = None;
                                     if let Some(ref sess) = self.m50_session {
                                         let force_hand_env = std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
                                             .is_some_and(|v| v == "1");
@@ -2733,18 +2735,33 @@ impl ApplicationHandler for StandaloneGame {
                                                 eval_wsm.left_hand_ik_weight = if eval_wsm.spec.two_handed_grip { 1.0 } else { 0.0 };
                                                 eval_wsm.world_body_active = false;
                                             }
-                                            let (wpos, wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
+                                            let (mut wpos, mut wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
                                                 (b_pos, b_rot),
                                                 (h_pos, h_rot),
                                                 holster_sway,
                                             );
                                             if w_idx == sess.active_weapon_idx {
                                                 if let Some(lg) = left_grip {
-                                                    pending_left_ik = Some((
-                                                        lg,
-                                                        eval_wsm.spec.left_elbow_pole_hint,
+                                                    let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                                        skel, &mut pose, player_pos_now, player_rot_now,
+                                                        rig_scl, true, lg, None,
+                                                        Vec3::from_array(eval_wsm.spec.left_elbow_pole_hint),
                                                         eval_wsm.left_hand_ik_weight,
-                                                    ));
+                                                    );
+                                                }
+                                                if let Some(profile) = self.instrument_grip.as_ref().filter(|profile| {
+                                                    eval_wsm.spec.mesh_name.as_deref() == Some(profile.mesh.as_str())
+                                                        && !eval_wsm.world_body_active
+                                                        && eval_wsm.hand_socket_blend > 0.0
+                                                }) {
+                                                    if let Some(palms) = profile.palms(skel, &pose, player_mat) {
+                                                        let playing = eval_wsm.performance != engine_gameplay::weapon_state::InstrumentPerformanceMode::Inactive;
+                                                        (wpos, wrot) = profile.fit(
+                                                            palms, (wpos, wrot), wscl.y,
+                                                            eval_wsm.hand_socket_blend,
+                                                            (eval_wsm.left_hand_ik_weight / 0.8).min(1.0), playing,
+                                                        );
+                                                    }
                                                 }
                                             }
                                             if let Some(wid) = world.find_by_name(&eval_wsm.spec.entity_name).map(|e| e.id) {
@@ -2789,21 +2806,6 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         }
-                                    }
-                                    // Apply Two-Hand LeftHand IK (`WS50`) so left hand grips the instrument/weapon neck accurately!
-                                    if let Some((grip_world, pole_hint, ik_w)) = pending_left_ik {
-                                        let _ = engine_animation::procedural_ik::apply_hand_ik(
-                                            skel,
-                                            &mut pose,
-                                            player_pos_now,
-                                            player_rot_now,
-                                            rig_scl,
-                                            true,
-                                            grip_world,
-                                            None,
-                                            Vec3::from_array(pole_hint),
-                                            ik_w,
-                                        );
                                     }
                                 } else if let Some(ref ws) = self.weapon_socket {
                                     let in_hand = attack.is_some()

@@ -930,15 +930,19 @@ impl EditorApp {
         // 5b. Re-hydrate Procedural / External Asset Meshes referenced by the loaded Scene
         let has_remy = self.ctx.world.read().find_by_name("Remy_Player").is_some();
 
+        self.instrument_grip = None;
         self.player_limiters.clear();
         if has_remy {
             let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig_for_project(
                 &self.ctx,
                 manifest.content_dir().parent(),
             );
-            let limit_strain = std::fs::read(manifest.content_dir().join("Data/protagonist.json"))
+            let rig_config = std::fs::read(manifest.content_dir().join("Data/protagonist.json"))
                 .ok()
-                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            self.instrument_grip = rig_config.as_ref()
+                .and_then(|cfg| serde_json::from_value(cfg.get("instrument_grip")?.clone()).ok());
+            let limit_strain = rig_config.as_ref()
                 .and_then(|cfg| cfg.get("limit_skin_strain")?.as_bool())
                 .unwrap_or(false);
             if limit_strain {

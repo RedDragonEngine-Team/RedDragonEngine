@@ -358,6 +358,7 @@ pub(crate) struct EditorApp {
     zombie_allies_scratch: Vec<Vec3>,
     combat_coordinator: engine_gameplay::enemy_ai::CombatCoordinator,
     // Live Skeletal Animation character rig (Remy from Remy.glb with Idle & Walking, or fallback Mannequin)
+    instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     player_rig_parts: Vec<(String, engine_core::mesh::MeshData, String)>,
     player_rig_scale: f32,
@@ -1333,6 +1334,7 @@ impl EditorApp {
             zombie_pos_scratch: Vec::with_capacity(16),
             zombie_allies_scratch: Vec::with_capacity(16),
             combat_coordinator: engine_gameplay::enemy_ai::CombatCoordinator::new(2),
+            instrument_grip: None,
             player_limiters: Default::default(),
             player_rig_parts,
             player_rig_scale,
