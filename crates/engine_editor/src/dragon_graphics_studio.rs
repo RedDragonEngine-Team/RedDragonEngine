@@ -1989,6 +1989,28 @@ impl DragonGraphicsStudioState {
 
         ui.separator();
         ui.label(
+            RichText::new("Mandato 59 — DarkAnimeCinematic (Mature High-Contrast Anime) & 10 Grading Profiles")
+                .strong(),
+        );
+        ui.horizontal_wrapped(|ui| {
+            for p in engine_render::color_grading::DarkAnimeGradingProfile::ALL {
+                if ui.button(p.label()).clicked() {
+                    let gs = p.to_settings();
+                    self.live_tone_mapper = ToneMapperKind::Artistic;
+                    self.tonemapper = ToneMapperKind::Artistic;
+                    self.live_contrast = gs.contrast;
+                    self.live_saturation = gs.vibrance;
+                    self.status_banner = format!(
+                        "✓ DarkAnimeCinematic attivo: {} (ToneMapper=Artistic, Contrast={:.2}, Vibrance={:.2})",
+                        p.label(),
+                        gs.contrast,
+                        gs.vibrance
+                    );
+                }
+            }
+        });
+        ui.separator();
+        ui.label(
             RichText::new("Camera Fisica Cinematografica (Thin-Lens Bokeh CoC & Shutter Blur)")
                 .strong(),
         );

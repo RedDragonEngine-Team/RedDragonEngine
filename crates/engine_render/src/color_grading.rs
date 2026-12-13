@@ -698,5 +698,154 @@ mod tests {
         let (r_uv, g_uv, b_uv, grain) =
             evaluate_physical_lens_optics([0.9, 0.8], 0.08, 1.5, 1.0 / 1920.0, 0.05, 42);
         assert!(r_uv[0] > g_uv[0] && b_uv[0] < g_uv[0] && grain.abs() <= 0.05);
+
+        // Mandato 59 WS029: All 10 DarkAnimeGradingProfile presets produce finite, valid grading parameters
+        assert_eq!(DarkAnimeGradingProfile::ALL.len(), 10);
+        for p in DarkAnimeGradingProfile::ALL {
+            let gs = p.to_settings();
+            assert!(gs.contrast >= 0.8 && gs.contrast <= 1.6);
+            assert!(gs.white_balance_k >= 3200.0 && gs.white_balance_k <= 9000.0);
+        }
+    }
+}
+
+/// Mandato 59 WS029 / §7: Ten mature Dark Anime Cinematic color grading profiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DarkAnimeGradingProfile {
+    #[default]
+    DarkAnimeNeutral,
+    AnimeDaylight,
+    WarmUrban,
+    ColdMoonlight,
+    CrimsonCombat,
+    PurpleEnergy,
+    DramaticSunset,
+    DesaturatedStorm,
+    ConcertCinematic,
+    MonochromeDramatic,
+}
+
+impl DarkAnimeGradingProfile {
+    pub const ALL: [Self; 10] = [
+        Self::DarkAnimeNeutral,
+        Self::AnimeDaylight,
+        Self::WarmUrban,
+        Self::ColdMoonlight,
+        Self::CrimsonCombat,
+        Self::PurpleEnergy,
+        Self::DramaticSunset,
+        Self::DesaturatedStorm,
+        Self::ConcertCinematic,
+        Self::MonochromeDramatic,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::DarkAnimeNeutral => "Dark Anime Neutral",
+            Self::AnimeDaylight => "Anime Daylight",
+            Self::WarmUrban => "Warm Urban",
+            Self::ColdMoonlight => "Cold Moonlight",
+            Self::CrimsonCombat => "Crimson Combat",
+            Self::PurpleEnergy => "Purple Energy",
+            Self::DramaticSunset => "Dramatic Sunset",
+            Self::DesaturatedStorm => "Desaturated Storm",
+            Self::ConcertCinematic => "Concert Cinematic",
+            Self::MonochromeDramatic => "Monochrome Dramatic",
+        }
+    }
+
+    pub fn to_settings(self) -> ColorGradingSettings {
+        match self {
+            Self::DarkAnimeNeutral => ColorGradingSettings {
+                white_balance_k: 6300.0,
+                contrast: 1.14,
+                vibrance: 1.08,
+                lift: [-0.015, -0.010, 0.018],
+                gamma: [1.0, 1.0, 1.02],
+                gain: [1.04, 1.01, 0.98],
+                ..Default::default()
+            },
+            Self::AnimeDaylight => ColorGradingSettings {
+                white_balance_k: 6100.0,
+                contrast: 1.12,
+                vibrance: 1.16,
+                lift: [-0.010, -0.005, 0.014],
+                gamma: [1.01, 1.01, 1.03],
+                gain: [1.06, 1.02, 0.96],
+                ..Default::default()
+            },
+            Self::WarmUrban => ColorGradingSettings {
+                white_balance_k: 5400.0,
+                contrast: 1.15,
+                vibrance: 1.06,
+                lift: [-0.012, -0.012, 0.012],
+                gamma: [1.03, 1.0, 0.96],
+                gain: [1.08, 1.02, 0.92],
+                ..Default::default()
+            },
+            Self::ColdMoonlight => ColorGradingSettings {
+                white_balance_k: 7600.0,
+                contrast: 1.18,
+                vibrance: 1.04,
+                lift: [-0.020, -0.010, 0.028],
+                gamma: [0.95, 0.99, 1.06],
+                gain: [0.94, 0.98, 1.08],
+                ..Default::default()
+            },
+            Self::CrimsonCombat => ColorGradingSettings {
+                white_balance_k: 5800.0,
+                contrast: 1.24,
+                vibrance: 1.18,
+                lift: [0.008, -0.018, -0.010],
+                gamma: [1.06, 0.96, 0.98],
+                gain: [1.12, 0.95, 0.96],
+                ..Default::default()
+            },
+            Self::PurpleEnergy => ColorGradingSettings {
+                white_balance_k: 6900.0,
+                contrast: 1.22,
+                vibrance: 1.20,
+                lift: [0.006, -0.014, 0.026],
+                gamma: [1.02, 0.96, 1.08],
+                gain: [1.05, 0.96, 1.10],
+                ..Default::default()
+            },
+            Self::DramaticSunset => ColorGradingSettings {
+                white_balance_k: 4700.0,
+                contrast: 1.20,
+                vibrance: 1.22,
+                lift: [-0.010, -0.014, 0.022],
+                gamma: [1.06, 0.98, 0.97],
+                gain: [1.14, 0.98, 0.92],
+                ..Default::default()
+            },
+            Self::DesaturatedStorm => ColorGradingSettings {
+                white_balance_k: 7100.0,
+                contrast: 1.18,
+                vibrance: 0.78,
+                lift: [-0.018, -0.012, 0.016],
+                gamma: [0.96, 0.99, 1.03],
+                gain: [0.95, 0.98, 1.04],
+                ..Default::default()
+            },
+            Self::ConcertCinematic => ColorGradingSettings {
+                white_balance_k: 6000.0,
+                contrast: 1.26,
+                vibrance: 1.24,
+                lift: [-0.018, -0.016, 0.024],
+                gamma: [1.04, 0.98, 1.05],
+                gain: [1.10, 1.00, 1.06],
+                ..Default::default()
+            },
+            Self::MonochromeDramatic => ColorGradingSettings {
+                white_balance_k: 6500.0,
+                contrast: 1.32,
+                vibrance: 0.15,
+                lift: [-0.022, -0.022, -0.018],
+                gamma: [1.0, 1.0, 1.02],
+                gain: [1.06, 1.06, 1.08],
+                ..Default::default()
+            },
+        }
     }
 }

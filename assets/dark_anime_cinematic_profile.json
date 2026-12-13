@@ -1,0 +1,34 @@
+{
+  "schema_version": 59,
+  "profile_id": "DarkAnimeCinematic",
+  "art_direction": "Mature high-contrast 3D cinematic anime art direction (100% engine-generic parameters, zero proprietary assets).",
+  "reference_palette": {
+    "obsidian_black": "#101117",
+    "charcoal": "#242631",
+    "steel_gray": "#59616F",
+    "warm_stone": "#C0AD96",
+    "ivory": "#E8DFD2",
+    "crimson": "#A91835",
+    "blood_red": "#D12C45",
+    "deep_violet": "#573580",
+    "midnight_blue": "#18283F",
+    "moonlight_blue": "#91A9D0",
+    "amber_light": "#E8A45D",
+    "energy_white": "#F3F4FF"
+  },
+  "color_pipeline": {
+    "tone_mapper": "Artistic",
+    "default_grading_profile": "DarkAnimeNeutral",
+    "exposure": 1.12,
+    "max_bloom_intensity": 0.26,
+    "selective_saturation": true,
+    "preserve_black_clothing_folds": true,
+    "avoid_plastic_sheen": true
+  },
+  "material_domains": [
+    "Skin", "Hair", "Eye", "Fabric", "Leather", "Metal", "Plastic", "Wood",
+    "Stone", "Concrete", "Asphalt", "Glass", "Water", "Vegetation",
+    "UrbanArchitecture", "EnergyEmissive", "StylizedPbr"
+  ],
+  "quality_profiles": ["Low", "Medium", "High", "Ultra", "RTXHybrid", "Cinematic"]
+}

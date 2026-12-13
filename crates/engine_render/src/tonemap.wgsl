@@ -75,9 +75,25 @@ fn apply_tonemap(x: vec3<f32>, tm_id: u32) -> vec3<f32> {
         return neutral_tonemap(x);
     }
     if (tm_id == 5u) {
-        let base = agx_tonemap(x * 1.08);
+        // Mandato 59 WS017–WS024: DarkAnimeCinematic (mature high-contrast cinematic anime transform)
+        // AgX hue-preserving base + controlled Obsidian toe (no black crush) + cool Midnight shadow tint + selective chroma.
+        let rolled = filmic_highlight_rolloff(x * 1.10, 0.85, 6.5);
+        let base = agx_tonemap(rolled);
         let luma = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
-        return clamp(mix(vec3<f32>(luma), base, 1.14), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Selective saturation: boost expressive hues (crimson/violet/sky) while keeping urban neutrals restrained
+        let max_c = max(base.r, max(base.g, base.b));
+        let min_c = min(base.r, min(base.g, base.b));
+        let chroma = (max_c - min_c) / max(max_c, 0.001);
+        let sel_sat = mix(1.04, 1.24, smoothstep(0.14, 0.52, chroma));
+        var graded = mix(vec3<f32>(luma), base, sel_sat);
+        // Deep readable Obsidian blacks + subtle Midnight Blue shadow tint (#18283F) + Warm Amber highlights (#E8A45D)
+        let shadow_w = 1.0 - smoothstep(0.02, 0.28, luma);
+        let hi_w = smoothstep(0.62, 0.96, luma);
+        graded = graded * mix(vec3<f32>(1.0), vec3<f32>(0.88, 0.93, 1.06), shadow_w * 0.42);
+        graded = graded * mix(vec3<f32>(1.0), vec3<f32>(1.03, 0.99, 0.94), hi_w * 0.28);
+        // Gentle S-curve cinematic contrast preserving shadow detail
+        let s_curve = graded * graded * (vec3<f32>(3.0) - 2.0 * graded);
+        return clamp(mix(graded, s_curve, 0.18), vec3<f32>(0.0), vec3<f32>(1.0));
     }
     return aces_tonemap(x);
 }

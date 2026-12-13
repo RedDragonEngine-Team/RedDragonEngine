@@ -1362,22 +1362,29 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let edge_soft = mix(0.048, 0.16, anime_skin_w);
         let cel_ramp = eval_anime_cel_ramp(lit_factor, 0.19, 0.63, edge_soft);
 
-        // Domain-aware shadow tint: warm rose-terracotta on skin, rich cool-indigo on garments, high-contrast on metal
-        let base_sh_tint = mix(vec3<f32>(0.34, 0.36, 0.48), vec3<f32>(0.20, 0.22, 0.32), metallic);
-        let skin_sh_tint = vec3<f32>(0.64, 0.42, 0.38);
+        // Domain-aware shadow tint (Mandato 59 DarkAnimeCinematic):
+        // Warm rose-terracotta on skin, deep Midnight Blue (#18283F) on garments, high-contrast Obsidian on metal.
+        let base_sh_tint = mix(vec3<f32>(0.24, 0.28, 0.42), vec3<f32>(0.16, 0.19, 0.30), metallic);
+        let skin_sh_tint = vec3<f32>(0.62, 0.41, 0.37);
         let shadow_tint = mix(base_sh_tint, skin_sh_tint, anime_skin_w);
         // Subtle subsurface terminator blush band on skin shadow boundary
         let sss_band = anime_skin_w * smoothstep(0.08, 0.36, lit_factor) * (1.0 - smoothstep(0.36, 0.70, lit_factor));
-        let sss_glow = base_albedo * vec3<f32>(0.26, 0.08, 0.06) * sss_band;
-        // Prevent bright daylight washout on pale clothes & faces (M53 Fase 2.1)
-        let lit_gain = mix(0.96, 0.90, anime_skin_w);
-        let toon_lit = mix(base_albedo * shadow_tint, base_albedo * lit_gain, cel_ramp) + sss_glow;
+        let sss_glow = base_albedo * vec3<f32>(0.24, 0.08, 0.06) * sss_band;
+        // Prevent bright daylight washout on pale clothes & faces
+        let lit_gain = mix(0.95, 0.89, anime_skin_w);
 
-        // WS14 Eyes + WS15 Dual-Band Kajiya-Kay Anisotropic Hair + WS16 Leather/Cloth/Metal Specular:
-        // Gate hair anisotropy by non-achromatic hair hue + positive `ndh` lobe so dark leather/boots stay deep obsidian!
+        // Mandato 59 WS065: Black Clothing Fidelity — preserve crisp Obsidian/Charcoal micro-fold contrast
+        // on dark jackets/boots/metalhead apparel without plastic sheen or flat black crushing!
         let max_c_a = max(max(base_albedo.r, base_albedo.g), base_albedo.b);
         let min_c_a = min(min(base_albedo.r, base_albedo.g), base_albedo.b);
         let sat_a = (max_c_a - min_c_a) / max(max_c_a, 0.001);
+        let is_black_apparel = diel_mask * (1.0 - anime_skin_w) * (1.0 - smoothstep(0.08, 0.18, max_c_a));
+        let fold_lobe = smoothstep(0.22, 0.78, ndl) * (1.0 - smoothstep(0.0, 0.65, abs(n_anime.y - 0.5)));
+        let black_cloth_lift = vec3<f32>(0.028, 0.032, 0.044) * (0.45 + 0.55 * fold_lobe) * is_black_apparel;
+        let toon_lit = mix(base_albedo * shadow_tint, base_albedo * lit_gain, cel_ramp) + sss_glow + black_cloth_lift;
+
+        // WS14 Eyes + WS15 Dual-Band Kajiya-Kay Anisotropic Hair + WS16 Leather/Cloth/Metal Specular:
+        // Gate hair anisotropy by non-achromatic hair hue + positive `ndh` lobe so dark leather/boots stay deep obsidian!
         let hair_hue_gate = smoothstep(0.20, 0.40, sat_a) * smoothstep(0.02, 0.08, max_c_a);
         let eff_hair_w = anime_hair_w * hair_hue_gate;
 
@@ -1389,25 +1396,33 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let sin_th1 = sqrt(max(1.0 - tdh1 * tdh1, 0.0));
         let sin_th2 = sqrt(max(1.0 - tdh2 * tdh2, 0.0));
         let hair_ndh_gate = smoothstep(0.48, 0.82, ndh) * smoothstep(0.14, 0.48, lit_factor);
-        let hair_spec = (pow(sin_th1, 56.0) * 0.28 + pow(sin_th2, 24.0) * 0.13) * eff_hair_w * hair_ndh_gate;
-        let hair_spec_col = (base_albedo * 1.48 + vec3<f32>(0.20, 0.14, 0.09)) * hair_spec;
+        let hair_spec = (pow(sin_th1, 60.0) * 0.30 + pow(sin_th2, 26.0) * 0.14) * eff_hair_w * hair_ndh_gate;
+        let hair_spec_col = (base_albedo * 1.52 + vec3<f32>(0.22, 0.16, 0.11)) * hair_spec;
 
-        let eye_spec = (smoothstep(0.965, 0.988, ndh) * 0.78 + smoothstep(0.88, 0.93, ndh) * 0.15) * anime_eye_w;
-        // Tight non-plastic specular on dark leather/boots (M53 Fase 2.1: prevents chalky glare on black metal apparel!)
-        let leather_spec = smoothstep(0.88, 0.96, ndh) * 0.048 * anime_leather_w * smoothstep(0.18, 0.58, lit_factor);
-        let cloth_sheen = pow(clamp(1.0 - ndv, 0.0, 1.0), 4.5) * 0.028 * anime_cloth_w;
-        let metal_spec_s = (smoothstep(0.76, 0.86, ndh) * 0.48 + smoothstep(0.935, 0.975, ndh) * 0.98) * metallic;
-        let metal_spec_col = mix(vec3<f32>(1.0), base_albedo + vec3<f32>(0.24), 0.65) * metal_spec_s;
+        let eye_spec = (smoothstep(0.965, 0.988, ndh) * 0.80 + smoothstep(0.88, 0.93, ndh) * 0.16) * anime_eye_w;
+        // Tight non-plastic specular on dark leather/boots (WS040/WS064: zero toy/plastic glare)
+        let leather_spec = smoothstep(0.90, 0.97, ndh) * 0.042 * anime_leather_w * smoothstep(0.20, 0.60, lit_factor);
+        let cloth_sheen = pow(clamp(1.0 - ndv, 0.0, 1.0), 4.8) * 0.024 * anime_cloth_w;
+        let metal_spec_s = (smoothstep(0.76, 0.86, ndh) * 0.52 + smoothstep(0.935, 0.975, ndh) * 1.02) * metallic;
+        let metal_spec_col = mix(vec3<f32>(1.0), base_albedo + vec3<f32>(0.26), 0.65) * metal_spec_s;
 
-        // Keep all anime specular terms in the same `(1.0 / PI)` radiometric scale as `toon_lit` (prevents 3.14x blowout!)
+        // Keep all anime specular terms in the same `(1.0 / PI)` radiometric scale as `toon_lit`
         let spec_total = (vec3<f32>(eye_spec + leather_spec + cloth_sheen) + hair_spec_col + metal_spec_col) * shadow_vis;
 
-        // Controlled stylized silhouette rim light (keeps dark leather & hair crisp against both daylight & night backdrops!)
+        // Controlled selective silhouette rim light (WS066: crisp Steel/Moonlight edge on dark apparel, subtle warm edge on skin)
         let vert_rim = 1.0 - smoothstep(0.55, 0.86, abs(n_anime.y));
-        let rim_strength = mix(0.18, 0.08, anime_skin_w);
-        let rim_fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.4) * smoothstep(0.05, 0.42, ndl + 0.22) * rim_strength * vert_rim;
-        let rim_tint = mix(vec3<f32>(0.88, 0.92, 1.0), vec3<f32>(1.0, 0.86, 0.76), anime_skin_w);
-        direct = ((toon_lit + spec_total) * (1.0 / PI) + rim_tint * (rim_fresnel * (1.0 / PI))) * sun_radiance;
+        let rim_strength = mix(mix(0.16, 0.24, is_black_apparel), 0.07, anime_skin_w);
+        let rim_fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.6) * smoothstep(0.08, 0.44, ndl + 0.20) * rim_strength * vert_rim;
+        let rim_tint = mix(vec3<f32>(0.76, 0.86, 1.0), vec3<f32>(1.0, 0.86, 0.76), anime_skin_w);
+
+        // Mandato 59 WS069–WS070: Adaptive distance & curvature-gated Obsidian ink silhouette contour (never thick cartoon blotches!)
+        let cam_dist_a = length(scene.cam_pos_exp.xyz - in.world_pos);
+        let dist_outline_fade = 1.0 - smoothstep(14.0, 38.0, cam_dist_a);
+        let curv_edge = clamp(length(fwidth(n_geom)) * 1.4, 0.0, 1.0);
+        let sil_mask = (1.0 - smoothstep(0.14, 0.30, ndv)) * vert_rim * dist_outline_fade * (0.45 + 0.55 * curv_edge);
+        let ink_atten = mix(1.0, 0.28, sil_mask * mix(0.65, 0.25, anime_skin_w));
+
+        direct = (((toon_lit + spec_total) * ink_atten) * (1.0 / PI) + rim_tint * (rim_fresnel * (1.0 / PI))) * sun_radiance;
     }
 
     let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);

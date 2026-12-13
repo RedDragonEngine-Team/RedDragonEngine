@@ -16,8 +16,90 @@ pub enum AnimeMaterialClass {
     Leather,
     Fabric,
     Metal,
+    Plastic,
+    Wood,
+    Stone,
+    Concrete,
+    Asphalt,
+    Glass,
+    Water,
+    Vegetation,
     UrbanArchitecture,
     EnergyEmissive,
+    StylizedPbr,
+}
+
+impl AnimeMaterialClass {
+    pub const ALL: [Self; 17] = [
+        Self::Skin,
+        Self::Hair,
+        Self::Eye,
+        Self::Leather,
+        Self::Fabric,
+        Self::Metal,
+        Self::Plastic,
+        Self::Wood,
+        Self::Stone,
+        Self::Concrete,
+        Self::Asphalt,
+        Self::Glass,
+        Self::Water,
+        Self::Vegetation,
+        Self::UrbanArchitecture,
+        Self::EnergyEmissive,
+        Self::StylizedPbr,
+    ];
+}
+
+/// Mandato 59 §5 & WS157–WS166: Generic DarkAnimeCinematic Art Direction Profile
+/// (mature high-contrast cinematic anime look, reusable across any game).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DarkAnimeCinematicProfile {
+    pub profile_id: String,
+    pub obsidian_black_hex: String,
+    pub charcoal_hex: String,
+    pub steel_gray_hex: String,
+    pub warm_stone_hex: String,
+    pub ivory_hex: String,
+    pub crimson_hex: String,
+    pub blood_red_hex: String,
+    pub deep_violet_hex: String,
+    pub midnight_blue_hex: String,
+    pub moonlight_blue_hex: String,
+    pub amber_light_hex: String,
+    pub energy_white_hex: String,
+    pub black_clothing_fold_lift: f32,
+    pub selective_rim_strength: f32,
+    pub curvature_outline_strength: f32,
+    pub max_bloom_intensity: f32,
+    pub reactive_combat_light_boost: f32,
+    pub accessibility_strobe_cap: bool,
+}
+
+impl Default for DarkAnimeCinematicProfile {
+    fn default() -> Self {
+        Self {
+            profile_id: "DarkAnimeCinematic".into(),
+            obsidian_black_hex: "#101117".into(),
+            charcoal_hex: "#242631".into(),
+            steel_gray_hex: "#59616F".into(),
+            warm_stone_hex: "#C0AD96".into(),
+            ivory_hex: "#E8DFD2".into(),
+            crimson_hex: "#A91835".into(),
+            blood_red_hex: "#D12C45".into(),
+            deep_violet_hex: "#573580".into(),
+            midnight_blue_hex: "#18283F".into(),
+            moonlight_blue_hex: "#91A9D0".into(),
+            amber_light_hex: "#E8A45D".into(),
+            energy_white_hex: "#F3F4FF".into(),
+            black_clothing_fold_lift: 0.032,
+            selective_rim_strength: 0.24,
+            curvature_outline_strength: 0.65,
+            max_bloom_intensity: 0.26,
+            reactive_combat_light_boost: 1.45,
+            accessibility_strobe_cap: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -331,5 +413,12 @@ mod tests {
         )
         .expect("ANIME_OUTLINE_HALFTONE_WGSL must compile to SPIR-V");
         assert!(!spv.is_empty());
+
+        // Mandato 59: 17 material domains + DarkAnimeCinematicProfile serialization
+        assert_eq!(AnimeMaterialClass::ALL.len(), 17);
+        let dac = DarkAnimeCinematicProfile::default();
+        assert_eq!(dac.obsidian_black_hex, "#101117");
+        let json = serde_json::to_string(&dac).expect("serialize DarkAnimeCinematicProfile");
+        assert!(json.contains("#A91835") && json.contains("#18283F"));
     }
 }
