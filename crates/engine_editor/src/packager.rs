@@ -1121,6 +1121,15 @@ fn run_export_worker(
 
         if let Some(content) = proj.project_content_dir.as_deref() {
             package_urban_streaming(content, &export_dir)?;
+            let clips = engine_assets::player_clips::selected(content)?;
+            for rel in clips.values().collect::<std::collections::BTreeSet<_>>() {
+                let src = content.join("Animations").join(rel);
+                let dst = export_dir.join("Content/Animations").join(rel);
+                std::fs::create_dir_all(dst.parent().ok_or("Invalid clip destination")?)
+                    .map_err(|e| e.to_string())?;
+                total_bytes += std::fs::copy(&src, dst).map_err(|e| e.to_string())?;
+                total_files += 1;
+            }
             // Copy GIS fused cartography/NavMesh & Saved/ui screens so Standalone has identical M50 data!
             if let Some(proj_root) = content.parent() {
                 let saved_src = proj_root.join("Saved");

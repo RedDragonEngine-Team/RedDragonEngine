@@ -7,6 +7,7 @@
 //! - Textures: PNG, JPEG, TGA, BMP, HDR (with automatic mipmap chain generation)
 
 pub mod content_packs;
+pub mod player_clips;
 pub mod cooked;
 pub mod ddc;
 pub mod dragon_geometry;

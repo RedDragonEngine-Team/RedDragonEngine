@@ -217,6 +217,7 @@ pub struct UnifiedGameplaySession {
     pub ability_cooldowns: HashMap<String, f32>,
     pub active_swept_window: Option<SweptAttackWindow>,
     pub active_attack_remaining_s: f32,
+    pub attack_animation: Option<(String, f32)>,
     pub combo_hits: u32,
     pub combo_decay_rem_s: f32,
     pub active_ability_banner: Option<(String, String, f32)>,
@@ -1151,6 +1152,7 @@ impl UnifiedGameplaySession {
             ability_cooldowns: HashMap::new(),
             active_swept_window: None,
             active_attack_remaining_s: 0.0,
+            attack_animation: None,
             combo_hits: 0,
             combo_decay_rem_s: 0.0,
             active_ability_banner: None,
@@ -2045,6 +2047,7 @@ impl UnifiedGameplaySession {
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.25);
 
+        self.attack_animation = Some((ab.animation_tag.clone(), self.active_attack_remaining_s));
         if ability_idx >= self.first_skill {
             let hint = format!("[{}]", ability_idx - self.first_skill + 1);
             self.trigger_special_ability_banner(ab.display_name.to_uppercase(), hint);

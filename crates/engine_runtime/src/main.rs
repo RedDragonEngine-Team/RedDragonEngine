@@ -797,6 +797,31 @@ impl StandaloneGame {
                                 }
                             }
                         }
+                        let content = base_dir.join("Content");
+                        match engine_assets::player_clips::selected(&content) {
+                            Ok(entries) => for (tag, rel) in entries {
+                                let path = content.join("Animations").join(rel);
+                                let result = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                                    &path, Some(&tag), Some(&skel),
+                                );
+                                match result {
+                                    Ok((_, mut clip, report)) if report.retargeted_tracks > 0
+                                        && clip.duration > 0.0 && !clip.tracks.is_empty() => {
+                                        clip.looping = false;
+                                        clip.name = tag.clone();
+                                        ctx.logger.info("Animation", format!(
+                                            "Player clip {tag}: {} tracks, {:.2}s",
+                                            report.retargeted_tracks, clip.duration
+                                        ));
+                                        sm.state_clips.insert(tag.clone(), tag.clone());
+                                        remy_clips.insert(tag, clip);
+                                    }
+                                    Ok(_) => ctx.logger.warn("Animation", format!("Unmapped clip {tag}")),
+                                    Err(e) => ctx.logger.warn("Animation", format!("Clip {tag}: {e}")),
+                                }
+                            },
+                            Err(e) => ctx.logger.warn("Animation", e),
+                        }
                         let mut reg = ctx.asset_registry.write();
                         for md in bundle.meshes {
                             // Match exact editor mesh key format `Remy_<mesh.name>`
@@ -1770,7 +1795,15 @@ impl ApplicationHandler for StandaloneGame {
                         if let (Some(skel), Some(sm)) =
                             (self.remy_skel.as_ref(), self.remy_sm.as_mut())
                         {
-                            let target_state = if self.shoot_anim_timer > 0.0
+                            let attack = self.m50_session.as_ref().and_then(|session| {
+                                let (tag, duration) = session.attack_animation.as_ref()?;
+                                let remaining = session.active_attack_remaining_s;
+                                (remaining > 0.0 && self.remy_clips.contains_key(tag))
+                                    .then(|| (tag.as_str(), (1.0 - remaining / duration).clamp(0.0, 1.0)))
+                            });
+                            let target_state = if let Some((tag, _)) = attack {
+                                tag
+                            } else if self.shoot_anim_timer > 0.0
                                 && self.remy_clips.contains_key("Shooting")
                             {
                                 "Shooting"
@@ -1807,6 +1840,9 @@ impl ApplicationHandler for StandaloneGame {
                                 .or_else(|| self.remy_clips.values().next())
                             {
                                 sm.current_time += dt;
+                                if let Some((_, progress)) = attack {
+                                    sm.current_time = progress * clip.duration;
+                                }
                                 let sample_t = if clip.looping && clip.duration > 0.0 {
                                     sm.current_time % clip.duration
                                 } else {
