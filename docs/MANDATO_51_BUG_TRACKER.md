@@ -1,4 +1,4 @@
-﻿# M51 · Registro difetti
+# M51 · Registro difetti
 
 ## P1 · Slot numerici sfalsati
 
