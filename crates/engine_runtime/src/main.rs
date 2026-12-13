@@ -343,6 +343,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) m50_session: Option<engine_gameplay::m50_unified_session::UnifiedGameplaySession>,
     pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
     pending_key_presses: HashSet<KeyCode>,
+    scripted_held: HashSet<KeyCode>,
     pub(crate) lmb_just_pressed: bool,
     rmb_just_pressed: bool,
     pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
@@ -389,6 +390,67 @@ pub(crate) struct StandaloneGame {
     pub(crate) last_mouse: Option<(f64, f64)>,
     pub(crate) last_frame: Instant,
     pub(crate) elapsed: f32,
+}
+
+fn scripted_key(k: &str) -> Option<KeyCode> {
+    match k {
+        "W" => Some(KeyCode::KeyW),
+        "S" => Some(KeyCode::KeyS),
+        "A" => Some(KeyCode::KeyA),
+        "D" => Some(KeyCode::KeyD),
+        "Shift" => Some(KeyCode::ShiftLeft),
+        "Space" => Some(KeyCode::Space),
+        "Ctrl" => Some(KeyCode::ControlLeft),
+        "E" => Some(KeyCode::KeyE),
+        "R" => Some(KeyCode::KeyR),
+        "G" => Some(KeyCode::KeyG),
+        "X" => Some(KeyCode::KeyX),
+        "C" => Some(KeyCode::KeyC),
+        "V" => Some(KeyCode::KeyV),
+        "Z" => Some(KeyCode::KeyZ),
+        "Tab" => Some(KeyCode::Tab),
+        "1" => Some(KeyCode::Digit1),
+        "2" => Some(KeyCode::Digit2),
+        "3" => Some(KeyCode::Digit3),
+        "4" => Some(KeyCode::Digit4),
+        "F5" => Some(KeyCode::F5),
+        "F9" => Some(KeyCode::F9),
+        "I" => Some(KeyCode::KeyI),
+        "L" => Some(KeyCode::KeyL),
+        "M" => Some(KeyCode::KeyM),
+        "Q" => Some(KeyCode::KeyQ),
+        "F" => Some(KeyCode::KeyF),
+        "Esc" => Some(KeyCode::Escape),
+        "Up" => Some(KeyCode::ArrowUp),
+        "Down" => Some(KeyCode::ArrowDown),
+        "Enter" => Some(KeyCode::Enter),
+        _ => None,
+    }
+}
+
+fn scripted_holds(script: &str, frame: u64) -> HashSet<KeyCode> {
+    let mut keys = HashSet::new();
+    for token in script.split(';').map(str::trim) {
+        let Some((when, actions)) = token.split_once(':') else { continue };
+        let Some((start, end)) = when.split_once("..") else { continue };
+        let (Ok(start), Ok(end)) = (start.parse::<u64>(), end.parse::<u64>()) else { continue };
+        if (start..=end).contains(&frame) {
+            keys.extend(actions.split('+').filter_map(scripted_key));
+        }
+    }
+    keys
+}
+
+#[test]
+fn scripted_hold_releases_every_key_after_the_inclusive_end() {
+    let script = "1..2:W+E+Space;2..3:Shift;3:I;4:L;5:M";
+    assert!(scripted_holds(script, 0).is_empty());
+    assert_eq!(scripted_holds(script, 2).len(), 4);
+    assert_eq!(scripted_holds(script, 3), HashSet::from([KeyCode::ShiftLeft]));
+    assert!(scripted_holds(script, 4).is_empty());
+    assert_eq!(scripted_key("L"), Some(KeyCode::KeyL));
+    assert_eq!(scripted_key("I"), Some(KeyCode::KeyI));
+    assert_eq!(scripted_key("M"), Some(KeyCode::KeyM));
 }
 
 impl StandaloneGame {
@@ -1388,6 +1450,7 @@ impl StandaloneGame {
             m50_session,
             m50_ui_backend,
             pending_key_presses: HashSet::new(),
+            scripted_held: HashSet::new(),
             lmb_just_pressed: false,
             rmb_just_pressed: false,
             dragon_input: engine_core::dragon_input::DragonInput::new(),
@@ -1942,52 +2005,14 @@ impl ApplicationHandler for StandaloneGame {
                 ) {
                     if cap >= 8 {
                         let f_idx = cap - 8;
-                        self.keys.remove(&KeyCode::KeyW);
-                        self.keys.remove(&KeyCode::KeyS);
-                        self.keys.remove(&KeyCode::KeyA);
-                        self.keys.remove(&KeyCode::KeyD);
-                        self.keys.remove(&KeyCode::ShiftLeft);
-                        self.keys.remove(&KeyCode::KeyV);
-                        let map_key = |k: &str| -> Option<KeyCode> {
-                            match k {
-                                "W" => Some(KeyCode::KeyW),
-                                "S" => Some(KeyCode::KeyS),
-                                "A" => Some(KeyCode::KeyA),
-                                "D" => Some(KeyCode::KeyD),
-                                "Shift" => Some(KeyCode::ShiftLeft),
-                                "Space" => Some(KeyCode::Space),
-                                "Ctrl" => Some(KeyCode::ControlLeft),
-                                "E" => Some(KeyCode::KeyE),
-                                "R" => Some(KeyCode::KeyR),
-                                "G" => Some(KeyCode::KeyG),
-                                "X" => Some(KeyCode::KeyX),
-                                "C" => Some(KeyCode::KeyC),
-                                "V" => Some(KeyCode::KeyV),
-                                "Z" => Some(KeyCode::KeyZ),
-                                "Tab" => Some(KeyCode::Tab),
-                                "1" => Some(KeyCode::Digit1),
-                                "2" => Some(KeyCode::Digit2),
-                                "3" => Some(KeyCode::Digit3),
-                                "4" => Some(KeyCode::Digit4),
-                                "F5" => Some(KeyCode::F5),
-                                "F9" => Some(KeyCode::F9),
-                                "Enter" => Some(KeyCode::Enter),
-                                _ => None,
-                            }
-                        };
+                        for key in self.scripted_held.drain() {
+                            self.keys.remove(&key);
+                        }
+                        self.scripted_held = scripted_holds(&script, f_idx);
+                        self.keys.extend(self.scripted_held.iter().copied());
                         for tok in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
                             if let Some((when, act)) = tok.split_once(':') {
-                                if let Some((s_str, e_str)) = when.split_once("..") {
-                                    if let (Ok(sf), Ok(ef)) = (s_str.parse::<u64>(), e_str.parse::<u64>()) {
-                                        if f_idx >= sf && f_idx <= ef {
-                                            for sub in act.split('+') {
-                                                if let Some(kc) = map_key(sub) {
-                                                    self.keys.insert(kc);
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if let Ok(tf) = when.parse::<u64>() {
+                                if let Ok(tf) = when.parse::<u64>() {
                                     if f_idx == tf {
                                         if act == "LMB" || act == "Attack" {
                                             self.lmb_just_pressed = true;
@@ -2003,7 +2028,7 @@ impl ApplicationHandler for StandaloneGame {
                                                 self.player_ctrl.yaw = yd.to_radians();
                                                 self.player_ctrl.cam_yaw = yd.to_radians();
                                             }
-                                        } else if let Some(kc) = map_key(act) {
+                                        } else if let Some(kc) = scripted_key(act) {
                                             self.pending_key_presses.insert(kc);
                                         }
                                     }
