@@ -293,6 +293,60 @@ pub struct RenderSettings {
     /// Mandato 48 WS05-WS15: DragonGI production settings (clipmaps, relocation, classification, multi-volume, radiance cache).
     #[serde(default)]
     pub dragon_gi: crate::dragon_gi::DragonGiSettings,
+    /// Mandato 58: DragonSky, DragonClouds & DragonWeather live GPU uniforms.
+    #[serde(default)]
+    pub dragon_environment: DragonSkyWeatherSettings,
+}
+
+/// Mandato 58: Live GPU parameters for DragonSky, Volumetric Clouds, Cloud Shadows,
+/// Surface Wetness/Puddles/Snow, Celestial Ephemeris & Artistic Environment Styles.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct DragonSkyWeatherSettings {
+    pub enabled: bool,
+    pub cloud_coverage: f32,
+    pub cloud_density: f32,
+    pub cloud_silver_lining_g: f32,
+    pub cloud_raymarch_steps: u32,
+    pub cloud_shadows_enabled: bool,
+    pub global_wetness: f32,
+    pub global_puddles: f32,
+    pub global_snow: f32,
+    pub lightning_flash: f32,
+    pub moon_direction: [f32; 3],
+    pub lunar_phase_01: f32,
+    pub sky_saturation: f32,
+    pub cloud_rim_boost: f32,
+    pub sunset_pink_purple: f32,
+    pub stylization_01: f32,
+    pub wind_xz: [f32; 2],
+    pub sidereal_angle_rad: f32,
+    pub milky_way_intensity: f32,
+}
+
+impl Default for DragonSkyWeatherSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            cloud_coverage: 0.48,
+            cloud_density: 0.048,
+            cloud_silver_lining_g: 0.74,
+            cloud_raymarch_steps: 20,
+            cloud_shadows_enabled: true,
+            global_wetness: 0.0,
+            global_puddles: 0.0,
+            global_snow: 0.0,
+            lightning_flash: 0.0,
+            moon_direction: [0.48, 0.28, 0.83],
+            lunar_phase_01: 0.5,
+            sky_saturation: 1.24,
+            cloud_rim_boost: 1.52,
+            sunset_pink_purple: 0.52,
+            stylization_01: 0.62,
+            wind_xz: [10.0, 4.0],
+            sidereal_angle_rad: 0.0,
+            milky_way_intensity: 0.62,
+        }
+    }
 }
 
 impl Default for RenderSettings {
@@ -351,6 +405,7 @@ impl Default for RenderSettings {
             show_editor_floor_grid: true,
             photometric_calibration_mode: false,
             dragon_gi: crate::dragon_gi::DragonGiSettings::default(),
+            dragon_environment: DragonSkyWeatherSettings::default(),
         }
     }
 }

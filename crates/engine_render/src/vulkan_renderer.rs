@@ -120,6 +120,12 @@ pub(crate) struct SceneUniforms {
     gi_occ_min: [[f32; 4]; 16],
     gi_occ_max: [[f32; 4]; 16],
     sun_pages: [[u32; 4]; 16],
+    /// Mandato 58: DragonSky, DragonClouds, DragonWeather, Celestial & Artistic Style uniforms.
+    dragon_cloud_params: [f32; 4],
+    dragon_weather_params: [f32; 4],
+    dragon_celestial_params: [f32; 4],
+    dragon_style_params: [f32; 4],
+    dragon_wind_stars: [f32; 4],
 }
 
 #[repr(C)]

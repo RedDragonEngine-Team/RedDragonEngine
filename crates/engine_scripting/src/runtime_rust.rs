@@ -961,6 +961,96 @@ impl BlueprintGraph {
                     .do_action("environment.set_time", &self.name, &json!({ "hour": hour }));
                 self.exec_from_pin(id, "exec_out", dt, ctx, steps);
             }
+            SetDate { day_of_year } => {
+                ctx.hooks.do_action(
+                    "environment.set_date",
+                    &self.name,
+                    &json!({ "day_of_year": day_of_year }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TransitionWeather { preset, duration_s } => {
+                ctx.hooks.do_action(
+                    "environment.transition_weather",
+                    &self.name,
+                    &json!({ "preset": preset, "duration_s": duration_s }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetCloudCoverage { coverage } => {
+                ctx.hooks.do_action(
+                    "environment.set_cloud_coverage",
+                    &self.name,
+                    &json!({ "coverage": coverage }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetWind {
+                speed_mps,
+                direction,
+            } => {
+                ctx.hooks.do_action(
+                    "environment.set_wind",
+                    &self.name,
+                    &json!({ "speed_mps": speed_mps, "direction": direction }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SpawnWeatherVolume {
+                name,
+                preset,
+                radius_m,
+            } => {
+                ctx.hooks.do_action(
+                    "environment.spawn_weather_volume",
+                    &self.name,
+                    &json!({ "name": name, "preset": preset, "radius_m": radius_m }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            TriggerLightning {
+                strike_pos,
+                peak_intensity,
+            } => {
+                ctx.hooks.do_action(
+                    "environment.trigger_lightning",
+                    &self.name,
+                    &json!({ "strike_pos": strike_pos, "peak_intensity": peak_intensity }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            StartRain { intensity } => {
+                ctx.hooks.do_action(
+                    "environment.start_rain",
+                    &self.name,
+                    &json!({ "intensity": intensity }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            StopRain => {
+                ctx.hooks
+                    .do_action("environment.stop_rain", &self.name, &json!({}));
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            StartSnow { intensity } => {
+                ctx.hooks.do_action(
+                    "environment.start_snow",
+                    &self.name,
+                    &json!({ "intensity": intensity }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            SetFog { density } => {
+                ctx.hooks.do_action(
+                    "environment.set_fog",
+                    &self.name,
+                    &json!({ "density": density }),
+                );
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
+            EventOnWeatherChanged | EventOnSunrise | EventOnSunset | EventOnStormStarted => {
+                self.exec_from_pin(id, "exec_out", dt, ctx, steps);
+            }
             SetSurfaceWetness {
                 entity_name,
                 wetness,

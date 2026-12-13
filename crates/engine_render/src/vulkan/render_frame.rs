@@ -1875,8 +1875,54 @@ impl VulkanRenderer {
             let paged_sun = !render_rtx && !self.prerendered_mode
                 && self.paged_sun_enabled;
             let (sun_pages, mut shadow_draws) = self.prepare_sun_pages(light_view_proj, paged_sun);
+            let de = self.settings.dragon_environment;
+            let cloud_steps = if de.enabled {
+                de.cloud_raymarch_steps.clamp(4, 48) as f32
+            } else {
+                0.0
+            };
+            let cloud_cov = if de.enabled {
+                de.cloud_coverage.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let cloud_shadow_sign = if de.enabled && de.cloud_shadows_enabled {
+                1.0
+            } else {
+                -1.0
+            };
             let uniforms = SceneUniforms {
                 sun_pages,
+                dragon_cloud_params: [
+                    cloud_cov,
+                    de.cloud_density.clamp(0.004, 0.25) * cloud_shadow_sign,
+                    de.cloud_silver_lining_g.clamp(0.05, 0.92),
+                    cloud_steps,
+                ],
+                dragon_weather_params: [
+                    de.global_wetness.clamp(0.0, 1.0),
+                    de.global_puddles.clamp(0.0, 1.0),
+                    de.global_snow.clamp(0.0, 1.0),
+                    de.lightning_flash.clamp(0.0, 12.0),
+                ],
+                dragon_celestial_params: [
+                    de.moon_direction[0],
+                    de.moon_direction[1],
+                    de.moon_direction[2],
+                    de.lunar_phase_01.clamp(0.0, 1.0),
+                ],
+                dragon_style_params: [
+                    de.sky_saturation.clamp(0.2, 2.5),
+                    de.cloud_rim_boost.clamp(0.2, 3.0),
+                    de.sunset_pink_purple.clamp(0.0, 1.0),
+                    de.stylization_01.clamp(0.0, 1.0),
+                ],
+                dragon_wind_stars: [
+                    de.wind_xz[0],
+                    de.wind_xz[1],
+                    de.sidereal_angle_rad,
+                    de.milky_way_intensity.clamp(0.0, 2.0),
+                ],
                 view_proj: view_proj.to_cols_array_2d(),
                 light_view_proj: light_view_proj.to_cols_array_2d(),
                 sun_dir_int: [

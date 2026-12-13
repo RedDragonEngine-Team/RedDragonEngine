@@ -1131,9 +1131,9 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     }
 
     // Lit (0), LightingOnly (3), GiOnly (6), AoOnly (7), BaseColor (8), Metallic (9), Roughness (10), DirectLighting (11), LightComplexity (12)
-    let base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
+    var base_albedo = select(albedo, vec3<f32>(0.48, 0.48, 0.48), mode == 3u);
     let metallic = clamp(obj_pbr_params.x * mr_sample.b, 0.0, 1.0);
-    let roughness = clamp(obj_pbr_params.y * mr_sample.g, 0.045, 1.0);
+    var roughness = clamp(obj_pbr_params.y * mr_sample.g, 0.045, 1.0);
     let orm_ao = select(1.0, clamp(mr_sample.r, 0.08, 1.0), has_packed_orm_ao);
     let mat_ao = clamp(obj_pbr_params.w * orm_ao, 0.08, 1.0);
 
@@ -1154,6 +1154,35 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let wx = sin(in.world_pos.x * 2.3 + t_w) * cos(in.world_pos.z * 1.9 - t_w * 0.7);
         let wz = cos(in.world_pos.z * 2.7 + t_w * 1.1) * sin(in.world_pos.x * 1.6 + t_w * 0.5);
         n = normalize(n + vec3<f32>(wx * 0.09, 0.0, wz * 0.09));
+    }
+
+    // Mandato 58 WS117–WS123: Porosity-aware dynamic surface wetness, upward puddles with rain ripples, and snow accumulation
+    let w_wet = scene.dragon_weather_params.x;
+    let w_puddle = scene.dragon_weather_params.y;
+    let w_snow = scene.dragon_weather_params.z;
+    if (w_wet > 0.01 && shading_model != 3u) {
+        let porosity = (1.0 - metallic) * clamp(roughness, 0.15, 1.0);
+        let wet_up = clamp(n_geom.y * 0.65 + 0.35, 0.0, 1.0);
+        let wet_eff = w_wet * wet_up;
+        base_albedo = base_albedo * mix(1.0, 0.64, wet_eff * porosity);
+        roughness = mix(roughness, max(roughness * 0.32, 0.08), wet_eff * (0.35 + 0.65 * porosity));
+        if (w_puddle > 0.02 && n_geom.y > 0.86) {
+            let p_n = ds_value_noise3(vec3<f32>(in.world_pos.x * 0.28, 0.0, in.world_pos.z * 0.28));
+            let puddle_mask = smoothstep(0.62 - w_puddle * 0.36, 0.78 - w_puddle * 0.28, p_n) * w_puddle;
+            if (puddle_mask > 0.02) {
+                roughness = mix(roughness, 0.055, puddle_mask);
+                let t_r = scene.mode_snap.z * 5.2;
+                let rip_x = sin(in.world_pos.x * 11.0 + t_r) * cos(in.world_pos.z * 9.5 - t_r * 0.8);
+                let rip_z = cos(in.world_pos.z * 10.5 + t_r * 1.1) * sin(in.world_pos.x * 8.5 + t_r * 0.6);
+                n = normalize(mix(n, normalize(vec3<f32>(rip_x * 0.045, 1.0, rip_z * 0.045)), puddle_mask * 0.75));
+            }
+        }
+    }
+    if (w_snow > 0.02 && n_geom.y > 0.58 && shading_model != 3u) {
+        let snow_n = ds_value_noise3(in.world_pos * 0.45);
+        let snow_mask = smoothstep(0.58, 0.84, n_geom.y) * smoothstep(0.35, 0.75, snow_n + w_snow * 0.55) * w_snow;
+        base_albedo = mix(base_albedo, vec3<f32>(0.88, 0.92, 0.98), snow_mask * 0.85);
+        roughness = mix(roughness, 0.42, snow_mask * 0.75);
     }
 
     let l = normalize(scene.sun_dir_int.xyz);
@@ -1282,11 +1311,19 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         sh_res = sample_shadow_pcf(in.world_pos, n_geom, l, in.clip_pos.xy);
     }
     let micro_sun = eval_micro_shadow(ndl, mat_ao);
-    let shadow_vis = select(1.0, sh_res.x, sun_casts_sh) * mix(1.0, micro_sun, 0.85);
+    let cloud_sh = dragon_cloud_shadow(
+        in.world_pos,
+        l,
+        scene.dragon_cloud_params,
+        scene.dragon_wind_stars.xy,
+        scene.mode_snap.z,
+    );
+    let shadow_vis = select(1.0, sh_res.x, sun_casts_sh) * mix(1.0, micro_sun, 0.85) * cloud_sh;
     let macro_ao = select(1.0, sh_res.y, sun_casts_sh);
     let horizon_fade = smoothstep(-0.08, 0.08, l.y);
     let sun_col = srgb_to_linear(max(scene.sun_color_sh.xyz, vec3<f32>(0.0)));
-    let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade;
+    let lightning_boost = vec3<f32>(0.78, 0.88, 1.0) * scene.dragon_weather_params.w * 0.55;
+    let sun_radiance = sun_col * scene.sun_dir_int.w * PI * 1.15 * horizon_fade + lightning_boost;
     var direct_diff_acc = diff_sun * sun_radiance * shadow_vis;
     var direct_spec_acc = (spec_sun * ndl) * sun_radiance * shadow_vis;
     sss_contrib = sss_contrib * sun_radiance * shadow_vis;
@@ -2109,36 +2146,61 @@ fn shade_sky(in: SkyOut) -> vec4<f32> {
     let sky_color = max(scene.sky_environment.xyz, vec3<f32>(0.0));
     let sun_color = max(scene.sun_color_sh.xyz, vec3<f32>(0.0));
     let ground_color = max(scene.ground_environment.xyz, vec3<f32>(0.0));
-    let radiance = environment_gradient(
-        dir.y, sun_elev, sun_intensity,
-        pow(sky_color, vec3<f32>(2.2)),
-        pow(sun_color, vec3<f32>(2.2)),
-        pow(ground_color, vec3<f32>(2.2)),
-        0.035,
+    let sky_lin = pow(sky_color, vec3<f32>(2.2));
+    let sun_lin = pow(sun_color, vec3<f32>(2.2));
+    let ground_lin = pow(ground_color, vec3<f32>(2.2));
+
+    // Mandato 58 WS010–WS022 & WS143: Physical Rayleigh + Mie + Ozone + Anime Cinematic Atmosphere
+    var radiance = dragon_physical_sky(
+        dir,
+        sun_dir,
+        sun_intensity,
+        sky_lin,
+        sun_lin,
+        ground_lin,
+        scene.dragon_style_params,
     );
-    var col = pow(radiance, vec3<f32>(1.0 / 2.2));
+    // Coherent HDR lightning sky illumination (WS110)
+    radiance = radiance + vec3<f32>(0.68, 0.82, 1.0) * scene.dragon_weather_params.w * 0.28;
 
-    // Subtle procedural volumetric cloud wisps in the upper sky (with cloud occlusion factor for starfield!)
-    var cloud_mask = 0.0;
-    if (dir.y > 0.03) {
-        let cu = dir.xz / (dir.y + 0.20) * 1.85 + vec2<f32>(scene.mode_snap.z * 0.012, -scene.mode_snap.z * 0.006);
-        let c1 = sin(cu.x * 2.1 + cos(cu.y * 1.7)) * cos(cu.y * 2.3 - sin(cu.x * 1.4));
-        let c2 = sin((cu.x * 4.2 - cu.y * 3.5) + scene.mode_snap.z * 0.02) * 0.35;
-        cloud_mask = smoothstep(0.42, 0.92, (c1 + c2) * 0.5 + 0.45) * smoothstep(0.03, 0.24, dir.y);
-        let cloud_col = mix(sky_color, sun_color, mix(0.35, 0.66, sunset_f));
-        let night_cloud = sky_color * 0.16;
-        col = mix(col, mix(night_cloud, cloud_col, day), cloud_mask * 0.42);
-    }
+    // Mandato 58 WS042–WS072: Live 3D Volumetric Cloud Raymarching (Beer-Powder + Silver Lining + Cirrus + Anime style)
+    let cloud_res = dragon_raymarch_clouds(
+        dir,
+        sun_dir,
+        sun_lin,
+        sky_lin,
+        scene.dragon_cloud_params,
+        scene.dragon_style_params,
+        scene.dragon_wind_stars.xy,
+        scene.mode_snap.z,
+    );
+    let cloud_trans = cloud_res.w;
+    let cloud_mask = 1.0 - cloud_trans;
 
-    // Stars fade against the authored background even when direct sunlight is weak.
+    // Sun disk & Rayleigh/Mie atmospheric halo occluded by volumetric cloud transmittance!
+    let sdot = max(dot(dir, sun_dir), 0.0);
+    let mie_halo = pow(sdot, 10.0) * (0.36 + sunset_f * 0.55) * (1.0 - night_f);
+    let disk = smoothstep(0.9980, 0.9993, sdot) * 3.2 * (1.0 - night_f) * cloud_trans;
+    radiance = radiance + sun_lin * (mie_halo * mix(0.25, 1.0, cloud_trans) + disk) * clamp(sun_intensity, 0.0, 2.5);
+
+    // Composite volumetric clouds in linear HDR before sRGB/tonemap
+    radiance = radiance * cloud_trans + cloud_res.xyz;
+    var col = pow(max(radiance, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+
+    // Stars & Milky Way with sidereal rotation + cloud occlusion + lunar ephemeris & phase (WS031–WS037)
     let background_luma = dot(col, vec3<f32>(0.2126, 0.7152, 0.0722));
     let celestial_visibility = night_f * (1.0 - smoothstep(0.06, 0.28, background_luma));
     if (celestial_visibility > 0.015 && dir.y > 0.02) {
         let t = scene.mode_snap.z;
-        let h_fade = smoothstep(0.02, 0.16, dir.y) * celestial_visibility * (1.0 - cloud_mask * 0.85);
-        // Layer 1: Primary bright constellation stars (larger crisp points)
-        let sg1 = floor(dir * 115.0);
-        let sf1 = fract(dir * 115.0) - vec3<f32>(0.5);
+        let h_fade = smoothstep(0.02, 0.16, dir.y) * celestial_visibility * cloud_trans;
+        // Sidereal celestial sphere rotation (WS035)
+        let sid = scene.dragon_wind_stars.z;
+        let cs = cos(sid);
+        let sn = sin(sid);
+        let sdir = vec3<f32>(dir.x * cs - dir.z * sn, dir.y, dir.x * sn + dir.z * cs);
+        // Layer 1: Primary bright constellation stars
+        let sg1 = floor(sdir * 115.0);
+        let sf1 = fract(sdir * 115.0) - vec3<f32>(0.5);
         let sh1 = fract(sin(dot(sg1, vec3<f32>(12.9898, 78.233, 37.719))) * 43758.5453);
         if (sh1 > 0.962) {
             let d_dot = clamp(1.0 - length(sf1) * 2.2, 0.0, 1.0);
@@ -2148,33 +2210,31 @@ fn shade_sky(in: SkyOut) -> vec4<f32> {
             col = col + st * sb * 3.8;
         }
         // Layer 2: Medium crisp stars
-        let sg2 = floor(dir * 210.0);
-        let sf2 = fract(dir * 210.0) - vec3<f32>(0.5);
+        let sg2 = floor(sdir * 210.0);
+        let sf2 = fract(sdir * 210.0) - vec3<f32>(0.5);
         let sh2 = fract(sin(dot(sg2, vec3<f32>(41.231, 19.713, 83.417))) * 29431.7123);
         if (sh2 > 0.968) {
             let d2 = clamp(1.0 - length(sf2) * 2.5, 0.0, 1.0);
             let tw2 = 0.65 + 0.35 * sin(t * 3.2 + sh2 * 600.0);
             col = col + vec3<f32>(0.84, 0.90, 1.0) * smoothstep(0.968, 0.998, sh2) * d2 * d2 * tw2 * h_fade * 2.2;
         }
-        // Layer 3: Subtle faint Milky Way background star dust
-        let sg3 = floor(dir * 360.0);
-        let sh3 = fract(sin(dot(sg3, vec3<f32>(91.113, 53.719, 17.431))) * 18421.317);
-        if (sh3 > 0.982) {
-            col = col + vec3<f32>(0.72, 0.78, 0.98) * smoothstep(0.982, 0.999, sh3) * h_fade * 0.9;
-        }
-        // Luminous Full Moon disc + Lunar Corona above the city skyline
-        let moon_dir = normalize(vec3<f32>(0.48, 0.25, 0.84));
+        // Layer 3: Milky Way galactic band + star dust (WS037)
+        let mw_plane = abs(dot(sdir, normalize(vec3<f32>(0.42, 0.55, -0.72))));
+        let mw_band = exp(-mw_plane * 5.2) * scene.dragon_wind_stars.w;
+        let mw_noise = ds_value_noise3(sdir * 6.5) * 0.6 + ds_value_noise3(sdir * 14.0) * 0.4;
+        col = col + vec3<f32>(0.42, 0.52, 0.82) * mw_band * mw_noise * h_fade * 0.34;
+        // Dynamic Moon with Astronomical Phase Shading + Lunar Corona (WS031–WS033)
+        let moon_raw = scene.dragon_celestial_params.xyz;
+        let moon_dir = select(normalize(vec3<f32>(0.48, 0.28, 0.83)), normalize(moon_raw), dot(moon_raw, moon_raw) > 0.05);
         let mdot = max(dot(dir, moon_dir), 0.0);
-        let m_halo = pow(mdot, 16.0) * 0.045 + pow(mdot, 110.0) * 0.35;
-        let m_disc = smoothstep(0.9984, 0.9991, mdot) * 2.1;
-        col = col + vec3<f32>(0.90, 0.94, 1.0) * (m_halo + m_disc) * celestial_visibility;
+        let phase_angle = (scene.dragon_celestial_params.w - 0.5) * 6.2831853;
+        let moon_right = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), moon_dir) + vec3<f32>(1e-4, 0.0, 0.0));
+        let local_x = dot(dir - moon_dir, moon_right) / 0.042;
+        let lit_side = smoothstep(-0.35, 0.35, local_x * sin(phase_angle) + cos(phase_angle));
+        let m_halo = (pow(mdot, 16.0) * 0.045 + pow(mdot, 110.0) * 0.35) * (0.25 + 0.75 * max(cos(phase_angle) * 0.5 + 0.5, 0.1));
+        let m_disc = smoothstep(0.9984, 0.9991, mdot) * 2.2 * lit_side;
+        col = col + vec3<f32>(0.90, 0.94, 1.0) * (m_halo + m_disc) * celestial_visibility * cloud_trans;
     }
-
-    // Sun disk & Rayleigh/Mie atmospheric halo (day/sunset only)
-    let sdot = max(dot(dir, sun_dir), 0.0);
-    let mie_halo = pow(sdot, 10.0) * (0.42 + sunset_f * 0.55) * (1.0 - night_f);
-    let disk = smoothstep(0.9980, 0.9993, sdot) * 2.8 * (1.0 - night_f);
-    col = col + sun_color * (mie_halo + disk) * clamp(sun_intensity, 0.0, 1.0);
 
     if (HDR_TARGET && scene.mode_snap.x == 0.0) {
         return vec4<f32>(pow(max(col, vec3<f32>(0.0)), vec3<f32>(2.2)), 1.0);

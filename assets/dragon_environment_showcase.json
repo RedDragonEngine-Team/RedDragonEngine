@@ -1,0 +1,40 @@
+{
+  "schema_version": 58,
+  "showcase_name": "DragonEnvironment_Generic_Showcase",
+  "description": "Game-agnostic RedDragonEngine DragonSky & DragonWeather Showcase verifying Realistic, Anime Cinematic, Cartoon, Fantasy & Dark Fantasy styles with full 24h cycle and weather transitions.",
+  "default_latitude_deg": 45.0,
+  "default_day_of_year": 172,
+  "timeline": {
+    "name": "Showcase_24h_Weather_Cycle",
+    "looping": true,
+    "keyframes": [
+      { "time_s": 0.0, "time_of_day_hours": 6.2, "preset": "MostlyClear", "cloud_coverage_override": 0.30 },
+      { "time_s": 30.0, "time_of_day_hours": 12.5, "preset": "PartlyCloudy", "cloud_coverage_override": 0.52 },
+      { "time_s": 60.0, "time_of_day_hours": 18.8, "preset": "LightRain", "cloud_coverage_override": 0.74 },
+      { "time_s": 90.0, "time_of_day_hours": 21.5, "preset": "Thunderstorm", "cloud_coverage_override": 0.96 },
+      { "time_s": 120.0, "time_of_day_hours": 23.5, "preset": "Clear", "cloud_coverage_override": 0.12 },
+      { "time_s": 150.0, "time_of_day_hours": 8.0, "preset": "Snow", "cloud_coverage_override": 0.85 },
+      { "time_s": 180.0, "time_of_day_hours": 15.0, "preset": "Sandstorm", "cloud_coverage_override": 0.45 }
+    ]
+  },
+  "supported_styles": [
+    "Realistic",
+    "PhotorealisticCinematic",
+    "AnimeCinematic",
+    "AnimeSoft",
+    "AnimeDramatic",
+    "Cartoon",
+    "LowPoly",
+    "Fantasy",
+    "DarkFantasy",
+    "Custom"
+  ],
+  "supported_quality_profiles": [
+    "Minimal",
+    "Low",
+    "Medium",
+    "High",
+    "Ultra",
+    "Cinematic"
+  ]
+}

@@ -36,4 +36,10 @@ struct SceneUniforms {
     gi_occ_min: array<vec4<f32>, 16>,       // xyz=aabb min, w=1.0 if active
     gi_occ_max: array<vec4<f32>, 16>,       // xyz=aabb max, w=0.0
     sun_pages: array<vec4<u32>, 16>,
+    // Mandato 58: DragonSky, DragonClouds, DragonWeather, Celestial & Artistic Style uniforms
+    dragon_cloud_params: vec4<f32>,     // x=coverage, y=density, z=silver_lining_g, w=raymarch_steps
+    dragon_weather_params: vec4<f32>,   // x=wetness, y=puddles, z=snow, w=lightning_flash
+    dragon_celestial_params: vec4<f32>, // xyz=moon_dir, w=lunar_phase_01
+    dragon_style_params: vec4<f32>,     // x=sky_sat, y=cloud_rim_boost, z=sunset_pink_purple, w=stylization_01
+    dragon_wind_stars: vec4<f32>,       // x=wind_x, y=wind_z, z=sidereal_angle_rad, w=milky_way_intensity
 };

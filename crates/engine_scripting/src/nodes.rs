@@ -1196,6 +1196,47 @@ pub enum BlueprintNodeKind {
     SetTimeOfDay {
         hour: f32,
     },
+    /// Mandato 58 WS148: Complete DragonSky & DragonWeather Blueprint Nodes
+    SetDate {
+        day_of_year: u16,
+    },
+    TransitionWeather {
+        preset: String,
+        duration_s: f32,
+    },
+    SetCloudCoverage {
+        coverage: f32,
+    },
+    SetWind {
+        speed_mps: f32,
+        direction: [f32; 3],
+    },
+    SpawnWeatherVolume {
+        name: String,
+        preset: String,
+        radius_m: f32,
+    },
+    TriggerLightning {
+        strike_pos: [f32; 3],
+        peak_intensity: f32,
+    },
+    StartRain {
+        intensity: f32,
+    },
+    StopRain,
+    StartSnow {
+        intensity: f32,
+    },
+    SetFog {
+        density: f32,
+    },
+    GetTemperature,
+    GetWeatherState,
+    GetSunDirection,
+    EventOnWeatherChanged,
+    EventOnSunrise,
+    EventOnSunset,
+    EventOnStormStarted,
     SampleWindAt,
     SetSurfaceWetness {
         entity_name: String,

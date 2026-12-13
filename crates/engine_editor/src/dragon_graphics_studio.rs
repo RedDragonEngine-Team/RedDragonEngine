@@ -299,10 +299,12 @@ pub struct DragonGraphicsStudioState {
     live_gi_enabled: bool,
     live_screen_bounce: bool,
     live_gi_intensity: f32,
-    // 4. Atmosphere, Weather & Moving Fronts
+    // 4. Atmosphere, Weather & Moving Fronts + Mandato 58 DragonEnvironment Authority
     pub weather: DynamicWeatherController,
     pub weather_front: DynamicWeatherFront,
     pub clouds: VolumetricCloudConfig,
+    pub dragon_env: engine_world::environment::EnvironmentEngine,
+    pub dragon_env_live_sync: bool,
     pub mood_idx: usize,
     // 5. Water 3-Cascade Studio
     pub water_preset_idx: usize,
@@ -494,6 +496,8 @@ impl Default for DragonGraphicsStudioState {
             weather: DynamicWeatherController::default(),
             weather_front: DynamicWeatherFront::default(),
             clouds: VolumetricCloudConfig::default(),
+            dragon_env: engine_world::environment::EnvironmentEngine::default(),
+            dragon_env_live_sync: false,
             mood_idx: 0,
             water_preset_idx: 0,
             phillips: PhillipsSpectrumConfig::default(),
@@ -644,6 +648,33 @@ impl DragonGraphicsStudioState {
         settings.ssr_enabled = self.live_ssr_enabled;
         settings.temporal_sharpen = self.live_cas_sharpen.clamp(0.0, 1.0);
         settings.gi_bounce_strength = self.live_gi_bounce_strength.clamp(0.0, 2.0);
+        if self.dragon_env_live_sync {
+            let b = self.dragon_env.evaluate_lighting_bridge();
+            settings.sun_direction = b.sun_direction;
+            settings.sun_color = b.sun_color_linear;
+            settings.sun_intensity = b.sun_intensity_occluded;
+            settings.sky_color = b.sky_color;
+            settings.ground_bounce_color = b.ground_color;
+            settings.fog_density = b.fog_density;
+            settings.dragon_environment.enabled = self.clouds.enabled;
+            settings.dragon_environment.cloud_coverage = b.cloud_coverage;
+            settings.dragon_environment.cloud_density = b.cloud_density;
+            settings.dragon_environment.cloud_silver_lining_g = b.cloud_silver_lining_g;
+            settings.dragon_environment.cloud_raymarch_steps = b.cloud_raymarch_steps;
+            settings.dragon_environment.global_wetness = b.global_wetness;
+            settings.dragon_environment.global_puddles = b.global_puddles;
+            settings.dragon_environment.global_snow = b.global_snow;
+            settings.dragon_environment.lightning_flash = b.lightning_flash;
+            settings.dragon_environment.moon_direction = b.moon_direction.to_array();
+            settings.dragon_environment.lunar_phase_01 = b.lunar_phase_01;
+            settings.dragon_environment.sky_saturation = b.artistic_style_params[0];
+            settings.dragon_environment.cloud_rim_boost = b.artistic_style_params[1];
+            settings.dragon_environment.sunset_pink_purple = b.artistic_style_params[2];
+            settings.dragon_environment.stylization_01 = b.artistic_style_params[3];
+            settings.dragon_environment.wind_xz = b.wind_xz;
+            settings.dragon_environment.sidereal_angle_rad = b.sidereal_angle_rad;
+            settings.dragon_environment.milky_way_intensity = b.milky_way_intensity;
+        }
     }
 
     /// Mandato 41 WS28/WS31: Applies one of the 9 consolidated M40/M41 quality profiles directly to studio + renderer state.
@@ -1315,55 +1346,177 @@ impl DragonGraphicsStudioState {
     }
 
     fn draw_atmosphere_tab(&mut self, ui: &mut egui::Ui, ctx: &EngineContext) {
-        ui.heading("DragonAtmosphere Ultra & Dynamic Global Illumination");
+        use engine_world::environment::{
+            ArtisticEnvironmentStyle, CloudLayerSpec, CloudType, EnvironmentQualityProfile,
+            WeatherPreset,
+        };
+        ui.heading("Dragon Environment Studio (M58 — DragonSky, DragonClouds & DragonWeather)");
+        ui.horizontal(|ui| {
+            ui.checkbox(
+                &mut self.dragon_env_live_sync,
+                "⚡ Live Sync DragonEnvironment → Renderer",
+            );
+            if ui.button("⏭ +10s Sim").clicked() {
+                self.dragon_env.step(10.0);
+            }
+            if ui.button("⚡ Trigger Lightning").clicked() {
+                self.dragon_env
+                    .trigger_lightning(Vec3::new(120.0, 0.0, 80.0), 6.5);
+                self.status_banner = "⚡ Fulmine HDR attivato su DragonEnvironment".into();
+            }
+        });
+
+        ui.separator();
+        ui.label(RichText::new("1. Ciclo Solare, Lunare & Calendario").strong());
         ui.add(
-            egui::Slider::new(&mut self.weather.time_of_day_hours, 0.0..=24.0)
+            egui::Slider::new(&mut self.dragon_env.clock.time_of_day_hours, 0.0..=24.0)
                 .text("Ora Solare (0..24h)"),
         );
+        self.weather.time_of_day_hours = self.dragon_env.clock.time_of_day_hours;
+        ui.horizontal(|ui| {
+            let mut doy = self.dragon_env.clock.day_of_year as i32;
+            if ui
+                .add(egui::Slider::new(&mut doy, 1..=365).text("Giorno dell'Anno"))
+                .changed()
+            {
+                self.dragon_env.clock.day_of_year = doy as u16;
+            }
+            ui.add(
+                egui::Slider::new(&mut self.dragon_env.clock.latitude_deg, -85.0..=85.0)
+                    .text("Latitudine (°)"),
+            );
+        });
+
+        ui.separator();
+        ui.label(RichText::new("2. Profilo Artistico (Disaccoppiato dal Meteo) & Qualità").strong());
         ui.horizontal_wrapped(|ui| {
-            ui.label("Condizione Meteo:");
-            for cond in [
-                WeatherState::Clear,
-                WeatherState::Cloudy,
-                WeatherState::Rain,
-                WeatherState::Storm,
-                WeatherState::Fog,
-                WeatherState::Snow,
-            ] {
+            for style in ArtisticEnvironmentStyle::all() {
                 if ui
-                    .selectable_label(self.weather.weather == cond, format!("{cond:?}"))
+                    .selectable_label(self.dragon_env.artistic_style == *style, format!("{style:?}"))
                     .clicked()
                 {
-                    self.weather.weather = cond;
+                    self.dragon_env.artistic_style = *style;
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Qualità:");
+            for q in [
+                EnvironmentQualityProfile::Minimal,
+                EnvironmentQualityProfile::Low,
+                EnvironmentQualityProfile::Medium,
+                EnvironmentQualityProfile::High,
+                EnvironmentQualityProfile::Ultra,
+                EnvironmentQualityProfile::Cinematic,
+            ] {
+                if ui
+                    .selectable_label(self.dragon_env.quality_profile == q, format!("{q:?}"))
+                    .clicked()
+                {
+                    self.dragon_env.quality_profile = q;
+                }
+            }
+        });
+
         ui.separator();
-        ui.label(RichText::new("Nuvole Volumetriche 3D (Beer-Powder Raymarching)").strong());
+        ui.label(RichText::new("3. DragonWeather (19 Preset + Transizioni)").strong());
+        ui.horizontal_wrapped(|ui| {
+            for preset in WeatherPreset::all() {
+                if ui
+                    .selectable_label(
+                        self.dragon_env.global_weather.preset == *preset,
+                        format!("{preset:?}"),
+                    )
+                    .clicked()
+                {
+                    self.dragon_env.set_weather_preset(*preset, true);
+                    self.dragon_env.step(0.5);
+                }
+            }
+        });
+
+        ui.separator();
+        ui.label(RichText::new("4. Cloud Designer (Nuvole Volumetriche 3D + 10 Tipologie)").strong());
         ui.checkbox(&mut self.clouds.enabled, "Abilita Volumetric Clouds 3D");
-        ui.add(egui::Slider::new(&mut self.clouds.coverage, 0.0..=1.0).text("Cloud Coverage"));
-        ui.add(
-            egui::Slider::new(&mut self.clouds.density_extinction, 0.005..=0.12).text("Extinction"),
-        );
-        ui.add(
-            egui::Slider::new(&mut self.clouds.silver_lining_g, 0.1..=0.92)
-                .text("Silver-Lining HG g"),
-        );
+        ui.horizontal_wrapped(|ui| {
+            let cur_type = self
+                .dragon_env
+                .cloud_layers
+                .first()
+                .map(|l| l.cloud_type)
+                .unwrap_or(CloudType::Cumulus);
+            for ct in CloudType::all() {
+                if ui
+                    .selectable_label(cur_type == *ct, format!("{ct:?}"))
+                    .clicked()
+                {
+                    if let Some(first) = self.dragon_env.cloud_layers.first_mut() {
+                        *first = CloudLayerSpec::from_type(*ct);
+                    } else {
+                        self.dragon_env.cloud_layers.push(CloudLayerSpec::from_type(*ct));
+                    }
+                }
+            }
+        });
+        if let Some(layer) = self.dragon_env.cloud_layers.first_mut() {
+            ui.add(egui::Slider::new(&mut layer.coverage, 0.0..=1.0).text("Cloud Coverage"));
+            ui.add(egui::Slider::new(&mut layer.density, 0.005..=0.14).text("Cloud Density"));
+            ui.add(
+                egui::Slider::new(&mut layer.silver_lining_g, 0.1..=0.92)
+                    .text("Silver-Lining HG g"),
+            );
+            self.clouds.coverage = layer.coverage;
+            self.clouds.density_extinction = layer.density;
+            self.clouds.silver_lining_g = layer.silver_lining_g;
+        }
+
         ui.separator();
-        ui.weak("Le ombre live usano l'atlante Raster o le query RTX del profilo. VSM a pagine e ReSTIR non sono attivi.");
+        ui.label(RichText::new("5. Surface Weather (Wetness, Pozzanghere, Neve, Stelle)").strong());
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::Slider::new(&mut self.dragon_env.global_wetness, 0.0..=1.0).text("Wetness"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.dragon_env.global_puddles, 0.0..=1.0).text("Puddles"),
+            );
+            ui.add(egui::Slider::new(&mut self.dragon_env.global_snow, 0.0..=1.0).text("Snow"));
+        });
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::Slider::new(&mut self.dragon_env.light_pollution_01, 0.0..=1.0)
+                    .text("Light Pollution"),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.dragon_env.milky_way_intensity, 0.0..=1.5)
+                    .text("Milky Way"),
+            );
+        });
+
+        let bridge = self.dragon_env.evaluate_lighting_bridge();
+        ui.monospace(format!(
+            "Bridge: SunInt={:.2} (CloudTrans={:.2}) · MoonPhase={:.2} · Stars={:.2} · Steps={} · SH0=({:.2},{:.2},{:.2})",
+            bridge.sun_intensity_occluded,
+            bridge.cloud_transmittance,
+            bridge.lunar_phase_01,
+            bridge.star_visibility,
+            bridge.cloud_raymarch_steps,
+            bridge.sky_irradiance_sh_l0[0],
+            bridge.sky_irradiance_sh_l0[1],
+            bridge.sky_irradiance_sh_l0[2],
+        ));
 
         if ui
-            .button("☀ Applica Atmosfera & Luce Solare alla Scena Live")
+            .button("☀ Applica DragonEnvironment & Luce Solare alla Scena Live")
             .clicked()
         {
-            let mut preview_rs = RenderSettings::default();
-            self.weather.tick(1.0, &mut preview_rs);
+            self.dragon_env_live_sync = true;
             let mut world = ctx.world.write();
             let mut updated = 0usize;
             for ent in world.entities.values_mut() {
                 if let Some(ref mut l) = ent.light {
                     if matches!(l.kind, LightKind::Directional) {
-                        l.intensity = preview_rs.sun_intensity;
+                        l.intensity = bridge.sun_intensity_occluded;
+                        l.color = bridge.sun_color_linear;
                         updated += 1;
                     }
                 }
@@ -1374,19 +1527,20 @@ impl DragonGraphicsStudioState {
                     .with_transform(Transform::from_xyz(0.0, 12.0, 0.0));
                 sun.light = Some(LightComponent {
                     kind: LightKind::Directional,
-                    color: [1.0, 0.96, 0.90],
-                    intensity: preview_rs.sun_intensity.max(0.25),
+                    color: bridge.sun_color_linear,
+                    intensity: bridge.sun_intensity_occluded.max(0.25),
                     radius: 500.0,
                     ..Default::default()
                 });
                 world.spawn(sun);
             }
             self.status_banner = format!(
-                "✓ Atmosfera applicata: h={:.1}h, Meteo={:?}, Wetness={:.2}, CloudCov={:.2}",
-                self.weather.time_of_day_hours,
-                self.weather.weather,
-                self.weather.global_wetness,
-                self.clouds.coverage
+                "✓ DragonEnvironment applicato: h={:.1}h · Meteo={:?} · Stile={:?} · Wetness={:.2} · CloudCov={:.2}",
+                self.dragon_env.clock.time_of_day_hours,
+                self.dragon_env.global_weather.preset,
+                self.dragon_env.artistic_style,
+                self.dragon_env.global_wetness,
+                bridge.cloud_coverage
             );
         }
 
