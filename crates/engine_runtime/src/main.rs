@@ -218,6 +218,49 @@ pub(crate) struct RuntimeZombie {
     previous_visual_state: Option<&'static str>,
 }
 
+#[derive(Clone, Debug, serde::Deserialize)]
+struct WeaponSocketConfig {
+    entity_name: String,
+    holster_bone: String,
+    hand_bone: String,
+    #[serde(default)]
+    holster_offset: [f32; 3],
+    #[serde(default)]
+    holster_euler_deg: [f32; 3],
+    #[serde(default)]
+    hand_offset: [f32; 3],
+    #[serde(default)]
+    hand_euler_deg: [f32; 3],
+    #[serde(default = "default_weapon_scale")]
+    scale: f32,
+}
+
+fn default_weapon_scale() -> f32 {
+    1.0
+}
+
+fn find_bone_index_by_suffix(skel: &Skeleton, suffix: &str) -> Option<usize> {
+    let target = suffix.to_ascii_lowercase();
+    skel.bones
+        .iter()
+        .position(|b| {
+            let lower = b.name.to_ascii_lowercase();
+            lower == target || lower.ends_with(&format!(":{target}")) || lower.ends_with(&target)
+        })
+}
+
+fn snap_position_to_ground(physics: &mut PhysicsWorld, mut pos: Vec3) -> Vec3 {
+    if physics.metrics().total_colliders > 0 {
+        let origin = pos + Vec3::new(0.0, 2.5, 0.0);
+        if let Some(hit) = physics.raycast(origin, Vec3::NEG_Y, 5.0) {
+            if (hit.point.y - pos.y).abs() <= 2.5 {
+                pos.y = hit.point.y;
+            }
+        }
+    }
+    pos
+}
+
 #[derive(serde::Deserialize)]
 struct CaptureView {
     /// Optional player teleport for verifying streamed districts independently of the camera.
@@ -319,6 +362,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
+    weapon_socket: Option<WeaponSocketConfig>,
     pub(crate) remy_dir: Option<PathBuf>,
     pub(crate) zombie_dir: Option<PathBuf>,
     pub(crate) zombies: Vec<RuntimeZombie>,
@@ -738,6 +782,36 @@ impl StandaloneGame {
             spawn_pos = pos;
             spawn_yaw = yaw;
         }
+        spawn_pos = snap_position_to_ground(&mut physics, spawn_pos);
+        player_ctrl.position = spawn_pos;
+        player_ctrl.ground_y = spawn_pos.y;
+        player_ctrl.grounded = true;
+        {
+            let mut w = ctx.world.write();
+            if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                if let Some(pe) = w.get_mut(pid) {
+                    pe.transform.position = spawn_pos;
+                    pe.transform.rotation = Quat::from_rotation_y(spawn_yaw);
+                }
+            }
+        }
+        let weapon_socket: Option<WeaponSocketConfig> =
+            match std::fs::read_to_string(base_dir.join("Content/Data/weapon_socket.json")) {
+                Ok(raw) => match serde_json::from_str::<WeaponSocketConfig>(&raw) {
+                    Ok(cfg) => {
+                        ctx.logger.info(
+                            "WeaponSocket",
+                            format!("Loaded socket config for '{}' (holster={}, hand={})", cfg.entity_name, cfg.holster_bone, cfg.hand_bone),
+                        );
+                        Some(cfg)
+                    }
+                    Err(err) => {
+                        ctx.logger.warn("WeaponSocket", format!("Failed to parse weapon_socket.json: {err}"));
+                        None
+                    }
+                },
+                Err(_) => None,
+            };
 
         // 6. Load Animated Remy Rig if Remy_Player is in the packaged scene
         let remy_dir = Self::resolve_remy_dir(&base_dir);
@@ -1110,6 +1184,7 @@ impl StandaloneGame {
             remy_clips,
             remy_morph_tracks,
             remy_parts,
+            weapon_socket,
             remy_dir,
             zombie_dir,
             zombies,
@@ -1940,6 +2015,40 @@ impl ApplicationHandler for StandaloneGame {
                                     true,
                                     !self.player_ctrl.grounded,
                                 );
+                                if let Some(ref ws) = self.weapon_socket {
+                                    let in_hand = attack.is_some();
+                                    let bone_name = if in_hand { &ws.hand_bone } else { &ws.holster_bone };
+                                    if let Some(bone_idx) = find_bone_index_by_suffix(skel, bone_name) {
+                                        let globals = skel.compute_global_bone_matrices(&pose);
+                                        if let Some(&bone_mat) = globals.get(bone_idx) {
+                                            let mut world = self.ctx.world.write();
+                                            let player_mat = world
+                                                .get(rid)
+                                                .map(|pe| pe.transform.matrix())
+                                                .unwrap_or(glam::Mat4::IDENTITY);
+                                            let offset = if in_hand { ws.hand_offset } else { ws.holster_offset };
+                                            let euler = if in_hand { ws.hand_euler_deg } else { ws.holster_euler_deg };
+                                            let local_rot = Quat::from_euler(
+                                                glam::EulerRot::YXZ,
+                                                euler[1].to_radians(),
+                                                euler[0].to_radians(),
+                                                euler[2].to_radians(),
+                                            );
+                                            let (_, bone_world_rot, bone_world_pos) =
+                                                (player_mat * bone_mat).to_scale_rotation_translation();
+                                            let wpos = bone_world_pos
+                                                + bone_world_rot * Vec3::from_array(offset);
+                                            let wrot = bone_world_rot * local_rot;
+                                            if let Some(wid) = world.find_by_name(&ws.entity_name).map(|e| e.id) {
+                                                if let Some(we) = world.get_mut(wid) {
+                                                    we.transform.position = wpos;
+                                                    we.transform.rotation = wrot;
+                                                    we.transform.scale = Vec3::splat(ws.scale);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 let skin_mats = skel.compute_skin_matrices(&pose);
                                 if let Some(r) = self.renderer.as_mut() {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
@@ -3016,7 +3125,10 @@ fn main() -> anyhow::Result<()> {
         app.config.fullscreen = false;
         app.config.enable_splash_screen = false;
         if let Some(position) = capture.view.player_position {
-            app.player_ctrl.position = position;
+            let snapped = snap_position_to_ground(&mut app.physics, position);
+            app.player_ctrl.position = snapped;
+            app.player_ctrl.ground_y = snapped.y;
+            app.player_ctrl.grounded = true;
         }
         app.capture = Some(capture);
         output

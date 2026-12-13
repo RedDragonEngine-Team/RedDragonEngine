@@ -256,6 +256,7 @@ pub struct UnifiedGameplaySession {
     pub ambient_bubbles: Vec<AmbientBubbleEntry>,
     pending_teleport: Option<(Vec3, f32)>,
     pending_quit: bool,
+    npcs_ground_snapped: bool,
     toast_widget_id: Option<engine_ui::WidgetId>,
 }
 
@@ -1188,6 +1189,7 @@ impl UnifiedGameplaySession {
             ambient_bubbles: Vec::new(),
             pending_teleport: None,
             pending_quit: false,
+            npcs_ground_snapped: false,
             toast_widget_id,
         };
         sess.sync_all_ui_bindings();
@@ -2405,6 +2407,42 @@ impl UnifiedGameplaySession {
         }
 
         // 6. `DragonNpcRuntime` AI + `TiledNavMesh` + `World` Transform Sync (`WS36–WS42`)
+        if !self.npcs_ground_snapped {
+            if let Some(phys) = physics.as_deref_mut() {
+                if phys.metrics().total_colliders > 0 {
+                    for inst in self.npcs.active_npcs.values_mut() {
+                        let origin = inst.position + Vec3::new(0.0, 2.5, 0.0);
+                        if let Some(hit) = phys.raycast(origin, Vec3::NEG_Y, 5.0) {
+                            if (hit.point.y - inst.position.y).abs() <= 2.0 {
+                                inst.position.y = hit.point.y;
+                                inst.home_position.y = hit.point.y;
+                            }
+                        }
+                    }
+                    let mut world = ctx.world.write();
+                    for (&aid, &eid) in &self.interactable_world_entities {
+                        if let Some(ent) = world.get_mut(eid) {
+                            let origin = ent.transform.position + Vec3::new(0.0, 2.5, 0.0);
+                            if let Some(hit) = phys.raycast(origin, Vec3::NEG_Y, 5.0) {
+                                let floor_delta = hit.point.y - ent.transform.position.y;
+                                if floor_delta > 0.01 && floor_delta <= 1.2 {
+                                    let is_unit_cube = ent.mesh.as_deref() == Some("cube");
+                                    ent.transform.position.y = if is_unit_cube {
+                                        hit.point.y + ent.transform.scale.y * 0.5
+                                    } else {
+                                        hit.point.y
+                                    };
+                                    if let Some(t) = self.interaction.system.targets.get_mut(&aid) {
+                                        t.position.y = ent.transform.position.y;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    self.npcs_ground_snapped = true;
+                }
+            }
+        }
         self.npcs.tick(
             dt,
             self.player_actor_id,
