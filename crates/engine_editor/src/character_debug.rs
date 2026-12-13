@@ -127,12 +127,14 @@ pub struct CharacterDebugState {
     pub crowd_evaluated_this_frame: usize,
     pub crowd_total_npcs: usize,
 
-    // --- Dragon Character Studio (`WS68`–`WS75`) ---
+    // --- Dragon Character Studio (`WS68`–`WS75`, M51-P3 `WS25`–`WS26`) ---
     pub active_project_dir: Option<std::path::PathBuf>,
     pub studio_selected_bone: usize,
     pub studio_expression: engine_animation::secondary_motion::CharacterExpressionPreset,
     pub studio_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
     pub studio_turntable: bool,
+    pub studio_material_preview_mode: u8,
+    pub studio_import_glb_path: String,
     pub studio_new_weapon_id: String,
     pub studio_new_clip_tag: String,
     pub studio_status_msg: String,
@@ -217,6 +219,8 @@ impl CharacterDebugState {
             studio_expression: engine_animation::secondary_motion::CharacterExpressionPreset::Neutral,
             studio_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver::default(),
             studio_turntable: false,
+            studio_material_preview_mode: 2,
+            studio_import_glb_path: String::new(),
             studio_new_weapon_id: "wpn_custom_prop".into(),
             studio_new_clip_tag: "CustomMixamoAction".into(),
             studio_status_msg: String::new(),
@@ -1059,6 +1063,82 @@ impl CharacterDebugState {
                             egui::Slider::new(&mut self.studio_secondary_motion.holster_strap.stiffness, 40.0..=280.0)
                                 .text("Holster Strap Stiffness"),
                         );
+                        ui.separator();
+                        ui.heading("Original Material Mode & Character Import Wizard (M51-P3 WS25–WS26)");
+                        ui.horizontal(|ui| {
+                            ui.label("Material Preview Mode:");
+                            for (idx, lbl, sm_name) in [
+                                (0u8, "Original glTF PBR", "DefaultLit"),
+                                (1u8, "Engine PBR", "DefaultLit"),
+                                (2u8, "StylizedAnime", "StylizedAnime"),
+                                (3u8, "Subsurface Skin", "Subsurface"),
+                            ] {
+                                if ui.selectable_label(self.studio_material_preview_mode == idx, lbl).clicked() {
+                                    self.studio_material_preview_mode = idx;
+                                    if let Some(ref pdir) = self.active_project_dir {
+                                        let pp = pdir.join("Content/Data/protagonist.json");
+                                        if let Ok(raw) = std::fs::read_to_string(&pp) {
+                                            if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                                                v["character_shading_model"] = serde_json::json!(sm_name);
+                                                if idx == 0 {
+                                                    v["character_material"] = serde_json::Value::Null;
+                                                }
+                                                if let Ok(out) = serde_json::to_string_pretty(&v) {
+                                                    let _ = std::fs::write(&pp, out);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    self.studio_status_msg = format!("Material preview mode set to {lbl} ({sm_name})");
+                                }
+                            }
+                        });
+                        if let Some(ref pdir) = self.active_project_dir {
+                            let pp = pdir.join("Content/Data/protagonist.json");
+                            if let Ok(raw) = std::fs::read_to_string(&pp) {
+                                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                                    if let Some(variants) = v.get("character_variants").and_then(|x| x.as_object()) {
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label("Character Variant:");
+                                            let cur = v.get("character_model").and_then(|x| x.as_str()).unwrap_or("");
+                                            for (vname, vpath) in variants {
+                                                let vp = vpath.as_str().unwrap_or("");
+                                                if ui.selectable_label(cur == vp, vname).clicked() {
+                                                    let mut nv = v.clone();
+                                                    nv["character_model"] = serde_json::json!(vp);
+                                                    if let Ok(out) = serde_json::to_string_pretty(&nv) {
+                                                        let _ = std::fs::write(&pp, out);
+                                                        self.studio_status_msg = format!("Switched active character variant -> {vname} ({vp})");
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    }
+                                }
+                            }
+                            ui.horizontal(|ui| {
+                                ui.label("Import Character GLB:");
+                                ui.text_edit_singleline(&mut self.studio_import_glb_path);
+                                if ui.button("Detect Skeleton & Inspect").clicked() {
+                                    let cand = std::path::PathBuf::from(self.studio_import_glb_path.trim());
+                                    let resolved = if cand.is_absolute() { cand } else { pdir.join(cand) };
+                                    match engine_assets::import_gltf(&resolved) {
+                                        Ok(b) => {
+                                            let jcnt = b.skeletons.first().map(|s| s.bones.len()).unwrap_or(0);
+                                            let acnt = b.animations.len();
+                                            let mcnt = b.materials.len();
+                                            self.studio_status_msg = format!(
+                                                "Imported '{}': {} meshes, {} joints, {} materials, {} native clips",
+                                                resolved.display(), b.meshes.len(), jcnt, mcnt, acnt
+                                            );
+                                        }
+                                        Err(e) => {
+                                            self.studio_status_msg = format!("Import check failed: {e}");
+                                        }
+                                    }
+                                }
+                            });
+                        }
                     }
 
                     CharDebugTab::StudioWeaponsCombosMixamo => {

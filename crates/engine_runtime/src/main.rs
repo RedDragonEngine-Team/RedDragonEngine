@@ -224,6 +224,7 @@ struct ProtagonistRigConfig {
     character_model: Option<String>,
     character_scale: Option<f32>,
     character_material: Option<String>,
+    character_shading_model: Option<String>,
     #[serde(default)]
     skin_smoothing_passes: u8,
     #[serde(default)]
@@ -902,11 +903,24 @@ impl StandaloneGame {
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default();
-        let custom_model_path = protagonist_rig_cfg
-            .character_model
-            .as_deref()
-            .map(|rel| base_dir.join(rel))
-            .filter(|p| p.exists());
+        let custom_model_path = std::env::var("RDE_PROTAGONIST_MODEL_OVERRIDE")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(|p| {
+                let pb = std::path::PathBuf::from(&p);
+                if pb.is_absolute() { pb } else { base_dir.join(pb) }
+            })
+            .filter(|p| p.exists())
+            .or_else(|| {
+                protagonist_rig_cfg
+                    .character_model
+                    .as_deref()
+                    .map(|rel| base_dir.join(rel))
+                    .filter(|p| p.exists())
+            });
+        let force_original_gltf_mat = std::env::var_os("RDE_ORIGINAL_GLTF_MATERIAL")
+            .is_some_and(|v| v == "1");
+        let shading_override = std::env::var("RDE_MATERIAL_SHADING_OVERRIDE").ok();
         let remy_dir = Self::resolve_remy_dir(&base_dir);
         let player_glb_path = custom_model_path
             .clone()
@@ -929,10 +943,69 @@ impl StandaloneGame {
                 }) {
                     {
                         let mut mats = ctx.materials.write();
+                        let desired_sm = shading_override
+                            .as_deref()
+                            .or(protagonist_rig_cfg.character_shading_model.as_deref());
                         for m in &bundle.materials {
-                            // The authored material includes the project's shading model.
-                            if !packaged_materials.contains(&m.name) {
-                                mats.insert(m.clone());
+                            // Always register an untouched `gltf_orig_<name>` copy for Original Material Mode (`WS26`).
+                            let mut orig_copy = m.clone();
+                            orig_copy.name = format!("gltf_orig_{}", m.name);
+                            orig_copy.shading_model =
+                                engine_core::material::MaterialShadingModel::DefaultLit;
+                            mats.insert(orig_copy);
+
+                            let mut mat = m.clone();
+                            if force_original_gltf_mat {
+                                mat.name = format!("gltf_orig_{}", m.name);
+                                if std::env::var_os("RDE_DISABLE_NORMAL_MAPS")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    mat.normal_texture = None;
+                                }
+                                mat.shading_model = match shading_override.as_deref() {
+                                    Some("anime") | Some("StylizedAnime") => {
+                                        engine_core::material::MaterialShadingModel::StylizedAnime
+                                    }
+                                    _ => engine_core::material::MaterialShadingModel::DefaultLit,
+                                };
+                                mats.insert(mat);
+                            } else {
+                                if let Some(sm_str) = desired_sm {
+                                    mat.shading_model = match sm_str {
+                                        "pbr" | "DefaultLit" | "StandardPbr" => {
+                                            engine_core::material::MaterialShadingModel::DefaultLit
+                                        }
+                                        "anime" | "StylizedAnime" => {
+                                            engine_core::material::MaterialShadingModel::StylizedAnime
+                                        }
+                                        "Subsurface" => {
+                                            engine_core::material::MaterialShadingModel::Subsurface
+                                        }
+                                        _ => mat.shading_model,
+                                    };
+                                }
+                                if !packaged_materials.contains(&mat.name)
+                                    || protagonist_rig_cfg.character_material.is_none()
+                                {
+                                    mats.insert(mat);
+                                }
+                            }
+                        }
+                        if !force_original_gltf_mat {
+                            if let (Some(ref target_mat), Some(sm_str)) =
+                                (&protagonist_rig_cfg.character_material, desired_sm)
+                            {
+                                if let Some(existing) = mats.get_mut(target_mat) {
+                                    existing.shading_model = match sm_str {
+                                        "pbr" | "DefaultLit" | "StandardPbr" => {
+                                            engine_core::material::MaterialShadingModel::DefaultLit
+                                        }
+                                        "anime" | "StylizedAnime" => {
+                                            engine_core::material::MaterialShadingModel::StylizedAnime
+                                        }
+                                        _ => existing.shading_model,
+                                    };
+                                }
                             }
                         }
                     }
@@ -1087,10 +1160,14 @@ impl StandaloneGame {
                                 min_y = min_y.min(aabb.min.y);
                                 max_y = max_y.max(aabb.max.y);
                                 let key = format!("Remy_{}", md.name);
-                                let mat_name = protagonist_rig_cfg
-                                    .character_material
-                                    .clone()
-                                    .unwrap_or_else(|| md.material_name.clone());
+                                let mat_name = if force_original_gltf_mat {
+                                    format!("gltf_orig_{}", md.material_name)
+                                } else {
+                                    protagonist_rig_cfg
+                                        .character_material
+                                        .clone()
+                                        .unwrap_or_else(|| md.material_name.clone())
+                                };
                                 reg.register_mutable_mesh(key.clone(), md.clone());
                                 reg.register_mutable_mesh(md.name.clone(), md.clone());
                                 mesh_part_specs.push((key.clone(), mat_name));
@@ -1587,6 +1664,20 @@ impl ApplicationHandler for StandaloneGame {
                 } else {
                     self.ctx.logger.warn("Lighting", format!("Unknown preset {requested}"));
                 }
+            }
+            if let Ok(vm) = std::env::var("RDE_CAPTURE_VIEW_MODE") {
+                use engine_render::view_mode::ViewportMode;
+                renderer.settings.view_mode = match vm.to_ascii_lowercase().as_str() {
+                    "normals" => ViewportMode::Normals,
+                    "basecolor" | "albedo" => ViewportMode::BaseColor,
+                    "metallic" => ViewportMode::Metallic,
+                    "roughness" => ViewportMode::Roughness,
+                    "ao" => ViewportMode::AoOnly,
+                    "gi" => ViewportMode::GiOnly,
+                    "direct" => ViewportMode::DirectLighting,
+                    "unlit" => ViewportMode::Unlit,
+                    _ => ViewportMode::Lit,
+                };
             }
             if std::env::var_os("RDE_RUNTIME_RTX").is_some_and(|value| value == "1") {
                 use engine_render::vulkan_renderer::rtx_production::{
@@ -2859,7 +2950,18 @@ impl ApplicationHandler for StandaloneGame {
                                         self.ctx.logger.warn("WeaponSocket", format!("Bone '{}' not found in skeleton ({} bones)", bone_name, skel.bones.len()));
                                     }
                                 }
-                                let skin_mats = skel.compute_skin_matrices(&pose);
+                                if std::env::var_os("RDE_CAPTURE_BIND_POSE")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    pose = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+                                }
+                                let skin_mats = if std::env::var_os("RDE_CAPTURE_UNSKINNED")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    vec![glam::Mat4::IDENTITY; skel.bones.len()]
+                                } else {
+                                    skel.compute_skin_matrices(&pose)
+                                };
                                 if let Some(r) = self.renderer.as_mut() {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
                                     let mut posed_parts = 0;
