@@ -16,6 +16,7 @@ parser.add_argument("actions")
 parser.add_argument("--frames", type=int, default=360)
 parser.add_argument("--follow", action="store_true")
 parser.add_argument("--view", type=Path)
+parser.add_argument("--trace", action="store_true")
 args = parser.parse_args()
 package = args.package.resolve()
 out = args.output.resolve()
@@ -28,6 +29,8 @@ base.with_suffix(".json").write_text(json.dumps(view))
 base.with_suffix(".txt").write_text(args.actions)
 with tempfile.TemporaryDirectory(dir=out) as frames:
     env = {k:v for k,v in os.environ.items() if not k.startswith("RDE_")}
+    if args.trace:
+        env["RDE_MOTION_TRACE"] = "1"
     env.update(RDE_RUNTIME_CAPTURE="1", RDE_SKIP_MAIN_MENU="1",
                RDE_CAPTURE_FOLLOW_CAM=str(int(args.follow)), RDE_CAPTURE_VIDEO_DIR=frames,
                RDE_CAPTURE_VIDEO_FRAMES=str(args.frames), RDE_CAPTURE_VIDEO_STRIDE="1",

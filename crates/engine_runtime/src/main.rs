@@ -6,6 +6,9 @@
 //! - `game.ui.json` (Live UMG HUD Overlay)
 //! - `assets/characters/remy/Remy.glb` (Playable Animated Character `Remy_Player`)
 
+mod motion_trace;
+const PLAYER_RADIUS: f32 = 0.36;
+const PLAYER_HEIGHT: f32 = 1.78;
 use engine_animation::{sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
 use engine_assets::{import_gltf, import_gltf_animations_for_skeleton};
 use engine_audio::LiveAudioMixer;
@@ -220,6 +223,7 @@ pub(crate) struct RuntimeZombie {
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 struct ProtagonistRigConfig {
+    sprint_clip: Option<String>,
     instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     character_model: Option<String>,
     character_scale: Option<f32>,
@@ -381,6 +385,8 @@ pub(crate) struct StandaloneGame {
     player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) player_rig_scale: f32,
+    movement_profile: Option<engine_gameplay::character_locomotion::CharacterMovementProfile>,
+    stride_speeds: BTreeMap<String, f32>,
     pub(crate) player_crouched: bool,
     pub(crate) player_foot_ik: Option<engine_animation::procedural_ik::FootPlacementIkSolver>,
     pub(crate) player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
@@ -409,6 +415,7 @@ fn scripted_key(k: &str) -> Option<KeyCode> {
         "A" => Some(KeyCode::KeyA),
         "D" => Some(KeyCode::KeyD),
         "Shift" => Some(KeyCode::ShiftLeft),
+        "Alt" => Some(KeyCode::AltLeft),
         "Space" => Some(KeyCode::Space),
         "Ctrl" => Some(KeyCode::ControlLeft),
         "E" => Some(KeyCode::KeyE),
@@ -904,6 +911,11 @@ impl StandaloneGame {
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default();
+        let movement_profile = std::fs::read(base_dir.join("Content/Data/character_movement_profile.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<engine_gameplay::character_locomotion::CharacterMovementProfile>(&bytes).ok())
+            .filter(|p| p.walk_speed_m_s > 0.0 && p.walk_speed_m_s < p.run_speed_m_s
+                && p.run_speed_m_s <= p.sprint_speed_m_s && p.sprint_speed_m_s <= 30.0);
         let custom_model_path = std::env::var("RDE_PROTAGONIST_MODEL_OVERRIDE")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -1225,6 +1237,15 @@ impl StandaloneGame {
                                 remy_clips.len()
                             ),
                         );
+                        if let Some(source) = protagonist_rig_cfg.sprint_clip.as_deref() {
+                            if let Some(mut sprint) = remy_clips.get(source).cloned() {
+                                sprint.looping = true;
+                                remy_clips.insert("Sprint".into(), sprint);
+                                if let Some(track) = remy_morph_tracks.get(source).cloned() {
+                                    remy_morph_tracks.insert("Sprint".into(), track);
+                                }
+                            }
+                        }
                         player_foot_ik = Some(
                             engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel),
                         );
@@ -1568,6 +1589,8 @@ impl StandaloneGame {
             spawn_yaw,
             toast: None,
             player_ctrl,
+            movement_profile,
+            stride_speeds: BTreeMap::new(),
             remy_skel,
             remy_sm,
             remy_clips,
@@ -2254,6 +2277,18 @@ impl ApplicationHandler for StandaloneGame {
                             self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
                         }
                     }
+                    if let Some(profile) = &self.movement_profile {
+                        let walking = self.keys.contains(&KeyCode::AltLeft);
+                        self.player_ctrl.walk_speed = if self.player_crouched {
+                            profile.crouch_speed_m_s
+                        } else if walking {
+                            profile.walk_speed_m_s
+                        } else {
+                            profile.run_speed_m_s
+                        };
+                        self.player_ctrl.sprint_multiplier =
+                            profile.sprint_speed_m_s / self.player_ctrl.walk_speed.max(0.1);
+                    }
                     let inp = PlayerInput {
                         forward: fwd,
                         right,
@@ -2268,14 +2303,14 @@ impl ApplicationHandler for StandaloneGame {
                     let was_grounded = self.player_ctrl.grounded;
                     let has_rapier = self.physics.metrics().total_colliders > 0;
                     self.player_ctrl.use_flat_ground_clamp = !has_rapier;
-                    let speed = self.player_ctrl.update(inp, dt, &mut self.camera);
+                    self.player_ctrl.update(inp, dt, &mut self.camera);
                     // Resolve 3D capsule wall sliding & stair step-up via stateful Rapier sweep (or AABB fallback)
                     if has_rapier {
                         let res = self.physics.move_character_capsule_stateful(
                             prev_pos,
                             self.player_ctrl.position - prev_pos,
-                            0.36,
-                            1.78,
+                            PLAYER_RADIUS,
+                            PLAYER_HEIGHT,
                             0.40,
                             46.0,
                             was_grounded,
@@ -2298,6 +2333,13 @@ impl ApplicationHandler for StandaloneGame {
                         self.player_ctrl
                             .apply_collision_result(col.position, col.grounded);
                     }
+                    // The clip follows the resolved displacement, including wall sliding.
+                    let delta = self.player_ctrl.position - prev_pos;
+                    let speed = Vec3::new(delta.x, 0.0, delta.z).length() / dt.max(1e-5);
+                    let run_threshold = self.movement_profile.as_ref()
+                        .map_or(5.2, |p| (p.walk_speed_m_s + p.run_speed_m_s) * 0.5);
+                    let sprint_threshold = self.movement_profile.as_ref()
+                        .map_or(6.5, |p| (p.run_speed_m_s + p.sprint_speed_m_s) * 0.5);
                     // Apply Pre-Rendered Multi-Zone Fixed Camera (only when official.prerendered_bg plugin is enabled!)
                     #[cfg(feature = "plugin_prerendered_bg")]
                     if self.plugins.is_enabled("official.prerendered_bg")
@@ -2569,14 +2611,14 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     "Idle"
                                 }
-                            } else if speed > 5.2 {
+                            } else if speed > run_threshold {
                                 if right < -0.5 && self.remy_clips.contains_key("RunStrafeL") {
                                     "RunStrafeL"
                                 } else if right > 0.5 && self.remy_clips.contains_key("RunStrafeR") {
                                     "RunStrafeR"
                                 } else if fwd < -0.5 && self.remy_clips.contains_key("RunBack") {
                                     "RunBack"
-                                } else if inp.sprint && speed > 6.5 && self.remy_clips.contains_key("Sprint") {
+                                } else if inp.sprint && speed > sprint_threshold && self.remy_clips.contains_key("Sprint") {
                                     "Sprint"
                                 } else if self.remy_clips.contains_key("Run") {
                                     "Run"
@@ -2614,7 +2656,14 @@ impl ApplicationHandler for StandaloneGame {
                                     .entry(target_state.into())
                                     .or_insert_with(|| target_state.into());
                                 let xfade = if attack.is_some() { 0.08 } else { 0.16 };
-                                sm.transition_to(target_state, xfade, 0.0);
+                                let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
+                                    && matches!(target_state, "Run" | "Sprint") {
+                                    self.remy_clips.get(&sm.current_state)
+                                        .filter(|c| c.duration > 0.0)
+                                        .map_or(0.0, |c| (sm.current_time / c.duration).fract()
+                                            * self.remy_clips[target_state].duration)
+                                } else { 0.0 };
+                                sm.transition_to(target_state, xfade, start);
                             }
                             if let Some(clip) = self
                                 .remy_clips
@@ -2629,7 +2678,7 @@ impl ApplicationHandler for StandaloneGame {
                                 let rig_scl_now = self.player_rig_scale.max(0.01);
                                 let sl = sm.current_state.to_ascii_lowercase();
                                 let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
-                                    let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                    let nat = *self.stride_speeds.entry(sm.current_state.clone()).or_insert_with(|| engine_animation::root_motion::compute_clip_natural_stride_speed(
                                         skel, clip, rig_scl_now,
                                     )
                                     .unwrap_or(if sl.contains("sprint") {
@@ -2638,7 +2687,7 @@ impl ApplicationHandler for StandaloneGame {
                                         4.35
                                     } else {
                                         1.52
-                                    });
+                                    }));
                                     (speed / nat.max(0.5)).clamp(0.45, 1.75)
                                 } else {
                                     1.0
@@ -2757,9 +2806,13 @@ impl ApplicationHandler for StandaloneGame {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
                                             let sole_h = leg.bind_ankle_height_m * rig_scl;
-                                            let stance = speed < 0.20
-                                                || (speed < 2.8
-                                                    && (f_world.y - (gy + sole_h)) < 0.048);
+                                            // Height relative to this rig's ankle, not a global speed cutoff.
+                                            let clearance = f_world.y - (gy + sole_h);
+                                            let stance = clearance < if leg.locked_world_xz.is_some() {
+                                                0.052
+                                            } else {
+                                                0.035
+                                            };
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
                                                 ground_normal: gn,
@@ -3903,6 +3956,14 @@ impl ApplicationHandler for StandaloneGame {
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
                 let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
+                if let (Some(cap), Some(id), Some(pose)) =
+                    (&self.capture, remy_id, player_pose.as_deref())
+                {
+                    if city_has_collision && cap.frames >= 8 && std::env::var_os("RDE_MOTION_TRACE").is_some() {
+                        let actor = self.ctx.world.read().world_matrix(id);
+                        self.trace_motion(cap.frames - 8, actor, pose);
+                    }
+                }
                 if let Some(r) = self.renderer.as_mut() {
                     if let Some(ref sess) = self.m50_session {
                         for (mkey, base_md, skin_mats) in sess.skeletal_npcs.skin_queue_items() {

@@ -37,3 +37,14 @@ Il comando compare.py riceve due MP4 e il percorso di un nuovo MP4. Richiede
 i file di log, inquadratura e input con gli stessi nomi base delle riprese.
 Prima metà dello schermo per M52, seconda per la nuova build. La sequenza
 normale è seguita dalla stessa scena a un quarto della velocità.
+
+## Ispezione delle pose della standalone
+
+Aggiungere --trace a capture.py. Il runtime scrive una riga MOTION per
+fotogramma nel log. Eseguire python tools/m52bis/inspect_capture.py
+sul percorso del video MP4 ottenuto e aprire il file HTML adiacente.
+Tenere il filmato e il lettore nella stessa directory. Il file contacts.json
+riporta il massimo spostamento orizzontale dalla prima posizione di ogni
+intervallo di blocco. Gli intervalli terminano anche quando il vincolo
+cambia o lo stato viene sostituito. Le fasi prive di blocco non sono
+misurate e non equivalgono a scivolamento zero. La proiezione usa 1920 × 1080.

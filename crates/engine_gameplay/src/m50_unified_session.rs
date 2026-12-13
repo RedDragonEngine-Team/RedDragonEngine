@@ -4222,7 +4222,7 @@ impl UnifiedGameplaySession {
         let _ = CompareOp::Equals;
     }
 
-    fn collect_target_candidates(&self, include_internal_hostiles: bool) -> Vec<TargetCandidateInput> {
+    pub fn collect_target_candidates(&self, include_internal_hostiles: bool) -> Vec<TargetCandidateInput> {
         let mut out = Vec::new();
         for ext in &self.external_enemies {
             if !ext.alive {
