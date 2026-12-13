@@ -1,0 +1,102 @@
+﻿<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RedDragonEngine · Ispezione del movimento</title>
+<style>
+*{box-sizing:border-box}body{max-width:1450px;margin:auto;background:#111720;color:#ecf0f7;font:16px/1.5 system-ui;padding:20px}
+header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:14px}header{justify-content:space-between}
+article{position:relative;background:black;margin:12px 0}video,canvas{display:block;width:100%}canvas{position:absolute;inset:0;pointer-events:none}
+button,select{background:#242d3c;color:white;font:inherit;border:1px solid #536275;border-radius:5px;padding:5px 12px}
+input[type=range]{flex:1;min-width:100px}output{color:#a7eddc;font-variant-numeric:tabular-nums}footer{margin-top:16px}
+small,p{color:#bbc6d9}label{cursor:pointer}h2{font-size:20px}
+</style>
+<header><h2>Ispezione del movimento</h2><output id="data"></output></header>
+<article><video src="__MOVIE__" muted playsinline preload="auto"></video><canvas width="1920" height="1080"></canvas></article>
+<nav><button id="play">Avvia / Pausa</button><button id="prev">−1</button><button id="next">+1</button>
+<select aria-label="Velocità"><option>1</option><option>0.5</option><option>0.25</option><option>0.1</option></select>×
+<input type="range" min="0" value="0" step="1" aria-label="Frame"><output id="clock"></output></nav>
+<footer id="layers"></footer>
+<p id="events"></p>
+<small>I cerchi dei volumi sono proiezioni indicative dei raggi in spazio mondo. Il volume di attacco mostra il segmento corrente, non la superficie spazzata. Gli eventi sono quelli dichiarati nella clip. La traccia dei piedi identifica il vincolo imposto dal solver e non misura la pressione al suolo.</small>
+<script>
+const frames=__FRAMES__
+const by=id=>document.getElementById(id), v=document.querySelector('video'), c=document.querySelector('canvas').getContext('2d')
+const range=document.querySelector('input'), rate=document.querySelector('select')
+range.max=frames.length-1
+const toggles={}
+for(const [key,name,color] of [['mesh','Mesh','#fff'],['bones','Scheletro','#66f2e6'],['body','Collider','#a7bbff'],['feet','Piedi e IK','#94ff83'],['hands','Polsi e caviglie','#ffcd57'],['hurt','Hurtbox','#ffc3ff'],['hit','Hitbox','#ff7070'],['root','Radice','#fff']]){
+ const box=document.createElement('label'), input=document.createElement('input')
+ input.type='checkbox'
+ input.checked=key!=='body'&&key!=='hurt'
+ input.onchange=()=>draw(+range.value)
+ box.style.color=color
+ box.append(input,name)
+ by('layers').append(box)
+ toggles[key]=input
+}
+const enabled=k=>toggles[k].checked
+function line(a,b,color,width=4){
+ if(!a||!b)return
+ c.beginPath()
+ c.moveTo(...a)
+ c.lineTo(...b)
+ c.lineWidth=width
+ c.strokeStyle=color
+ c.lineCap='round'
+ c.stroke()
+}
+function dot(a,color,r=8){
+ if(!a)return
+ c.beginPath()
+ c.arc(...a,r,0,Math.PI*2)
+ c.fillStyle=color
+ c.fill()
+}
+function volume([a,b,edge],color){
+ if(!a||!b||!edge)return
+ const r=Math.hypot(edge[0]-a[0],edge[1]-a[1])
+ line(a,b,color+'40',2*r)
+ line(a,b,color,3)
+ for(const x of [a,b]){c.beginPath();c.arc(...x,r,0,Math.PI*2);c.stroke()}
+}
+function draw(i){
+ i=Math.min(frames.length-1,Math.max(0,i))
+ const f=frames[i]
+ range.value=i
+ c.clearRect(0,0,1920,1080)
+ v.style.visibility=enabled('mesh')?'visible':'hidden'
+ if(enabled('body'))volume(f.body,'#a7bbff')
+ if(enabled('hurt'))for(const h of f.hurt)volume(h,'#ffc3ff')
+ if(enabled('hit')&&f.swing)volume(f.swing.volume,f.swing.active?'#ff3030':'#eea653')
+ for(const [name,parent,xyz,a] of f.joints){
+  if(enabled('bones')&&parent!==null){
+   line(a,f.joints[parent][3],'#16273d',8)
+   line(a,f.joints[parent][3],'#66f2e6')
+   dot(a,'#eee',5)
+  }
+  if(enabled('hands')&&/(Hand|Foot)$/i.test(name))dot(a,'#ffcd57',10)
+ }
+ if(enabled('feet'))for(const leg of f.feet){
+  if(!leg.lock)continue
+  dot(leg.screen,'#94ff83',13)
+  line(leg.screen,f.joints[leg.index][3],'#ffaf50',6)
+ }
+ if(enabled('root'))dot(f.origin,'white',10)
+ by('data').textContent=f.state+' · '+f.time.toFixed(3)+' / '+f.duration.toFixed(3)+' s · '+(f.grounded?'a terra':'in aria')
+ by('clock').textContent=i+' / '+(frames.length-1)
+ by('events').textContent='Radice (m) '+f.root.map(x=>x.toFixed(2)).join('  ')+'  ·  '+(f.swing?f.swing.tag+(f.swing.active?' attivo':' fuori finestra'):'nessun attacco')+'  ·  Eventi '+(f.events.map(([t,n])=>n+' @ '+t.toFixed(2)).join(', ')||'assenti')
+}
+function seek(i){
+ v.pause()
+ i=Math.max(0,Math.min(frames.length-1,i))
+ v.currentTime=(i+0.1)/30
+ draw(i)
+}
+function tick(t,meta){draw(Math.round(meta.mediaTime*30));v.requestVideoFrameCallback(tick)}
+if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(tick)
+else v.ontimeupdate=()=>draw(Math.floor(v.currentTime*30))
+by('play').onclick=()=>v.paused?v.play():v.pause()
+by('prev').onclick=()=>seek(+range.value-1)
+by('next').onclick=()=>seek(+range.value+1)
+range.oninput=()=>seek(+range.value)
+rate.onchange=()=>v.playbackRate=Number(rate.value)
+draw(0)
+</script></html>

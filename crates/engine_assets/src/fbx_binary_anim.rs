@@ -1032,11 +1032,8 @@ mod tests {
             "total_clips": catalog_json.len(),
             "clips": catalog_json,
         });
-        let pretty = serde_json::to_string_pretty(&catalog_payload).unwrap();
-        let _ = std::fs::write(lib_dir.join("library_catalog.json"), &pretty);
-        let ev_audit = Path::new("D:/rde-m51p2-evidence/audit");
-        if ev_audit.is_dir() {
-            let _ = std::fs::write(ev_audit.join("engine_mixamo_39_library_audit.json"), &pretty);
-        }
+        // A regression run must never overwrite the shared library or prior evidence.
+        assert_eq!(catalog_payload["clips"].as_array().unwrap().len(), entries.len());
+
     }
 }

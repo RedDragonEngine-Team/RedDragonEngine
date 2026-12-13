@@ -6,6 +6,9 @@
 //! - `game.ui.json` (Live UMG HUD Overlay)
 //! - `assets/characters/remy/Remy.glb` (Playable Animated Character `Remy_Player`)
 
+mod motion_trace;
+const PLAYER_RADIUS: f32 = 0.36;
+const PLAYER_HEIGHT: f32 = 1.78;
 use engine_animation::{sample_clip_normalized, AnimStateMachine, AnimationClip, Skeleton};
 use engine_assets::{import_gltf, import_gltf_animations_for_skeleton};
 use engine_audio::LiveAudioMixer;
@@ -220,6 +223,7 @@ pub(crate) struct RuntimeZombie {
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 struct ProtagonistRigConfig {
+    sprint_clip: Option<String>,
     instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     character_model: Option<String>,
     character_scale: Option<f32>,
@@ -381,6 +385,8 @@ pub(crate) struct StandaloneGame {
     player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) player_rig_scale: f32,
+    movement_profile: Option<engine_gameplay::character_locomotion::CharacterMovementProfile>,
+    stride_speeds: BTreeMap<String, f32>,
     pub(crate) player_crouched: bool,
     pub(crate) player_foot_ik: Option<engine_animation::procedural_ik::FootPlacementIkSolver>,
     pub(crate) player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
@@ -409,6 +415,7 @@ fn scripted_key(k: &str) -> Option<KeyCode> {
         "A" => Some(KeyCode::KeyA),
         "D" => Some(KeyCode::KeyD),
         "Shift" => Some(KeyCode::ShiftLeft),
+        "Alt" => Some(KeyCode::AltLeft),
         "Space" => Some(KeyCode::Space),
         "Ctrl" => Some(KeyCode::ControlLeft),
         "E" => Some(KeyCode::KeyE),
@@ -904,6 +911,11 @@ impl StandaloneGame {
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default();
+        let movement_profile = std::fs::read(base_dir.join("Content/Data/character_movement_profile.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<engine_gameplay::character_locomotion::CharacterMovementProfile>(&bytes).ok())
+            .filter(|p| p.walk_speed_m_s > 0.0 && p.walk_speed_m_s < p.run_speed_m_s
+                && p.run_speed_m_s <= p.sprint_speed_m_s && p.sprint_speed_m_s <= 30.0);
         let custom_model_path = std::env::var("RDE_PROTAGONIST_MODEL_OVERRIDE")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -1225,6 +1237,15 @@ impl StandaloneGame {
                                 remy_clips.len()
                             ),
                         );
+                        if let Some(source) = protagonist_rig_cfg.sprint_clip.as_deref() {
+                            if let Some(mut sprint) = remy_clips.get(source).cloned() {
+                                sprint.looping = true;
+                                remy_clips.insert("Sprint".into(), sprint);
+                                if let Some(track) = remy_morph_tracks.get(source).cloned() {
+                                    remy_morph_tracks.insert("Sprint".into(), track);
+                                }
+                            }
+                        }
                         player_foot_ik = Some(
                             engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel),
                         );
@@ -1568,6 +1589,8 @@ impl StandaloneGame {
             spawn_yaw,
             toast: None,
             player_ctrl,
+            movement_profile,
+            stride_speeds: BTreeMap::new(),
             remy_skel,
             remy_sm,
             remy_clips,
@@ -2254,6 +2277,18 @@ impl ApplicationHandler for StandaloneGame {
                             self.player_ctrl.cam_distance = v.clamp(2.0, 12.0);
                         }
                     }
+                    if let Some(profile) = &self.movement_profile {
+                        let walking = self.keys.contains(&KeyCode::AltLeft);
+                        self.player_ctrl.walk_speed = if self.player_crouched {
+                            profile.crouch_speed_m_s
+                        } else if walking {
+                            profile.walk_speed_m_s
+                        } else {
+                            profile.run_speed_m_s
+                        };
+                        self.player_ctrl.sprint_multiplier =
+                            profile.sprint_speed_m_s / self.player_ctrl.walk_speed.max(0.1);
+                    }
                     let inp = PlayerInput {
                         forward: fwd,
                         right,
@@ -2268,14 +2303,14 @@ impl ApplicationHandler for StandaloneGame {
                     let was_grounded = self.player_ctrl.grounded;
                     let has_rapier = self.physics.metrics().total_colliders > 0;
                     self.player_ctrl.use_flat_ground_clamp = !has_rapier;
-                    let speed = self.player_ctrl.update(inp, dt, &mut self.camera);
+                    self.player_ctrl.update(inp, dt, &mut self.camera);
                     // Resolve 3D capsule wall sliding & stair step-up via stateful Rapier sweep (or AABB fallback)
                     if has_rapier {
                         let res = self.physics.move_character_capsule_stateful(
                             prev_pos,
                             self.player_ctrl.position - prev_pos,
-                            0.36,
-                            1.78,
+                            PLAYER_RADIUS,
+                            PLAYER_HEIGHT,
                             0.40,
                             46.0,
                             was_grounded,
@@ -2298,6 +2333,13 @@ impl ApplicationHandler for StandaloneGame {
                         self.player_ctrl
                             .apply_collision_result(col.position, col.grounded);
                     }
+                    // The clip follows the resolved displacement, including wall sliding.
+                    let delta = self.player_ctrl.position - prev_pos;
+                    let speed = Vec3::new(delta.x, 0.0, delta.z).length() / dt.max(1e-5);
+                    let run_threshold = self.movement_profile.as_ref()
+                        .map_or(5.2, |p| (p.walk_speed_m_s + p.run_speed_m_s) * 0.5);
+                    let sprint_threshold = self.movement_profile.as_ref()
+                        .map_or(6.5, |p| (p.run_speed_m_s + p.sprint_speed_m_s) * 0.5);
                     // Apply Pre-Rendered Multi-Zone Fixed Camera (only when official.prerendered_bg plugin is enabled!)
                     #[cfg(feature = "plugin_prerendered_bg")]
                     if self.plugins.is_enabled("official.prerendered_bg")
@@ -2569,14 +2611,14 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     "Idle"
                                 }
-                            } else if speed > 5.2 {
+                            } else if speed > run_threshold {
                                 if right < -0.5 && self.remy_clips.contains_key("RunStrafeL") {
                                     "RunStrafeL"
                                 } else if right > 0.5 && self.remy_clips.contains_key("RunStrafeR") {
                                     "RunStrafeR"
                                 } else if fwd < -0.5 && self.remy_clips.contains_key("RunBack") {
                                     "RunBack"
-                                } else if inp.sprint && speed > 6.5 && self.remy_clips.contains_key("Sprint") {
+                                } else if inp.sprint && speed > sprint_threshold && self.remy_clips.contains_key("Sprint") {
                                     "Sprint"
                                 } else if self.remy_clips.contains_key("Run") {
                                     "Run"
@@ -2614,7 +2656,14 @@ impl ApplicationHandler for StandaloneGame {
                                     .entry(target_state.into())
                                     .or_insert_with(|| target_state.into());
                                 let xfade = if attack.is_some() { 0.08 } else { 0.16 };
-                                sm.transition_to(target_state, xfade, 0.0);
+                                let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
+                                    && matches!(target_state, "Run" | "Sprint") {
+                                    self.remy_clips.get(&sm.current_state)
+                                        .filter(|c| c.duration > 0.0)
+                                        .map_or(0.0, |c| (sm.current_time / c.duration).fract()
+                                            * self.remy_clips[target_state].duration)
+                                } else { 0.0 };
+                                sm.transition_to(target_state, xfade, start);
                             }
                             if let Some(clip) = self
                                 .remy_clips
@@ -2629,7 +2678,7 @@ impl ApplicationHandler for StandaloneGame {
                                 let rig_scl_now = self.player_rig_scale.max(0.01);
                                 let sl = sm.current_state.to_ascii_lowercase();
                                 let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
-                                    let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                    let nat = *self.stride_speeds.entry(sm.current_state.clone()).or_insert_with(|| engine_animation::root_motion::compute_clip_natural_stride_speed(
                                         skel, clip, rig_scl_now,
                                     )
                                     .unwrap_or(if sl.contains("sprint") {
@@ -2638,7 +2687,7 @@ impl ApplicationHandler for StandaloneGame {
                                         4.35
                                     } else {
                                         1.52
-                                    });
+                                    }));
                                     (speed / nat.max(0.5)).clamp(0.45, 1.75)
                                 } else {
                                     1.0
@@ -2745,7 +2794,8 @@ impl ApplicationHandler for StandaloneGame {
                                             &pose,
                                             actor_world,
                                         );
-                                        let mut contacts = Vec::with_capacity(fik.legs.len());
+                                        let mut raw_contacts: Vec<(f32, Vec3, f32)> = Vec::with_capacity(fik.legs.len());
+                                        let mut min_clearance = f32::INFINITY;
                                         for leg in &fik.legs {
                                             let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
                                             let ray_orig = Vec3::new(f_world.x, player_pos_now.y + 0.85, f_world.z);
@@ -2757,16 +2807,34 @@ impl ApplicationHandler for StandaloneGame {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
                                             let sole_h = leg.bind_ankle_height_m * rig_scl;
-                                            let stance = speed < 0.20
-                                                || (speed < 2.8
-                                                    && (f_world.y - (gy + sole_h)) < 0.048);
+                                            let clearance = f_world.y - (gy + sole_h);
+                                            if clearance.is_finite() {
+                                                min_clearance = min_clearance.min(clearance);
+                                            }
+                                            raw_contacts.push((gy, gn, clearance));
+                                        }
+                                        let hover_base = if min_clearance.is_finite() && min_clearance > 0.0 && min_clearance < 0.20 {
+                                            min_clearance
+                                        } else {
+                                            0.0
+                                        };
+                                        let mut contacts = Vec::with_capacity(fik.legs.len());
+                                        for (leg, (gy, gn, clearance)) in fik.legs.iter().zip(raw_contacts) {
+                                            // Mandato 53 Fase 1.1: Normalize against hover_base so the lowest foot
+                                            // is always locked into stance phase (eliminates mid-air floating & sliding!).
+                                            let rel_clearance = clearance - hover_base;
+                                            let stance = rel_clearance < if leg.locked_world_xz.is_some() {
+                                                0.055
+                                            } else {
+                                                0.038
+                                            };
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
                                                 ground_normal: gn,
                                                 stance_phase: stance,
                                             });
                                         }
-                                        let fik_w = 0.88;
+                                        let fik_w = 0.92;
                                         fik.solve_onto_poses(
                                             skel,
                                             &mut pose,
@@ -2777,6 +2845,12 @@ impl ApplicationHandler for StandaloneGame {
                                             &contacts,
                                             fik_w,
                                             dt,
+                                        );
+                                    } else {
+                                        // Discard pre-jump and pre-kick contacts even when IK is bypassed.
+                                        fik.solve_onto_poses(
+                                            skel, &mut pose, player_pos_now, player_rot_now,
+                                            rig_scl, false, &[], 0.0, dt,
                                         );
                                     }
                                 }
@@ -3455,6 +3529,13 @@ impl ApplicationHandler for StandaloneGame {
                                         rmb_edge || keys_now.contains(&KeyCode::KeyK),
                                         0.12,
                                     );
+                                    di.feed_digital_action(
+                                        "Block",
+                                        keys_now.contains(&KeyCode::KeyV)
+                                            || keys_now.contains(&KeyCode::ControlLeft)
+                                            || keys_now.contains(&KeyCode::ControlRight),
+                                        0.12,
+                                    );
                                     for (kc, act) in [
                                         (KeyCode::KeyE, "Interact"),
                                         (KeyCode::KeyF, "Examine"),
@@ -3462,7 +3543,6 @@ impl ApplicationHandler for StandaloneGame {
                                         (KeyCode::KeyG, "PlayInstrument"),
                                         (KeyCode::KeyX, "DropWeapon"),
                                         (KeyCode::KeyC, "KickAttack"),
-                                        (KeyCode::KeyV, "Block"),
                                         (KeyCode::KeyZ, "Dodge"),
                                         (KeyCode::Digit1, "Ability1"),
                                         (KeyCode::Digit2, "Ability2"),
@@ -3539,7 +3619,7 @@ impl ApplicationHandler for StandaloneGame {
                                                     3.0,
                                                     egui::Color32::from_rgb(205, 36, 138),
                                                 );
-                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(245, 200, 66)));
+                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(245, 200, 66)));
                                                 painter.text(
                                                     egui::pos2(scr.center().x, by - 11.0),
                                                     egui::Align2::CENTER_CENTER,
@@ -3555,7 +3635,7 @@ impl ApplicationHandler for StandaloneGame {
                                                 egui::vec2(260.0, 24.0),
                                             );
                                             painter.rect_filled(wrect, 4.0, egui::Color32::from_rgba_unmultiplied(14, 16, 24, 210));
-                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 210, 255)));
+                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0, 210, 255)));
                                             painter.text(
                                                 egui::pos2(wrect.left() + 10.0, wrect.center().y),
                                                 egui::Align2::LEFT_CENTER,
@@ -3563,6 +3643,77 @@ impl ApplicationHandler for StandaloneGame {
                                                 egui::FontId::proportional(12.5),
                                                 egui::Color32::WHITE,
                                             );
+                                        }
+                                        // Mandato 53 Fase 1.5 & 2.3: Crisp Metal Anime Skill Bar [1]-[4] with key badges,
+                                        // skill names, energy costs, cooldown progress overlay & ready glow!
+                                        if !m50_ui_blocks && sess.abilities.len() > sess.first_skill {
+                                            let slot_count = (sess.abilities.len() - sess.first_skill).min(4);
+                                            let slot_w = 136.0_f32;
+                                            let slot_h = 54.0_f32;
+                                            let gap = 8.0_f32;
+                                            let total_w = slot_count as f32 * slot_w + (slot_count.saturating_sub(1)) as f32 * gap;
+                                            let start_x = scr.center().x - total_w * 0.5;
+                                            let base_y = scr.bottom() - slot_h - 18.0;
+                                            for s_idx in 0..slot_count {
+                                                let ab = &sess.abilities[sess.first_skill + s_idx];
+                                                let cd_rem = sess.ability_cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
+                                                let can_afford = sess.player_energy >= ab.energy_cost;
+                                                let ready = cd_rem <= 0.01 && can_afford;
+                                                let rx = start_x + s_idx as f32 * (slot_w + gap);
+                                                let srect = egui::Rect::from_min_size(egui::pos2(rx, base_y), egui::vec2(slot_w, slot_h));
+                                                let bg = if ready {
+                                                    egui::Color32::from_rgba_unmultiplied(22, 14, 34, 224)
+                                                } else {
+                                                    egui::Color32::from_rgba_unmultiplied(14, 14, 20, 196)
+                                                };
+                                                let border_col = if ready {
+                                                    egui::Color32::from_rgb(192, 74, 255)
+                                                } else if cd_rem > 0.01 {
+                                                    egui::Color32::from_rgb(245, 165, 52)
+                                                } else {
+                                                    egui::Color32::from_rgb(76, 82, 98)
+                                                };
+                                                painter.rect_filled(srect, 5.0, bg);
+                                                if cd_rem > 0.01 && ab.cooldown_s > 0.01 {
+                                                    let frac = (cd_rem / ab.cooldown_s).clamp(0.0, 1.0);
+                                                    let cd_rect = egui::Rect::from_min_size(
+                                                        egui::pos2(srect.left(), srect.bottom() - slot_h * frac),
+                                                        egui::vec2(slot_w, slot_h * frac),
+                                                    );
+                                                    painter.rect_filled(cd_rect, 4.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 130));
+                                                }
+                                                painter.rect_stroke(srect, 5.0, egui::Stroke::new(1.5_f32, border_col));
+                                                // Key badge [1]..[4]
+                                                let badge = egui::Rect::from_min_size(egui::pos2(srect.left() + 5.0, srect.top() + 5.0), egui::vec2(18.0, 18.0));
+                                                painter.rect_filled(badge, 3.0, border_col);
+                                                painter.text(
+                                                    badge.center(),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    format!("{}", s_idx + 1),
+                                                    egui::FontId::proportional(11.5),
+                                                    egui::Color32::BLACK,
+                                                );
+                                                let short_name = ab.display_name.split('—').next().unwrap_or(&ab.display_name).trim();
+                                                painter.text(
+                                                    egui::pos2(srect.left() + 28.0, srect.top() + 14.0),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    short_name,
+                                                    egui::FontId::proportional(11.2),
+                                                    if ready { egui::Color32::WHITE } else { egui::Color32::from_rgb(160, 168, 182) },
+                                                );
+                                                let status_txt = if cd_rem > 0.01 {
+                                                    format!("CD {:.1}s", cd_rem)
+                                                } else {
+                                                    format!("EN {:.0} · {}", ab.energy_cost, if ready { "PRONTO" } else { "CARICA" })
+                                                };
+                                                painter.text(
+                                                    egui::pos2(srect.left() + 8.0, srect.bottom() - 12.0),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    status_txt,
+                                                    egui::FontId::proportional(10.0),
+                                                    if ready { egui::Color32::from_rgb(120, 232, 255) } else { egui::Color32::from_rgb(240, 184, 92) },
+                                                );
+                                            }
                                         }
                                     });
                                 if m50_demo_done {
@@ -3572,7 +3723,7 @@ impl ApplicationHandler for StandaloneGame {
                                         .show(ui_ctx, |ui| {
                                             egui::Frame::none()
                                                 .fill(egui::Color32::from_rgba_unmultiplied(14, 10, 24, 230))
-                                                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(165, 72, 240)))
+                                                .stroke(egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(165, 72, 240)))
                                                 .rounding(egui::Rounding::same(8.0))
                                                 .inner_margin(egui::Margin::symmetric(20.0, 12.0))
                                                 .show(ui, |ui| {
@@ -3897,6 +4048,14 @@ impl ApplicationHandler for StandaloneGame {
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
                 let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
+                if let (Some(cap), Some(id), Some(pose)) =
+                    (&self.capture, remy_id, player_pose.as_deref())
+                {
+                    if city_has_collision && cap.frames >= 8 && std::env::var_os("RDE_MOTION_TRACE").is_some() {
+                        let actor = self.ctx.world.read().world_matrix(id);
+                        self.trace_motion(cap.frames - 8, actor, pose);
+                    }
+                }
                 if let Some(r) = self.renderer.as_mut() {
                     if let Some(ref sess) = self.m50_session {
                         for (mkey, base_md, skin_mats) in sess.skeletal_npcs.skin_queue_items() {

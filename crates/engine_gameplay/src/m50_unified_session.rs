@@ -276,7 +276,7 @@ pub struct UnifiedGameplaySession {
     pub demo_completed: bool,
     pub possessed_npc_id: Option<u64>,
     buffered_attack_kind: Option<u8>,
-    pending_align_yaw: Option<f32>,
+    pending_align_yaw: Option<(f32, f32)>,
     pending_teleport: Option<(Vec3, f32)>,
     pending_quit: bool,
     npcs_ground_snapped: bool,
@@ -1400,9 +1400,16 @@ impl UnifiedGameplaySession {
                 &pid,
             );
             let spawned_skel_eid = resolved_glb.and_then(|path| {
-                let tpl_key = self
-                    .skeletal_npcs
-                    .ensure_template_loaded(&self.project_dir, &path, ctx)?;
+                let skin_profile = reg_entry.or_else(|| {
+                    self.character_registry.entries.iter().find(|entry| {
+                        entry.available && entry.model_asset.as_deref()
+                            .is_some_and(|asset| path.ends_with(asset))
+                    })
+                });
+                let tpl_key = self.skeletal_npcs.ensure_template_with_skin_profile(
+                    &self.project_dir, &path, ctx,
+                    skin_profile.map_or(0, |entry| entry.skin_smoothing_passes),
+                )?;
                 let inst_snap = self.npcs.active_npcs.get(&rid)?.clone();
                 self.skeletal_npcs
                     .spawn_skeletal_npc(&inst_snap, &tpl_key, target_h, pos.y, ctx)
@@ -2293,7 +2300,8 @@ impl UnifiedGameplaySession {
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.45);
-        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8)
+            .map(|yaw| (yaw, ab.startup_s.clamp(0.0, 0.15)));
 
         self.pending_attack_audio = ab.audio_tag.clone();
         self.attack_animation = Some((ab.animation_tag.clone(), self.active_attack_remaining_s));
@@ -2351,7 +2359,8 @@ impl UnifiedGameplaySession {
         let base_pt = player_pos + Vec3::Y * 1.05;
         win.prev_socket_start = Some(base_pt);
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
-        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6)
+            .map(|yaw| (yaw, win.startup_s));
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = duration_s.max(0.28);
         self.attack_animation = Some((clip_tag.to_string(), self.active_attack_remaining_s));
@@ -2928,8 +2937,64 @@ impl UnifiedGameplaySession {
             }
         }
 
+        // Mandato 53 Fase 1.4: Character-vs-character melee separation (prevents NPCs from
+        // clipping into the player or stacking on top of each other during combat!).
+        if run_internal_combat && !self.ui.blocks_gameplay_input() {
+            let npc_ids: Vec<u64> = self.npcs.active_npcs.keys().copied().collect();
+            for &nid in &npc_ids {
+                if let Some(inst) = self.npcs.active_npcs.get_mut(&nid) {
+                    if !inst.alive {
+                        continue;
+                    }
+                    let min_sep = if inst.def.role == NpcRole::Boss { 0.98 } else { 0.74 };
+                    let delta = Vec3::new(inst.position.x - player_pos.x, 0.0, inst.position.z - player_pos.z);
+                    let dist = delta.length();
+                    if dist > 1e-4 && dist < min_sep {
+                        let push = (delta / dist) * (min_sep - dist) * (dt * 12.0).clamp(0.25, 1.0);
+                        inst.position.x += push.x;
+                        inst.position.z += push.z;
+                    }
+                }
+            }
+            for i in 0..npc_ids.len() {
+                for j in (i + 1)..npc_ids.len() {
+                    let (a_id, b_id) = (npc_ids[i], npc_ids[j]);
+                    let pair = self.npcs.active_npcs.get(&a_id).zip(self.npcs.active_npcs.get(&b_id));
+                    if let Some((a, b)) = pair {
+                        if !a.alive || !b.alive {
+                            continue;
+                        }
+                        let d = Vec3::new(b.position.x - a.position.x, 0.0, b.position.z - a.position.z);
+                        let dist = d.length();
+                        let min_pair = if a.def.role == NpcRole::Boss || b.def.role == NpcRole::Boss {
+                            0.92
+                        } else {
+                            0.68
+                        };
+                        if dist > 1e-4 && dist < min_pair {
+                            let half_push = (d / dist) * (min_pair - dist) * 0.5;
+                            if let Some(am) = self.npcs.active_npcs.get_mut(&a_id) {
+                                am.position.x -= half_push.x;
+                                am.position.z -= half_push.z;
+                            }
+                            if let Some(bm) = self.npcs.active_npcs.get_mut(&b_id) {
+                                bm.position.x += half_push.x;
+                                bm.position.z += half_push.z;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 7. `DragonTargetingSystem` + Internal Swept Combat (`WS43–WS48`)
         let candidates = self.collect_target_candidates(run_internal_combat);
+        // Mandato 53 Fase 1.3: Never allow hard lock-on to stick to dead entities or non-hostile civilians!
+        if let Some(locked_id) = self.targeting.hard_locked_target {
+            if !candidates.iter().any(|c| c.id == locked_id) {
+                self.targeting.hard_locked_target = None;
+            }
+        }
         let aspect = (viewport_wh[0].max(1.0)) / (viewport_wh[1].max(1.0));
         let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
         let move_dir = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
@@ -2995,6 +3060,9 @@ impl UnifiedGameplaySession {
                 self.dodge_remaining_s = 0.52;
                 self.dodge_clip_tag = "DodgeRollForward".into();
                 self.active_attack_remaining_s = 0.0;
+                self.active_swept_window = None;
+                self.pending_align_yaw = None;
+                self.buffered_attack_kind = None;
                 out.audio_cues.push("jump".into());
             }
             if self.combo_step_window_s > 0.0 {
@@ -3124,9 +3192,10 @@ impl UnifiedGameplaySession {
             } else {
                 None
             };
-            let fire_light = self.active_attack_remaining_s <= 0.02 && (attack_pressed || buffered == Some(0));
-            let fire_kick = self.active_attack_remaining_s <= 0.02 && (kick_pressed || buffered == Some(1));
-            let fire_heavy = self.active_attack_remaining_s <= 0.02 && (heavy_pressed || buffered == Some(2));
+            let ready = self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
+            let fire_light = ready && (attack_pressed || buffered == Some(0));
+            let fire_kick = ready && (kick_pressed || buffered == Some(1));
+            let fire_heavy = ready && (heavy_pressed || buffered == Some(2));
 
             if fire_light {
                 // Stop instrument performance immediately when entering combat (`WS54`)
@@ -3218,7 +3287,7 @@ impl UnifiedGameplaySession {
                 }
             }
             for (idx, &trig) in ab_triggers.iter().enumerate() {
-                if trig && idx + self.first_skill < self.abilities.len() {
+                if trig && self.dodge_remaining_s <= 0.0 && idx + self.first_skill < self.abilities.len() {
                     let ab_idx = idx + self.first_skill;
                     let is_guitar_skill = self.abilities[ab_idx].attack_id.contains("guitar");
                     if is_guitar_skill {
@@ -3363,8 +3432,17 @@ impl UnifiedGameplaySession {
         if let Some(tp) = self.pending_teleport.take() {
             out.requested_teleport = Some(tp);
         }
-        if let Some(ay) = self.pending_align_yaw.take() {
-            out.requested_player_yaw = Some(ay);
+        if let Some((goal, remaining)) = self.pending_align_yaw.take() {
+            if combat_allowed && self.active_attack_remaining_s > 0.0
+                && out.requested_teleport.is_none() && self.dodge_remaining_s <= 0.0
+            {
+                if let Some(yaw) = Self::assisted_facing(player_yaw_rad, goal, dt.min(remaining)) {
+                    out.requested_player_yaw = Some(yaw);
+                    if remaining > dt && (goal - yaw).sin().abs() > 1e-4 {
+                        self.pending_align_yaw = Some((goal, remaining - dt));
+                    }
+                }
+            }
         }
         out.weapon_hud_label = match self.weapons.get(self.active_weapon_idx) {
             Some(w) if w.state.is_in_hand() => format!("{} (IN MANO)", w.spec.display_name),
@@ -3406,12 +3484,27 @@ impl UnifiedGameplaySession {
         out
     }
 
+    // A soft target is a small startup correction, never permission to turn
+    // around. Work across the +/-pi seam and consume only the startup interval.
+    fn assisted_facing(current: f32, goal: f32, dt: f32) -> Option<f32> {
+        let delta = goal - current;
+        let angle = delta.sin().atan2(delta.cos());
+        if !angle.is_finite() || !dt.is_finite() || dt <= 0.0 || angle.abs() > 60f32.to_radians() {
+            return None;
+        }
+        let step = 240f32.to_radians() * dt;
+        Some(current + angle.clamp(-step, step))
+    }
+
     pub fn compute_soft_align_yaw(&self, player_pos: Vec3, max_dist_m: f32) -> Option<f32> {
         let tgt = self
             .targeting
             .hard_locked_target
             .or(self.targeting.soft_target)
-            .and_then(|id| self.npcs.active_npcs.get(&id).filter(|n| n.alive).map(|n| n.position))
+            .and_then(|id| self.npcs.active_npcs.get(&id))
+            .filter(|n| n.alive && matches!(n.def.role, NpcRole::Hostile | NpcRole::Boss)
+                && n.position.distance(player_pos) <= max_dist_m)
+            .map(|n| n.position)
             .or_else(|| {
                 self.npcs
                     .active_npcs
@@ -4185,7 +4278,7 @@ impl UnifiedGameplaySession {
         let _ = CompareOp::Equals;
     }
 
-    fn collect_target_candidates(&self, include_internal_hostiles: bool) -> Vec<TargetCandidateInput> {
+    pub fn collect_target_candidates(&self, include_internal_hostiles: bool) -> Vec<TargetCandidateInput> {
         let mut out = Vec::new();
         for ext in &self.external_enemies {
             if !ext.alive {
@@ -5123,9 +5216,27 @@ mod tests {
     }
 
     #[test]
+    fn startup_facing_is_bounded_and_frame_rate_independent() {
+        let assist = UnifiedGameplaySession::assisted_facing;
+        assert!(assist(0.0, std::f32::consts::PI, 0.033).is_none());
+        let seam = assist(179f32.to_radians(), -179f32.to_radians(), 0.033).unwrap();
+        assert!((seam.to_degrees() - 181.0).abs() < 1e-3);
+        for fps in [30, 60, 120] {
+            let mut yaw = 0.0;
+            let mut remaining = 0.12_f32;
+            while remaining > 0.0 {
+                let dt = remaining.min(1.0 / fps as f32);
+                yaw = assist(yaw, 50f32.to_radians(), dt).unwrap();
+                remaining -= dt;
+            }
+            assert!((yaw.to_degrees() - 28.8).abs() < 1e-3);
+        }
+    }
+
+    #[test]
     fn lorenzo_unarmed_spawn_and_save_migration_and_possession_work() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("projects")
+            .join("../../projects")
             .join(["Metallari", "VsTruzzi"].concat());
         let ctx = EngineContext::new();
         let mut phys = DragonPhysicsWorld::default();

@@ -98,7 +98,21 @@ impl SkeletalNpcFleet {
         model_path: &Path,
         ctx: &EngineContext,
     ) -> Option<String> {
-        let key = model_path.to_string_lossy().replace('\\', "/");
+        self.ensure_template_with_skin_profile(project_dir, model_path, ctx, 0)
+    }
+
+    pub fn ensure_template_with_skin_profile(
+        &mut self,
+        project_dir: &Path,
+        model_path: &Path,
+        ctx: &EngineContext,
+        smoothing_passes: u8,
+    ) -> Option<String> {
+        let passes = smoothing_passes.min(6);
+        let mut key = model_path.to_string_lossy().replace('\\', "/");
+        if passes > 0 {
+            key.push_str(&format!("#smooth={passes}"));
+        }
         if self.templates.contains_key(&key) {
             return Some(key);
         }
@@ -152,6 +166,7 @@ impl SkeletalNpcFleet {
         let mut parts = Vec::with_capacity(bundle.meshes.len());
         for mut md in bundle.meshes {
             engine_animation::player_skin::separate_hands_from_legs(&mut md, &skeleton);
+            engine_animation::player_skin::smooth_weights(&mut md, passes);
             let ab = md.aabb();
             min_y = min_y.min(ab.min.y);
             max_y = max_y.max(ab.max.y);
@@ -266,7 +281,7 @@ impl SkeletalNpcFleet {
         ctx.logger.info(
             "SkeletalNpcFleet",
             format!(
-                "Cached template '{}' ({} bones, {} meshes, {} clips, rawH={:.2}m)",
+                "Cached template '{}' ({} bones, {} meshes, {} clips, rawH={:.2}m, smooth={passes})",
                 slug,
                 skeleton.bones.len(),
                 parts.len(),
@@ -537,6 +552,39 @@ impl SkeletalNpcFleet {
                 true,
                 false,
             );
+            // Mandato 53 Fase 1.1: Preserve exact anatomical limb lengths on ALL NPCs (eliminates
+            // thigh/shin/arm stretching & compression during Mixamo/FBX crossfades!).
+            engine_animation::player_skin::preserve_limb_lengths(&tpl.skeleton, &mut rig.pose_buf);
+
+            // Ground-plant alive NPCs by shifting pelvis Y so lowest foot never hovers or sinks into pavement.
+            if inst.alive {
+                let globals = tpl.skeleton.compute_global_bone_matrices(&rig.pose_buf);
+                let mut min_foot_y = f32::INFINITY;
+                for (bi, bone) in tpl.skeleton.bones.iter().enumerate() {
+                    let nl = bone.name.to_ascii_lowercase();
+                    if nl.contains("foot") || nl.contains("toe") || nl.contains("ankle") {
+                        let fy = globals[bi].w_axis.y;
+                        if fy.is_finite() {
+                            min_foot_y = min_foot_y.min(fy);
+                        }
+                    }
+                }
+                if min_foot_y.is_finite() {
+                    let target_foot_y = tpl.ground_min_y + 0.04;
+                    let delta_y = (target_foot_y - min_foot_y).clamp(-0.22, 0.22);
+                    if delta_y.abs() > 0.004 {
+                        if let Some(pelvis_idx) = engine_animation::root_motion::find_pelvis_or_root_bone(&tpl.skeleton) {
+                            engine_animation::procedural_ik::apply_world_translation_offset_to_bone(
+                                &tpl.skeleton,
+                                &mut rig.pose_buf,
+                                glam::Mat4::IDENTITY,
+                                pelvis_idx,
+                                Vec3::Y * delta_y,
+                            );
+                        }
+                    }
+                }
+            }
             rig.skin_mats = tpl.skeleton.compute_skin_matrices(&rig.pose_buf);
         }
     }

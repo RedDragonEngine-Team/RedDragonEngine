@@ -1226,6 +1226,9 @@ impl EditorApp {
                                 self.player_ctrl.position = tp_pos;
                                 self.player_ctrl.yaw = tp_yaw;
                                 self.character_debug.reset_runtime_for_pie(tp_pos);
+                            } else if let Some(yaw) = frame_out.requested_player_yaw {
+                                self.player_ctrl.yaw = yaw;
+                                self.character_debug.motor.yaw_rad = yaw;
                             }
                         } else {
                             let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self

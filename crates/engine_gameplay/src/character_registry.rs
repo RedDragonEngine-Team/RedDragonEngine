@@ -38,6 +38,9 @@ pub struct CharacterRegistryEntry {
     pub available: bool,
     #[serde(default)]
     pub model_asset: Option<String>,
+    /// Optional welded-edge weight smoothing on the derived NPC mesh only.
+    #[serde(default)]
+    pub skin_smoothing_passes: u8,
     #[serde(default = "default_target_height")]
     pub target_height_m: f32,
     #[serde(default = "default_capsule_radius")]
@@ -128,7 +131,7 @@ mod tests {
     #[test]
     fn registry_filters_future_unspawned_slots_and_preserves_unarmed_protagonist() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("projects")
+            .join("../../projects")
             .join(["Metallari", "VsTruzzi"].concat());
         let reg = CharacterRegistryAsset::load_from_project_dir(&dir);
         assert!(

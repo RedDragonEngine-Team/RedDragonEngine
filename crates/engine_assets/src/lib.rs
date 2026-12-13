@@ -3432,12 +3432,18 @@ mod tests {
 
     #[test]
     fn gltf_character_import_preserves_pbr_channels_linear_factors_and_tpose_retarget() {
-        let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../assets/characters/remy/Remy.glb");
-        if !glb.exists() {
+        // The game owns the fixture selection. Remy has seven mesh parts and
+        // cannot exercise the single-mesh T-pose import contract.
+        let projects = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../projects");
+        let Some(manifest) = projects.read_dir().into_iter().flatten().flatten()
+            .map(|entry| entry.path().join("Tests/m52bis_motion.json"))
+            .find(|path| path.is_file()) else {
             return;
-        }
-        let bundle = import_gltf(&glb).expect("import Salvo_Meshy75.glb");
+        };
+        let config: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+        let glb = manifest.parent().unwrap().join(config["pbr_tpose_fixture"].as_str().unwrap());
+        let bundle = import_gltf(&glb).expect("import project T-pose fixture");
         assert_eq!(bundle.meshes.len(), 1);
         assert_eq!(bundle.skeletons.len(), 1);
         assert_eq!(bundle.materials.len(), 1);
@@ -3469,9 +3475,10 @@ mod tests {
         // Verify Mixamo T-pose FBX retargets cleanly with root_height_scale near 1.0 (no 4.0 cm/m clamp!)
         let mixamo_idle = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/animations/mixamo/Idle.fbx");
         if mixamo_idle.exists() {
-            let (src_skel, clip, rep) =
+            let (src_skel, _, _) = crate::fbx_binary_anim::import_binary_fbx_animation(&mixamo_idle, None, None).unwrap();
+            let (_, clip, rep) =
                 crate::fbx_binary_anim::import_binary_fbx_animation(&mixamo_idle, Some("Idle"), Some(skel))
-                    .expect("retarget Mixamo Idle onto T-pose Salvo_Meshy75");
+                    .expect("retarget Mixamo Idle onto T-pose fixture");
             let prof = engine_animation::retarget::RetargetProfile::build_auto(&src_skel, skel);
             assert!(
                 (prof.root_height_scale - 1.0).abs() < 0.25,
