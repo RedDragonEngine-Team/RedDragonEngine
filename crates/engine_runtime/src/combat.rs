@@ -150,13 +150,16 @@ impl StandaloneGame {
     }
 
     /// Plays a soft footstep sound scaled by `master_volume`.
-    pub(crate) fn play_footstep_sfx(&self, sprinting: bool) {
+    pub(crate) fn play_footstep_sfx(&mut self, sprinting: bool) {
+        if self.action_sounds.step(&self.audio, self.config.master_volume, sprinting) {
+            return;
+        }
         let vol = (self.config.master_volume * if sprinting { 0.24 } else { 0.16 }).clamp(0.0, 0.4);
         if vol <= 0.005 {
             return;
         }
-        let sfx = engine_audio::MetaSoundPatch::preset_ui_click();
-        let pitch = if sprinting { 0.52 } else { 0.42 };
+        let sfx = engine_audio::MetaSoundPatch::preset_footstep(PhysicalSurfaceType::Concrete);
+        let pitch = if sprinting { 1.07 } else { 1.0 };
         self.audio
             .play_patch_pitched(&sfx, &HashMap::new(), vol, vol, pitch);
     }

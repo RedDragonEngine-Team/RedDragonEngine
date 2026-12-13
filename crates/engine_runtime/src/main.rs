@@ -33,6 +33,7 @@ use plugin_prerendered_bg::PreRenderedBgPlugin;
 #[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::{RemakeInventory, RemakeInventoryAction, SurvivalHorrorPlugin};
 
+mod action_sounds;
 mod combat;
 #[cfg(feature = "plugin_survival_horror")]
 use plugin_survival_horror::ui as remake_inventory;
@@ -324,6 +325,7 @@ pub(crate) struct StandaloneGame {
     #[allow(dead_code)]
     pub(crate) metasound_patches: Vec<engine_audio::MetaSoundPatch>,
     pub(crate) audio: Arc<LiveAudioMixer>,
+    action_sounds: action_sounds::ActionSounds,
     pub(crate) camera: Camera,
     pub(crate) keys: HashSet<KeyCode>,
     pub(crate) window_focused: bool,
@@ -514,11 +516,13 @@ impl StandaloneGame {
         ctx.insert_mesh("stairs", blockout_stairs(2.4, 1.8, 3.6, 7));
 
         // 1. Load Packaged Materials (game.materials.json)
+        let mut packaged_materials = HashSet::new();
         let mats_path = base_dir.join("game.materials.json");
         if let Ok(text) = std::fs::read_to_string(&mats_path) {
             if let Ok(mats) = serde_json::from_str::<Vec<Material>>(&text) {
                 let mut lib = ctx.materials.write();
                 for m in mats {
+                    packaged_materials.insert(m.name.clone());
                     lib.insert(m);
                 }
                 ctx.logger.info(
@@ -753,7 +757,10 @@ impl StandaloneGame {
                     {
                         let mut mats = ctx.materials.write();
                         for m in &bundle.materials {
-                            mats.insert(m.clone());
+                            // The authored material includes the project's shading model.
+                            if !packaged_materials.contains(&m.name) {
+                                mats.insert(m.clone());
+                            }
                         }
                     }
                     if let Some(skel) = bundle.skeletons.into_iter().next() {
@@ -868,6 +875,9 @@ impl StandaloneGame {
                     {
                         let mut mats = ctx.materials.write();
                         for mut m in bundle.materials {
+                            if packaged_materials.contains(&m.name) {
+                                continue;
+                            }
                             let safe_mat: String = m
                                 .name
                                 .chars()
@@ -1039,7 +1049,13 @@ impl StandaloneGame {
             None
         };
         let last_synced_entity_count = ctx.world.read().entities.len();
+        let action_sounds = action_sounds::ActionSounds::load(&base_dir.join("Content"))
+            .unwrap_or_else(|error| {
+                ctx.logger.warn("Audio", format!("Action sounds: {error}"));
+                Default::default()
+            });
         let game = Self {
+            action_sounds,
             city,
             window: None,
             renderer: None,
@@ -1196,7 +1212,10 @@ impl ApplicationHandler for StandaloneGame {
                             "hairmat" | "remy_hair_mat" => Some("Remy_Hair"),
                             _ => None,
                         };
-                        if let Some(pref) = prefix {
+                        let authored_albedo = mats.get(&mname)
+                            .and_then(|m| m.albedo_texture.as_deref())
+                            .is_some_and(|path| self.base_dir.join(path).is_file());
+                        if let Some(pref) = prefix.filter(|_| !authored_albedo) {
                             let diff = rdir.join(format!("{}_Diffuse.png", pref));
                             let norm = rdir.join(format!("{}_Normal.png", pref));
                             let alb_opt = diff.exists().then_some(diff);
@@ -1673,7 +1692,11 @@ impl ApplicationHandler for StandaloneGame {
                         forward: fwd,
                         right,
                         sprint: self.keys.contains(&KeyCode::ShiftLeft),
-                        jump: self.keys.contains(&KeyCode::Space),
+                        jump: !m50_blocks_move
+                            && !self.inventory_open
+                            && self.player_hp > 0.0
+                            && (self.keys.contains(&KeyCode::Space)
+                                || self.pending_key_presses.contains(&KeyCode::Space)),
                     };
                     let prev_pos = self.player_ctrl.position;
                     let was_grounded = self.player_ctrl.grounded;
@@ -1770,8 +1793,23 @@ impl ApplicationHandler for StandaloneGame {
                     }
                     self.camera.update_shake(dt);
 
-                    // Footstep audio while walking/running
-                    if speed > 0.45
+                    let displacement = self.player_ctrl.position - prev_pos;
+                    let travel = Vec3::new(displacement.x, 0.0, displacement.z).length();
+                    let moving = travel > 0.35 * dt && travel < 15.0 * dt;
+                    if !m50_blocks_move && self.player_hp > 0.0 {
+                        let cue = if was_grounded && !self.player_ctrl.grounded
+                            && self.player_ctrl.velocity_y > 0.5 {
+                            Some("jump")
+                        } else if !was_grounded && self.player_ctrl.grounded {
+                            Some("land")
+                        } else {
+                            None
+                        };
+                        if let Some(tag) = cue {
+                            self.action_sounds.play(&self.audio, tag, self.config.master_volume, 1.0);
+                        }
+                    }
+                    if moving && speed > 0.45 && !m50_blocks_move
                         && self.player_ctrl.grounded
                         && !self.inventory_open
                         && self.player_hp > 0.0
@@ -2527,6 +2565,9 @@ impl ApplicationHandler for StandaloneGame {
                 if let Some((tp_pos, tp_yaw)) = m50_post_teleport {
                     self.player_ctrl.position = tp_pos;
                     self.player_ctrl.yaw = tp_yaw;
+                }
+                if let Some(tag) = self.m50_session.as_mut().and_then(|s| s.pending_attack_audio.take()) {
+                    self.action_sounds.play(&self.audio, &tag, self.config.master_volume, 1.0);
                 }
                 if let Some(ui_blocks) = m50_post_ui_blocks {
                     if let Some(w) = self.window.as_ref() {
