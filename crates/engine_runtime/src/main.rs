@@ -369,6 +369,10 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
+    pub(crate) player_rig_scale: f32,
+    pub(crate) player_crouched: bool,
+    pub(crate) player_foot_ik: Option<engine_animation::procedural_ik::FootPlacementIkSolver>,
+    pub(crate) player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
     weapon_socket: Option<WeaponSocketConfig>,
     weapon_socket_logged: bool,
     pub(crate) remy_dir: Option<PathBuf>,
@@ -842,6 +846,8 @@ impl StandaloneGame {
         let mut remy_clips = BTreeMap::new();
         let mut remy_morph_tracks = BTreeMap::new();
         let mut remy_parts = Vec::new();
+        let mut player_rig_scale = 1.0_f32;
+        let mut player_foot_ik = None;
         if let Some(ref glb_path) = player_glb_path {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
                 if let Ok(bundle) = import_gltf(glb_path).inspect_err(|error| {
@@ -937,14 +943,30 @@ impl StandaloneGame {
                         let content = base_dir.join("Content");
                         match engine_assets::player_clips::selected(&content) {
                             Ok(entries) => for (tag, rel) in entries {
-                                let path = content.join("Animations").join(rel);
+                                let path = engine_assets::player_clips::resolve_clip_source(&content, &rel)
+                                    .unwrap_or_else(|_| content.join("Animations").join(&rel));
                                 let result = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
                                     &path, Some(&tag), Some(&skel),
                                 );
                                 match result {
                                     Ok((_, mut clip, report)) if report.retargeted_tracks > 0
                                         && clip.duration > 0.0 && !clip.tracks.is_empty() => {
-                                        clip.looping = matches!(tag.as_str(), "GuitarPlaying");
+                                        let tl = tag.to_ascii_lowercase();
+                                        clip.looping = tl.starts_with("idle")
+                                            || tl.starts_with("walk")
+                                            || tl.starts_with("run")
+                                            || tl == "sprint"
+                                            || tl == "combatidle"
+                                            || tl.starts_with("crouchidle")
+                                            || tl.starts_with("crouchwalk")
+                                            || tl.starts_with("block")
+                                            || tl.starts_with("guitarplaying")
+                                            || tl == "playingdrums"
+                                            || tl == "dialoguegesture"
+                                            || tl == "sitting"
+                                            || tl == "climbing"
+                                            || tl == "rightshimmy"
+                                            || tl == "hitstunned";
                                         clip.name = tag.clone();
                                         ctx.logger.info("Animation", format!(
                                             "Player clip {tag}: {} tracks, {:.2}s",
@@ -964,7 +986,24 @@ impl StandaloneGame {
                         let mut mesh_part_specs = Vec::new();
                         {
                             let mut reg = ctx.asset_registry.write();
-                            for md in bundle.meshes {
+                            for mut md in bundle.meshes {
+                                if using_custom_rig {
+                                    let w_rep = engine_animation::skinning::repair_humanoid_torso_shoulder_weights(&mut md, &skel);
+                                    if w_rep.contralateral_leaks_fixed > 0 || w_rep.midline_torso_rebalanced > 0 {
+                                        ctx.logger.info(
+                                            "Skinning",
+                                            format!(
+                                                "Repaired humanoid torso/shoulder skin weights: contra_fixed={}, midline_rebalanced={}, Spine2 {}->{}, RShoulder {}->{}",
+                                                w_rep.contralateral_leaks_fixed,
+                                                w_rep.midline_torso_rebalanced,
+                                                w_rep.spine2_influenced_before,
+                                                w_rep.spine2_influenced_after,
+                                                w_rep.right_shoulder_influenced_before,
+                                                w_rep.right_shoulder_influenced_after
+                                            ),
+                                        );
+                                    }
+                                }
                                 let aabb = md.aabb();
                                 min_y = min_y.min(aabb.min.y);
                                 max_y = max_y.max(aabb.max.y);
@@ -984,6 +1023,7 @@ impl StandaloneGame {
                             let target_scale = protagonist_rig_cfg
                                 .character_scale
                                 .unwrap_or_else(|| 1.80 / raw_h);
+                            player_rig_scale = target_scale;
                             let mut w = ctx.world.write();
                             if let Some(root_id) = w.find_by_name("Remy_Player").map(|e| e.id) {
                                 if let Some(root) = w.get_mut(root_id) {
@@ -1027,6 +1067,9 @@ impl StandaloneGame {
                                 skel.bones.len(),
                                 remy_clips.len()
                             ),
+                        );
+                        player_foot_ik = Some(
+                            engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel),
                         );
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
@@ -1177,6 +1220,85 @@ impl StandaloneGame {
             }
         }
 
+        // WS80: Generic Animated Skeletal Character Crowd Stress Spawner (`RDE_NPC_STRESS_COUNT=1|10|25|50|100`)
+        if let Ok(stress_str) = std::env::var("RDE_NPC_STRESS_COUNT") {
+            if let Ok(target_total) = stress_str.trim().parse::<usize>() {
+                // `target_total` includes protagonist (1) + `target_total - 1` animated skeletal NPCs
+                let extra_npcs = target_total.saturating_sub(1 + zombies.len());
+                if extra_npcs > 0 {
+                    if let Some(ref p_skel) = remy_skel {
+                        let mat_name = protagonist_rig_cfg
+                            .character_material
+                            .clone()
+                            .unwrap_or_else(|| "palermo_anime_salvo_ironclad".into());
+                        let cols = (extra_npcs as f32).sqrt().ceil().max(1.0) as usize;
+                        for idx in 0..extra_npcs {
+                            let row = idx / cols;
+                            let col = idx % cols;
+                            let ox = ((col as f32) - (cols as f32 - 1.0) * 0.5) * 1.65;
+                            let oz = -3.2 - (row as f32) * 1.75;
+                            let mut npc_pos = spawn_pos + Vec3::new(ox, 0.0, oz);
+                            npc_pos = snap_position_to_ground(&mut physics, npc_pos);
+
+                            let mut root_e = Entity::new(format!("StressNPC_{:03}", idx + 1));
+                            root_e.transform.position = npc_pos;
+                            root_e.transform.scale = Vec3::splat(player_rig_scale);
+                            let root_id = ctx.world.write().spawn(root_e);
+
+                            let mut parts = Vec::new();
+                            let mut visual_entities = Vec::new();
+                            {
+                                let mut reg = ctx.asset_registry.write();
+                                let mut w = ctx.world.write();
+                                for (p_i, (_, base_md)) in remy_parts.iter().enumerate() {
+                                    let mkey = format!("StressNPC_{:03}_Part_{p_i}", idx + 1);
+                                    reg.register_mutable_mesh(mkey.clone(), base_md.clone());
+                                    let mut child = Entity::new(mkey.clone())
+                                        .with_mesh(mkey.clone(), mat_name.clone());
+                                    child.parent = Some(root_id);
+                                    visual_entities.push(w.spawn(child));
+                                    parts.push((mkey, base_md.clone()));
+                                }
+                            }
+                            zombies.push(RuntimeZombie {
+                                entity_id: root_id,
+                                display_name: format!("Crowd NPC {:02}", idx + 1),
+                                parts,
+                                skel: p_skel.clone(),
+                                clips: remy_clips.clone(),
+                                anim_time: (idx as f32) * 0.37,
+                                death_time: 0.0,
+                                walk_speed: 0.0, // Keep stress grid in camera frustum while evaluating full skeletal animation + GPU skinning!
+                                aggro_range: 0.5,
+                                hp: 100.0,
+                                max_hp: 100.0,
+                                alive: true,
+                                spawn_pos: npc_pos,
+                                attack_cooldown: 99.0,
+                                crowd_active: true,
+                                visual_entities,
+                                animation_lod: config.animation_lod_strides.map(|_| {
+                                    engine_animation::lod_scheduler::CharacterAnimLodCache::new(
+                                        p_skel,
+                                        (100 + idx) as u32,
+                                    )
+                                }),
+                                previous_visual_state: None,
+                            });
+                        }
+                        ctx.logger.info(
+                            "StressTest",
+                            format!(
+                                "Spawned {} animated skeletal stress NPCs (total active characters = {})",
+                                extra_npcs,
+                                1 + zombies.len()
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+
         let last_synced_entity_count = ctx.world.read().entities.len();
         let mut niagara = NiagaraSystem::new();
         engine_render::niagara::interop::load_project_systems(
@@ -1292,6 +1414,10 @@ impl StandaloneGame {
             remy_clips,
             remy_morph_tracks,
             remy_parts,
+            player_rig_scale,
+            player_crouched: false,
+            player_foot_ik,
+            player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver::default(),
             weapon_socket,
             weapon_socket_logged: false,
             remy_dir,
@@ -1797,11 +1923,95 @@ impl ApplicationHandler for StandaloneGame {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
-                let dt = (now - self.last_frame).as_secs_f32().clamp(0.0001, 0.05);
+                let fixed_video_dt = std::env::var_os("RDE_CAPTURE_VIDEO_DIR").is_some();
+                let dt = if fixed_video_dt {
+                    1.0 / 30.0
+                } else {
+                    (now - self.last_frame).as_secs_f32().clamp(0.0001, 0.05)
+                };
                 self.last_frame = now;
                 self.elapsed += dt;
                 self.ctx.profiler.begin_frame();
                 self.ctx.profiler.set_sim_dt_ms(dt as f64 * 1000.0);
+
+                // Optional deterministic scripted input timeline (`WS82` 35-step gameplay scenario & `WS88` real videos):
+                // Format: `start..end:HoldW;frame:TapE;frame:Attack;frame:Heavy;...`
+                if let (Some(cap), Ok(script)) = (
+                    self.capture.as_ref().map(|c| c.frames),
+                    std::env::var("RDE_SCRIPTED_ACTIONS"),
+                ) {
+                    if cap >= 8 {
+                        let f_idx = cap - 8;
+                        self.keys.remove(&KeyCode::KeyW);
+                        self.keys.remove(&KeyCode::KeyS);
+                        self.keys.remove(&KeyCode::KeyA);
+                        self.keys.remove(&KeyCode::KeyD);
+                        self.keys.remove(&KeyCode::ShiftLeft);
+                        self.keys.remove(&KeyCode::KeyV);
+                        let map_key = |k: &str| -> Option<KeyCode> {
+                            match k {
+                                "W" => Some(KeyCode::KeyW),
+                                "S" => Some(KeyCode::KeyS),
+                                "A" => Some(KeyCode::KeyA),
+                                "D" => Some(KeyCode::KeyD),
+                                "Shift" => Some(KeyCode::ShiftLeft),
+                                "Space" => Some(KeyCode::Space),
+                                "Ctrl" => Some(KeyCode::ControlLeft),
+                                "E" => Some(KeyCode::KeyE),
+                                "R" => Some(KeyCode::KeyR),
+                                "G" => Some(KeyCode::KeyG),
+                                "X" => Some(KeyCode::KeyX),
+                                "C" => Some(KeyCode::KeyC),
+                                "V" => Some(KeyCode::KeyV),
+                                "Z" => Some(KeyCode::KeyZ),
+                                "Tab" => Some(KeyCode::Tab),
+                                "1" => Some(KeyCode::Digit1),
+                                "2" => Some(KeyCode::Digit2),
+                                "3" => Some(KeyCode::Digit3),
+                                "4" => Some(KeyCode::Digit4),
+                                "F5" => Some(KeyCode::F5),
+                                "F9" => Some(KeyCode::F9),
+                                "Enter" => Some(KeyCode::Enter),
+                                _ => None,
+                            }
+                        };
+                        for tok in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                            if let Some((when, act)) = tok.split_once(':') {
+                                if let Some((s_str, e_str)) = when.split_once("..") {
+                                    if let (Ok(sf), Ok(ef)) = (s_str.parse::<u64>(), e_str.parse::<u64>()) {
+                                        if f_idx >= sf && f_idx <= ef {
+                                            for sub in act.split('+') {
+                                                if let Some(kc) = map_key(sub) {
+                                                    self.keys.insert(kc);
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else if let Ok(tf) = when.parse::<u64>() {
+                                    if f_idx == tf {
+                                        if act == "LMB" || act == "Attack" {
+                                            self.lmb_just_pressed = true;
+                                        } else if act == "RMB" || act == "Heavy" {
+                                            self.rmb_just_pressed = true;
+                                        } else if act == "DamageTest" {
+                                            self.damage_flash_timer = 0.45;
+                                            if let Some(ref mut sess) = self.m50_session {
+                                                sess.player_hp = (sess.player_hp - 18.0).max(25.0);
+                                            }
+                                        } else if let Some(yaw_str) = act.strip_prefix("Yaw=") {
+                                            if let Ok(yd) = yaw_str.parse::<f32>() {
+                                                self.player_ctrl.yaw = yd.to_radians();
+                                                self.player_ctrl.cam_yaw = yd.to_radians();
+                                            }
+                                        } else if let Some(kc) = map_key(act) {
+                                            self.pending_key_presses.insert(kc);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // 0. Tick combat & FX timers + camera shake decay
                 if self.shoot_anim_timer > 0.0 {
@@ -2033,12 +2243,123 @@ impl ApplicationHandler for StandaloneGame {
                         if let (Some(skel), Some(sm)) =
                             (self.remy_skel.as_ref(), self.remy_sm.as_mut())
                         {
+                            if self.pending_key_presses.contains(&KeyCode::ControlLeft) {
+                                self.player_crouched = !self.player_crouched;
+                            }
+                            if self.keys.contains(&KeyCode::ShiftLeft) || !self.player_ctrl.grounded {
+                                self.player_crouched = false;
+                            }
+                            // Optional deterministic capture override for WeaponLifecycleState (`WS87`)
+                            if let Ok(req_ws) = std::env::var("RDE_CAPTURE_WEAPON_STATE") {
+                                if let Some(ref mut sess) = self.m50_session {
+                                    if let Some(wsm) = sess.weapons.get_mut(sess.active_weapon_idx) {
+                                        use engine_gameplay::weapon_state::{
+                                            InstrumentPerformanceMode, WeaponLifecycleState,
+                                        };
+                                        match req_ws.trim().to_ascii_lowercase().as_str() {
+                                            "world" | "dropped" => {
+                                                let fwd_v = Vec3::new(
+                                                    self.player_ctrl.yaw.sin(),
+                                                    0.0,
+                                                    self.player_ctrl.yaw.cos(),
+                                                );
+                                                wsm.state = WeaponLifecycleState::AvailableForPickup;
+                                                wsm.world_position = self.player_ctrl.position
+                                                    + fwd_v * 0.90
+                                                    + Vec3::Y * 0.08;
+                                                wsm.world_rotation = Quat::from_euler(
+                                                    glam::EulerRot::YXZ,
+                                                    0.55,
+                                                    -1.48,
+                                                    0.12,
+                                                );
+                                                wsm.hand_socket_blend = 0.0;
+                                                wsm.left_hand_ik_weight = 0.0;
+                                                wsm.world_body_active = true;
+                                            }
+                                            "pickingup" | "pickup" => {
+                                                let fwd_v = Vec3::new(
+                                                    self.player_ctrl.yaw.sin(),
+                                                    0.0,
+                                                    self.player_ctrl.yaw.cos(),
+                                                );
+                                                wsm.state = WeaponLifecycleState::PickingUp;
+                                                wsm.world_position = self.player_ctrl.position
+                                                    + fwd_v * 0.55
+                                                    + Vec3::Y * 0.14;
+                                                wsm.transition_duration_s = 0.78;
+                                                wsm.transition_elapsed_s = 0.34;
+                                                wsm.socket_event_fired = false;
+                                                wsm.hand_socket_blend = 0.0;
+                                                wsm.left_hand_ik_weight = 0.0;
+                                            }
+                                            "holstered" | "back" => {
+                                                wsm.state = WeaponLifecycleState::Holstered;
+                                                wsm.performance = InstrumentPerformanceMode::Inactive;
+                                                wsm.hand_socket_blend = 0.0;
+                                                wsm.left_hand_ik_weight = 0.0;
+                                                wsm.world_body_active = false;
+                                            }
+                                            "drawing" | "draw" => {
+                                                wsm.state = WeaponLifecycleState::Drawing;
+                                                wsm.transition_duration_s = 0.54;
+                                                wsm.transition_elapsed_s = 0.24;
+                                                wsm.socket_event_fired = true;
+                                                wsm.hand_socket_blend = 0.48;
+                                                wsm.left_hand_ik_weight = 0.0;
+                                                wsm.world_body_active = false;
+                                            }
+                                            "equipped" | "hand" => {
+                                                wsm.state = WeaponLifecycleState::Equipped;
+                                                wsm.performance = InstrumentPerformanceMode::Inactive;
+                                                wsm.hand_socket_blend = 1.0;
+                                                wsm.left_hand_ik_weight = 1.0;
+                                                wsm.world_body_active = false;
+                                            }
+                                            "playing" | "play" => {
+                                                wsm.state = WeaponLifecycleState::Equipped;
+                                                wsm.performance = InstrumentPerformanceMode::Strumming;
+                                                wsm.hand_socket_blend = 1.0;
+                                                wsm.left_hand_ik_weight = 0.85;
+                                                wsm.world_body_active = false;
+                                            }
+                                            "playingsolo" | "solo" => {
+                                                wsm.state = WeaponLifecycleState::Equipped;
+                                                wsm.performance = InstrumentPerformanceMode::Solo;
+                                                wsm.hand_socket_blend = 1.0;
+                                                wsm.left_hand_ik_weight = 0.85;
+                                                wsm.world_body_active = false;
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+                            }
+
                             let attack = self.m50_session.as_ref().and_then(|session| {
                                 let (tag, duration) = session.attack_animation.as_ref()?;
                                 let remaining = session.active_attack_remaining_s;
                                 (remaining > 0.0 && self.remy_clips.contains_key(tag))
                                     .then(|| (tag.as_str(), (1.0 - remaining / duration).clamp(0.0, 1.0)))
                             });
+                            let weapon_anim_override = self.m50_session.as_ref().and_then(|session| {
+                                let wsm = session.weapons.get(session.active_weapon_idx)?;
+                                let (tag, prog) = wsm.active_override_animation()?;
+                                self.remy_clips.contains_key(tag).then_some((tag, prog))
+                            });
+                            let dialogue_active = self
+                                .m50_session
+                                .as_ref()
+                                .is_some_and(|s| s.dialogues.blocks_player_locomotion());
+                            let blocking_now = self
+                                .m50_session
+                                .as_ref()
+                                .is_some_and(|s| s.blocking_active);
+                            let dodge_now = self.m50_session.as_ref().and_then(|s| {
+                                (s.dodge_remaining_s > 0.0 && self.remy_clips.contains_key(&s.dodge_clip_tag))
+                                    .then_some(s.dodge_clip_tag.as_str())
+                            });
+
                             let capture_state = std::env::var("RDE_CAPTURE_STATE").ok();
                             let target_state = if let Some(ref st) = capture_state {
                                 if self.remy_clips.contains_key(st) {
@@ -2048,28 +2369,64 @@ impl ApplicationHandler for StandaloneGame {
                                 }
                             } else if let Some((tag, _)) = attack {
                                 tag
+                            } else if let Some(dtag) = dodge_now {
+                                dtag
+                            } else if let Some((wtag, _)) = weapon_anim_override {
+                                wtag
+                            } else if blocking_now && self.remy_clips.contains_key("BlockCenter") {
+                                "BlockCenter"
                             } else if self.shoot_anim_timer > 0.0
                                 && self.remy_clips.contains_key("Shooting")
                             {
                                 "Shooting"
                             } else if !self.player_ctrl.grounded
-                                && self.player_ctrl.velocity_y < -1.5
-                                && self.remy_clips.contains_key("Fall")
+                                && self.player_ctrl.velocity_y < -2.2
+                                && self.remy_clips.contains_key("JumpDown")
                             {
-                                "Fall"
+                                "JumpDown"
                             } else if !self.player_ctrl.grounded
                                 && self.remy_clips.contains_key("Jump")
                             {
                                 "Jump"
+                            } else if dialogue_active && self.remy_clips.contains_key("DialogueGesture") {
+                                "DialogueGesture"
                             } else if self.horror_pistol_equipped
                                 && self.mouse_down
                                 && self.remy_clips.contains_key("PistolIdle")
                             {
                                 "PistolIdle"
-                            } else if speed > 5.2 && self.remy_clips.contains_key("Run") {
-                                "Run"
+                            } else if self.player_crouched {
+                                if speed > 0.20 && self.remy_clips.contains_key("CrouchWalk") {
+                                    "CrouchWalk"
+                                } else if self.remy_clips.contains_key("CrouchIdle") {
+                                    "CrouchIdle"
+                                } else {
+                                    "Idle"
+                                }
+                            } else if speed > 5.2 {
+                                if right < -0.5 && self.remy_clips.contains_key("RunStrafeL") {
+                                    "RunStrafeL"
+                                } else if right > 0.5 && self.remy_clips.contains_key("RunStrafeR") {
+                                    "RunStrafeR"
+                                } else if fwd < -0.5 && self.remy_clips.contains_key("RunBack") {
+                                    "RunBack"
+                                } else if inp.sprint && speed > 6.5 && self.remy_clips.contains_key("Sprint") {
+                                    "Sprint"
+                                } else if self.remy_clips.contains_key("Run") {
+                                    "Run"
+                                } else {
+                                    "Walk"
+                                }
                             } else if speed > 0.15 {
-                                "Walk"
+                                if right < -0.5 && self.remy_clips.contains_key("WalkStrafeL") {
+                                    "WalkStrafeL"
+                                } else if right > 0.5 && self.remy_clips.contains_key("WalkStrafeR") {
+                                    "WalkStrafeR"
+                                } else if fwd < -0.5 && self.remy_clips.contains_key("WalkBack") {
+                                    "WalkBack"
+                                } else {
+                                    "Walk"
+                                }
                             } else {
                                 "Idle"
                             };
@@ -2087,6 +2444,17 @@ impl ApplicationHandler for StandaloneGame {
                                 sm.current_time += dt;
                                 if let Some((_, progress)) = attack {
                                     sm.current_time = progress * clip.duration;
+                                } else if let Some((_, prog)) = weapon_anim_override {
+                                    if prog >= 0.0 {
+                                        sm.current_time = prog * clip.duration;
+                                    }
+                                }
+                                if capture_state.is_some() {
+                                    if let Ok(norm_str) = std::env::var("RDE_CAPTURE_CLIP_TIME") {
+                                        if let Ok(norm_v) = norm_str.parse::<f32>() {
+                                            sm.current_time = norm_v.clamp(0.0, 1.0) * clip.duration;
+                                        }
+                                    }
                                 }
                                 let sample_t = if clip.looping && clip.duration > 0.0 {
                                     sm.current_time % clip.duration
@@ -2131,7 +2499,268 @@ impl ApplicationHandler for StandaloneGame {
                                     true,
                                     !self.player_ctrl.grounded,
                                 );
-                                if let Some(ref ws) = self.weapon_socket {
+
+                                let player_pos_now = self.player_ctrl.position;
+                                let player_rot_now = Quat::from_rotation_y(self.player_ctrl.yaw);
+                                let rig_scl = self.player_rig_scale.max(0.01);
+
+                                // WS32: Ground-adaptive Foot IK against real urban collision geometry (curbs, sidewalks, slopes)
+                                if let Some(ref mut fik) = self.player_foot_ik {
+                                    let is_air_or_kick = !self.player_ctrl.grounded
+                                        || sm.current_state.to_ascii_lowercase().contains("kick")
+                                        || sm.current_state.to_ascii_lowercase().contains("jump")
+                                        || sm.current_state.to_ascii_lowercase().contains("dodge");
+                                    if !is_air_or_kick && self.physics.metrics().total_colliders > 0 {
+                                        let actor_world = glam::Mat4::from_scale_rotation_translation(
+                                            Vec3::splat(rig_scl),
+                                            player_rot_now,
+                                            player_pos_now,
+                                        );
+                                        let wm = engine_animation::procedural_ik::compute_world_bone_matrices(
+                                            skel,
+                                            &pose,
+                                            actor_world,
+                                        );
+                                        let mut contacts = Vec::with_capacity(fik.legs.len());
+                                        for leg in &fik.legs {
+                                            let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+                                            let ray_orig = Vec3::new(f_world.x, player_pos_now.y + 0.85, f_world.z);
+                                            let (gy, gn) = if let Some(hit) =
+                                                self.physics.raycast(ray_orig, Vec3::NEG_Y, 1.45)
+                                            {
+                                                (hit.point.y, hit.normal)
+                                            } else {
+                                                (player_pos_now.y, Vec3::Y)
+                                            };
+                                            let stance = speed < 0.25 || (f_world.y - gy) < 0.11;
+                                            contacts.push(engine_animation::procedural_ik::FootGroundContact {
+                                                ground_y: gy,
+                                                ground_normal: gn,
+                                                stance_phase: stance,
+                                            });
+                                        }
+                                        let fik_w = if speed < 0.25 { 0.85 } else { 0.45 };
+                                        fik.solve_onto_poses(
+                                            skel,
+                                            &mut pose,
+                                            player_pos_now,
+                                            player_rot_now,
+                                            rig_scl,
+                                            true,
+                                            &contacts,
+                                            fik_w,
+                                            dt,
+                                        );
+                                    }
+                                }
+
+                                // WS35 & WS61: Look-At IK toward locked-on enemy, active dialogue NPC, or nearby pickup weapon
+                                let look_at_target = self.m50_session.as_ref().and_then(|sess| {
+                                    if let Some(tid) = sess.targeting.hard_locked_target {
+                                        if let Some(npc) = sess.npcs.active_npcs.get(&tid) {
+                                            return Some(npc.position + Vec3::Y * 1.55);
+                                        }
+                                        if let Some(ext) = sess.external_enemies.iter().find(|e| e.id == tid) {
+                                            return Some(ext.position + Vec3::Y * 1.55);
+                                        }
+                                    }
+                                    if sess.dialogues.blocks_player_locomotion() {
+                                        if let Some(npc) = sess
+                                            .npcs
+                                            .active_npcs
+                                            .values()
+                                            .filter(|n| n.alive)
+                                            .min_by(|a, b| {
+                                                a.position
+                                                    .distance_squared(player_pos_now)
+                                                    .partial_cmp(&b.position.distance_squared(player_pos_now))
+                                                    .unwrap_or(std::cmp::Ordering::Equal)
+                                            })
+                                        {
+                                            if npc.position.distance(player_pos_now) < 5.0 {
+                                                return Some(npc.position + Vec3::Y * 1.60);
+                                            }
+                                        }
+                                    }
+                                    sess.weapons
+                                        .iter()
+                                        .find(|w| {
+                                            w.state
+                                                == engine_gameplay::weapon_state::WeaponLifecycleState::AvailableForPickup
+                                        })
+                                        .map(|w| w.world_position + Vec3::Y * 0.20)
+                                });
+                                if look_at_target.is_some() && attack.is_none() {
+                                    engine_animation::procedural_ik::apply_aim_offset_and_look_at(
+                                        skel,
+                                        &mut pose,
+                                        player_pos_now,
+                                        player_rot_now,
+                                        rig_scl,
+                                        0.0,
+                                        0.0,
+                                        look_at_target,
+                                        0.55,
+                                    );
+                                }
+
+                                // WS27, WS60 & WS61: Secondary motion springs + procedural facial expression driver
+                                let vel_world = if dt > 1e-4 {
+                                    (player_pos_now - prev_pos) / dt
+                                } else {
+                                    Vec3::ZERO
+                                };
+                                let combat_imp = if attack.is_some() { 0.85 } else { 0.0 };
+                                let cam_dist_now = self.camera.position.distance(player_pos_now);
+                                self.player_secondary_motion.step(
+                                    vel_world,
+                                    self.player_ctrl.yaw,
+                                    combat_imp,
+                                    cam_dist_now,
+                                    dt,
+                                );
+                                let expr = std::env::var("RDE_CAPTURE_EXPRESSION")
+                                    .ok()
+                                    .and_then(|s| {
+                                        engine_animation::secondary_motion::CharacterExpressionPreset::from_name(&s)
+                                    })
+                                    .unwrap_or_else(|| {
+                                        use engine_animation::secondary_motion::CharacterExpressionPreset;
+                                        let st_l = sm.current_state.to_ascii_lowercase();
+                                        if st_l.contains("scream") || st_l.contains("growl") || st_l.contains("sing") {
+                                            CharacterExpressionPreset::Shouting
+                                        } else if self.damage_flash_timer > 0.05 || st_l.contains("hit") {
+                                            CharacterExpressionPreset::Hurt
+                                        } else if attack.is_some() {
+                                            CharacterExpressionPreset::Angry
+                                        } else if self
+                                            .m50_session
+                                            .as_ref()
+                                            .is_some_and(|s| s.targeting.hard_locked_target.is_some())
+                                        {
+                                            CharacterExpressionPreset::CombatFocus
+                                        } else if dialogue_active {
+                                            CharacterExpressionPreset::Determined
+                                        } else {
+                                            CharacterExpressionPreset::Neutral
+                                        }
+                                    });
+                                let speak_01 = if dialogue_active { 0.75 } else { 0.0 };
+                                self.player_secondary_motion.apply_to_pose(
+                                    skel,
+                                    &mut pose,
+                                    expr,
+                                    speak_01,
+                                    self.elapsed,
+                                );
+
+                                // WS46–WS57: Canonical Multi-Weapon State Machine + Two-Hand LeftHand Neck IK + World RigidBody Lifecycle!
+                                let used_m50_weapons = if let Some(ref sess) = self.m50_session {
+                                    !sess.weapons.is_empty()
+                                } else {
+                                    false
+                                };
+                                if used_m50_weapons {
+                                    let globals = skel.compute_global_bone_matrices(&pose);
+                                    let player_mat = glam::Mat4::from_scale_rotation_translation(
+                                        Vec3::splat(rig_scl),
+                                        player_rot_now,
+                                        player_pos_now,
+                                    );
+                                    let holster_sway = self.player_secondary_motion.holster_socket_delta_quat();
+                                    let mut pending_left_ik: Option<(Vec3, [f32; 3], f32)> = None;
+                                    if let Some(ref sess) = self.m50_session {
+                                        let force_hand_env = std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
+                                            .is_some_and(|v| v == "1");
+                                        let mut world = self.ctx.world.write();
+                                        for (w_idx, wsm) in sess.weapons.iter().enumerate() {
+                                            let b_idx = find_bone_index_by_suffix(skel, &wsm.spec.back_socket.bone_name)
+                                                .unwrap_or(0);
+                                            let h_idx = find_bone_index_by_suffix(skel, &wsm.spec.right_hand_socket.bone_name)
+                                                .unwrap_or(b_idx);
+                                            let (_, b_rot, b_pos) = (player_mat * globals[b_idx]).to_scale_rotation_translation();
+                                            let (_, h_rot, h_pos) = (player_mat * globals[h_idx]).to_scale_rotation_translation();
+
+                                            let mut eval_wsm = wsm.clone();
+                                            if force_hand_env && w_idx == sess.active_weapon_idx {
+                                                eval_wsm.state = engine_gameplay::weapon_state::WeaponLifecycleState::Equipped;
+                                                eval_wsm.hand_socket_blend = 1.0;
+                                                eval_wsm.left_hand_ik_weight = if eval_wsm.spec.two_handed_grip { 1.0 } else { 0.0 };
+                                                eval_wsm.world_body_active = false;
+                                            }
+                                            let (wpos, wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
+                                                (b_pos, b_rot),
+                                                (h_pos, h_rot),
+                                                holster_sway,
+                                            );
+                                            if w_idx == sess.active_weapon_idx {
+                                                if let Some(lg) = left_grip {
+                                                    pending_left_ik = Some((
+                                                        lg,
+                                                        eval_wsm.spec.left_elbow_pole_hint,
+                                                        eval_wsm.left_hand_ik_weight,
+                                                    ));
+                                                }
+                                            }
+                                            if let Some(wid) = world.find_by_name(&eval_wsm.spec.entity_name).map(|e| e.id) {
+                                                if eval_wsm.world_body_active {
+                                                    if !self.physics.has_body(wid) {
+                                                        self.physics.add_body(
+                                                            wid,
+                                                            wpos,
+                                                            wrot,
+                                                            &RigidBodyDesc {
+                                                                kind: BodyKind::Static,
+                                                                shape: ColliderShapeDesc::Box {
+                                                                    half_extents: eval_wsm.spec.world_collider_half_extents,
+                                                                },
+                                                                ..Default::default()
+                                                            },
+                                                        );
+                                                    }
+                                                } else if self.physics.has_body(wid) {
+                                                    self.physics.remove_body(wid);
+                                                }
+                                                if let Some(we) = world.get_mut(wid) {
+                                                    we.transform.position = wpos;
+                                                    we.transform.rotation = wrot;
+                                                    if we.mesh.as_deref() != Some("cube") {
+                                                        we.transform.scale = wscl;
+                                                    }
+                                                    if !self.weapon_socket_logged && w_idx == sess.active_weapon_idx {
+                                                        self.weapon_socket_logged = true;
+                                                        self.ctx.logger.info(
+                                                            "WeaponSocket",
+                                                            format!(
+                                                                "Attached '{}' (state={:?}) at ({:.2}, {:.2}, {:.2})",
+                                                                eval_wsm.spec.entity_name,
+                                                                eval_wsm.state,
+                                                                wpos.x,
+                                                                wpos.y,
+                                                                wpos.z
+                                                            ),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    // Apply Two-Hand LeftHand IK (`WS50`) so left hand grips the instrument/weapon neck accurately!
+                                    if let Some((grip_world, pole_hint, ik_w)) = pending_left_ik {
+                                        let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                            skel,
+                                            &mut pose,
+                                            player_pos_now,
+                                            player_rot_now,
+                                            rig_scl,
+                                            true,
+                                            grip_world,
+                                            None,
+                                            Vec3::from_array(pole_hint),
+                                            ik_w,
+                                        );
+                                    }
+                                } else if let Some(ref ws) = self.weapon_socket {
                                     let in_hand = attack.is_some()
                                         || std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
                                             .is_some_and(|v| v == "1");
@@ -2579,6 +3208,12 @@ impl ApplicationHandler for StandaloneGame {
                                     for (kc, act) in [
                                         (KeyCode::KeyE, "Interact"),
                                         (KeyCode::KeyF, "Examine"),
+                                        (KeyCode::KeyR, "DrawSheatheWeapon"),
+                                        (KeyCode::KeyG, "PlayInstrument"),
+                                        (KeyCode::KeyX, "DropWeapon"),
+                                        (KeyCode::KeyC, "KickAttack"),
+                                        (KeyCode::KeyV, "Block"),
+                                        (KeyCode::KeyZ, "Dodge"),
                                         (KeyCode::Digit1, "Ability1"),
                                         (KeyCode::Digit2, "Ability2"),
                                         (KeyCode::Digit3, "Ability3"),
@@ -2899,9 +3534,20 @@ impl ApplicationHandler for StandaloneGame {
                 }
 
                 if let Some(capture) = self.capture.as_ref() {
-                    self.camera.position = capture.view.position;
-                    self.camera.target = capture.view.target;
-                    self.camera.fov_degrees = capture.view.fov;
+                    let follow_cam = std::env::var_os("RDE_CAPTURE_FOLLOW_CAM")
+                        .is_some_and(|v| v == "1");
+                    if follow_cam {
+                        let yaw = self.player_ctrl.yaw;
+                        let back = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+                        self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.18, 0.0);
+                        self.camera.position =
+                            self.player_ctrl.position + back * 3.25 + Vec3::new(0.45, 1.68, 0.0);
+                        self.camera.fov_degrees = capture.view.fov;
+                    } else {
+                        self.camera.position = capture.view.position;
+                        self.camera.target = capture.view.target;
+                        self.camera.fov_degrees = capture.view.fov;
+                    }
                 }
                 let forward = (self.camera.target - self.camera.position).normalize_or_zero();
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
@@ -2921,20 +3567,41 @@ impl ApplicationHandler for StandaloneGame {
                         } else {
                             std::time::Duration::ZERO
                         };
-                        if warmed
-                            && capture.screenshot_frame.is_none()
-                            && elapsed.as_secs() >= u64::from(capture.view.soak_seconds)
-                        {
-                            r.request_screenshot_png(&self.ctx, &capture.file)
-                                .expect("Queue standalone screenshot");
-                            capture.screenshot_frame = Some(capture.frames);
+                        let video_dir_opt = std::env::var("RDE_CAPTURE_VIDEO_DIR").ok();
+                        let video_total_frames = std::env::var("RDE_CAPTURE_VIDEO_FRAMES")
+                            .ok()
+                            .and_then(|s| s.parse::<u64>().ok())
+                            .unwrap_or(0);
+                        if warmed {
+                            if let Some(ref vdir) = video_dir_opt {
+                                let vf_idx = capture.frames - 8;
+                                if vf_idx < video_total_frames {
+                                    let frame_p = Path::new(vdir).join(format!("frame_{vf_idx:04}.png"));
+                                    let _ = r.request_screenshot_png(&self.ctx, &frame_p);
+                                }
+                                if vf_idx == video_total_frames && capture.screenshot_frame.is_none() {
+                                    r.request_screenshot_png(&self.ctx, &capture.file)
+                                        .expect("Queue standalone final video screenshot");
+                                    capture.screenshot_frame = Some(capture.frames);
+                                }
+                            } else if capture.screenshot_frame.is_none()
+                                && elapsed.as_secs() >= u64::from(capture.view.soak_seconds)
+                            {
+                                r.request_screenshot_png(&self.ctx, &capture.file)
+                                    .expect("Queue standalone screenshot");
+                                capture.screenshot_frame = Some(capture.frames);
+                            }
                         }
+                        let hide_capture_ui = std::env::var_os("RDE_CAPTURE_HIDE_UI")
+                            .is_some_and(|v| v == "1");
+                        let render_prims: &[egui::ClippedPrimitive] =
+                            if hide_capture_ui { &[] } else { &prims };
                         r.render_frame(
                             &self.ctx,
                             &self.camera,
                             None,
                             Some(&niagara_mesh),
-                            &prims,
+                            render_prims,
                             ppp,
                             dt,
                         )

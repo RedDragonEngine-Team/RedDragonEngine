@@ -1300,23 +1300,71 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         direct = direct_diff_acc + direct_spec_acc;
     }
 
-    // Generic Stylized Anime / Cel-Shading (shading_model == 4) — Mandato 41 WS22 Multi-Band Cel Ramp + Anisotropic Hair + Ink Edge
+    // Generic Stylized Anime Character & World Shading (shading_model == 4) — M51-P2 Multi-Domain Anime BRDF:
+    // Smoothly differentiates Anime Skin/Face (warm SSS ramp + stabilized face normal), Eyes (dual cornea highlight),
+    // Hair (dual-shifted Kajiya-Kay anisotropic tangent bands), Supple Leather, Matte Fabric, and Stylized Metal!
     if (shading_model == 4u) {
-        let lit_factor = ndl * shadow_vis;
-        let cel_ramp = eval_anime_cel_ramp(lit_factor, 0.18, 0.64, 0.055);
-        let shadow_tint = mix(vec3<f32>(0.36, 0.38, 0.46), vec3<f32>(0.22, 0.24, 0.32), metallic);
-        let toon_lit = mix(base_albedo * shadow_tint, base_albedo * 1.08, cel_ramp);
-        // Suppress plastic dielectric glare when roughness > 0.45 (skin/fabric); enable crisp Kajiya-Kay hair/eye highlight when glossy
-        let gloss_mask = 1.0 - smoothstep(0.28, 0.48, roughness);
-        let aniso_hair = pow(max(1.0 - abs(dot(n, h) - 0.12), 0.0), 28.0) * 0.42;
-        let toon_spec = (smoothstep(0.89, 0.94, ndh) * 0.28 + aniso_hair * 0.35) * gloss_mask * shadow_vis;
-        // Distance-compensated rim + silhouette ink edge on curved/vertical surfaces
-        let vert_rim = 1.0 - smoothstep(0.55, 0.85, abs(n.y));
-        let rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.4) * smoothstep(0.05, 0.35, ndl + 0.25) * 0.20 * vert_rim;
-        let cam_dist = length(scene.cam_pos_exp.xyz - in.world_pos);
-        let edge_lo = clamp(0.11 + cam_dist * 0.002, 0.11, 0.20);
-        let ink_edge = mix(1.0, smoothstep(edge_lo, edge_lo + 0.09, ndv), vert_rim);
-        direct = ((toon_lit * (1.0 / PI) + vec3<f32>(toon_spec + rim)) * sun_radiance) * ink_edge;
+        let diel_mask = 1.0 - metallic;
+        let warm_skin_hue = clamp((base_albedo.r - base_albedo.g * 1.08) * 6.5, 0.0, 1.0)
+                          * clamp((base_albedo.g - base_albedo.b * 1.02) * 8.0, 0.0, 1.0);
+        let anime_skin_w = diel_mask * warm_skin_hue * smoothstep(0.62, 0.75, roughness);
+        let anime_eye_w = diel_mask * (1.0 - smoothstep(0.08, 0.22, roughness));
+        let anime_hair_w = diel_mask * (1.0 - anime_skin_w) * smoothstep(0.38, 0.48, roughness) * (1.0 - smoothstep(0.54, 0.62, roughness));
+        let anime_leather_w = diel_mask * (1.0 - anime_skin_w) * (1.0 - anime_hair_w) * smoothstep(0.42, 0.52, roughness) * (1.0 - smoothstep(0.60, 0.72, roughness));
+        let anime_cloth_w = diel_mask * (1.0 - anime_skin_w) * smoothstep(0.76, 0.88, roughness);
+
+        // WS13 Anime Face Shading: soften micro-normal chatter on warm skin toward smooth sculptural head curvature
+        let n_face_smooth = normalize(mix(n, normalize(vec3<f32>(n_geom.x * 0.72, n_geom.y * 0.62 + 0.16, n_geom.z)), 0.45));
+        let n_anime = normalize(mix(n, n_face_smooth, anime_skin_w));
+        let raw_ndl_a = dot(n_anime, l);
+        // Subsurface wrap on skin keeps cheek/nose transitions soft while clothes/metal stay crisp!
+        let wrapped_ndl = clamp((raw_ndl_a + 0.22 * anime_skin_w) / (1.0 + 0.22 * anime_skin_w), 0.0, 1.0);
+        let lit_factor = wrapped_ndl * mix(shadow_vis, smoothstep(0.15, 0.85, shadow_vis), anime_skin_w * 0.55);
+        let edge_soft = mix(0.055, 0.14, anime_skin_w);
+        let cel_ramp = eval_anime_cel_ramp(lit_factor, 0.18, 0.64, edge_soft);
+
+        // Domain-aware shadow tint: warm rose-terracotta on skin (WS12), rich cool-indigo on garments, high-contrast on metal
+        let base_sh_tint = mix(vec3<f32>(0.38, 0.39, 0.48), vec3<f32>(0.22, 0.24, 0.32), metallic);
+        let skin_sh_tint = vec3<f32>(0.62, 0.40, 0.37);
+        let shadow_tint = mix(base_sh_tint, skin_sh_tint, anime_skin_w);
+        // Subtle subsurface terminator blush band on skin shadow boundary
+        let sss_band = anime_skin_w * smoothstep(0.08, 0.36, lit_factor) * (1.0 - smoothstep(0.36, 0.70, lit_factor));
+        let sss_glow = base_albedo * vec3<f32>(0.24, 0.06, 0.05) * sss_band;
+        let lit_gain = mix(1.07, 1.02, anime_skin_w);
+        let toon_lit = mix(base_albedo * shadow_tint, base_albedo * lit_gain, cel_ramp) + sss_glow;
+
+        // WS14 Eyes + WS15 Dual-Band Kajiya-Kay Anisotropic Hair + WS16 Leather/Cloth/Metal Specular:
+        // Gate hair anisotropy by non-achromatic hair hue + positive `ndh` lobe so dark leather/boots stay deep black!
+        let max_c_a = max(max(base_albedo.r, base_albedo.g), base_albedo.b);
+        let min_c_a = min(min(base_albedo.r, base_albedo.g), base_albedo.b);
+        let sat_a = (max_c_a - min_c_a) / max(max_c_a, 0.001);
+        let hair_hue_gate = smoothstep(0.22, 0.42, sat_a) * smoothstep(0.02, 0.08, max_c_a);
+        let eff_hair_w = anime_hair_w * hair_hue_gate;
+
+        let up_axis = vec3<f32>(0.0, 1.0, 0.0);
+        let bitan_a = cross(up_axis, n_anime);
+        let strand_t = normalize(select(vec3<f32>(1.0, 0.0, 0.0), cross(n_anime, bitan_a), dot(bitan_a, bitan_a) > 1e-5));
+        let tdh1 = dot(strand_t, h) - 0.16;
+        let tdh2 = dot(strand_t, h) + 0.10;
+        let sin_th1 = sqrt(max(1.0 - tdh1 * tdh1, 0.0));
+        let sin_th2 = sqrt(max(1.0 - tdh2 * tdh2, 0.0));
+        let hair_ndh_gate = smoothstep(0.52, 0.84, ndh) * smoothstep(0.15, 0.50, lit_factor);
+        let hair_spec = (pow(sin_th1, 64.0) * 0.22 + pow(sin_th2, 32.0) * 0.10) * eff_hair_w * hair_ndh_gate;
+        let hair_spec_col = (base_albedo * 1.45 + vec3<f32>(0.18, 0.13, 0.08)) * hair_spec;
+
+        let eye_spec = (smoothstep(0.965, 0.988, ndh) * 0.75 + smoothstep(0.88, 0.93, ndh) * 0.14) * anime_eye_w;
+        let leather_spec = smoothstep(0.84, 0.94, ndh) * 0.085 * anime_leather_w * smoothstep(0.15, 0.55, lit_factor);
+        let cloth_sheen = pow(clamp(1.0 - ndv, 0.0, 1.0), 4.5) * 0.03 * anime_cloth_w;
+        let metal_spec_s = (smoothstep(0.76, 0.86, ndh) * 0.45 + smoothstep(0.935, 0.975, ndh) * 0.95) * metallic;
+        let metal_spec_col = mix(vec3<f32>(1.0), base_albedo + vec3<f32>(0.22), 0.65) * metal_spec_s;
+
+        // Keep all anime specular terms in the same `(1.0 / PI)` radiometric scale as `toon_lit` (prevents 3.14x blowout!)
+        let spec_total = (vec3<f32>(eye_spec + leather_spec + cloth_sheen) + hair_spec_col + metal_spec_col) * shadow_vis;
+
+        // Controlled vertical directional rim (outline itself is applied cleanly once in final composition!)
+        let vert_rim = 1.0 - smoothstep(0.55, 0.86, abs(n_anime.y));
+        let rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.8) * smoothstep(0.08, 0.42, ndl + 0.18) * 0.12 * vert_rim * (1.0 - anime_skin_w * 0.40);
+        direct = ((toon_lit + spec_total) * (1.0 / PI) + vec3<f32>(rim * (1.0 / PI))) * sun_radiance;
     }
 
     let is_glass_like = is_transmissive || (alpha < 0.92 && metallic < 0.35 && !is_foliage);
@@ -1528,6 +1576,13 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
                 );
                 var p_diff_rad = p_diff * p_col;
                 var p_spec_rad = (p_spec * p_ndl) * p_col;
+                if (shading_model == 4u) {
+                    // WS18/WS19: Cel-step local neon/stage lights on StylizedAnime surfaces & suppress plastic dielectric glare!
+                    let p_cel = smoothstep(0.06, 0.48, p_ndl) * 0.78 + p_ndl * 0.22;
+                    p_diff_rad = (p_kd * base_albedo * (1.0 / PI) * p_cel) * p_col;
+                    let p_spec_gate = mix(1.0 - smoothstep(0.22, 0.58, roughness), 1.0, metallic);
+                    p_spec_rad = p_spec_rad * p_spec_gate * 0.45;
+                }
                 sss_contrib = sss_contrib + p_sss * p_col;
                 if (shading_model == 2u || shading_model == 12u) {
                     let p_coat = clear_coat_specular(p_ndh, p_hdv, ndv, max(p_ndl, 0.001)) * area_spec_norm;
@@ -1798,16 +1853,23 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         direct + legacy_amb,
         is_ab_legacy_left,
     );
-    // M49 Dragon Anime Rendering (shading_model == 4u): enforce selective silhouette ink outline
-    // and warm-violet shadow tint across full direct + indirect transport (day & night coherent!).
+    // M49 + M51-P2 Dragon Anime Character & World Rendering (shading_model == 4u):
+    // Distance-compensated, temporal-stable outer silhouette outline (attenuated on normal-map micro-creases
+    // so hair strands and facial features stay clean!) + nocturnal character readability fill & rim (WS17–WS18).
     if (shading_model == 4u && !is_ab_legacy_left) {
         let cam_dist_a = length(scene.cam_pos_exp.xyz - in.world_pos);
-        let vert_rim_a = 1.0 - smoothstep(0.58, 0.88, abs(n.y));
-        let edge_lo_a = clamp(0.14 + cam_dist_a * 0.0025, 0.14, 0.24);
-        let ink_outline = mix(1.0, smoothstep(edge_lo_a, edge_lo_a + 0.07, ndv), vert_rim_a);
-        let anime_rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.2) * 0.14 * vert_rim_a * vec3<f32>(0.78, 0.58, 1.0);
-        let ink_col = base_albedo * vec3<f32>(0.05, 0.03, 0.08);
-        combined_lin = mix(ink_col, combined_lin + anime_rim, ink_outline);
+        let ndv_geom = max(dot(n_geom, v), 0.001);
+        let vert_rim_a = 1.0 - smoothstep(0.60, 0.90, abs(n_geom.y));
+        // Use geometric normal `ndv_geom` for outer silhouette stability (eliminates normal-map hair/face blotches & shimmer!)
+        let edge_lo_a = clamp(0.065 + cam_dist_a * 0.0028, 0.065, 0.165);
+        let ink_outline = mix(1.0, smoothstep(edge_lo_a, edge_lo_a + 0.065, ndv_geom), vert_rim_a);
+        // Subtle nocturnal character fill floor so dark leather folds & skin remain readable in night presets without glowing
+        let scene_luma = dot(combined_lin, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let dark_rescue = (1.0 - smoothstep(0.004, 0.045, scene_luma)) * scalar_ao;
+        let char_fill = base_albedo * vec3<f32>(0.024, 0.022, 0.032) * dark_rescue;
+        let anime_rim = pow(clamp(1.0 - ndv_geom, 0.0, 1.0), 3.6) * 0.11 * vert_rim_a * mix(vec3<f32>(0.76, 0.60, 1.0), vec3<f32>(1.0, 0.86, 0.76), 1.0 - metallic);
+        let ink_col = base_albedo * vec3<f32>(0.04, 0.025, 0.065);
+        combined_lin = mix(ink_col, combined_lin + char_fill + anime_rim, ink_outline);
     }
     let linear_target = HDR_TARGET && mode == 0u;
     var color = (combined_lin + emissive) * select(pc_exp_or_default(scene.cam_pos_exp.w), 1.0, linear_target);

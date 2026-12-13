@@ -140,6 +140,13 @@ impl RetargetProfile {
         let mut src_hip_y = 1.0f32;
         let mut dst_hip_y = 1.0f32;
 
+        let src_bind_pose: Vec<BoneTransform> =
+            src.bones.iter().map(|b| b.local_bind_pose).collect();
+        let src_bind_globals = src.compute_global_bone_matrices(&src_bind_pose);
+        let dst_bind_pose: Vec<BoneTransform> =
+            dst.bones.iter().map(|b| b.local_bind_pose).collect();
+        let dst_bind_globals = dst.compute_global_bone_matrices(&dst_bind_pose);
+
         // Exact normalized names take precedence. This preserves distinct spine,
         // hand, finger, and twist bones instead of collapsing them by category.
         for (si, sb) in src.bones.iter().enumerate() {
@@ -149,8 +156,8 @@ impl RetargetProfile {
                     bone_map.insert(si, *di);
                     used_targets.insert(*di);
                     if classify_semantic_joint(&sb.name) == Some(SemanticJoint::Hips) {
-                        src_hip_y = sb.local_bind_pose.translation.y.abs().max(0.1);
-                        dst_hip_y = dst.bones[*di].local_bind_pose.translation.y.abs().max(0.1);
+                        src_hip_y = src_bind_globals[si].w_axis.y.abs().max(0.05);
+                        dst_hip_y = dst_bind_globals[*di].w_axis.y.abs().max(0.05);
                     }
                 }
             }
@@ -189,8 +196,8 @@ impl RetargetProfile {
             bone_map.insert(si, di);
             used_targets.insert(di);
             if joint == SemanticJoint::Hips {
-                src_hip_y = src.bones[si].local_bind_pose.translation.y.abs().max(0.1);
-                dst_hip_y = dst.bones[di].local_bind_pose.translation.y.abs().max(0.1);
+                src_hip_y = src_bind_globals[si].w_axis.y.abs().max(0.05);
+                dst_hip_y = dst_bind_globals[di].w_axis.y.abs().max(0.05);
             }
         }
 
@@ -269,54 +276,214 @@ fn normalized_bone_key(name: &str) -> String {
         .collect()
 }
 
-/// Retargets `src_clip` onto `dst` skeleton preserving relative rotations & proportional root motion.
+fn is_limb_alignment_bone(bone_name: &str) -> bool {
+    let lower = bone_name.to_ascii_lowercase();
+    if lower.contains("shoulder") || lower.contains("clavicle") || lower.contains("toe") {
+        return true;
+    }
+    matches!(
+        classify_semantic_joint(bone_name),
+        Some(
+            SemanticJoint::LeftUpperArm
+                | SemanticJoint::LeftForearm
+                | SemanticJoint::LeftHand
+                | SemanticJoint::RightUpperArm
+                | SemanticJoint::RightForearm
+                | SemanticJoint::RightHand
+                | SemanticJoint::LeftThigh
+                | SemanticJoint::LeftShin
+                | SemanticJoint::LeftFoot
+                | SemanticJoint::RightThigh
+                | SemanticJoint::RightShin
+                | SemanticJoint::RightFoot
+        )
+    )
+}
+
+fn dst_bone_depth(dst: &Skeleton, mut idx: usize) -> usize {
+    let mut depth = 0usize;
+    let max_steps = dst.bones.len();
+    while let Some(p) = dst.bones.get(idx).and_then(|b| b.parent) {
+        if p == idx || depth >= max_steps {
+            break;
+        }
+        idx = p;
+        depth += 1;
+    }
+    depth
+}
+
+fn sample_track_rotation(kfs: &[Keyframe], t: f32, fallback: Quat) -> Quat {
+    if kfs.is_empty() {
+        return fallback;
+    }
+    if t <= kfs[0].time {
+        return kfs[0].transform.rotation;
+    }
+    let last = kfs.len() - 1;
+    if t >= kfs[last].time {
+        return kfs[last].transform.rotation;
+    }
+    let i = kfs.partition_point(|k| k.time < t).saturating_sub(1);
+    let k0 = &kfs[i];
+    let k1 = &kfs[(i + 1).min(last)];
+    let span = (k1.time - k0.time).max(1e-6);
+    let alpha = ((t - k0.time) / span).clamp(0.0, 1.0);
+    k0.transform.rotation.slerp(k1.transform.rotation, alpha).normalize()
+}
+
+/// Retargets `src_clip` onto `dst` skeleton using world-space pose-aligned rotation transfer
+/// (cleanly bridging T-pose vs A-pose rest postures and mismatched local joint axes) and world-scaled root motion.
 pub fn retarget_clip(
     src_clip: &AnimationClip,
     src: &Skeleton,
     dst: &Skeleton,
     profile: &RetargetProfile,
 ) -> AnimationClip {
-    let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
-    for (&src_bone_idx, src_kfs) in &src_clip.tracks {
-        let Some(&dst_idx) = profile.bone_map.get(&src_bone_idx) else {
-            continue;
-        };
-        let src_bind = src
-            .bones
-            .get(src_bone_idx)
-            .map(|b| b.local_bind_pose)
-            .unwrap_or_default();
-        let dst_bind = dst
-            .bones
-            .get(dst_idx)
-            .map(|b| b.local_bind_pose)
-            .unwrap_or_default();
-        let is_root = dst.bones.get(dst_idx).and_then(|b| b.parent).is_none();
+    let src_bind_pose: Vec<BoneTransform> = src.bones.iter().map(|b| b.local_bind_pose).collect();
+    let src_bind_globals = src.compute_global_bone_matrices(&src_bind_pose);
+    let dst_bind_pose: Vec<BoneTransform> = dst.bones.iter().map(|b| b.local_bind_pose).collect();
+    let dst_bind_globals = dst.compute_global_bone_matrices(&dst_bind_pose);
 
-        let keyframes = src_kfs
+    let g_src_bind_rot: Vec<Quat> = src_bind_globals
+        .iter()
+        .map(|m| m.to_scale_rotation_translation().1.normalize())
+        .collect();
+    let p_src_bind: Vec<Vec3> = src_bind_globals.iter().map(|m| m.w_axis.truncate()).collect();
+    let g_dst_bind_rot: Vec<Quat> = dst_bind_globals
+        .iter()
+        .map(|m| m.to_scale_rotation_translation().1.normalize())
+        .collect();
+    let p_dst_bind: Vec<Vec3> = dst_bind_globals.iter().map(|m| m.w_axis.truncate()).collect();
+
+    let mut all_mapped: Vec<(usize, usize)> = profile
+        .bone_map
+        .iter()
+        .filter(|(&si, &di)| si < src.bones.len() && di < dst.bones.len())
+        .map(|(&si, &di)| (si, di))
+        .collect();
+    all_mapped.sort_by_key(|&(_, di)| dst_bone_depth(dst, di));
+
+    // Precompute bind limb-direction alignment (e.g. lifting A-pose target arms/legs into T-pose source reference frame)
+    let mut r_align = vec![Quat::IDENTITY; dst.bones.len()];
+    for &(si, di) in &all_mapped {
+        if !is_limb_alignment_bone(&dst.bones[di].name) {
+            continue;
+        }
+        let mapped_children: Vec<(usize, usize)> = src
+            .bones
             .iter()
-            .map(|kf| {
-                // Transfer delta rotation relative to bind pose so T-pose/A-pose offsets stay clean!
-                let delta_rot = src_bind.rotation.inverse() * kf.transform.rotation;
-                let dst_rot = (dst_bind.rotation * delta_rot).normalize();
-                let dst_trans = if is_root {
-                    let delta_t = kf.transform.translation - src_bind.translation;
-                    dst_bind.translation + delta_t * profile.root_height_scale
-                } else {
-                    dst_bind.translation
-                };
-                Keyframe {
-                    time: kf.time,
-                    transform: BoneTransform {
-                        translation: dst_trans,
-                        rotation: dst_rot,
-                        scale: dst_bind.scale,
-                    },
-                }
+            .enumerate()
+            .filter(|(_, sb)| sb.parent == Some(si))
+            .filter_map(|(sc, _)| {
+                let &dc = profile.bone_map.get(&sc)?;
+                (dst.bones.get(dc)?.parent == Some(di)).then_some((sc, dc))
             })
             .collect();
+
+        if mapped_children.len() == 1 {
+            let (sc, dc) = mapped_children[0];
+            let v_src = p_src_bind[sc] - p_src_bind[si];
+            let v_dst = p_dst_bind[dc] - p_dst_bind[di];
+            if v_src.length() > 1e-3 && v_dst.length() > 1e-3 {
+                let dir_s = v_src.normalize();
+                let dir_d = v_dst.normalize();
+                if dir_d.dot(dir_s) > -0.98 {
+                    r_align[di] = Quat::from_rotation_arc(dir_d, dir_s).normalize();
+                }
+            }
+        } else if mapped_children.is_empty() {
+            // Leaf limb joints without mapped finger/toe children (e.g. 24-bone `LeftHand`/`RightHand`)
+            // inherit their limb parent's rest alignment so wrists/ankles stay anatomically straight!
+            if let Some(parent_di) = dst.bones[di].parent {
+                r_align[di] = r_align[parent_di];
+            }
+        }
+    }
+
+    let mut offset_q = vec![Quat::IDENTITY; dst.bones.len()];
+    for &(si, di) in &all_mapped {
+        offset_q[di] = (g_src_bind_rot[si].inverse() * r_align[di] * g_dst_bind_rot[di]).normalize();
+    }
+
+    let (_, dst_root_rot, _) = dst.root_transform.to_scale_rotation_translation();
+    let dst_root_rot = dst_root_rot.normalize();
+    let dst_root_inv = if dst.root_transform.determinant().abs() > 1e-12 {
+        dst.root_transform.inverse()
+    } else {
+        Mat4::IDENTITY
+    };
+
+    let mut animated_mapped: Vec<(usize, usize)> = all_mapped
+        .into_iter()
+        .filter(|(si, _)| src_clip.tracks.contains_key(si))
+        .collect();
+    animated_mapped.sort_by_key(|&(_, di)| dst_bone_depth(dst, di));
+
+    let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    let mut src_pose_buf: Vec<BoneTransform> = Vec::new();
+
+    for (src_bone_idx, dst_idx) in animated_mapped {
+        let Some(src_kfs) = src_clip.tracks.get(&src_bone_idx) else {
+            continue;
+        };
+        let dst_bind = dst.bones[dst_idx].local_bind_pose;
+        let is_root = dst.bones[dst_idx].parent.is_none();
+
+        // Build ancestor chain from root down to `dst_idx`'s immediate parent
+        let mut ancestors = Vec::new();
+        let mut cur_p = dst.bones[dst_idx].parent;
+        let max_steps = dst.bones.len();
+        while let Some(p) = cur_p {
+            if ancestors.len() >= max_steps {
+                break;
+            }
+            ancestors.push(p);
+            cur_p = dst.bones[p].parent;
+        }
+        ancestors.reverse();
+
+        let mut keyframes = Vec::with_capacity(src_kfs.len());
+        for kf in src_kfs {
+            src_clip.sample_pose_into(kf.time, src, &mut src_pose_buf);
+            let src_globals = src.compute_global_bone_matrices(&src_pose_buf);
+            let g_src_anim = src_globals[src_bone_idx]
+                .to_scale_rotation_translation()
+                .1
+                .normalize();
+            let g_dst_desired = (g_src_anim * offset_q[dst_idx]).normalize();
+
+            let mut g_dst_parent = dst_root_rot;
+            for &anc in &ancestors {
+                let anc_bind_rot = dst.bones[anc].local_bind_pose.rotation;
+                let anc_local_rot = match tracks.get(&anc) {
+                    Some(anc_kfs) => sample_track_rotation(anc_kfs, kf.time, anc_bind_rot),
+                    None => anc_bind_rot,
+                };
+                g_dst_parent = (g_dst_parent * anc_local_rot).normalize();
+            }
+            let dst_rot = (g_dst_parent.inverse() * g_dst_desired).normalize();
+
+            let dst_trans = if is_root {
+                let src_world_pos = src_globals[src_bone_idx].w_axis.truncate();
+                let dst_world_pos = p_dst_bind[dst_idx]
+                    + (src_world_pos - p_src_bind[src_bone_idx]) * profile.root_height_scale;
+                dst_root_inv.transform_point3(dst_world_pos)
+            } else {
+                dst_bind.translation
+            };
+            keyframes.push(Keyframe {
+                time: kf.time,
+                transform: BoneTransform {
+                    translation: dst_trans,
+                    rotation: dst_rot,
+                    scale: dst_bind.scale,
+                },
+            });
+        }
         tracks.insert(dst_idx, keyframes);
     }
+
     let mut retargeted = AnimationClip {
         name: format!("{}_Retargeted_{}", src_clip.name, dst.name),
         duration: src_clip.duration,

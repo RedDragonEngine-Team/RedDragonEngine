@@ -388,4 +388,200 @@ mod tests {
             .unwrap();
         assert_eq!(ci, 1, "Motion matching must select running feature");
     }
+
+    #[test]
+    fn tpose_to_apose_world_space_retargeting_aligns_arms_wrists_and_scaled_armature() {
+        // Source rig: Mixamo-style T-pose in meters (`root_transform = IDENTITY`, left arm pointing +X).
+        let src = Skeleton {
+            name: "MixamoTPose".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "mixamorig:Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.0, 0.96, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:Spine2".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.0, 0.42, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftArm".into(),
+                    parent: Some(1),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.16, 0.06, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftForeArm".into(),
+                    parent: Some(2),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.26, 0.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftHand".into(),
+                    parent: Some(3),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.24, 0.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+
+        // Target rig: Meshy-style A-pose with `Armature` scale 0.01 (`Hips.y = 96.0 cm`) and arm lowered -52° in bind pose.
+        let apose_drop = Quat::from_rotation_z((-52.0_f32).to_radians());
+        let dst = Skeleton {
+            name: "MeshyAPose".into(),
+            root_transform: Mat4::from_scale(Vec3::splat(0.01)),
+            bones: vec![
+                Bone {
+                    name: "mixamorig:Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.0, 96.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:Spine2".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(0.0, 42.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftArm".into(),
+                    parent: Some(1),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(16.0, 6.0, 0.0),
+                        rotation: apose_drop,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftForeArm".into(),
+                    parent: Some(2),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(26.0, 0.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "mixamorig:LeftHand".into(),
+                    parent: Some(3),
+                    local_bind_pose: BoneTransform {
+                        translation: Vec3::new(24.0, 0.0, 0.0),
+                        rotation: Quat::IDENTITY,
+                        scale: Vec3::ONE,
+                    },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+
+        let profile = RetargetProfile::build_auto(&src, &dst);
+        assert!(
+            (profile.root_height_scale - 1.0).abs() < 0.02,
+            "World-space hip height ratio must ignore 0.01 Armature cm-to-m scale (got {})",
+            profile.root_height_scale
+        );
+
+        // Source idle clip lowers T-pose arm by -65° around Z (so target arm should end at -65° from horizontal, NOT -117°!)
+        let idle_drop = Quat::from_rotation_z((-65.0_f32).to_radians());
+        let src_clip = AnimationClip {
+            name: "IdleFromTPose".into(),
+            duration: 1.0,
+            looping: true,
+            tracks: [
+                (
+                    0,
+                    vec![Keyframe {
+                        time: 0.0,
+                        transform: src.bones[0].local_bind_pose,
+                    }],
+                ),
+                (
+                    2,
+                    vec![Keyframe {
+                        time: 0.0,
+                        transform: BoneTransform {
+                            rotation: idle_drop,
+                            ..src.bones[2].local_bind_pose
+                        },
+                    }],
+                ),
+                (
+                    3,
+                    vec![Keyframe {
+                        time: 0.0,
+                        transform: src.bones[3].local_bind_pose,
+                    }],
+                ),
+                (
+                    4,
+                    vec![Keyframe {
+                        time: 0.0,
+                        transform: src.bones[4].local_bind_pose,
+                    }],
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            notifies: Vec::new(),
+        };
+
+        let ret = retarget_clip(&src_clip, &src, &dst, &profile);
+        let mut pose = Vec::new();
+        ret.sample_pose_into(0.0, &dst, &mut pose);
+        let globals = dst.compute_global_bone_matrices(&pose);
+        let p_arm = globals[2].w_axis.truncate();
+        let p_fore = globals[3].w_axis.truncate();
+        let p_hand = globals[4].w_axis.truncate();
+        let upper_dir = (p_fore - p_arm).normalize();
+        let expected_dir = Vec3::new((-65.0_f32).to_radians().cos(), (-65.0_f32).to_radians().sin(), 0.0);
+        assert!(
+            upper_dir.dot(expected_dir) > 0.999,
+            "A-pose target upper arm must match -65° idle direction (got {:?} vs {:?})",
+            upper_dir,
+            expected_dir
+        );
+        let fore_dir = (p_hand - p_fore).normalize();
+        assert!(
+            fore_dir.dot(expected_dir) > 0.999,
+            "Forearm must stay aligned without chicken-wing twist"
+        );
+        assert!(
+            pose[4].rotation.angle_between(Quat::IDENTITY) < 1e-3,
+            "Leaf wrist without mapped fingers must remain straight without 52° downward bend"
+        );
+    }
 }

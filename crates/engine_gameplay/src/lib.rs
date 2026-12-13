@@ -48,6 +48,7 @@ pub mod urban_simulation;
 pub mod validator_refs;
 pub mod vehicle;
 pub mod vehicle_hierarchy;
+pub mod weapon_state;
 pub mod vehicle_interaction;
 pub mod world_persistence_bridge;
 pub use urban_simulation::*;

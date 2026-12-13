@@ -34,10 +34,11 @@ pub enum DirectionalLightingPreset {
     AnimeCombat,
     AnimeDialogue,
     AnimeCinematic,
+    AnimeIndoor,
 }
 
 impl DirectionalLightingPreset {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::MediterraneanDaylight,
         Self::GoldenAfternoon,
         Self::AnimeBlueSky,
@@ -60,6 +61,7 @@ impl DirectionalLightingPreset {
         Self::AnimeCombat,
         Self::AnimeDialogue,
         Self::AnimeCinematic,
+        Self::AnimeIndoor,
     ];
 
     pub fn label(self) -> &'static str {
@@ -86,7 +88,7 @@ impl DirectionalLightingPreset {
             Self::AnimeCombat => "Anime Combat",
             Self::AnimeDialogue => "Anime Dialogue",
             Self::AnimeCinematic => "Anime Cinematic",
-
+            Self::AnimeIndoor => "Anime Indoor",
         }
     }
 
@@ -223,6 +225,18 @@ impl DirectionalLightingPreset {
                 s.bloom_intensity = 0.26;
                 s.fog_density = 0.0034;
                 s.color_grading = ColorGradingPreset::Cinematic.to_settings();
+            }
+            Self::AnimeIndoor => {
+                Self::WarmInterior.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.28, 0.78, 0.56]).normalize();
+                s.sun_color = [1.0, 0.86, 0.68];
+                s.sun_intensity = 1.18;
+                s.sky_color = [0.42, 0.38, 0.52];
+                s.gi_intensity = 1.05;
+                s.exposure = 1.08;
+                s.bloom_intensity = 0.16;
+                s.fog_density = 0.0015;
+                s.color_grading = ColorGradingPreset::Anime.to_settings();
             }
             Self::MediterraneanDaylight => {
                 s.sun_direction = Vec3::new(0.42, 0.86, 0.28).normalize();
@@ -609,7 +623,7 @@ mod tests {
 
     #[test]
     fn test_all_directional_lighting_presets_produce_valid_settings() {
-        assert_eq!(DirectionalLightingPreset::ALL.len(), 22);
+        assert_eq!(DirectionalLightingPreset::ALL.len(), 23);
         for p in DirectionalLightingPreset::ALL {
             let mut s = RenderSettings::default();
             p.apply_to(&mut s);
