@@ -2477,23 +2477,26 @@ fn paint_rich_text_spans(
                     color.unwrap_or(if *bold { highlight_col } else { default_col }),
                     opacity,
                 );
-                for word in content.split_inclusive(' ') {
-                    let est_w = word.chars().count() as f32 * fs * 0.53;
-                    if cx > rect.left() + 4.0 && cx + est_w > rect.right() {
+                for (line, text) in content.split('\n').enumerate() {
+                    if line > 0 {
                         cx = rect.left();
-                        cy += line_h;
+                        cy += line_h.max(fs * 1.2);
                     }
-                    if cy > rect.bottom() {
-                        return;
+                    for word in text.split_inclusive(' ') {
+                        let glyphs = painter.layout_no_wrap(
+                            word.to_owned(), FontId::proportional(fs), col,
+                        );
+                        let size = glyphs.size();
+                        if cx > rect.left() + 4.0 && cx + size.x > rect.right() {
+                            cx = rect.left();
+                            cy += line_h.max(size.y);
+                        }
+                        if cy > rect.bottom() {
+                            return;
+                        }
+                        painter.galley(Pos2::new(cx, cy - size.y * 0.5), glyphs, col);
+                        cx += size.x;
                     }
-                    painter.text(
-                        Pos2::new(cx, cy),
-                        Align2::LEFT_CENTER,
-                        word,
-                        FontId::proportional(fs),
-                        col,
-                    );
-                    cx += est_w;
                 }
             }
             RichTextSpan::ActionGlyph { action_id } => {

@@ -2700,7 +2700,9 @@ impl UnifiedGameplaySession {
                 }
                 "ui.quest.select" => {
                     if let Some(idx) = payload.get("index").and_then(|v| v.as_u64()) {
-                        if let Some((qid, _)) = self.quests.instances.iter().nth(idx as usize) {
+                        // Hidden locked quests are filtered out of the visible list.
+                        let journal = self.quests.build_ui_view_model();
+                        if let Some((qid, ..)) = journal.journal_entries.get(idx as usize) {
                             self.quests.tracked_quest_id = Some(qid.clone());
                         }
                     }
@@ -3700,6 +3702,22 @@ impl UnifiedGameplaySession {
             .map(|(_, title, _, st)| format!("[{:?}] {}", st, title))
             .collect();
         self.set_string_list_mvvm("Quest.AllEntries", all_entries);
+        // Preview the first visible entry without changing tracking or quest progress.
+        let preview = qvm.journal_entries.iter()
+            .find(|(id, ..)| Some(id) == self.quests.tracked_quest_id.as_ref())
+            .or_else(|| qvm.journal_entries.first());
+        let title = preview.map(|(_, title, ..)| title.as_str()).unwrap_or_default();
+        self.ui.viewmodel.set_text("Journal.Title", title.to_owned());
+        let details = if qvm.tracked_objectives.is_empty() {
+            preview.and_then(|(id, ..)| self.quests.assets.get(id))
+                .map(|asset| asset.summary.clone()).unwrap_or_default()
+        } else {
+            qvm.tracked_objectives.iter()
+                .map(|(text, done, total, _)| format!("{text} ({done}/{total})"))
+                .collect::<Vec<_>>().join("\n")
+        };
+        self.ui.viewmodel.set_text("Journal.Details", details);
+
 
         let loc_str = if self.street_subtitle.is_empty() {
             self.district_title.clone()
@@ -3755,7 +3773,7 @@ impl UnifiedGameplaySession {
             .and_then(|inst| {
                 let d = self.item_defs.get(&inst.def_id)?;
                 Some(format!(
-                    "**{}** (x{})\nCategoria: {} • Peso: {:.2} kg\nEquipaggiabile: {} • Usabile: {}",
+                    "[b]{}[/b] (x{})\nCategoria: {} • Peso: {:.2} kg\nEquipaggiabile: {} • Usabile: {}",
                     d.name,
                     inst.quantity,
                     d.category,
