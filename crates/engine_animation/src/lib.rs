@@ -9,6 +9,7 @@ pub mod instrument_grip;
 pub mod character_systems;
 pub mod combat_reactions;
 pub mod compression;
+pub mod contract_validator;
 pub mod horror_locomotion;
 pub mod ik_blend;
 pub mod lod_scheduler;

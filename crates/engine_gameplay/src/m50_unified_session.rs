@@ -2797,6 +2797,15 @@ impl UnifiedGameplaySession {
                 }
             }
         }
+        // Mandato 60 Addendum P0-04: Ensure any newly streamed-in NPC immediately gets its skeletal rig!
+        let needs_spawn = self
+            .npcs
+            .active_npcs
+            .keys()
+            .any(|rid| !self.npc_world_entities.contains_key(rid));
+        if needs_spawn {
+            self.ensure_world_entities_spawned(ctx, physics.as_deref_mut(), false);
+        }
         self.skeletal_npcs
             .step_and_sync(&self.npcs, ctx, camera.position, dt);
 

@@ -539,8 +539,15 @@ impl SkeletalNpcFleet {
         dt: f32,
     ) {
         let mut world = ctx.world.write();
+        let mut stale_rids = Vec::new();
         for (rid, rig) in &mut self.rigs {
             let Some(inst) = npcs.active_npcs.get(rid) else {
+                // Mandato 60 Addendum P0-04: Deactivate & evict streamed-out NPC rigs so unloaded
+                // actors never leave frozen ghost meshes and recycled runtime IDs re-initialize cleanly!
+                if let Some(re) = world.get_mut(rig.root_entity) {
+                    re.active = false;
+                }
+                stale_rids.push(*rid);
                 continue;
             };
             let Some(tpl) = self.templates.get(&rig.template_key) else {
@@ -679,6 +686,10 @@ impl SkeletalNpcFleet {
             );
             rig.skin_mats = tpl.skeleton.compute_skin_matrices(&rig.pose_buf);
         }
+        drop(world);
+        for rid in stale_rids {
+            self.rigs.remove(&rid);
+        }
     }
 
     pub fn skin_queue_items(&self) -> impl Iterator<Item = (&str, &Arc<MeshData>, &[Mat4])> {
@@ -797,4 +808,134 @@ fn candidate_asset_paths(project_dir: &Path, asset_rel: &str) -> Vec<PathBuf> {
     out.push(PathBuf::from(asset_rel));
     out.push(PathBuf::from("assets/characters/remy").join(asset_rel));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dragon_npc::{NpcDefinition, NpcRole, NpcSpawnConfig};
+    use engine_animation::{Bone, Keyframe};
+
+    #[test]
+    fn m60_p0_streaming_unload_reload_never_produces_tpose_or_frozen_ghost() {
+        let ctx = EngineContext::new();
+        let mut fleet = SkeletalNpcFleet::default();
+        // Build a synthetic 2-bone template where Idle rotates arm away from T-pose bind pose!
+        let skel = Skeleton {
+            name: "test_skel".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "RightArm".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform::default(),
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+        let idle_rot = Quat::from_rotation_z(-1.15);
+        let mut tracks = HashMap::new();
+        tracks.insert(
+            1usize,
+            vec![
+                Keyframe {
+                    time: 0.0,
+                    transform: BoneTransform {
+                        translation: Vec3::ZERO,
+                        rotation: idle_rot,
+                        scale: Vec3::ONE,
+                    },
+                },
+                Keyframe {
+                    time: 2.0,
+                    transform: BoneTransform {
+                        translation: Vec3::ZERO,
+                        rotation: idle_rot,
+                        scale: Vec3::ONE,
+                    },
+                },
+            ],
+        );
+        let mut clips = HashMap::new();
+        clips.insert(
+            "Idle".to_string(),
+            AnimationClip {
+                name: "Idle".into(),
+                duration: 2.0,
+                looping: true,
+                tracks,
+                notifies: Vec::new(),
+            },
+        );
+        fleet.templates.insert(
+            "test_tpl".into(),
+            NpcModelTemplate {
+                slug: "test_tpl".into(),
+                model_path: PathBuf::from("test_tpl.glb"),
+                skeleton: skel,
+                parts: vec![NpcPartTemplate {
+                    base_mesh: Arc::new(MeshData::cube(1.0)),
+                    material_name: "default".into(),
+                }],
+                clips,
+                raw_height_m: 1.8,
+                ground_min_y: 0.0,
+                natural_walk_speed: 1.5,
+                natural_run_speed: 4.2,
+            },
+        );
+
+        let mut npcs = DragonNpcRuntime::new();
+        npcs.register_definition(NpcDefinition {
+            persistent_id: "npc.stream_guard".into(),
+            display_name: "StreamGuard".into(),
+            faction_id: "Ally".into(),
+            role: NpcRole::Companion,
+            spawn: NpcSpawnConfig {
+                spawn_position: [0.0, 0.0, 0.0],
+                stream_distance_m: 25.0,
+                persistent: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let rid1 = npcs.spawn_from_definition("npc.stream_guard", None, None).unwrap();
+        let inst1 = npcs.active_npcs[&rid1].clone();
+        let root_eid = fleet
+            .spawn_skeletal_npc(&inst1, "test_tpl", 1.8, 0.0, &ctx)
+            .expect("spawn skeletal npc");
+
+        // Frame 0 (before step_and_sync): RightArm matrix MUST already be Idle-posed, NOT Mat4::IDENTITY T-pose!
+        assert_ne!(
+            fleet.rigs[&rid1].skin_mats[1],
+            Mat4::IDENTITY,
+            "Spawned NPC must NEVER start in T-pose bind matrix"
+        );
+
+        // Stream out (viewer moves 100m away) -> step_and_sync must deactivate world entity & evict stale rig
+        let (unloaded, _) = npcs.update_streaming(Vec3::new(100.0, 0.0, 100.0));
+        assert_eq!(unloaded, 1);
+        fleet.step_and_sync(&npcs, &ctx, Vec3::new(100.0, 0.0, 100.0), 0.016);
+        assert!(!fleet.rigs.contains_key(&rid1));
+        assert!(!ctx.world.read().get(root_eid).unwrap().active);
+
+        // Stream back in (viewer returns) -> re-spawned rig gets non-T-pose Idle pose immediately!
+        let (_, reloaded) = npcs.update_streaming(Vec3::ZERO);
+        assert_eq!(reloaded, 1);
+        let (&rid2, inst2) = npcs.active_npcs.iter().next().unwrap();
+        let _ = fleet
+            .spawn_skeletal_npc(inst2, "test_tpl", 1.8, 0.0, &ctx)
+            .expect("respawn after stream-in");
+        assert_ne!(
+            fleet.rigs[&rid2].skin_mats[1],
+            Mat4::IDENTITY,
+            "Reloaded streamed NPC must NEVER revert to T-pose"
+        );
+    }
 }

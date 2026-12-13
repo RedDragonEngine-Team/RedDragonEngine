@@ -10,6 +10,7 @@ pub mod content_packs;
 pub mod player_clips;
 pub mod cooked;
 pub mod ddc;
+pub mod dependency_validator;
 pub mod dragon_geometry;
 pub mod dragonvault;
 pub mod dragonvault_materials;

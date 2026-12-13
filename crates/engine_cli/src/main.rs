@@ -34,6 +34,7 @@ mod validate_projects;
 mod validate_render;
 mod validate_world_sim;
 mod vault_cmd;
+mod world_packager;
 
 use clap::{Parser, Subcommand};
 use engine_ai::{integrations, McpServer, MultiAgentCoordinator};
@@ -404,10 +405,19 @@ enum Commands {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Run 14-scene Advanced Destruction, 3D Voronoi, Deformation, Hair/Cloth, Shallow-Water & Thermal validation (§38, §40).
+    /// Validate 14-scene Advanced Destruction, 3D Voronoi, Deformation, Hair/Cloth, Shallow-Water & Thermal validation (§38, §40).
     ValidatePhysics {
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Mandato 60 Addendum P0: Cook & package a complete self-contained Standalone world with strict dependency certification.
+    PackageWorld {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        exe_name: Option<String>,
     },
     /// Run Release World Simulation & Incremental Save System benchmark suite (10k deltas, async snapshot, 1k offscreen NPCs) (§47).
     BenchWorldSim {
@@ -1342,6 +1352,13 @@ fn main() -> anyhow::Result<()> {
                     prefab.to_json()?,
                 )?;
             }
+        }
+        Commands::PackageWorld {
+            project,
+            out,
+            exe_name,
+        } => {
+            world_packager::package_project_world(&project, &out, exe_name.as_deref())?;
         }
     }
     Ok(())

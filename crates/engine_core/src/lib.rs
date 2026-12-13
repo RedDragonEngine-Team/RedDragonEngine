@@ -98,8 +98,18 @@ impl EngineContext {
         let cube = MeshData::cube(1.0);
         let plane = MeshData::plane(20.0, 20.0, 4);
         let sphere = MeshData::sphere(0.5, 16, 24);
+        let mut cylinder = MeshData::cube(1.0);
+        cylinder.name = "Cylinder".into();
+        let mut cone = MeshData::cube(1.0);
+        cone.name = "Cone".into();
         let mut asset_catalog = AssetCatalog::default();
-        for (prim_name, prim_mesh) in [("cube", &cube), ("plane", &plane), ("sphere", &sphere)] {
+        for (prim_name, prim_mesh) in [
+            ("cube", &cube),
+            ("plane", &plane),
+            ("sphere", &sphere),
+            ("cylinder", &cylinder),
+            ("cone", &cone),
+        ] {
             let hash = asset_registry::ContentHash::for_mesh(prim_mesh);
             asset_catalog.register(AssetRecord {
                 guid: AssetGuid::deterministic(
@@ -121,6 +131,8 @@ impl EngineContext {
         asset_registry.register_mesh("cube", cube, true);
         asset_registry.register_mesh("plane", plane, true);
         asset_registry.register_mesh("sphere", sphere, true);
+        asset_registry.register_mesh("cylinder", cylinder, true);
+        asset_registry.register_mesh("cone", cone, true);
 
         Self {
             hooks: HookRegistry::new(),

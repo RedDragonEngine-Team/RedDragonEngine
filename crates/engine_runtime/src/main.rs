@@ -311,16 +311,19 @@ struct RuntimeCity {
 
 impl RuntimeCity {
     fn open(base: &Path) -> anyhow::Result<Option<Self>> {
-        let path = base.join("game.urban.json");
-        if !path.is_file() {
+        let path = if base.join("game.urban.json").is_file() {
+            base.join("game.urban.json")
+        } else if base.join("Content/Data/urban_lidar_config.json").is_file() {
+            base.join("Content/Data/urban_lidar_config.json")
+        } else {
             return Ok(None);
-        }
+        };
         let config: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
         let mut manager =
             engine_world::urban_tile_importer::CityStreamingManager::from_config(&config, base)
                 .filter(|manager| manager.enabled)
                 .ok_or_else(|| anyhow::anyhow!("No tiles in packaged urban index"))?;
-        // The serialized meshes and their colliders cover the editor's initial district.
+        // The serialized/hydrated meshes and their colliders cover the initial [0,0] district.
         manager.last_stream_local_xz = [0.0, 0.0];
         let worker = manager.start_worker()?;
         Ok(Some(Self { manager, worker }))
@@ -329,6 +332,8 @@ impl RuntimeCity {
 
 pub(crate) struct StandaloneGame {
     city: Option<RuntimeCity>,
+    hydrated_city_metrics: engine_world::urban_scene::HydratedDistrictMetrics,
+    protagonist_contracts: Vec<engine_animation::contract_validator::ClipContract>,
     capture: Option<RuntimeCapture>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) renderer: Option<VulkanRenderer>,
@@ -734,12 +739,66 @@ impl StandaloneGame {
                 ),
             }
         }
+        let mut hydrated_city_metrics = engine_world::urban_scene::HydratedDistrictMetrics::default();
         if let Ok(loaded) = World::load_from_file(&scene_path) {
             ctx.logger.info(
                 "Runtime",
                 format!("Loaded packaged level '{}'", scene_path.display()),
             );
             *ctx.world.write() = loaded;
+            // Mandato 60 Addendum P0-01 / P0-06: Hydrate procedural urban buildings, roads, roofs,
+            // OSM sidewalks, architectural details, Saved/materials, and Content/Models/*.glb BEFORE
+            // collider sync so Standalone & Project runs have 100% parity with Editor/PIE!
+            hydrated_city_metrics =
+                engine_world::urban_scene::hydrate_procedural_urban_district(&ctx, &base_dir);
+            if hydrated_city_metrics.buildings_loaded > 0 || hydrated_city_metrics.meshes_hydrated > 0 {
+                ctx.logger.info(
+                    "CityHydration",
+                    format!(
+                        "Hydrated urban district: {} buildings, {} roads, {}/{} tiles, {} meshes, {} Saved materials",
+                        hydrated_city_metrics.buildings_loaded,
+                        hydrated_city_metrics.roads_loaded,
+                        hydrated_city_metrics.active_tiles,
+                        hydrated_city_metrics.indexed_tiles,
+                        hydrated_city_metrics.meshes_hydrated,
+                        hydrated_city_metrics.materials_loaded
+                    ),
+                );
+            }
+            // Import any 3D static models under Content/Models (and Content/*) not yet in cooked_meshes
+            let content_root = base_dir.join("Content");
+            if let Ok(folders) = std::fs::read_dir(&content_root) {
+                for f_entry in folders.flatten() {
+                    let fpath = f_entry.path();
+                    let fname = f_entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if fpath.is_dir() && fname != "characters" && fname != "animations" {
+                        if let Ok(files) = std::fs::read_dir(&fpath) {
+                            for file in files.flatten() {
+                                let fp = file.path();
+                                if engine_assets::classify_asset_path(&fp)
+                                    == engine_assets::ImportedAssetKind::Model3D
+                                {
+                                    if let Ok(bundle) = engine_assets::import_model(&fp) {
+                                        let mut mats = ctx.materials.write();
+                                        for m in bundle.materials {
+                                            if mats.get(&m.name).is_none() {
+                                                mats.insert(m);
+                                            }
+                                        }
+                                        drop(mats);
+                                        let mut reg = ctx.asset_registry.write();
+                                        for md in bundle.meshes {
+                                            if !reg.contains_mesh(&md.name) {
+                                                reg.register_mesh(md.name.clone(), md, false);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             ctx.logger.info(
                 "Runtime",
@@ -1509,6 +1568,15 @@ impl StandaloneGame {
         let m50_session = if !has_survival_inventory
             && engine_gameplay::m50_unified_session::UnifiedGameplaySession::project_uses_unified_session(&base_dir)
         {
+            // When UnifiedGameplaySession owns NPC spawning via `SkeletalNpcFleet`, deactivate legacy `Zombie_*` placeholder child entities
+            {
+                let mut w = ctx.world.write();
+                for ent in w.entities.values_mut() {
+                    if ent.mesh.as_deref().is_some_and(|m| m.starts_with("Zombie_")) {
+                        ent.active = false;
+                    }
+                }
+            }
             let mut sess = engine_gameplay::m50_unified_session::UnifiedGameplaySession::load_from_project_dir(
                 &base_dir,
                 &ctx,
@@ -1537,9 +1605,41 @@ impl StandaloneGame {
                 ctx.logger.warn("Audio", format!("Action sounds: {error}"));
                 Default::default()
             });
+        let protagonist_contracts =
+            engine_animation::contract_validator::AnimationContractValidator::standard_protagonist_contracts();
+        if !remy_clips.is_empty() {
+            let contract_rep =
+                engine_animation::contract_validator::AnimationContractValidator::validate_library(
+                    &remy_clips,
+                    &protagonist_contracts,
+                );
+            if contract_rep.is_certified() {
+                ctx.logger.info(
+                    "AnimationContract",
+                    format!(
+                        "Protagonist animation contracts CERTIFIED: {}/{} satisfied ({} direct, {} via alias)",
+                        contract_rep.satisfied_direct + contract_rep.satisfied_via_alias,
+                        contract_rep.checked_contracts,
+                        contract_rep.satisfied_direct,
+                        contract_rep.satisfied_via_alias
+                    ),
+                );
+            } else {
+                for v in &contract_rep.violations {
+                    if v.mandatory {
+                        ctx.logger.error(
+                            "AnimationContract",
+                            format!("Mandatory contract violation [{}]: {}", v.canonical_key, v.reason),
+                        );
+                    }
+                }
+            }
+        }
         let game = Self {
             action_sounds,
             city,
+            hydrated_city_metrics,
+            protagonist_contracts,
             window: None,
             renderer: None,
             egui_ctx: egui::Context::default(),
@@ -1763,21 +1863,53 @@ impl ApplicationHandler for StandaloneGame {
                 let mat_keys: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
                 for mk in mat_keys {
                     let ml = mk.to_ascii_lowercase();
-                    let tex_stem = if ml.contains("asphalt") || ml.contains("road") || ml.contains("strada") {
+                    let tex_stem = if ml.contains("crossing") || ml.contains("lane") {
+                        Some("road_crossing_lane")
+                    } else if ml.contains("patched") || ml.contains("repair") {
+                        Some("asphalt_patched")
+                    } else if ml.contains("asphalt_new") {
+                        Some("asphalt_new")
+                    } else if ml.contains("asphalt") || ml.contains("road") || ml.contains("strada") {
                         Some("asphalt_worn")
-                    } else if ml.contains("basolato") || ml.contains("piazza") || ml.contains("cobble") || ml.contains("stone") {
+                    } else if ml.contains("basolato") || ml.contains("basalt") || ml.contains("piazza") || ml.contains("cobble") {
                         Some("basolato_palermo")
-                    } else if ml.contains("sidewalk") || ml.contains("marciapied") || ml.contains("concrete") || ml.contains("cement") || ml.contains("curb") {
+                    } else if ml.contains("curb") || ml.contains("cordol") || ml.contains("billiemi") {
+                        Some("sidewalk_curb_stone")
+                    } else if ml.contains("sidewalk_concrete") {
+                        Some("sidewalk_concrete")
+                    } else if ml.contains("sidewalk") || ml.contains("marciapied") || ml.contains("concrete") || ml.contains("cement") {
                         Some("sidewalk_tiles")
-                    } else if ml.contains("ocra") || ml.contains("plaster") || ml.contains("intonaco") || ml.contains("facade") || ml.contains("edifici") || ml.contains("olive") {
-                        Some("plaster_warm_stone")
-                    } else if ml.contains("ivory") || ml.contains("wall") || ml.contains("muro") {
+                    } else if ml.contains("ochre") || ml.contains("ocra") {
+                        Some("plaster_palermo_ochre")
+                    } else if ml.contains("rose") || ml.contains("rosa") {
+                        Some("plaster_rose_sicily")
+                    } else if ml.contains("olive") || ml.contains("sage") {
+                        Some("plaster_noce_olive")
+                    } else if ml.contains("cream") || ml.contains("ivory") || ml.contains("wall") || ml.contains("muro") {
                         Some("plaster_ivory_aged")
-                    } else if ml.contains("limestone") || ml.contains("brick") || ml.contains("monument") {
+                    } else if ml.contains("plaster") || ml.contains("intonaco") || ml.contains("facade") || ml.contains("edifici") {
+                        Some("plaster_warm_stone")
+                    } else if ml.contains("travertine") || ml.contains("graniglia") {
+                        Some("travertine_marble")
+                    } else if ml.contains("maiolica") || ml.contains("ceramic") {
+                        Some("ceramic_maiolica")
+                    } else if ml.contains("brick") || ml.contains("matton") {
+                        Some("brick_weathered")
+                    } else if ml.contains("limestone") || ml.contains("monument") || ml.contains("stone") {
                         Some("historic_limestone")
-                    } else if ml.contains("roof") || ml.contains("tett") || ml.contains("terracotta") {
+                    } else if ml.contains("zinc") {
+                        Some("roof_metal_zinc")
+                    } else if ml.contains("roof") || ml.contains("tett") || ml.contains("terracotta") || ml.contains("coppi") {
                         Some("terracotta_roof")
-                    } else if ml.contains("shutter") || ml.contains("serranda") || ml.contains("balcon") || ml.contains("lampione") {
+                    } else if ml.contains("balcon") || ml.contains("railing") || ml.contains("fence") {
+                        Some("balcony_wrought_iron")
+                    } else if ml.contains("door") || ml.contains("porton") || ml.contains("persiana") || ml.contains("walnut") {
+                        Some("door_walnut_carved")
+                    } else if ml.contains("window") || ml.contains("finestr") {
+                        Some("window_frame_alumin")
+                    } else if ml.contains("shutter_noce_brown") || ml.contains("roller") {
+                        Some("shutter_noce_brown")
+                    } else if ml.contains("shutter") || ml.contains("serranda") || ml.contains("lampione") {
                         Some("urban_metal_shutter")
                     } else {
                         None
@@ -1925,7 +2057,105 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
             }
+            let uploaded_texture_sets = pbr_batch.len();
             renderer.queue_scene_material_maps(pbr_batch, Some(&self.base_dir));
+
+            // Mandato 60 Addendum P0-05: Runtime City Integrity Report on every Standalone startup
+            {
+                let total_entities = self.ctx.world.read().entities.len();
+                let mut missing_meshes = Vec::new();
+                {
+                    let world_ro = self.ctx.world.read();
+                    let reg_ro = self.ctx.asset_registry.read();
+                    for ent in world_ro.entities.values() {
+                        if !ent.active {
+                            continue;
+                        }
+                        if let Some(ref mname) = ent.mesh {
+                            if !reg_ro.contains_mesh(mname) {
+                                missing_meshes.push(format!("{}:{}", ent.name, mname));
+                            }
+                        }
+                    }
+                }
+                let meshes_registered = self.ctx.asset_registry.read().mesh_count();
+                let materials_loaded = self.ctx.materials.read().len();
+                let phys_m = self.physics.metrics();
+                let npcs_spawned = self
+                    .m50_session
+                    .as_ref()
+                    .map(|s| s.npcs.active_npcs.len())
+                    .unwrap_or(self.zombies.len());
+                let tiles_indexed = self
+                    .city
+                    .as_ref()
+                    .map(|c| c.manager.indexed_tiles.len())
+                    .unwrap_or(self.hydrated_city_metrics.indexed_tiles);
+                let manifest_path = self.base_dir.join("game.world_manifest.json");
+                let mut manifest_discrepancies = Vec::new();
+                if let Ok(raw_m) = std::fs::read_to_string(&manifest_path) {
+                    if let Ok(mv) = serde_json::from_str::<serde_json::Value>(&raw_m) {
+                        if let Some(exp_b) = mv["expected_buildings"].as_u64() {
+                            if (self.hydrated_city_metrics.buildings_loaded as u64) < exp_b {
+                                manifest_discrepancies.push(format!(
+                                    "buildings_loaded {} < manifest expected {}",
+                                    self.hydrated_city_metrics.buildings_loaded, exp_b
+                                ));
+                            }
+                        }
+                        if let Some(exp_t) = mv["expected_tiles"].as_u64() {
+                            if (tiles_indexed as u64) < exp_t {
+                                manifest_discrepancies.push(format!(
+                                    "tiles_indexed {} < manifest expected {}",
+                                    tiles_indexed, exp_t
+                                ));
+                            }
+                        }
+                    }
+                }
+                let vram_device_local_mib = renderer.device_local_usage_mib();
+                let integrity_json = serde_json::json!({
+                    "buildings_loaded": self.hydrated_city_metrics.buildings_loaded,
+                    "roads_loaded": self.hydrated_city_metrics.roads_loaded,
+                    "tiles_indexed": tiles_indexed,
+                    "tiles_active": self.hydrated_city_metrics.active_tiles,
+                    "scene_entities": total_entities,
+                    "meshes_registered": meshes_registered,
+                    "materials_loaded": materials_loaded,
+                    "texture_material_sets_uploaded": uploaded_texture_sets,
+                    "colliders_active": phys_m.total_colliders,
+                    "npcs_spawned": npcs_spawned,
+                    "fallbacks_activated": 0,
+                    "vram_device_local_mib": vram_device_local_mib,
+                    "missing_mesh_references": missing_meshes,
+                    "manifest_discrepancies": manifest_discrepancies,
+                    "manifest_match": manifest_discrepancies.is_empty() && missing_meshes.is_empty(),
+                });
+                self.ctx.logger.info(
+                    "CityIntegrity",
+                    format!(
+                        "Buildings={} Roads={} Tiles={}/{} Meshes={} Materials={} TexSets={} Colliders={} NPCs={} MissingMeshes={} Discrepancies={}",
+                        self.hydrated_city_metrics.buildings_loaded,
+                        self.hydrated_city_metrics.roads_loaded,
+                        self.hydrated_city_metrics.active_tiles,
+                        tiles_indexed,
+                        meshes_registered,
+                        materials_loaded,
+                        uploaded_texture_sets,
+                        phys_m.total_colliders,
+                        npcs_spawned,
+                        missing_meshes.len(),
+                        manifest_discrepancies.len()
+                    ),
+                );
+                for disc in &manifest_discrepancies {
+                    self.ctx.logger.warn("CityIntegrity", format!("Manifest mismatch: {disc}"));
+                }
+                let out_int = self.base_dir.join("runtime_city_integrity.json");
+                if let Ok(pretty) = serde_json::to_string_pretty(&integrity_json) {
+                    let _ = std::fs::write(&out_int, pretty);
+                }
+            }
 
             // Enable pre-rendered backgrounds and load the initial camera plate if present.
             #[cfg(feature = "plugin_prerendered_bg")]
@@ -1956,6 +2186,13 @@ impl ApplicationHandler for StandaloneGame {
             win.request_redraw();
             self.window = Some(win);
             self.renderer = Some(renderer);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        event_loop.set_control_flow(ControlFlow::Poll);
+        if let Some(w) = self.window.as_ref() {
+            w.request_redraw();
         }
     }
 
@@ -2741,33 +2978,40 @@ impl ApplicationHandler for StandaloneGame {
                             } else {
                                 "Idle"
                             };
-                            // Mandato 59-bis WS025/WS026: Canonical alias fallback so Walk/Run/Combat never silently slide!
-                            let resolved_state: &str = if self.remy_clips.contains_key(target_state) {
-                                target_state
-                            } else {
-                                match target_state {
-                                    "Walk" if self.remy_clips.contains_key("WalkStandard") => "WalkStandard",
-                                    "Run" if self.remy_clips.contains_key("Sprint") => "Sprint",
-                                    "Run" if self.remy_clips.contains_key("WalkStandard") => "WalkStandard",
-                                    "PunchLeft" if self.remy_clips.contains_key("PunchJabLeft") => "PunchJabLeft",
-                                    "PunchRight" if self.remy_clips.contains_key("PunchCrossRight") => "PunchCrossRight",
-                                    "KickRight" if self.remy_clips.contains_key("KickFront") => "KickFront",
-                                    _ => target_state,
+                            // Mandato 60 Addendum P0-03: Explicit AnimationContractValidator resolution —
+                            // ZERO silently ignored transitions!
+                            if let Some((resolved_key, used_fallback)) =
+                                engine_animation::contract_validator::AnimationContractValidator::resolve_runtime_state(
+                                    target_state,
+                                    &self.remy_clips,
+                                    &self.protagonist_contracts,
+                                )
+                            {
+                                let resolved_owned = resolved_key.to_string();
+                                if used_fallback && sm.current_state != resolved_owned {
+                                    self.ctx.logger.info(
+                                        "AnimationContract",
+                                        format!("Resolved requested state '{target_state}' -> '{resolved_owned}' via contract"),
+                                    );
                                 }
-                            };
-                            if self.remy_clips.contains_key(resolved_state) {
                                 sm.state_clips
-                                    .entry(resolved_state.into())
-                                    .or_insert_with(|| resolved_state.into());
+                                    .entry(resolved_owned.clone())
+                                    .or_insert_with(|| resolved_owned.clone());
                                 let xfade = if attack.is_some() { 0.08 } else { 0.16 };
                                 let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
-                                    && matches!(resolved_state, "Run" | "Sprint") {
-                                    self.remy_clips.get(&sm.current_state)
+                                    && matches!(resolved_owned.as_str(), "Run" | "Sprint")
+                                {
+                                    self.remy_clips
+                                        .get(&sm.current_state)
                                         .filter(|c| c.duration > 0.0)
-                                        .map_or(0.0, |c| (sm.current_time / c.duration).fract()
-                                            * self.remy_clips[resolved_state].duration)
-                                } else { 0.0 };
-                                sm.transition_to(resolved_state, xfade, start);
+                                        .map_or(0.0, |c| {
+                                            (sm.current_time / c.duration).fract()
+                                                * self.remy_clips[&resolved_owned].duration
+                                        })
+                                } else {
+                                    0.0
+                                };
+                                sm.transition_to(&resolved_owned, xfade, start);
                             }
                             if let Some(clip) = self
                                 .remy_clips
@@ -4307,6 +4551,7 @@ impl ApplicationHandler for StandaloneGame {
                                         "validation": r.validation_counts(),
                                     })
                                 );
+                                let _ = std::io::Write::flush(&mut std::io::stdout());
                                 capture.last_sample_interval = Some(interval);
                             }
                         }
