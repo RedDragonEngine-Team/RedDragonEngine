@@ -1,0 +1,222 @@
+[
+  {
+    "id": "pbr_intonaco",
+    "display_name": "Intonaco Mediterraneo",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_intonaco_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_intonaco_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_intonaco_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.86
+  },
+  {
+    "id": "pbr_cemento",
+    "display_name": "Cemento Architettonico",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_cemento_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_cemento_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_cemento_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.88
+  },
+  {
+    "id": "pbr_pietra",
+    "display_name": "Pietra Calcarea",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_pietra_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_pietra_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_pietra_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.82
+  },
+  {
+    "id": "pbr_marmo",
+    "display_name": "Marmo Carrara Lucido",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_marmo_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_marmo_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_marmo_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.14
+  },
+  {
+    "id": "pbr_basolato",
+    "display_name": "Basolato Siciliano",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_basolato_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_basolato_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_basolato_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.56
+  },
+  {
+    "id": "pbr_asfalto",
+    "display_name": "Asfalto Urbano",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.72
+  },
+  {
+    "id": "pbr_asfalto_bagnato",
+    "display_name": "Asfalto Bagnato",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_bagnato_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_bagnato_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_asfalto_bagnato_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.06
+  },
+  {
+    "id": "pbr_legno_naturale",
+    "display_name": "Legno Naturale",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_naturale_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_naturale_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_naturale_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.7
+  },
+  {
+    "id": "pbr_legno_verniciato",
+    "display_name": "Legno Verniciato",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_verniciato_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_verniciato_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_legno_verniciato_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.22
+  },
+  {
+    "id": "pbr_ceramica",
+    "display_name": "Ceramica Smaltata",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_ceramica_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_ceramica_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_ceramica_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.12
+  },
+  {
+    "id": "pbr_acciaio",
+    "display_name": "Acciaio Spazzolato",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_acciaio_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_acciaio_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_acciaio_orm.png",
+    "metallic": 1.0,
+    "roughness": 0.24
+  },
+  {
+    "id": "pbr_alluminio",
+    "display_name": "Alluminio Satinato",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_alluminio_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_alluminio_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_alluminio_orm.png",
+    "metallic": 1.0,
+    "roughness": 0.16
+  },
+  {
+    "id": "pbr_oro",
+    "display_name": "Oro 24K",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_oro_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_oro_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_oro_orm.png",
+    "metallic": 1.0,
+    "roughness": 0.09
+  },
+  {
+    "id": "pbr_rame",
+    "display_name": "Rame Spazzolato",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_rame_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_rame_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_rame_orm.png",
+    "metallic": 1.0,
+    "roughness": 0.18
+  },
+  {
+    "id": "pbr_gomma",
+    "display_name": "Gomma Pneumatico",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_gomma_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_gomma_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_gomma_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.84
+  },
+  {
+    "id": "pbr_pelle",
+    "display_name": "Pelle Conciata",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_pelle_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_pelle_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_pelle_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.44
+  },
+  {
+    "id": "pbr_tessuto",
+    "display_name": "Tessuto Denim",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_tessuto_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_tessuto_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_tessuto_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.92
+  },
+  {
+    "id": "pbr_vetro",
+    "display_name": "Vetro Architettonico",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_vetro_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_vetro_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_vetro_orm.png",
+    "metallic": 0.15,
+    "roughness": 0.04
+  },
+  {
+    "id": "pbr_vernice_auto",
+    "display_name": "Vernice Automobilistica ClearCoat",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_vernice_auto_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_vernice_auto_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_vernice_auto_orm.png",
+    "metallic": 0.72,
+    "roughness": 0.08
+  },
+  {
+    "id": "pbr_vegetazione",
+    "display_name": "Vegetazione Mediterranea",
+    "license": "CC0-1.0 (Original RedDragonEngine Procedural PBR)",
+    "provenance": "engine_render::pbr_material_library",
+    "albedo_map": "Saved/DragonVault/OfficialPBR20/pbr_vegetazione_albedo.png",
+    "normal_map": "Saved/DragonVault/OfficialPBR20/pbr_vegetazione_normal.png",
+    "orm_map": "Saved/DragonVault/OfficialPBR20/pbr_vegetazione_orm.png",
+    "metallic": 0.0,
+    "roughness": 0.68
+  }
+]

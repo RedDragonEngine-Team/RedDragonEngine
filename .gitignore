@@ -33,3 +33,8 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Local standalone test exports & temporary audit captures
+/Exports/
+**/Saved/m53_audit/
+docs/benchmarks/mandato31/screenshots/*.7z

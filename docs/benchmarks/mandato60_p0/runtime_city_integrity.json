@@ -1,0 +1,17 @@
+{
+  "buildings_loaded": 2200,
+  "colliders_active": 75,
+  "fallbacks_activated": 0,
+  "manifest_discrepancies": [],
+  "manifest_match": true,
+  "materials_loaded": 191,
+  "meshes_registered": 92,
+  "missing_mesh_references": [],
+  "npcs_spawned": 20,
+  "roads_loaded": 374,
+  "scene_entities": 179,
+  "texture_material_sets_uploaded": 134,
+  "tiles_active": 14,
+  "tiles_indexed": 1000,
+  "vram_device_local_mib": 376.734375
+}
