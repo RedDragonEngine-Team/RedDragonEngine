@@ -191,6 +191,7 @@ pub fn run_pipeline_benchmarks(out_path: Option<&Path>) -> Result<Value> {
         tag_override: Some("nested_prop".into()),
     });
     compound.variant_overrides.push(PrefabVariantOverride {
+        component_overrides: Default::default(),
         entity_index: 0,
         position_delta: None,
         scale_mult: None,
