@@ -27,9 +27,11 @@ fn main() -> anyhow::Result<()> {
     }
     let mut pose = Vec::new();
     let mut out = mesh.vertices.clone();
-    println!("clip,linear_repaired,smooth2,smooth5");
+    let mut limiter = player_skin::StrainLimiter::new(&more);
+    println!("clip,linear_repaired,smooth2,smooth5,limited");
+    let mut timings = Vec::new();
     for clip in clips {
-        let mut totals = [0; 3];
+        let mut totals = [0; 4];
         for i in 0..8 {
             clip.sample_pose_into(i as f32 * clip.duration / 8., rig, &mut pose);
             for (method, total) in totals.iter_mut().enumerate() {
@@ -40,13 +42,31 @@ fn main() -> anyhow::Result<()> {
                 match method {
                     0 => engine_animation::skin_vertices_into(&repaired, &matrices, &mut out),
                     1 => engine_animation::skin_vertices_into(&smooth, &matrices, &mut out),
-                    _ => engine_animation::skin_vertices_into(&more, &matrices, &mut out),
+                    2 => engine_animation::skin_vertices_into(&more, &matrices, &mut out),
+                    _ => {
+                        engine_animation::skin_vertices_into(&more, &matrices, &mut out);
+                        let start = std::time::Instant::now();
+                        limiter.apply(&mut out);
+                        timings.push(start.elapsed().as_secs_f64() * 1000.);
+                    }
                 }
                 assert!(out.iter().all(|v| v.position.iter().all(|x| x.is_finite())));
                 *total += skinning::inspect_mesh_deformation(mesh, &out).extreme_stretched_edges;
             }
         }
-        println!("{},{},{},{}", clip.name, totals[0], totals[1], totals[2]);
+        println!(
+            "{},{},{},{},{}",
+            clip.name, totals[0], totals[1], totals[2], totals[3]
+        );
+    }
+    timings.sort_by(f64::total_cmp);
+    if !timings.is_empty() {
+        eprintln!(
+            "strain pass ({} poses) median {:.3} ms, p95 {:.3} ms",
+            timings.len(),
+            timings[timings.len() / 2],
+            timings[timings.len() * 95 / 100]
+        );
     }
     Ok(())
 }

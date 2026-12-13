@@ -225,6 +225,8 @@ struct ProtagonistRigConfig {
     character_material: Option<String>,
     #[serde(default)]
     skin_smoothing_passes: u8,
+    #[serde(default)]
+    limit_skin_strain: bool,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -371,6 +373,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_sm: Option<AnimStateMachine>,
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
+    player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) player_rig_scale: f32,
     pub(crate) player_crouched: bool,
@@ -1482,6 +1485,10 @@ impl StandaloneGame {
             remy_sm,
             remy_clips,
             remy_morph_tracks,
+            player_limiters: remy_parts.iter()
+                .filter(|_| using_custom_rig && protagonist_rig_cfg.limit_skin_strain)
+                .map(|(key, mesh)| (key.clone(), engine_animation::player_skin::StrainLimiter::new(mesh)))
+                .collect(),
             remy_parts,
             player_rig_scale,
             player_crouched: false,
@@ -2881,8 +2888,9 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         }
-                                        if r.queue_skin_pose_with_morphs(
+                                        if r.queue_character_pose(
                                             name, mesh, &skin_mats, &morphs,
+                                            self.player_limiters.get_mut(name),
                                         ) {
                                             posed_parts += 1;
                                             morph_animated_parts += usize::from(track_used);

@@ -4403,8 +4403,10 @@ impl EditorApp {
                         .get(mesh_key)
                         .filter(|weights| weights.len() == base_mesh.morph_targets.len())
                         .map_or(base_mesh.default_morph_weights.as_slice(), Vec::as_slice);
-                    let queued =
-                        r.queue_skin_pose_with_morphs(mesh_key, base_mesh, &skin_mats, morphs);
+                    let queued = r.queue_character_pose(
+                        mesh_key, base_mesh, &skin_mats, morphs,
+                        self.player_limiters.get_mut(mesh_key),
+                    );
                     if track_sole {
                         // Sole alignment remains a CPU query; nothing is read back from Vulkan.
                         let height = if let Some(vertices) = queued

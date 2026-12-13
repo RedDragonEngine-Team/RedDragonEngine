@@ -130,3 +130,83 @@ mod tests {
         }
     }
 }
+
+/// Short-range edge constraints for skinned characters. Rest topology is built
+/// once. The solver is stateless across animation frames, including seeks.
+pub struct StrainLimiter {
+    remap: Vec<usize>,
+    edges: Vec<(usize, usize, f32)>,
+    positions: Vec<Vec3>,
+    initial: Vec<Vec3>,
+    limit: f32,
+}
+
+impl StrainLimiter {
+    pub fn new(mesh: &MeshData) -> Self {
+        let mut ids = BTreeMap::new();
+        let mut positions = Vec::new();
+        let mut remap = Vec::new();
+        for v in &mesh.vertices {
+            let id = *ids.entry(v.position.map(f32::to_bits)).or_insert_with(|| {
+                positions.push(Vec3::from_array(v.position));
+                positions.len() - 1
+            });
+            remap.push(id);
+        }
+        let mut pairs = BTreeSet::new();
+        for tri in mesh.indices.chunks_exact(3) {
+            for i in 0..3 {
+                if let (Some(&a), Some(&b)) = (
+                    remap.get(tri[i] as usize),
+                    remap.get(tri[(i + 1) % 3] as usize),
+                ) {
+                    if a != b {
+                        pairs.insert((a.min(b), a.max(b)));
+                    }
+                }
+            }
+        }
+        let edges = pairs
+            .into_iter()
+            .map(|(a, b)| (a, b, positions[a].distance(positions[b])))
+            .collect();
+        let bounds = mesh.aabb();
+        let limit = (bounds.max - bounds.min).max_element() * 0.01;
+        Self {
+            edges,
+            remap,
+            initial: positions.clone(),
+            positions,
+            limit,
+        }
+    }
+
+    pub fn apply(&mut self, vertices: &mut [engine_core::mesh::Vertex]) {
+        if vertices.len() != self.remap.len() {
+            return;
+        }
+        for (&id, v) in self.remap.iter().zip(vertices.iter()) {
+            self.initial[id] = Vec3::from_array(v.position);
+        }
+        self.positions.copy_from_slice(&self.initial);
+        for _ in 0..3 {
+            for &(a, b, rest) in &self.edges {
+                let delta = self.positions[b] - self.positions[a];
+                let d2 = delta.length_squared();
+                if d2 < 1e-14 || (d2 >= 0.25 * rest * rest && d2 <= 3.24 * rest * rest) {
+                    continue;
+                }
+                let distance = d2.sqrt();
+                let target = distance.clamp(0.5 * rest, 1.8 * rest);
+                let correction = delta * (0.4 * (1. - target / distance));
+                for (id, shift) in [(a, correction), (b, -correction)] {
+                    let offset = self.positions[id] - self.initial[id] + shift;
+                    self.positions[id] = self.initial[id] + offset.clamp_length_max(self.limit);
+                }
+            }
+        }
+        for (&id, v) in self.remap.iter().zip(vertices) {
+            v.position = self.positions[id].to_array();
+        }
+    }
+}

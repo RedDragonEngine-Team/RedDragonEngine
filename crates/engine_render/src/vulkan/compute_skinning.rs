@@ -644,6 +644,28 @@ impl VulkanRenderer {
 
     /// Queue morph weights in mesh target order (empty means neutral morphs).
     /// Morphs affect both the current and previously submitted GPU pose.
+    /// Optional CPU constraint pass after animation blending and IK. Explicit
+    /// compute selection and morph targets keep their existing backend.
+    pub fn queue_character_pose(
+        &mut self,
+        name: &str,
+        data: &MeshData,
+        matrices: &[Mat4],
+        morph_weights: &[f32],
+        limiter: Option<&mut engine_animation::player_skin::StrainLimiter>,
+    ) -> bool {
+        if self.skinning_mode != SkinningMode::Gpu && morph_weights.is_empty() {
+            if let Some(limiter) = limiter {
+                if let Some(out) = self.pending_skin_vertices(name, data.vertices.len()) {
+                    engine_animation::skin_vertices_into(data, matrices, out);
+                    limiter.apply(out);
+                    return true;
+                }
+            }
+        }
+        self.queue_skin_pose_with_morphs(name, data, matrices, morph_weights)
+    }
+
     pub fn queue_skin_pose_with_morphs(
         &mut self,
         name: &str,
