@@ -134,6 +134,200 @@ impl DragonCharacterState {
 /// Backend-agnostic canonical alias for the authoritative 3D physics world.
 pub type DragonPhysicsWorld = PhysicsWorld;
 
+/// Data-driven Physical Material Profile (`M57 Milestone 3`): unifies friction, restitution,
+/// density, fracture energy threshold, acoustic surface tag, and impact VFX tag.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhysicsMaterialProfile {
+    pub material_id: String,
+    pub friction: f32,
+    pub restitution: f32,
+    pub density_kg_m3: f32,
+    pub fracture_threshold_j: f32,
+    pub acoustic_surface_tag: String,
+    pub impact_vfx_tag: String,
+    #[serde(default)]
+    pub penetrable_by_melee: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum DestructibleStage {
+    #[default]
+    Intact,
+    Cracked,
+    Shattered,
+}
+
+/// Data-driven Destructible Prop Specification (`M57 Milestone 9`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DestructiblePropSpec {
+    pub prop_id: String,
+    pub display_name: String,
+    pub physics_material_id: String,
+    pub max_integrity: f32,
+    pub fracture_threshold_j: f32,
+    pub debris_count: u32,
+    pub audio_tag: String,
+    pub vfx_tag: String,
+}
+
+/// Runtime state of a destructible prop receiving combat impacts or shockwaves.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DestructiblePropRuntime {
+    pub spec: DestructiblePropSpec,
+    pub position: Vec3,
+    pub integrity: f32,
+    pub stage: DestructibleStage,
+}
+
+impl DestructiblePropRuntime {
+    pub fn new(spec: DestructiblePropSpec, position: Vec3) -> Self {
+        let integrity = spec.max_integrity.max(1.0);
+        Self {
+            spec,
+            position,
+            integrity,
+            stage: DestructibleStage::Intact,
+        }
+    }
+
+    /// Applies physical impact energy (in Joules); returns `Some(new_stage)` on stage transition.
+    pub fn apply_impact_energy(&mut self, energy_j: f32) -> Option<DestructibleStage> {
+        if self.stage == DestructibleStage::Shattered || energy_j < self.spec.fracture_threshold_j * 0.25 {
+            return None;
+        }
+        let prev = self.stage;
+        self.integrity = (self.integrity - energy_j).max(0.0);
+        self.stage = if self.integrity <= 0.0 {
+            DestructibleStage::Shattered
+        } else if self.integrity <= self.spec.max_integrity * 0.55 {
+            DestructibleStage::Cracked
+        } else {
+            DestructibleStage::Intact
+        };
+        (self.stage != prev).then_some(self.stage)
+    }
+}
+
+/// Unified physics event bus (`M57 Milestones 7–10`) for Audio, VFX, Combat, and Blueprint hooks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum DragonPhysicsEvent {
+    CombatImpact {
+        position: Vec3,
+        impulse_ns: f32,
+        material_id: String,
+    },
+    ShockwaveTriggered {
+        origin: Vec3,
+        radius_m: f32,
+        peak_impulse_ns: f32,
+        affected_targets: usize,
+    },
+    RagdollActivated {
+        actor_id: u64,
+        impulse_ns: f32,
+    },
+    PropDamaged {
+        prop_id: String,
+        position: Vec3,
+        remaining_integrity: f32,
+    },
+    PropFractured {
+        prop_id: String,
+        position: Vec3,
+        debris_count: u32,
+        audio_tag: String,
+        vfx_tag: String,
+    },
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DragonPhysicsEventBus {
+    pub events: Vec<DragonPhysicsEvent>,
+}
+
+impl DragonPhysicsEventBus {
+    pub fn push(&mut self, ev: DragonPhysicsEvent) {
+        self.events.push(ev);
+    }
+
+    pub fn drain_all(&mut self) -> Vec<DragonPhysicsEvent> {
+        std::mem::take(&mut self.events)
+    }
+}
+
+/// Evaluates a radial combat shockwave (`M57 Milestone 8`), computing distance-attenuated impulses
+/// for actors (identifying those exceeding `ragdoll_threshold_ns` for ActiveRagdoll transition)
+/// and fracturing nearby `DestructiblePropRuntime` instances!
+pub fn trigger_combat_shockwave(
+    origin: Vec3,
+    radius_m: f32,
+    peak_impulse_ns: f32,
+    upward_lift: f32,
+    ragdoll_threshold_ns: f32,
+    actors: &[(u64, Vec3, f32)], // (actor_id, position, mass_kg)
+    props: &mut [DestructiblePropRuntime],
+    bus: &mut DragonPhysicsEventBus,
+) -> Vec<(u64, Vec3, bool)> {
+    let field = crate::fluids_thermal::ShockwaveForceField {
+        kind: crate::fluids_thermal::ForceFieldKind::RadialBlast,
+        origin,
+        direction: Vec3::Y,
+        radius_m: radius_m.max(0.5),
+        strength_n: peak_impulse_ns.max(0.0),
+        max_energy_cap: peak_impulse_ns.max(0.0),
+    };
+    let mut actor_impulses = Vec::new();
+    for &(id, pos, mass_kg) in actors {
+        let f = field.evaluate_impulse(pos);
+        let mag = f.length();
+        if mag > 1e-3 {
+            let dir_v = (f / mag + Vec3::Y * upward_lift).normalize_or_zero();
+            let dv = dir_v * (mag / mass_kg.max(10.0));
+            let trigger_ragdoll = mag >= ragdoll_threshold_ns;
+            if trigger_ragdoll {
+                bus.push(DragonPhysicsEvent::RagdollActivated {
+                    actor_id: id,
+                    impulse_ns: mag,
+                });
+            }
+            actor_impulses.push((id, dv, trigger_ragdoll));
+        }
+    }
+
+    for prop in props.iter_mut() {
+        let dist = prop.position.distance(origin);
+        if dist <= radius_m {
+            let falloff = (1.0 - dist / radius_m.max(0.1)).clamp(0.0, 1.0);
+            let energy_j = peak_impulse_ns * falloff * 0.85;
+            if let Some(new_stage) = prop.apply_impact_energy(energy_j) {
+                match new_stage {
+                    DestructibleStage::Cracked => bus.push(DragonPhysicsEvent::PropDamaged {
+                        prop_id: prop.spec.prop_id.clone(),
+                        position: prop.position,
+                        remaining_integrity: prop.integrity,
+                    }),
+                    DestructibleStage::Shattered => bus.push(DragonPhysicsEvent::PropFractured {
+                        prop_id: prop.spec.prop_id.clone(),
+                        position: prop.position,
+                        debris_count: prop.spec.debris_count,
+                        audio_tag: prop.spec.audio_tag.clone(),
+                        vfx_tag: prop.spec.vfx_tag.clone(),
+                    }),
+                    DestructibleStage::Intact => {}
+                }
+            }
+        }
+    }
+
+    bus.push(DragonPhysicsEvent::ShockwaveTriggered {
+        origin,
+        radius_m,
+        peak_impulse_ns,
+        affected_targets: actor_impulses.len(),
+    });
+    actor_impulses
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +387,59 @@ mod tests {
             world.step(&ctx, 1.0 / 60.0);
         }
         assert!(world.body_count() >= 101);
+    }
+
+    #[test]
+    fn m57_shockwave_triggers_active_ragdoll_fractures_props_and_emits_events() {
+        let mat = PhysicsMaterialProfile {
+            material_id: "wood_crate".into(),
+            friction: 0.62,
+            restitution: 0.18,
+            density_kg_m3: 620.0,
+            fracture_threshold_j: 45.0,
+            acoustic_surface_tag: "sfx.surface.wood".into(),
+            impact_vfx_tag: "vfx.splinters.wood".into(),
+            penetrable_by_melee: false,
+        };
+        let rt_mat: PhysicsMaterialProfile =
+            serde_json::from_str(&serde_json::to_string(&mat).unwrap()).unwrap();
+        assert_eq!(rt_mat.material_id, "wood_crate");
+
+        let mut props = vec![
+            DestructiblePropRuntime::new(
+                DestructiblePropSpec {
+                    prop_id: "crate_01".into(),
+                    display_name: "Wooden Stage Crate".into(),
+                    physics_material_id: "wood_crate".into(),
+                    max_integrity: 120.0,
+                    fracture_threshold_j: 45.0,
+                    debris_count: 8,
+                    audio_tag: "sfx.wood.shatter".into(),
+                    vfx_tag: "vfx.wood.shatter".into(),
+                },
+                Vec3::new(2.0, 0.5, 0.0),
+            ),
+        ];
+        let actors = [(1u64, Vec3::new(1.5, 0.0, 0.0), 75.0), (2u64, Vec3::new(15.0, 0.0, 0.0), 75.0)];
+        let mut bus = DragonPhysicsEventBus::default();
+        let res = trigger_combat_shockwave(
+            Vec3::ZERO,
+            7.5,
+            520.0,
+            0.35,
+            240.0,
+            &actors,
+            &mut props,
+            &mut bus,
+        );
+        // Actor 1 inside radius receives impulse & triggers ActiveRagdoll; Actor 2 outside is untouched
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].0, 1);
+        assert!(res[0].2, "Actor 1 must trigger ActiveRagdoll above threshold");
+        assert_eq!(props[0].stage, DestructibleStage::Shattered);
+        let events = bus.drain_all();
+        assert!(events.iter().any(|e| matches!(e, DragonPhysicsEvent::RagdollActivated { actor_id: 1, .. })));
+        assert!(events.iter().any(|e| matches!(e, DragonPhysicsEvent::PropFractured { prop_id, debris_count: 8, .. } if prop_id == "crate_01")));
+        assert!(events.iter().any(|e| matches!(e, DragonPhysicsEvent::ShockwaveTriggered { affected_targets: 1, .. })));
     }
 }

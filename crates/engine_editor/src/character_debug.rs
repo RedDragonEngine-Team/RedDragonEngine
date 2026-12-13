@@ -1684,6 +1684,42 @@ impl CharacterDebugState {
                             }
                         });
                         ui.separator();
+                        ui.heading("Dragon Physics Studio (M57 — Shockwaves, Materials & Destruction)");
+                        ui.horizontal(|ui| {
+                            if ui.button("Test Radial Shockwave (7.5m / 520 N·s)").clicked() {
+                                let mut bus = engine_physics::dragon_physics::DragonPhysicsEventBus::default();
+                                let mut props = vec![engine_physics::dragon_physics::DestructiblePropRuntime::new(
+                                    engine_physics::dragon_physics::DestructiblePropSpec {
+                                        prop_id: "studio_test_crate".into(),
+                                        display_name: "Studio Test Crate".into(),
+                                        physics_material_id: "wood_crate".into(),
+                                        max_integrity: 120.0,
+                                        fracture_threshold_j: 45.0,
+                                        debris_count: 8,
+                                        audio_tag: "sfx.wood.shatter".into(),
+                                        vfx_tag: "vfx.wood.shatter".into(),
+                                    },
+                                    self.last_actor_pos + Vec3::new(2.0, 0.5, 0.0),
+                                )];
+                                let res = engine_physics::dragon_physics::trigger_combat_shockwave(
+                                    self.last_actor_pos,
+                                    7.5,
+                                    520.0,
+                                    0.35,
+                                    240.0,
+                                    &[(1, self.last_actor_pos + Vec3::new(1.5, 0.0, 0.0), 75.0)],
+                                    &mut props,
+                                    &mut bus,
+                                );
+                                self.studio_status_msg = format!(
+                                    "Shockwave fired: {} actors affected, crate={:?}, {} physics events",
+                                    res.len(),
+                                    props[0].stage,
+                                    bus.events.len()
+                                );
+                            }
+                        });
+                        ui.separator();
                         ui.heading("4-Tier Crowd Animation LOD & URO (§10)");
                         ui.label(format!(
                             "Total NPCs: {} | Evaluated This Frame: {}",
