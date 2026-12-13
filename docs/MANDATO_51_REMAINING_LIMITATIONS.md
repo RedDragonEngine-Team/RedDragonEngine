@@ -1,0 +1,10 @@
+# MANDATO 51 — Remaining Limitations
+
+Documentazione trasparente dei limiti ancora aperti al termine della vertical slice M51:
+
+1. **Modello 3D del protagonista e dei Truzzi**: il progetto usa ancora i rig Mixamo esistenti (`Remy.glb`, `Zombie.glb`). Per raggiungere fedelmente la silhouette delle reference (capelli lunghi castani fluenti, giacca di pelle nera borchiata con catene, stivali, nemici Truzzi con occhiali da sole e collane) è necessario un asset character custom con blendshape facciali e bone fisiche per i capelli.
+2. **Chitarra Explorer in scena vs equipaggiata**: il sistema data-driven `WeaponSocketConfig` (`Content/Data/weapon_socket.json`) è caricato nel runtime (`[WeaponSocket] Loaded socket config for 'Protagonist_ElectricGuitar'`), ma in `game.scene.json` `Protagonist_ElectricGuitar` è ancora configurata come entità pickup (`[E] Raccogli • Chitarra Elettrica Explorer`); occorre finalizzare la transizione pickup -> equipaggiamento sul socket `Spine2`/`RightHand` e l'IK a due mani.
+3. **VFX Ultimate `Scream of the Damned`**: mancano mesh 3D dedicate per il grande teschio stilizzato e ribbon/note musicali della 6ª reference (attualmente gestiti con emitter particellari Niagara).
+4. **Prop interattivi secondari**: `Banco_Mixer_Backstage_WS79`, `Manifesto_Concerto_IronVein` e i due pickup piccoli usano ancora primitive `cube` in `interactables.json` (lo scooter è già stato sostituito con `mesh_city_scooter`).
+5. **Soak test completo da 60 minuti & Vulkan Validation Layers**: il soak parziale ha validato 6 minuti continui (22.404 frame, VRAM stabile senza leak) e i benchmark puliti hanno validato 71–73 FPS su RTX 3060; la sessione continua da 60 minuti (`D:\rde-m51-evidence\soak-view.json`) e il run dedicato con Vulkan Validation Layers abilitati restano da completare in una finestra dedicata.
+6. **Ascolto manuale audio & mix finale**: i campioni WAV reali sono mappati e misurati (RMS/picco in `audio.csv`), ma richiedono una sessione d'ascolto umana per bilanciare mix, musica di combattimento e spatializzazione.
