@@ -261,7 +261,7 @@ impl SkeletalNpcFleet {
             ("IdleRelaxed", "EngineMixamo/Idle2.fbx", true),
             ("CombatIdle", "EngineMixamo/Boxing.fbx", true),
             ("Walk", "EngineMixamo/Standard Walk.fbx", true),
-            ("Run", "EngineMixamo/Run.fbx", true),
+            ("Run", "Salvo/run_sprint.fbx", true),
             ("PunchJabLeft", "EngineMixamo/Lead Jab.fbx", false),
             ("PunchHookRight", "EngineMixamo/Hook Punch.fbx", false),
             ("HeavyAttack", "EngineMixamo/Illegal Elbow Punch.fbx", false),
@@ -473,12 +473,37 @@ impl SkeletalNpcFleet {
             .iter()
             .map(|b| b.local_bind_pose)
             .collect();
-        let skin_mats = tpl.skeleton.compute_skin_matrices(&bind_pose);
-        let init_state = if tpl.clips.contains_key("Idle") {
+        // Mandato 59-bis WS021 / WS037: Immediately sample deterministic Idle pose at spawn so NO NPC
+        // is ever rendered in T-pose on frame 0, on the Main Menu, or on distant LOD strides!
+        let init_state = if inst.runtime_id % 2 == 1 && tpl.clips.contains_key("IdleRelaxed") {
+            "IdleRelaxed".to_string()
+        } else if tpl.clips.contains_key("Idle") {
             "Idle".to_string()
         } else {
             tpl.clips.keys().next().cloned().unwrap_or_default()
         };
+        let init_anim_time = (inst.runtime_id as f32) * 0.41;
+        let mut init_pose = bind_pose.clone();
+        if let Some(clip) = tpl.clips.get(&init_state).or_else(|| tpl.clips.values().next()) {
+            let t = if clip.looping && clip.duration > 0.0 {
+                init_anim_time % clip.duration
+            } else {
+                0.0
+            };
+            clip.sample_pose_into(t, &tpl.skeleton, &mut init_pose);
+            engine_animation::root_motion::lock_root_bone_in_place(
+                &tpl.skeleton,
+                &mut init_pose,
+                true,
+                false,
+            );
+            engine_animation::player_skin::preserve_limb_lengths(&tpl.skeleton, &mut init_pose);
+            engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                &tpl.skeleton,
+                &mut init_pose,
+            );
+        }
+        let skin_mats = tpl.skeleton.compute_skin_matrices(&init_pose);
 
         self.rigs.insert(
             inst.runtime_id,
@@ -489,7 +514,7 @@ impl SkeletalNpcFleet {
                 rig_scale,
                 parts,
                 current_state: init_state,
-                anim_time: (inst.runtime_id as f32) * 0.41,
+                anim_time: init_anim_time,
                 prev_state: None,
                 prev_time: 0.0,
                 blend_elapsed: 0.0,
@@ -497,10 +522,10 @@ impl SkeletalNpcFleet {
                 attack_variant: 0,
                 was_attacking: false,
                 dead_elapsed: 0.0,
-                lod_counter: inst.runtime_id as u32,
+                lod_counter: 0,
                 skin_mats,
-                pose_buf: bind_pose.clone(),
-                prev_pose_buf: bind_pose,
+                pose_buf: init_pose.clone(),
+                prev_pose_buf: init_pose,
             },
         );
         Some(root_id)

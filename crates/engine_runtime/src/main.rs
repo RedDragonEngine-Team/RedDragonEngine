@@ -1720,6 +1720,96 @@ impl ApplicationHandler for StandaloneGame {
                 }
             }
 
+            // Mandato 59-bis WS085 / WS098: Activate project DarkAnimeCinematic rendering preset & bind
+            // seamless procedural urban PBR textures onto city materials BEFORE GPU batch upload!
+            let render_preset_path = self.base_dir.join("Content/Data/rendering_and_audio_preset.json");
+            if let Ok(raw_rp) = std::fs::read_to_string(&render_preset_path) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw_rp) {
+                    if let Some(rp) = v.get("rendering_preset") {
+                        if rp.get("tone_mapper").and_then(|t| t.as_str()).is_some_and(|t| t.eq_ignore_ascii_case("Artistic")) {
+                            renderer.settings.tone_mapper = engine_render::color_grading::ToneMapperKind::Artistic;
+                            renderer.settings.color_grading =
+                                engine_render::color_grading::DarkAnimeGradingProfile::DarkAnimeNeutral.to_settings();
+                        }
+                        if let Some(exp) = rp.get("exposure").and_then(|e| e.as_f64()) {
+                            renderer.settings.exposure = (exp as f32).clamp(0.4, 2.5);
+                        }
+                        if let Some(bl) = rp.get("bloom_clamp_max").and_then(|b| b.as_f64()) {
+                            renderer.settings.bloom_intensity = renderer.settings.bloom_intensity.min(bl as f32);
+                        }
+                        self.ctx.logger.info(
+                            "Rendering",
+                            format!(
+                                "Activated DarkAnimeCinematic preset (ToneMapper={:?}, Exposure={:.2}, Bloom={:.2})",
+                                renderer.settings.tone_mapper,
+                                renderer.settings.exposure,
+                                renderer.settings.bloom_intensity
+                            ),
+                        );
+                    }
+                }
+            }
+            // Live Urban Texture Binding (WS089 / WS098): generic scan of `Content/Textures/*` for seamless urban PBR sets
+            let tex_root = self.base_dir.join("Content/Textures");
+            let urban_tex_dir = std::fs::read_dir(&tex_root)
+                .ok()
+                .and_then(|rd| {
+                    rd.filter_map(|e| e.ok().map(|e| e.path()))
+                        .find(|p| p.is_dir() && p.join("asphalt_worn_basecolor.png").is_file())
+                });
+            if let Some(urban_tex_dir) = urban_tex_dir {
+                let mut mats = self.ctx.materials.write();
+                let mut bound_urban = 0usize;
+                let mat_keys: Vec<String> = mats.list().into_iter().map(|m| m.name.clone()).collect();
+                for mk in mat_keys {
+                    let ml = mk.to_ascii_lowercase();
+                    let tex_stem = if ml.contains("asphalt") || ml.contains("road") || ml.contains("strada") {
+                        Some("asphalt_worn")
+                    } else if ml.contains("basolato") || ml.contains("piazza") || ml.contains("cobble") || ml.contains("stone") {
+                        Some("basolato_palermo")
+                    } else if ml.contains("sidewalk") || ml.contains("marciapied") || ml.contains("concrete") || ml.contains("cement") || ml.contains("curb") {
+                        Some("sidewalk_tiles")
+                    } else if ml.contains("ocra") || ml.contains("plaster") || ml.contains("intonaco") || ml.contains("facade") || ml.contains("edifici") || ml.contains("olive") {
+                        Some("plaster_warm_stone")
+                    } else if ml.contains("ivory") || ml.contains("wall") || ml.contains("muro") {
+                        Some("plaster_ivory_aged")
+                    } else if ml.contains("limestone") || ml.contains("brick") || ml.contains("monument") {
+                        Some("historic_limestone")
+                    } else if ml.contains("roof") || ml.contains("tett") || ml.contains("terracotta") {
+                        Some("terracotta_roof")
+                    } else if ml.contains("shutter") || ml.contains("serranda") || ml.contains("balcon") || ml.contains("lampione") {
+                        Some("urban_metal_shutter")
+                    } else {
+                        None
+                    };
+                    if let Some(stem) = tex_stem {
+                        if let Some(m) = mats.get_mut(&mk) {
+                            if m.albedo_texture.is_none() {
+                                let bc = urban_tex_dir.join(format!("{stem}_basecolor.png"));
+                                let nm = urban_tex_dir.join(format!("{stem}_normal.png"));
+                                let orm = urban_tex_dir.join(format!("{stem}_orm.png"));
+                                if bc.is_file() {
+                                    m.albedo_texture = Some(bc.to_string_lossy().into_owned());
+                                    if nm.is_file() {
+                                        m.normal_texture = Some(nm.to_string_lossy().into_owned());
+                                    }
+                                    if orm.is_file() {
+                                        m.metallic_roughness_texture = Some(orm.to_string_lossy().into_owned());
+                                    }
+                                    bound_urban += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                if bound_urban > 0 {
+                    self.ctx.logger.info(
+                        "MaterialBind",
+                        format!("Bound seamless urban PBR texture sets to {bound_urban} live urban material(s)"),
+                    );
+                }
+            }
+
             // Batch-upload PBR textures (Remy, Zombie, and any packaged Material textures)
             let mut pbr_batch: Vec<engine_render::vulkan_renderer::MaterialPbrBatchItem> =
                 Vec::new();
@@ -2651,19 +2741,33 @@ impl ApplicationHandler for StandaloneGame {
                             } else {
                                 "Idle"
                             };
-                            if self.remy_clips.contains_key(target_state) {
+                            // Mandato 59-bis WS025/WS026: Canonical alias fallback so Walk/Run/Combat never silently slide!
+                            let resolved_state: &str = if self.remy_clips.contains_key(target_state) {
+                                target_state
+                            } else {
+                                match target_state {
+                                    "Walk" if self.remy_clips.contains_key("WalkStandard") => "WalkStandard",
+                                    "Run" if self.remy_clips.contains_key("Sprint") => "Sprint",
+                                    "Run" if self.remy_clips.contains_key("WalkStandard") => "WalkStandard",
+                                    "PunchLeft" if self.remy_clips.contains_key("PunchJabLeft") => "PunchJabLeft",
+                                    "PunchRight" if self.remy_clips.contains_key("PunchCrossRight") => "PunchCrossRight",
+                                    "KickRight" if self.remy_clips.contains_key("KickFront") => "KickFront",
+                                    _ => target_state,
+                                }
+                            };
+                            if self.remy_clips.contains_key(resolved_state) {
                                 sm.state_clips
-                                    .entry(target_state.into())
-                                    .or_insert_with(|| target_state.into());
+                                    .entry(resolved_state.into())
+                                    .or_insert_with(|| resolved_state.into());
                                 let xfade = if attack.is_some() { 0.08 } else { 0.16 };
                                 let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
-                                    && matches!(target_state, "Run" | "Sprint") {
+                                    && matches!(resolved_state, "Run" | "Sprint") {
                                     self.remy_clips.get(&sm.current_state)
                                         .filter(|c| c.duration > 0.0)
                                         .map_or(0.0, |c| (sm.current_time / c.duration).fract()
-                                            * self.remy_clips[target_state].duration)
+                                            * self.remy_clips[resolved_state].duration)
                                 } else { 0.0 };
-                                sm.transition_to(target_state, xfade, start);
+                                sm.transition_to(resolved_state, xfade, start);
                             }
                             if let Some(clip) = self
                                 .remy_clips
@@ -4474,13 +4578,27 @@ fn main() -> anyhow::Result<()> {
         ));
     }
     let scene_path = args.next().map(PathBuf::from).unwrap_or_else(|| {
-        // Look beside the packaged .exe first so double-clicking from any folder works!
+        // Mandato 59-bis WS002/WS003: Resolve packaged game.scene.json OR project Saved/main.scene.json
+        // so Palermo never falls back accidentally to the empty physics demo box!
+        let rel_candidates = [
+            "game.scene.json",
+            "Saved/main.scene.json",
+            "Content/Maps/main.scene.json",
+        ];
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
-                let candidate = dir.join("game.scene.json");
-                if candidate.exists() {
-                    return candidate;
+                for rel in rel_candidates {
+                    let candidate = dir.join(rel);
+                    if candidate.is_file() {
+                        return candidate;
+                    }
                 }
+            }
+        }
+        for rel in rel_candidates {
+            let candidate = PathBuf::from(rel);
+            if candidate.is_file() {
+                return candidate;
             }
         }
         PathBuf::from("game.scene.json")

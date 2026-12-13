@@ -478,6 +478,8 @@ pub struct DragonNpcRuntime {
     pub combat_coordinator: CombatCoordinator,
     pub pending_sounds: Vec<SoundStimulusEvent>,
     pub last_tick_evaluated_count: usize,
+    /// Mandato 59-bis WS022: Companions remain in independent Idle unless Follow mode is explicitly enabled.
+    pub companion_follow_enabled: bool,
 }
 
 impl Default for DragonNpcRuntime {
@@ -501,6 +503,7 @@ impl DragonNpcRuntime {
             combat_coordinator: CombatCoordinator::new(3),
             pending_sounds: Vec::new(),
             last_tick_evaluated_count: 0,
+            companion_follow_enabled: false,
         }
     }
 
@@ -1079,11 +1082,16 @@ impl DragonNpcRuntime {
                 let away = (npc.position - player_pos).normalize_or_zero();
                 Some((npc.position + away * 8.0, npc.def.stats.run_speed_m_s))
             } else if npc.def.role == NpcRole::Companion {
-                let offset = Vec3::from_array(npc.def.formation_offset);
-                let form_goal = player_pos + offset;
-                if npc.position.distance(form_goal) > 2.2 {
-                    npc.behavior = CanonicalNpcBehavior::Follow;
-                    Some((form_goal, npc.def.stats.run_speed_m_s))
+                if self.companion_follow_enabled {
+                    let offset = Vec3::from_array(npc.def.formation_offset);
+                    let form_goal = player_pos + offset;
+                    if npc.position.distance(form_goal) > 2.6 {
+                        npc.behavior = CanonicalNpcBehavior::Follow;
+                        Some((form_goal, npc.def.stats.run_speed_m_s))
+                    } else {
+                        npc.behavior = CanonicalNpcBehavior::Idle;
+                        None
+                    }
                 } else {
                     npc.behavior = CanonicalNpcBehavior::Idle;
                     None
@@ -1473,5 +1481,69 @@ mod tests {
             Some("accepted")
         );
         assert_eq!(restored.relationship_to_player.affinity, 45.0);
+    }
+
+    /// Mandato 59-bis Regression Tests A & C (WS023):
+    /// Spawn 9 independent NPCs (3 Companions + 6 Friendly), move protagonist for 30s,
+    /// verify every NPC preserves independent Idle state without copying protagonist movements,
+    /// and verify Companions only Follow when `companion_follow_enabled` is explicitly enabled.
+    #[test]
+    fn m59bis_nine_npcs_idle_preservation_and_companion_isolation() {
+        let mut rt = DragonNpcRuntime::new();
+        assert!(!rt.companion_follow_enabled);
+        let mut ids = Vec::new();
+        for i in 0..9 {
+            let role = if i < 3 {
+                NpcRole::Companion
+            } else {
+                NpcRole::Friendly
+            };
+            let id_str = format!("npc.m59bis_actor_{i}");
+            rt.register_definition(NpcDefinition {
+                persistent_id: id_str.clone(),
+                display_name: format!("Actor_{i}"),
+                faction_id: "Ally".into(),
+                role,
+                formation_offset: [(i as f32) * 1.5 - 1.5, 0.0, -2.0],
+                spawn: NpcSpawnConfig {
+                    spawn_position: [(i as f32) * 3.0, 0.0, 4.0],
+                    stream_distance_m: 100.0,
+                    persistent: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            let rid = rt.spawn_from_definition(&id_str, None, None).unwrap();
+            ids.push(rid);
+        }
+
+        let initial_positions: Vec<Vec3> = ids.iter().map(|id| rt.active_npcs[id].position).collect();
+        for step in 0..300 {
+            let player_pos = Vec3::new((step as f32) * 0.25, 0.0, (step as f32) * 0.15);
+            rt.tick(0.1, 1, "Ally", player_pos, None, None);
+        }
+        for (idx, id) in ids.iter().enumerate() {
+            let npc = &rt.active_npcs[id];
+            assert_eq!(
+                npc.behavior,
+                CanonicalNpcBehavior::Idle,
+                "NPC {idx} must preserve Idle when protagonist moves"
+            );
+            assert!(
+                npc.position.distance(initial_positions[idx]) < 0.01,
+                "NPC {idx} must not mirror protagonist translation"
+            );
+        }
+
+        rt.companion_follow_enabled = true;
+        rt.tick(0.1, 1, "Ally", Vec3::new(30.0, 0.0, 20.0), None, None);
+        for (idx, id) in ids.iter().enumerate() {
+            let expected = if idx < 3 {
+                CanonicalNpcBehavior::Follow
+            } else {
+                CanonicalNpcBehavior::Idle
+            };
+            assert_eq!(rt.active_npcs[id].behavior, expected);
+        }
     }
 }
