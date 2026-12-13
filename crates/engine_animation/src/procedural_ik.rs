@@ -205,6 +205,8 @@ pub struct LimbIkState {
     pub bind_ankle_height_m: f32,
     pub last_target_world: Vec3,
     pub last_pole_world: Vec3,
+    #[serde(skip)]
+    pub prev_solved_stance_xz: Option<[f32; 2]>,
 }
 
 fn default_bind_ankle_h() -> f32 {
@@ -220,6 +222,8 @@ pub struct FootPlacementIkSolver {
     pub max_step_lift_m: f32,
     pub foot_sole_height_m: f32,
     pub enabled: bool,
+    #[serde(skip)]
+    pub slip_samples: Vec<f32>,
 }
 
 impl FootPlacementIkSolver {
@@ -276,6 +280,7 @@ impl FootPlacementIkSolver {
                     bind_ankle_height_m: ankle_h,
                     last_target_world: Vec3::ZERO,
                     last_pole_world: Vec3::ZERO,
+                    prev_solved_stance_xz: None,
                 });
             }
         }
@@ -292,7 +297,19 @@ impl FootPlacementIkSolver {
             max_step_lift_m: 0.45,
             foot_sole_height_m,
             enabled: true,
+            slip_samples: Vec::with_capacity(256),
         }
+    }
+
+    /// Returns the live P95 stance-phase foot slip (in meters) across recent frames.
+    pub fn p95_foot_slip_m(&self) -> f32 {
+        if self.slip_samples.is_empty() {
+            return 0.0;
+        }
+        let mut sorted = self.slip_samples.clone();
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let idx = ((sorted.len() as f32) * 0.95) as usize;
+        sorted[idx.min(sorted.len().saturating_sub(1))]
     }
 
     /// Applies Pelvis height adjustment, Stance Foot anti-slide X/Z lock, Two-Bone Knee IK,
@@ -349,13 +366,18 @@ impl FootPlacementIkSolver {
             lowest_delta = lowest_delta.min(leg.smoothed_offset_y);
         }
 
-        // 2. Smoothly lower pelvis in world Y (handles both terrain drops and hovering animation hips!)
+        // 2. Smoothly adjust pelvis in world Y:
+        //    - Drop when both feet hover above ground (`min_foot_float > 0.004`)
+        //    - Gently lift when both feet sink below ground (`min_foot_float < -0.015`, preventing over-bent knees)
         let anim_hover_drop = if min_foot_float.is_finite() && min_foot_float > 0.004 && min_foot_float < 0.24 {
             -min_foot_float
+        } else if min_foot_float.is_finite() && min_foot_float < -0.015 && min_foot_float > -0.18 {
+            (-min_foot_float - 0.015).min(0.06)
         } else {
             0.0
         };
-        let target_pelvis = (lowest_delta + anim_hover_drop).clamp(-self.max_pelvis_drop_m, 0.0) * ik_weight;
+        let target_pelvis =
+            (lowest_delta + anim_hover_drop).clamp(-self.max_pelvis_drop_m, 0.06) * ik_weight;
         self.pelvis_offset_y +=
             (target_pelvis - self.pelvis_offset_y) * (dt * 14.0).clamp(0.0, 1.0);
         if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
@@ -430,7 +452,7 @@ impl FootPlacementIkSolver {
             };
             leg.last_target_world = target_world;
             leg.last_pole_world = pole_world;
-            let _ = solve_two_bone_ik_chain(
+            let (_, solved_end) = solve_two_bone_ik_chain(
                 skeleton,
                 poses,
                 actor_pos,
@@ -442,6 +464,21 @@ impl FootPlacementIkSolver {
                 target_foot_rot,
                 leg_weight,
             );
+            if c.stance_phase {
+                let cur_xz = [solved_end.x, solved_end.z];
+                if let Some(prev_xz) = leg.prev_solved_stance_xz {
+                    let slip = glam::Vec2::new(cur_xz[0] - prev_xz[0], cur_xz[1] - prev_xz[1]).length();
+                    if slip.is_finite() {
+                        if self.slip_samples.len() >= 256 {
+                            self.slip_samples.remove(0);
+                        }
+                        self.slip_samples.push(slip);
+                    }
+                }
+                leg.prev_solved_stance_xz = Some(cur_xz);
+            } else {
+                leg.prev_solved_stance_xz = None;
+            }
         }
     }
 }
@@ -698,6 +735,7 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
             locked_world_xz: None,
             last_target_world: Vec3::ZERO,
             last_pole_world: Vec3::ZERO,
+            prev_solved_stance_xz: None,
         });
     }
 
@@ -719,6 +757,7 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
         max_step_lift_m: 0.35,
         foot_sole_height_m: 0.04,
         enabled: true,
+        slip_samples: Vec::with_capacity(256),
     };
     (skel, solver)
 }
@@ -1041,8 +1080,13 @@ mod tests {
             let p95_idx = ((slips.len() as f32) * 0.95) as usize;
             let p95 = slips[p95_idx.min(slips.len().saturating_sub(1))];
             assert!(
-                p95 < 0.03,
-                "{archetype} P95 stance foot slip {p95:.4}m exceeded 0.03m threshold!"
+                p95 < 0.02,
+                "{archetype} P95 stance foot slip {p95:.4}m exceeded 0.02m (2cm) threshold!"
+            );
+            assert!(
+                ik.p95_foot_slip_m() < 0.02,
+                "{archetype} live telemetry P95 slip {:.4}m exceeded 0.02m!",
+                ik.p95_foot_slip_m()
             );
         }
     }

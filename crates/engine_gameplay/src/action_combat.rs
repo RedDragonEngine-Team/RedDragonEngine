@@ -154,6 +154,76 @@ impl ComboTracker {
     }
 }
 
+/// Swept capsule/segment hitbox representing a bone (fist/foot) or melee weapon trajectory
+/// between the previous frame `(prev_base -> prev_tip)` and current frame `(curr_base -> curr_tip)`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SweptSegmentHitbox {
+    pub prev_base: Vec3,
+    pub prev_tip: Vec3,
+    pub curr_base: Vec3,
+    pub curr_tip: Vec3,
+    pub radius_m: f32,
+}
+
+fn point_to_segment_dist_sq(p: Vec3, a: Vec3, b: Vec3) -> f32 {
+    let ab = b - a;
+    let len_sq = ab.length_squared();
+    if len_sq <= 1e-8 {
+        return p.distance_squared(a);
+    }
+    let t = ((p - a).dot(ab) / len_sq).clamp(0.0, 1.0);
+    p.distance_squared(a + ab * t)
+}
+
+/// Evaluates real swept bone/weapon trajectory hits against candidate target capsules
+/// `(id, feet_pos, capsule_radius_m, alive)`. Eliminates whiffed hits on non-AoE attacks while
+/// catching fast swings via 3-segment swept interpolation + `ComboTracker` hit deduplication.
+pub fn evaluate_swept_bone_hits(
+    swept: &SweptSegmentHitbox,
+    attacker_forward: Vec3,
+    attack: &AttackData,
+    combo: &mut ComboTracker,
+    candidates: &[(CombatantId, Vec3, f32, bool)],
+) -> Vec<(CombatantId, f32, Vec3)> {
+    let mut hits = Vec::new();
+    let fwd = attacker_forward.normalize_or_zero();
+    let mult = combo.damage_multiplier();
+    let mid_base = swept.prev_base.lerp(swept.curr_base, 0.5);
+    let mid_tip = swept.prev_tip.lerp(swept.curr_tip, 0.5);
+
+    for &(cid, feet_pos, target_radius, alive) in candidates {
+        if !alive || hits.len() >= attack.max_targets {
+            continue;
+        }
+        // Sample 3 vertical torso/head/leg heights on the target capsule
+        let hit_r = swept.radius_m.max(0.08) + target_radius.max(0.28);
+        let hit_r_sq = hit_r * hit_r;
+        let mut contacted = false;
+        for h in [0.45_f32, 1.05_f32, 1.55_f32] {
+            let p = feet_pos + Vec3::Y * h;
+            let d2 = point_to_segment_dist_sq(p, swept.curr_base, swept.curr_tip)
+                .min(point_to_segment_dist_sq(p, mid_base, mid_tip))
+                .min(point_to_segment_dist_sq(p, swept.prev_tip, swept.curr_tip));
+            if d2 <= hit_r_sq {
+                contacted = true;
+                break;
+            }
+        }
+        if contacted && combo.record_hit(cid, attack.base_damage * 0.85) {
+            let delta = feet_pos - swept.curr_base;
+            let flat_delta = Vec3::new(delta.x, 0.0, delta.z);
+            let push_dir = if flat_delta.length_squared() > 1e-4 {
+                flat_delta.normalize()
+            } else {
+                fwd
+            };
+            let impulse = push_dir * attack.knockback_impulse + Vec3::Y * attack.launch_up_impulse;
+            hits.push((cid, attack.base_damage * mult, impulse));
+        }
+    }
+    hits
+}
+
 /// Evaluates an `AttackData` hitbox against candidate enemies, respecting `max_targets`,
 /// arc/radial geometry, and `ComboTracker` anti-double-hit (§26).
 pub fn evaluate_attack_hits(
@@ -802,5 +872,59 @@ mod tests {
         );
         assert_eq!(mm.len(), 2);
         assert!((mm[1].rel_xz[0] - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn swept_bone_hitbox_catches_fast_swing_rejects_whiff_and_deduplicates() {
+        let atk = AttackData {
+            attack_id: "swept_slash".into(),
+            display_name: "Swept Slash".into(),
+            animation_tag: "GuitarLightSwing".into(),
+            startup_s: 0.10,
+            active_s: 0.22,
+            recovery_s: 0.20,
+            base_damage: 36.0,
+            stamina_cost: 10.0,
+            energy_cost: 0.0,
+            cooldown_s: 0.0,
+            hitbox: HitboxShape::ArcSweep {
+                range_mm: 2300,
+                half_angle_deg: 75,
+            },
+            max_targets: 4,
+            knockback_impulse: 6.0,
+            launch_up_impulse: 0.0,
+            reaction: HitReaction::Stagger,
+            hitstop_s: 0.05,
+            camera_shake: 0.2,
+            vfx_tag: None,
+            audio_tag: None,
+            next_combo_ids: vec![],
+            cinematic_fov_deg: None,
+            cinematic_time_scale: None,
+        };
+        let mut combo = ComboTracker::default();
+        combo.start_attack("swept_slash");
+
+        // Fast horizontal sweep from X=-1.0 to X=+1.0 at Z=1.2 passes directly through enemy 1 at (0.0, 0.0, 1.2),
+        // while enemy 2 at (0.0, 0.0, 3.8) is cleanly out of contact (whiff -> 0 damage!).
+        let swept = SweptSegmentHitbox {
+            prev_base: Vec3::new(-0.3, 1.1, 0.4),
+            prev_tip: Vec3::new(-1.0, 1.1, 1.2),
+            curr_base: Vec3::new(0.3, 1.1, 0.4),
+            curr_tip: Vec3::new(1.0, 1.1, 1.2),
+            radius_m: 0.16,
+        };
+        let candidates = [
+            (1u64, Vec3::new(0.0, 0.0, 1.2), 0.36, true),
+            (2u64, Vec3::new(0.0, 0.0, 3.8), 0.36, true),
+        ];
+        let hits = evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &candidates);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, 1);
+
+        // Second frame of same swing must deduplicate enemy 1 (zero double-hit!)
+        let hits2 = evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &candidates);
+        assert!(hits2.is_empty());
     }
 }

@@ -270,6 +270,11 @@ pub struct UnifiedGameplaySession {
     pub blocking_active: bool,
     pub dodge_remaining_s: f32,
     pub dodge_clip_tag: String,
+    /// Brief invulnerability timer during high-tier special abilities (restored cleanly at recovery end).
+    pub ability_invuln_rem_s: f32,
+    /// Actual world-space `(base, tip)` of the equipped melee weapon from the skeleton/grip evaluation,
+    /// used for real swept weapon trajectory hit detection (never fake forward rays when armed).
+    pub last_weapon_base_tip: Option<(Vec3, Vec3)>,
     pub boss_phase: u8,
     pub boss_stagger_rem_s: f32,
     pub boss_intro_triggered: bool,
@@ -1235,6 +1240,7 @@ impl UnifiedGameplaySession {
                             play_clip_solo: "GuitarPlayingSolo".into(),
                             initial_world_position: None,
                             initial_world_euler_deg: None,
+                            grip_profiles: Default::default(),
                         };
                         weapons.push(crate::weapon_state::WeaponStateMachine::new(
                             spec,
@@ -1324,6 +1330,8 @@ impl UnifiedGameplaySession {
             blocking_active: false,
             dodge_remaining_s: 0.0,
             dodge_clip_tag: "Dodge".into(),
+            ability_invuln_rem_s: 0.0,
+            last_weapon_base_tip: None,
             boss_phase: 1,
             boss_stagger_rem_s: 0.0,
             boss_intro_triggered: false,
@@ -2905,7 +2913,7 @@ impl UnifiedGameplaySession {
                     && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.45
                     && inst.attack_cooldown_rem_s <= 0.02
                 {
-                    if self.dodge_remaining_s > 0.16 {
+                    if self.dodge_remaining_s > 0.16 || self.ability_invuln_rem_s > 0.0 {
                         inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.0);
                         self.floating_damage.push(FloatingDamageEntry {
                             world_pos: player_pos + Vec3::Y * 1.9,
@@ -2946,7 +2954,9 @@ impl UnifiedGameplaySession {
                     if !inst.alive {
                         continue;
                     }
-                    let min_sep = if inst.def.role == NpcRole::Boss { 0.98 } else { 0.74 };
+                    // Capsule-derived separation: prevents body clipping while always keeping
+                    // enemies comfortably inside unarmed fist/kick strike reach (1.2m..2.2m).
+                    let min_sep = if inst.def.role == NpcRole::Boss { 0.76 } else { 0.66 };
                     let delta = Vec3::new(inst.position.x - player_pos.x, 0.0, inst.position.z - player_pos.z);
                     let dist = delta.length();
                     if dist > 1e-4 && dist < min_sep {
@@ -2967,9 +2977,9 @@ impl UnifiedGameplaySession {
                         let d = Vec3::new(b.position.x - a.position.x, 0.0, b.position.z - a.position.z);
                         let dist = d.length();
                         let min_pair = if a.def.role == NpcRole::Boss || b.def.role == NpcRole::Boss {
-                            0.92
+                            0.74
                         } else {
-                            0.68
+                            0.62
                         };
                         if dist > 1e-4 && dist < min_pair {
                             let half_push = (d / dist) * (min_pair - dist) * 0.5;
@@ -3052,14 +3062,34 @@ impl UnifiedGameplaySession {
                     di.is_held(InputContextKind::Gameplay, "Block"),
                 )
             };
-            self.blocking_active = block_held && self.active_attack_remaining_s <= 0.0;
+            if self.ability_invuln_rem_s > 0.0 {
+                self.ability_invuln_rem_s = (self.ability_invuln_rem_s - dt).max(0.0);
+            }
+            self.blocking_active = block_held
+                && self.active_attack_remaining_s <= 0.0
+                && self.dodge_remaining_s <= 0.0;
             if self.dodge_remaining_s > 0.0 {
                 self.dodge_remaining_s = (self.dodge_remaining_s - dt).max(0.0);
             }
             if dodge_pressed && self.dodge_remaining_s <= 0.02 {
-                self.dodge_remaining_s = 0.52;
-                self.dodge_clip_tag = "DodgeRollForward".into();
+                self.dodge_remaining_s = 0.46;
+                self.blocking_active = false;
+                let (mv_x, mv_y) = {
+                    let di = ctx.dragon_input.read();
+                    let ax = di.axis_2d(InputContextKind::Gameplay, "Move");
+                    (ax[0], ax[1])
+                };
+                self.dodge_clip_tag = if mv_y < -0.25 {
+                    "DodgeBack".into()
+                } else if mv_x < -0.35 {
+                    "DodgeLeft".into()
+                } else if mv_x > 0.35 {
+                    "DodgeRight".into()
+                } else {
+                    "DodgeRollForward".into()
+                };
                 self.active_attack_remaining_s = 0.0;
+                self.attack_animation = None;
                 self.active_swept_window = None;
                 self.pending_align_yaw = None;
                 self.buffered_attack_kind = None;
@@ -3311,17 +3341,43 @@ impl UnifiedGameplaySession {
                             }
                         }
                     }
-                    let _ = self.trigger_combat_attack(ab_idx, player_pos, player_yaw_rad);
+                    if self.trigger_combat_attack(ab_idx, player_pos, player_yaw_rad).is_some() {
+                        // High-tier special skills (energy >= 30) grant brief startup+active hyper-armor
+                        // so trash mobs cannot interrupt ultimates mid-cast; control restores cleanly on recovery.
+                        if self.abilities[ab_idx].energy_cost >= 30.0 {
+                            self.ability_invuln_rem_s =
+                                (self.abilities[ab_idx].startup_s + self.abilities[ab_idx].active_s * 0.75)
+                                    .clamp(0.25, 0.75);
+                        }
+                    }
                 }
             }
 
             if self.active_attack_remaining_s > 0.0 {
                 self.active_attack_remaining_s = (self.active_attack_remaining_s - dt).max(0.0);
+                if self.active_attack_remaining_s <= 0.0 {
+                    // Stuck-state guard: guarantee attack animation & swept window always clear cleanly.
+                    self.attack_animation = None;
+                    self.active_swept_window = None;
+                }
             }
             if let Some(mut win) = self.active_swept_window.take() {
                 let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
-                let base_pt = player_pos + Vec3::Y * 1.05;
-                let tip_pt = base_pt + fwd * (win.weapon_radius_m * 1.9);
+                let weapon_in_hand = self
+                    .weapons
+                    .get(self.active_weapon_idx)
+                    .is_some_and(|w| w.state.is_in_hand());
+                let (base_pt, tip_pt) = if weapon_in_hand {
+                    if let Some((wb, wt)) = self.last_weapon_base_tip {
+                        (wb, wt)
+                    } else {
+                        let b = player_pos + Vec3::Y * 1.05;
+                        (b, b + fwd * (win.weapon_radius_m * 1.9))
+                    }
+                } else {
+                    let b = player_pos + Vec3::Y * 1.05;
+                    (b, b + fwd * (win.weapon_radius_m * 1.9))
+                };
                 let hits = win.step_and_sweep(
                     dt,
                     base_pt,

@@ -211,15 +211,15 @@ impl StrainLimiter {
     }
 }
 
-/// Reject accidental hand/thigh couplings on auto-rigged humanoids whose palms
-/// rest beside the legs. Preserve the dominant limb and its wrist blend.
+/// Reject accidental hand/forearm-to-thigh couplings on auto-rigged humanoids whose palms
+/// rest beside the legs. Preserves the dominant limb, wrist blend, and smooth crotch seam.
 pub fn separate_hands_from_legs(mesh: &mut MeshData, skeleton: &Skeleton) -> usize {
     if !mesh.secondary_skin_weights.is_empty() {
         return 0;
     }
     let mut groups = vec![0u8; skeleton.bones.len()];
     for side in ["Left", "Right"] {
-        for (part, group) in [("Hand", 1), ("UpLeg", 2), ("Leg", 2)] {
+        for (part, group) in [("Hand", 1), ("ForeArm", 1), ("UpLeg", 2), ("Leg", 2)] {
             if let Some(i) = skeleton.find_socket_bone(&format!("{side}{part}")) {
                 groups[i] = group;
             }
