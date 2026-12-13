@@ -54,9 +54,12 @@ impl EditorApp {
         ctx: &EngineContext,
         project_root: Option<&std::path::Path>,
     ) -> LoadedCharacterRig {
+        let mut smoothing = 0;
+        let mut separate_hands = false;
         let mut custom_glb: Option<std::path::PathBuf> = None;
         let mut custom_scale: Option<f32> = None;
         let mut custom_mat: Option<String> = None;
+        let mut custom_shading: Option<String> = None;
         if let Some(root) = project_root {
             if let Ok(raw) = std::fs::read_to_string(root.join("Content/Data/protagonist.json")) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
@@ -64,6 +67,12 @@ impl EditorApp {
                         let cand = root.join(rel);
                         if cand.exists() {
                             custom_glb = Some(cand);
+                            separate_hands = val.get("separate_hands_from_legs")
+                                .and_then(|v| v.as_bool()).unwrap_or(false);
+                            smoothing = val.get("skin_smoothing_passes")
+                                .and_then(|v| v.as_u64())
+                                .and_then(|n| u8::try_from(n).ok())
+                                .unwrap_or_default();
                         }
                     }
                     custom_scale = val
@@ -72,6 +81,10 @@ impl EditorApp {
                         .map(|v| v as f32);
                     custom_mat = val
                         .get("character_material")
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    custom_shading = val
+                        .get("character_shading_model")
                         .and_then(|v| v.as_str())
                         .map(String::from);
                 }
@@ -84,9 +97,31 @@ impl EditorApp {
                     {
                         let mut mats = ctx.materials.write();
                         for m in &bundle.materials {
-                            if mats.get(&m.name).is_none() {
+                            // Preserve untouched Original glTF PBR copy for `WS26` Original Material Mode!
+                            let mut orig_copy = m.clone();
+                            orig_copy.name = format!("gltf_orig_{}", m.name);
+                            orig_copy.shading_model =
+                                engine_core::material::MaterialShadingModel::DefaultLit;
+                            mats.insert(orig_copy);
+
+                            if mats.get(&m.name).is_none() || custom_mat.is_none() {
                                 let mut tuned = m.clone();
-                                Self::tune_character_anime_material(&mut tuned);
+                                if let Some(ref sm_str) = custom_shading {
+                                    tuned.shading_model = match sm_str.as_str() {
+                                        "pbr" | "DefaultLit" | "StandardPbr" => {
+                                            engine_core::material::MaterialShadingModel::DefaultLit
+                                        }
+                                        "anime" | "StylizedAnime" => {
+                                            engine_core::material::MaterialShadingModel::StylizedAnime
+                                        }
+                                        "Subsurface" => {
+                                            engine_core::material::MaterialShadingModel::Subsurface
+                                        }
+                                        _ => tuned.shading_model,
+                                    };
+                                } else {
+                                    Self::tune_character_anime_material(&mut tuned);
+                                }
                                 mats.insert(tuned);
                             }
                         }
@@ -94,7 +129,13 @@ impl EditorApp {
                     let mut min_y = f32::INFINITY;
                     let mut max_y = f32::NEG_INFINITY;
                     let mut parts = Vec::new();
-                    for mesh in bundle.meshes {
+                    for mut mesh in bundle.meshes {
+                        if separate_hands {
+                            engine_animation::player_skin::separate_hands_from_legs(
+                                &mut mesh, &bundle.skeletons[0],
+                            );
+                        }
+                        engine_animation::player_skin::smooth_weights(&mut mesh, smoothing);
                         let aabb = mesh.aabb();
                         min_y = min_y.min(aabb.min.y);
                         max_y = max_y.max(aabb.max.y);

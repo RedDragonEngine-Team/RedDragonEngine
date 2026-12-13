@@ -4333,7 +4333,7 @@ impl EditorApp {
                         let pre_hand_globals =
                             self.mannequin_skel.compute_global_bone_matrices(&poses);
                         let skel_ref = &self.mannequin_skel;
-                        let eval_attach = self.character_debug.attach_ctrl.evaluate(
+                        let mut eval_attach = self.character_debug.attach_ctrl.evaluate(
                             spec,
                             actor_pos,
                             actor_rot,
@@ -4347,22 +4347,6 @@ impl EditorApp {
                             Some(gid),
                             dt,
                         );
-                        self.action_rpg.melee.current_weapon_pos = eval_attach.world_pos;
-                        self.action_rpg.melee.current_weapon_rot = eval_attach.world_rot;
-                        self.action_rpg.melee.initialized_weapon_pose = true;
-                        self.character_debug.primary_socket_pose =
-                            Some((eval_attach.world_pos, eval_attach.world_rot));
-                        self.character_debug.held_collider_world = Some((
-                            eval_attach.collision_base_world,
-                            eval_attach.collision_tip_world,
-                            eval_attach.collision_radius_m,
-                            eval_attach.wall_deflection_01,
-                        ));
-                        if let Some(ge) = self.ctx.world.write().get_mut(gid) {
-                            ge.transform.position = eval_attach.world_pos;
-                            ge.transform.rotation = eval_attach.world_rot;
-                            ge.active = true;
-                        }
                         if self.character_debug.hand_ik_enabled {
                             if let Some((grip_pos, grip_rot, local_pole, ik_w)) =
                                 eval_attach.off_hand_world_target
@@ -4382,21 +4366,58 @@ impl EditorApp {
                                 self.character_debug.left_hand_ik_target = Some(grip_pos);
                             }
                         }
+                        if let Some(profile) = self.instrument_grip.as_ref().filter(|profile| {
+                            spec.mesh_key.as_deref() == Some(profile.mesh.as_str())
+                        }) {
+                            use engine_gameplay::equipment_attach::EquipmentStance;
+                            let ctrl = &self.character_debug.attach_ctrl;
+                            let alpha = ctrl.transition_alpha();
+                            let held = match (&ctrl.previous_stance, &ctrl.current_stance) {
+                                (EquipmentStance::Holstered, EquipmentStance::Holstered) => 0.0,
+                                (_, EquipmentStance::Holstered) => 1.0 - alpha,
+                                (EquipmentStance::Holstered, _) => alpha,
+                                _ => 1.0,
+                            };
+                            let actor = glam::Mat4::from_scale_rotation_translation(
+                                glam::Vec3::splat(self.player_rig_scale), actor_rot, actor_pos,
+                            );
+                            if let Some(palms) = profile.palms(skel_ref, &poses, actor) {
+                                let original = (eval_attach.world_pos, eval_attach.world_rot);
+                                let playing = matches!(&ctrl.current_stance, EquipmentStance::Alternate(s) if s == "Playing");
+                                let (pos, rot) = profile.fit(
+                                    palms, original, spec.world_scale[1],
+                                    held * (1.0 - eval_attach.wall_deflection_01),
+                                    if eval_attach.off_hand_world_target.is_some() { 1.0 } else { 0.0 },
+                                    playing,
+                                );
+                                let move_point = |point: glam::Vec3| pos + rot * (original.1.inverse() * (point - original.0));
+                                eval_attach.collision_base_world = move_point(eval_attach.collision_base_world);
+                                eval_attach.collision_tip_world = move_point(eval_attach.collision_tip_world);
+                                eval_attach.world_pos = pos;
+                                eval_attach.world_rot = rot;
+                            }
+                        }
+                        self.action_rpg.melee.current_weapon_pos = eval_attach.world_pos;
+                        self.action_rpg.melee.current_weapon_rot = eval_attach.world_rot;
+                        self.action_rpg.melee.initialized_weapon_pose = true;
+                        self.character_debug.primary_socket_pose =
+                            Some((eval_attach.world_pos, eval_attach.world_rot));
+                        self.character_debug.held_collider_world = Some((
+                            eval_attach.collision_base_world,
+                            eval_attach.collision_tip_world,
+                            eval_attach.collision_radius_m,
+                            eval_attach.wall_deflection_01,
+                        ));
+                        if let Some(ge) = self.ctx.world.write().get_mut(gid) {
+                            ge.transform.position = eval_attach.world_pos;
+                            ge.transform.rotation = eval_attach.world_rot;
+                            ge.active = true;
+                        }
                     }
                 }
             }
 
-            // M49 Player Rig Safety: enforce bind-pose translation & scale on all non-root bones
-            // so FBX cm-vs-m unit differences never stretch limbs or fingers!
-            for (bi, b) in self.mannequin_skel.bones.iter().enumerate() {
-                if bi > 0 {
-                    let nl = b.name.to_ascii_lowercase();
-                    if !nl.contains("hips") && !nl.contains("pelvis") {
-                        poses[bi].translation = b.local_bind_pose.translation;
-                        poses[bi].scale = b.local_bind_pose.scale;
-                    }
-                }
-            }
+            engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
                 self.action_rpg.socket_bone_globals =
@@ -4413,8 +4434,10 @@ impl EditorApp {
                         .get(mesh_key)
                         .filter(|weights| weights.len() == base_mesh.morph_targets.len())
                         .map_or(base_mesh.default_morph_weights.as_slice(), Vec::as_slice);
-                    let queued =
-                        r.queue_skin_pose_with_morphs(mesh_key, base_mesh, &skin_mats, morphs);
+                    let queued = r.queue_character_pose(
+                        mesh_key, base_mesh, &skin_mats, morphs,
+                        self.player_limiters.get_mut(mesh_key),
+                    );
                     if track_sole {
                         // Sole alignment remains a CPU query; nothing is read back from Vulkan.
                         let height = if let Some(vertices) = queued

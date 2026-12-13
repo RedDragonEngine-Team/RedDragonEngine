@@ -3429,4 +3429,57 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn gltf_character_import_preserves_pbr_channels_linear_factors_and_tpose_retarget() {
+        let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/characters/remy/Remy.glb");
+        if !glb.exists() {
+            return;
+        }
+        let bundle = import_gltf(&glb).expect("import Salvo_Meshy75.glb");
+        assert_eq!(bundle.meshes.len(), 1);
+        assert_eq!(bundle.skeletons.len(), 1);
+        assert_eq!(bundle.materials.len(), 1);
+        assert!(bundle.animations.len() >= 2, "expected native Walk/Run clips");
+
+        let mat = &bundle.materials[0];
+        assert!(mat.linear_color_factors, "glTF PBR must use hardware sRGB albedo + linear factors");
+        assert!(mat.albedo_texture.is_some(), "BaseColor texture must be preserved");
+        assert!(mat.normal_texture.is_some(), "Normal texture must be preserved");
+        assert!(mat.metallic_roughness_texture.is_some(), "MetallicRoughness texture must be preserved");
+        assert!(mat.double_sided, "glTF doubleSided flag must be preserved");
+        assert!((mat.metallic - 1.0).abs() < 1e-4, "glTF metallicFactor default 1.0 must not be clamped when MR map exists");
+        assert!((mat.roughness - 1.0).abs() < 1e-4, "glTF roughnessFactor default 1.0 must not be clamped when MR map exists");
+
+        let skel = &bundle.skeletons[0];
+        let mixamo_joints = skel.bones.iter().filter(|b| b.name.contains("mixamorig")).count();
+        assert_eq!(mixamo_joints, 23, "Expected 23 mixamorig:* joints (plus headfront & Armature, total={})", skel.bones.len());
+        assert!(skel.bones.len() >= 24 && skel.bones.len() <= 25);
+        assert!(engine_animation::skinning::validate_skeleton(skel).is_ok());
+
+        // Verify T-pose arms are horizontal (world Y delta between LeftArm and LeftHand < 0.08m)
+        let bind: Vec<_> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+        let globals = skel.compute_global_bone_matrices(&bind);
+        let l_arm = skel.find_socket_bone("LeftArm").expect("LeftArm");
+        let l_hand = skel.find_socket_bone("LeftHand").expect("LeftHand");
+        let dy = (globals[l_arm].w_axis.y - globals[l_hand].w_axis.y).abs();
+        assert!(dy < 0.08, "T-pose LeftArm->LeftHand vertical drop must be < 8cm (got {dy:.3}m)");
+
+        // Verify Mixamo T-pose FBX retargets cleanly with root_height_scale near 1.0 (no 4.0 cm/m clamp!)
+        let mixamo_idle = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/animations/mixamo/Idle.fbx");
+        if mixamo_idle.exists() {
+            let (src_skel, clip, rep) =
+                crate::fbx_binary_anim::import_binary_fbx_animation(&mixamo_idle, Some("Idle"), Some(skel))
+                    .expect("retarget Mixamo Idle onto T-pose Salvo_Meshy75");
+            let prof = engine_animation::retarget::RetargetProfile::build_auto(&src_skel, skel);
+            assert!(
+                (prof.root_height_scale - 1.0).abs() < 0.25,
+                "World-space root_height_scale should be ~1.0 (got {})",
+                prof.root_height_scale
+            );
+            assert!(rep.retargeted_tracks >= 20);
+            assert!(clip.duration > 1.0);
+        }
+    }
 }

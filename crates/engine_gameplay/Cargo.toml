@@ -5,6 +5,8 @@ edition.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+engine_animation.workspace = true
+engine_assets.workspace = true
 engine_core.workspace = true
 engine_physics.workspace = true
 engine_ui.workspace = true

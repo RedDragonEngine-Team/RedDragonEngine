@@ -1020,6 +1020,8 @@ name = "engine_gameplay"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "engine_animation",
+ "engine_assets",
  "engine_core",
  "engine_physics",
  "engine_ui",

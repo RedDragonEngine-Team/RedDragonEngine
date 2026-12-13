@@ -49,7 +49,12 @@ pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
     if n.contains("hip") || n.contains("pelvis") {
         return Some(SemanticJoint::Hips);
     }
-    if n.contains("head") {
+    if n.contains("head")
+        && !n.contains("end")
+        && !n.contains("front")
+        && !n.contains("top")
+        && !n.contains("tip")
+    {
         return Some(SemanticJoint::Head);
     }
     if n.contains("neck") {
@@ -241,9 +246,88 @@ impl RetargetProfile {
             }
         }
 
+        // Align torso spine chain topologically from Hips -> ... -> Neck so rigs with
+        // inverted naming (`Spine02 -> Spine01 -> Spine`) or fewer spine bones (`Spine1` only)
+        // receive accurate cumulative torso orientation instead of label-mismatched twisting.
+        align_spine_chain(src, dst, &mut bone_map);
+
         Self {
             bone_map,
             root_height_scale: (dst_hip_y / src_hip_y).clamp(0.25, 4.0),
+        }
+    }
+}
+
+fn unique_spine_chain(skeleton: &Skeleton) -> Option<(usize, Vec<usize>, usize)> {
+    let mut hips_iter = skeleton
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| classify_semantic_joint(&b.name) == Some(SemanticJoint::Hips));
+    let (hips_idx, _) = hips_iter.next()?;
+    if hips_iter.next().is_some() {
+        return None;
+    }
+    let mut neck_iter = skeleton
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| classify_semantic_joint(&b.name) == Some(SemanticJoint::Neck));
+    let (neck_idx, _) = neck_iter.next()?;
+    if neck_iter.next().is_some() {
+        return None;
+    }
+    let mut spines_top_down = Vec::new();
+    let mut cur = skeleton.bones[neck_idx].parent;
+    let mut steps = 0usize;
+    while let Some(p) = cur {
+        if p == hips_idx {
+            spines_top_down.reverse();
+            return Some((hips_idx, spines_top_down, neck_idx));
+        }
+        spines_top_down.push(p);
+        cur = skeleton.bones[p].parent;
+        steps += 1;
+        if steps > skeleton.bones.len() {
+            return None;
+        }
+    }
+    None
+}
+
+fn align_spine_chain(src: &Skeleton, dst: &Skeleton, bone_map: &mut HashMap<usize, usize>) {
+    let Some((src_hips, src_spines, src_neck)) = unique_spine_chain(src) else {
+        return;
+    };
+    let Some((dst_hips, dst_spines, dst_neck)) = unique_spine_chain(dst) else {
+        return;
+    };
+    // Enforce exact Hips & Neck endpoint correspondence
+    bone_map.insert(src_hips, dst_hips);
+    bone_map.insert(src_neck, dst_neck);
+    if src_spines.is_empty() || dst_spines.is_empty() {
+        return;
+    }
+    for &si in &src_spines {
+        bone_map.remove(&si);
+    }
+    bone_map.retain(|_, di| !dst_spines.contains(di));
+
+    if src_spines.len() == dst_spines.len() {
+        for (si, di) in src_spines.into_iter().zip(dst_spines) {
+            bone_map.insert(si, di);
+        }
+    } else if dst_spines.len() == 1 {
+        // Single-spine rig (e.g. 51-bone SmartRig with only `Spine1`): map top chest (`Spine2`)
+        // so world-space retargeting transfers full cumulative pelvis->chest lean/twist.
+        bone_map.insert(*src_spines.last().unwrap(), dst_spines[0]);
+    } else if dst_spines.len() == 2 {
+        bone_map.insert(src_spines[0], dst_spines[0]);
+        bone_map.insert(*src_spines.last().unwrap(), dst_spines[1]);
+    } else {
+        for (i, &di) in dst_spines.iter().enumerate() {
+            let si = src_spines[(i * (src_spines.len() - 1)) / (dst_spines.len() - 1)];
+            bone_map.insert(si, di);
         }
     }
 }

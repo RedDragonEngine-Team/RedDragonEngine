@@ -1125,57 +1125,59 @@ impl EditorApp {
                                     sess.street_subtitle = self.action_rpg.current_location.street.clone();
                                 }
 
-                                let prev_alive: std::collections::HashSet<u64> = sess
-                                    .external_enemies
-                                    .iter()
-                                    .filter(|e| e.alive)
-                                    .map(|e| e.id)
-                                    .collect();
-                                sess.external_enemies = self
-                                    .zombie_enemies
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(i, z)| {
-                                        let id = 1000 + i as u64;
-                                        let is_boss = z.display_name.to_lowercase().contains("boss")
-                                            || z.display_name.to_lowercase().contains("capo")
-                                            || z.display_name.to_lowercase().contains("re ");
-                                        if prev_alive.contains(&id) && !z.alive {
-                                            newly_defeated.push((
-                                                z.display_name.clone(),
+                                if sess.npcs.active_npcs.is_empty() && !self.zombie_enemies.is_empty() {
+                                    let prev_alive: std::collections::HashSet<u64> = sess
+                                        .external_enemies
+                                        .iter()
+                                        .filter(|e| e.alive)
+                                        .map(|e| e.id)
+                                        .collect();
+                                    sess.external_enemies = self
+                                        .zombie_enemies
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, z)| {
+                                            let id = 1000 + i as u64;
+                                            let is_boss = z.display_name.to_lowercase().contains("boss")
+                                                || z.display_name.to_lowercase().contains("capo")
+                                                || z.display_name.to_lowercase().contains("re ");
+                                            if prev_alive.contains(&id) && !z.alive {
+                                                newly_defeated.push((
+                                                    z.display_name.clone(),
+                                                    is_boss,
+                                                    z.loco.position,
+                                                ));
+                                            }
+                                            engine_gameplay::m50_unified_session::ExternalCombatantMirror {
+                                                id,
+                                                entity_id: Some(z.entity_id),
+                                                name: z.display_name.clone(),
+                                                level: if is_boss { 30 } else { 28 },
+                                                position: z.loco.position,
+                                                hp: z.hp,
+                                                max_hp: z.max_hp,
+                                                alive: z.alive,
                                                 is_boss,
-                                                z.loco.position,
-                                            ));
-                                        }
-                                        engine_gameplay::m50_unified_session::ExternalCombatantMirror {
-                                            id,
-                                            entity_id: Some(z.entity_id),
-                                            name: z.display_name.clone(),
-                                            level: if is_boss { 30 } else { 28 },
-                                            position: z.loco.position,
-                                            hp: z.hp,
-                                            max_hp: z.max_hp,
-                                            alive: z.alive,
-                                            is_boss,
-                                        }
-                                    })
-                                    .collect();
-                                for (ename, is_boss, epos) in newly_defeated {
-                                    sess.notify_external_enemy_killed(
-                                        &ename,
-                                        if is_boss { 180 } else { 50 },
-                                        epos,
-                                    );
-                                }
-                                // Mirror newly spawned PIE floating combat damage numbers
-                                for fct in &mut self.action_rpg.fct_pool {
-                                    if fct.active && fct.age_s <= dt_pie * 1.5 {
-                                        if let Ok(num) = fct.text.trim_matches(|c: char| !c.is_ascii_digit()).parse::<f32>() {
-                                            sess.record_floating_damage(
-                                                fct.world_pos,
-                                                num,
-                                                matches!(fct.kind, crate::action_rpg_pie::CombatTextKind::Critical),
-                                            );
+                                            }
+                                        })
+                                        .collect();
+                                    for (ename, is_boss, epos) in newly_defeated {
+                                        sess.notify_external_enemy_killed(
+                                            &ename,
+                                            if is_boss { 180 } else { 50 },
+                                            epos,
+                                        );
+                                    }
+                                    // Mirror newly spawned PIE floating combat damage numbers
+                                    for fct in &mut self.action_rpg.fct_pool {
+                                        if fct.active && fct.age_s <= dt_pie * 1.5 {
+                                            if let Ok(num) = fct.text.trim_matches(|c: char| !c.is_ascii_digit()).parse::<f32>() {
+                                                sess.record_floating_damage(
+                                                    fct.world_pos,
+                                                    num,
+                                                    matches!(fct.kind, crate::action_rpg_pie::CombatTextKind::Critical),
+                                                );
+                                            }
                                         }
                                     }
                                 }
@@ -1183,6 +1185,8 @@ impl EditorApp {
 
                             let (frame_out, ui_blocks) = {
                                 let sess = self.m50_session.as_mut().unwrap();
+                                let run_skeletal_combat =
+                                    !sess.npcs.active_npcs.is_empty() || self.zombie_enemies.is_empty();
                                 let out = sess.tick(
                                     dt_pie,
                                     p_pos,
@@ -1190,8 +1194,8 @@ impl EditorApp {
                                     &self.camera,
                                     [vp_rect.width(), vp_rect.height()],
                                     &self.ctx,
-                                    None,
-                                    false,
+                                    Some(&mut self.physics),
+                                    run_skeletal_combat,
                                 );
                                 self.player_hp = sess.player_hp;
                                 self.action_rpg.progression.energy = sess.player_energy;

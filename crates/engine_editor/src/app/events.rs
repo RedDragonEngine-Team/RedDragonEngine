@@ -1499,6 +1499,11 @@ impl ApplicationHandler for EditorApp {
                 };
 
                 if let Some(r) = self.renderer.as_mut() {
+                    if let Some(ref sess) = self.m50_session {
+                        for (mkey, base_md, skin_mats) in sess.skeletal_npcs.skin_queue_items() {
+                            r.queue_skin_pose(mkey, base_md, skin_mats);
+                        }
+                    }
                     // Sync FramePacingConfig (V-Sync, PresentMode, Frames-in-Flight) live if modified
                     if r.frame_pacing != self.engine_settings.frame_pacing {
                         if let Err(error) =

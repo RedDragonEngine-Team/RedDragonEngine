@@ -877,6 +877,15 @@ impl DragonNpcRuntime {
         self.rebuild_spatial_grid();
         let sounds = std::mem::take(&mut self.pending_sounds);
         let npc_ids: Vec<NpcRuntimeId> = self.active_npcs.keys().copied().collect();
+        let mut active_attackers = self
+            .active_npcs
+            .values()
+            .filter(|n| {
+                n.alive
+                    && n.target_actor_id.is_some()
+                    && n.behavior == CanonicalNpcBehavior::Attack
+            })
+            .count();
         let mut evaluated = 0usize;
 
         for rid in npc_ids {
@@ -1080,21 +1089,35 @@ impl DragonNpcRuntime {
                     None
                 }
             } else if npc.target_actor_id.is_some() {
+                let flank_angle = ((rid % 8) as f32) * (std::f32::consts::TAU / 8.0);
+                let flank_dir = Vec3::new(flank_angle.cos(), 0.0, flank_angle.sin());
                 if hp_ratio <= 0.18 && npc.def.role != NpcRole::Boss {
                     npc.behavior = CanonicalNpcBehavior::Retreat;
                     Some((npc.home_position, npc.def.stats.run_speed_m_s))
                 } else if dist_to_player <= npc.def.stats.attack_range_m {
-                    if npc.attack_cooldown_rem_s <= 0.0 {
+                    if npc.attack_cooldown_rem_s <= 0.0
+                        && (npc.def.role == NpcRole::Boss || active_attackers < 2)
+                    {
                         npc.behavior = CanonicalNpcBehavior::Attack;
                         npc.attack_cooldown_rem_s = npc.def.stats.attack_cooldown_s;
+                        active_attackers += 1;
+                        None
                     } else {
                         npc.behavior = CanonicalNpcBehavior::Defend;
+                        let orbit_goal =
+                            player_pos + flank_dir * (npc.def.stats.attack_range_m + 0.55);
+                        if npc.position.distance(orbit_goal) > 0.75 {
+                            Some((orbit_goal, npc.def.stats.walk_speed_m_s))
+                        } else {
+                            None
+                        }
                     }
-                    None
                 } else {
                     npc.behavior = CanonicalNpcBehavior::Chase;
+                    let base_tgt = npc.last_known_target_pos.unwrap_or(player_pos);
+                    let ring_r = (npc.def.stats.attack_range_m * 0.80).clamp(1.1, 2.2);
                     Some((
-                        npc.last_known_target_pos.unwrap_or(player_pos),
+                        base_tgt + flank_dir * ring_r,
                         npc.def.stats.run_speed_m_s,
                     ))
                 }

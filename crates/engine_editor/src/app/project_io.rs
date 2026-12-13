@@ -930,14 +930,33 @@ impl EditorApp {
         // 5b. Re-hydrate Procedural / External Asset Meshes referenced by the loaded Scene
         let has_remy = self.ctx.world.read().find_by_name("Remy_Player").is_some();
 
+        self.instrument_grip = None;
+        self.player_limiters.clear();
         if has_remy {
             let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig_for_project(
                 &self.ctx,
                 manifest.content_dir().parent(),
             );
+            let rig_config = std::fs::read(manifest.content_dir().join("Data/protagonist.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+            self.instrument_grip = rig_config.as_ref()
+                .and_then(|cfg| serde_json::from_value(cfg.get("instrument_grip")?.clone()).ok());
+            let limit_strain = rig_config.as_ref()
+                .and_then(|cfg| cfg.get("limit_skin_strain")?.as_bool())
+                .unwrap_or(false);
+            if limit_strain {
+                for (name, mesh, _) in &parts {
+                    self.player_limiters.insert(
+                        name.clone(),
+                        engine_animation::player_skin::StrainLimiter::new(mesh),
+                    );
+                }
+            }
             self.player_rig_parts = parts;
             self.player_rig_scale = rscale;
-            if let Some(root_id) = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) {
+            let remy_root_id = { self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) };
+            if let Some(root_id) = remy_root_id {
                 let mut w = self.ctx.world.write();
                 if let Some(root) = w.get_mut(root_id) {
                     root.transform.scale = glam::Vec3::splat(rscale);
@@ -972,6 +991,9 @@ impl EditorApp {
                 }
             }
             self.set_mannequin_skeleton(skel);
+            let _ = self
+                .character_debug
+                .load_project_movement_profile(&manifest.project_dir());
             self.mannequin_clips = clips;
             self.mannequin_sm = sm;
 
@@ -2334,87 +2356,111 @@ impl EditorApp {
                     (e.id, dname, e.transform.position, hp, archetype)
                 })
                 .collect();
-            for (idx, (eid, ename, epos, ehp, archetype_id)) in enemy_roots.into_iter().enumerate()
-            {
-                if let Some(e) = self.ctx.world.write().get_mut(eid) {
-                    e.mesh = None;
-                    e.material = None;
-                }
-                if let Some(mut rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
-                    &self.ctx,
-                    self.renderer.as_mut(),
-                    idx + 1,
-                    epos,
-                    Some(eid),
-                ) {
-                    rig.display_name = ename.clone();
-                    rig.hp = ehp;
-                    rig.max_hp = ehp;
-                    rig.universal_combatant.display_name = ename.clone();
-                    rig.universal_combatant
-                        .attributes
-                        .set_base("MaxHealth", ehp);
-                    rig.universal_combatant.attributes.set_base("Health", ehp);
-                    rig.universal_combatant
-                        .attributes
-                        .set_base("MaxEnergy", 120.0);
-                    rig.universal_combatant.attributes.set_base("Energy", 120.0);
-                    if let Some(asset_rel_path) = archetype_id
-                        .as_ref()
-                        .and_then(|id| decision_bindings.get(id))
-                    {
-                        let relative = std::path::Path::new(asset_rel_path);
-                        let is_safe_relative_path = relative
-                            .components()
-                            .all(|part| matches!(part, std::path::Component::Normal(_)));
-                        if is_safe_relative_path {
-                            let asset_path = ai_content_dir.join(relative);
-                            if asset_path.is_file() {
-                                if let Ok(asset) =
-                                    engine_gameplay::ai_framework::DecisionAsset::load(&asset_path)
-                                {
-                                    rig.decision_asset = Some(asset);
+            let uses_unified_session =
+                engine_gameplay::m50_unified_session::UnifiedGameplaySession::project_uses_unified_session(
+                    &manifest.project_dir(),
+                );
+            if !uses_unified_session {
+                for (idx, (eid, ename, epos, ehp, archetype_id)) in
+                    enemy_roots.into_iter().enumerate()
+                {
+                    if let Some(e) = self.ctx.world.write().get_mut(eid) {
+                        e.mesh = None;
+                        e.material = None;
+                    }
+                    if let Some(mut rig) = crate::app::zombie_enemy::ZombieEnemyRig::load_and_spawn(
+                        &self.ctx,
+                        self.renderer.as_mut(),
+                        idx + 1,
+                        epos,
+                        Some(eid),
+                    ) {
+                        rig.display_name = ename.clone();
+                        rig.hp = ehp;
+                        rig.max_hp = ehp;
+                        rig.universal_combatant.display_name = ename.clone();
+                        rig.universal_combatant
+                            .attributes
+                            .set_base("MaxHealth", ehp);
+                        rig.universal_combatant.attributes.set_base("Health", ehp);
+                        rig.universal_combatant
+                            .attributes
+                            .set_base("MaxEnergy", 120.0);
+                        rig.universal_combatant.attributes.set_base("Energy", 120.0);
+                        if let Some(asset_rel_path) = archetype_id
+                            .as_ref()
+                            .and_then(|id| decision_bindings.get(id))
+                        {
+                            let relative = std::path::Path::new(asset_rel_path);
+                            let is_safe_relative_path = relative
+                                .components()
+                                .all(|part| matches!(part, std::path::Component::Normal(_)));
+                            if is_safe_relative_path {
+                                let asset_path = ai_content_dir.join(relative);
+                                if asset_path.is_file() {
+                                    if let Ok(asset) =
+                                        engine_gameplay::ai_framework::DecisionAsset::load(&asset_path)
+                                    {
+                                        rig.decision_asset = Some(asset);
+                                    }
                                 }
                             }
                         }
-                    }
-                    // Hydrate NPC with the EXACT SAME Universal GAS abilities from `abilities.json` (§4, §10)!
-                    let matched_arch = self
-                        .action_rpg
-                        .npc_archetype_specs
-                        .iter()
-                        .find(|(aname, _, _, _, _)| {
-                            ename.to_lowercase().contains(&aname.to_lowercase())
-                        })
-                        .or_else(|| {
-                            (!self.action_rpg.npc_archetype_specs.is_empty()).then(|| {
-                                let len = self.action_rpg.npc_archetype_specs.len();
-                                &self.action_rpg.npc_archetype_specs[idx % len]
+                        // Hydrate NPC with the EXACT SAME Universal GAS abilities from `abilities.json` (§4, §10)!
+                        let matched_arch = self
+                            .action_rpg
+                            .npc_archetype_specs
+                            .iter()
+                            .find(|(aname, _, _, _, _)| {
+                                ename.to_lowercase().contains(&aname.to_lowercase())
                             })
-                        })
-                        .cloned();
-                    if let Some((_, _, aspd, admg, gabs)) = matched_arch {
-                        rig.attack_damage = admg;
-                        rig.ai.config.chase_speed = aspd;
-                        rig.universal_combatant
-                            .attributes
-                            .set_base("Strength", admg);
-                        rig.universal_combatant.attributes.set_base("Speed", aspd);
-                        for ab_id in gabs {
-                            if let Some(uab) = self
-                                .action_rpg
-                                .universal_abilities
-                                .iter()
-                                .find(|a| a.id == ab_id)
-                                .cloned()
-                            {
-                                rig.universal_combatant
-                                    .grant_ability(uab, &mut self.action_rpg.tag_registry);
-                                rig.granted_ability_ids.push(ab_id);
+                            .or_else(|| {
+                                (!self.action_rpg.npc_archetype_specs.is_empty()).then(|| {
+                                    let len = self.action_rpg.npc_archetype_specs.len();
+                                    &self.action_rpg.npc_archetype_specs[idx % len]
+                                })
+                            })
+                            .cloned();
+                        if let Some((_, _, aspd, admg, gabs)) = matched_arch {
+                            rig.attack_damage = admg;
+                            rig.ai.config.chase_speed = aspd;
+                            rig.universal_combatant
+                                .attributes
+                                .set_base("Strength", admg);
+                            rig.universal_combatant.attributes.set_base("Speed", aspd);
+                            for ab_id in gabs {
+                                if let Some(uab) = self
+                                    .action_rpg
+                                    .universal_abilities
+                                    .iter()
+                                    .find(|a| a.id == ab_id)
+                                    .cloned()
+                                {
+                                    rig.universal_combatant
+                                        .grant_ability(uab, &mut self.action_rpg.tag_registry);
+                                    rig.granted_ability_ids.push(ab_id);
+                                }
                             }
                         }
+                        self.zombie_enemies.push(rig);
                     }
-                    self.zombie_enemies.push(rig);
+                }
+            } else {
+                // Remove legacy ZombiePart preview children when UnifiedGameplaySession owns the project NPCs
+                let stale_zombie_parts: Vec<engine_core::world::EntityId> = self
+                    .ctx
+                    .world
+                    .read()
+                    .entities
+                    .values()
+                    .filter(|e| e.tags.contains("ZombiePart"))
+                    .map(|e| e.id)
+                    .collect();
+                if !stale_zombie_parts.is_empty() {
+                    let mut w = self.ctx.world.write();
+                    for zid in stale_zombie_parts {
+                        w.despawn(zid);
+                    }
                 }
             }
 

@@ -36,6 +36,14 @@ fn perturb_material_normal(
         return normal;
     }
 
-    return normalize(tangent * map_normal.x + bitangent * (sign(handedness) * map_normal.y)
-        + normal * max(map_normal.z, 0.1));
+    let perturbed = normalize(
+        tangent * map_normal.x
+            + bitangent * (sign(handedness) * map_normal.y)
+            + normal * max(map_normal.z, 0.1)
+    );
+    // Keep perturbed normal in the front hemisphere of the geometric normal so steep normal deltas never turn pitch black.
+    if (dot(perturbed, normal) < 0.25) {
+        return normalize(mix(normal, perturbed, 0.35));
+    }
+    return perturbed;
 }

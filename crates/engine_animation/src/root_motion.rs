@@ -104,6 +104,59 @@ pub fn extract_clip_root_motion(
     }
 }
 
+/// Estimates natural forward/horizontal stride speed (m/s) of a locomotion clip by measuring
+/// backward ankle travel relative to Hips during planted stance samples (`WS17`, `WS87`).
+pub fn compute_clip_natural_stride_speed(
+    skeleton: &Skeleton,
+    clip: &AnimationClip,
+    rig_scale: f32,
+) -> Option<f32> {
+    if clip.duration < 0.15 {
+        return None;
+    }
+    let foot_l = skeleton.find_socket_bone("LeftFoot")?;
+    let foot_r = skeleton.find_socket_bone("RightFoot")?;
+    let hips = find_pelvis_or_root_bone(skeleton)?;
+
+    let samples = 24usize;
+    let dt = clip.duration / samples as f32;
+    let mut pose = Vec::with_capacity(skeleton.bones.len());
+    let mut l_pos = Vec::with_capacity(samples);
+    let mut r_pos = Vec::with_capacity(samples);
+    let mut h_pos = Vec::with_capacity(samples);
+
+    for i in 0..samples {
+        let t = (i as f32 + 0.5) * dt;
+        clip.sample_pose_into(t, skeleton, &mut pose);
+        let globals = skeleton.compute_global_bone_matrices(&pose);
+        l_pos.push(globals[foot_l].w_axis.truncate() * rig_scale);
+        r_pos.push(globals[foot_r].w_axis.truncate() * rig_scale);
+        h_pos.push(globals[hips].w_axis.truncate() * rig_scale);
+    }
+
+    let min_ly = l_pos.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let min_ry = r_pos.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let mut speed_sum = 0.0f32;
+    let mut count = 0u32;
+
+    for (pos_seq, min_y) in [(&l_pos, min_ly), (&r_pos, min_ry)] {
+        for i in 0..samples {
+            let j = (i + 1) % samples;
+            let p0 = pos_seq[i] - h_pos[i];
+            let p1 = pos_seq[j] - h_pos[j];
+            if (pos_seq[i].y - min_y) < 0.045 && (pos_seq[j].y - min_y) < 0.045 {
+                let d_xz = Vec3::new(p1.x - p0.x, 0.0, p1.z - p0.z).length();
+                let v = d_xz / dt;
+                if v > 0.35 && v < 12.0 {
+                    speed_sum += v;
+                    count += 1;
+                }
+            }
+        }
+    }
+    (count >= 3).then(|| speed_sum / count as f32)
+}
+
 /// Locks the root/Hips bone translation in model space to prevent visual drift or downward jumping drop
 /// when root motion is extracted or when physics owns vertical capsule motion (§2, §3).
 pub fn lock_root_bone_in_place(

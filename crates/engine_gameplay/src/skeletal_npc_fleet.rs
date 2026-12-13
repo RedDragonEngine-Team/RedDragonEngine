@@ -1,0 +1,660 @@
+//! Mandato 52 (`WS06`–`WS12`, `WS14`, `WS56`) — Canonical Shared Skeletal NPC Fleet Runtime.
+//!
+//! Eliminates invisible `"capsule"` placeholders by loading data-driven GLB character archetypes
+//! once per unique model path, registering namespaced materials (preventing cross-model
+//! `Material_0` / `BPY_PBRSource` collisions), retargeting shared Mixamo animations universally,
+//! normalizing world height per archetype, snapping roots to ground, and driving distance-LOD
+//! GPU compute skinning for both `engine_runtime` (Standalone) and `engine_editor` (Editor/PIE).
+
+use crate::character_registry::CharacterRegistryAsset;
+use crate::dragon_npc::{CanonicalNpcBehavior, DragonNpcRuntime, NpcRole, NpcRuntimeInstance};
+use engine_animation::{AnimationClip, BoneTransform, Skeleton};
+use engine_core::material::MaterialShadingModel;
+use engine_core::mesh::MeshData;
+use engine_core::world::{Entity, EntityId};
+use engine_core::EngineContext;
+use glam::{Mat4, Quat, Vec3};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct NpcPartTemplate {
+    pub base_mesh: Arc<MeshData>,
+    pub material_name: String,
+}
+
+#[derive(Clone)]
+pub struct NpcModelTemplate {
+    pub slug: String,
+    pub model_path: PathBuf,
+    pub skeleton: Skeleton,
+    pub parts: Vec<NpcPartTemplate>,
+    pub clips: HashMap<String, AnimationClip>,
+    pub raw_height_m: f32,
+    pub ground_min_y: f32,
+    pub natural_walk_speed: f32,
+    pub natural_run_speed: f32,
+}
+
+pub struct ActiveSkeletalNpcRig {
+    pub npc_id: u64,
+    pub template_key: String,
+    pub root_entity: EntityId,
+    pub rig_scale: f32,
+    pub parts: Vec<(String, Arc<MeshData>)>,
+    pub current_state: String,
+    pub anim_time: f32,
+    pub prev_state: Option<String>,
+    pub prev_time: f32,
+    pub blend_elapsed: f32,
+    pub blend_duration: f32,
+    pub attack_variant: u32,
+    pub was_attacking: bool,
+    pub dead_elapsed: f32,
+    pub lod_counter: u32,
+    pub skin_mats: Vec<Mat4>,
+    pub pose_buf: Vec<BoneTransform>,
+    pub prev_pose_buf: Vec<BoneTransform>,
+}
+
+#[derive(Default)]
+pub struct SkeletalNpcFleet {
+    pub templates: HashMap<String, NpcModelTemplate>,
+    pub rigs: BTreeMap<u64, ActiveSkeletalNpcRig>,
+}
+
+impl SkeletalNpcFleet {
+    pub fn resolve_model_path(
+        project_dir: &Path,
+        model_asset: &str,
+        registry: &CharacterRegistryAsset,
+        persistent_id: &str,
+    ) -> Option<PathBuf> {
+        // Explicit CharacterRegistry entry overrides legacy placeholder paths (e.g. `Remy.glb`)
+        if let Some(reg) = registry.get(persistent_id) {
+            if !reg.available {
+                return None;
+            }
+            if let Some(ref reg_model) = reg.model_asset {
+                for p in candidate_asset_paths(project_dir, reg_model) {
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+        for p in candidate_asset_paths(project_dir, model_asset) {
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    pub fn ensure_template_loaded(
+        &mut self,
+        project_dir: &Path,
+        model_path: &Path,
+        ctx: &EngineContext,
+    ) -> Option<String> {
+        let key = model_path.to_string_lossy().replace('\\', "/");
+        if self.templates.contains_key(&key) {
+            return Some(key);
+        }
+        let bundle = engine_assets::import_gltf(model_path).ok()?;
+        let skeleton = bundle.skeletons.into_iter().next()?;
+        if bundle.meshes.is_empty() {
+            return None;
+        }
+
+        let slug: String = model_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("npc")
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+
+        // Register namespaced materials per GLB slug so identical internal names like
+        // `Material_0` or `BPY_PBRSource` never overwrite another character's textures!
+        let mut mat_map = HashMap::new();
+        {
+            let mut mats = ctx.materials.write();
+            for m in &bundle.materials {
+                let ns_orig = format!("gltf_orig_{}_{}", slug, m.name);
+                if mats.get(&ns_orig).is_none() {
+                    let mut orig_copy = m.clone();
+                    orig_copy.name = ns_orig;
+                    orig_copy.shading_model = MaterialShadingModel::DefaultLit;
+                    mats.insert(orig_copy);
+                }
+
+                let ns_name = format!("npc_mat_{}_{}", slug, m.name);
+                if mats.get(&ns_name).is_none() {
+                    let mut anime_mat = m.clone();
+                    anime_mat.name = ns_name.clone();
+                    anime_mat.shading_model = MaterialShadingModel::StylizedAnime;
+                    mats.insert(anime_mat);
+                }
+                mat_map.insert(m.name.clone(), ns_name);
+            }
+        }
+
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut parts = Vec::with_capacity(bundle.meshes.len());
+        for mut md in bundle.meshes {
+            engine_animation::player_skin::separate_hands_from_legs(&mut md, &skeleton);
+            let ab = md.aabb();
+            min_y = min_y.min(ab.min.y);
+            max_y = max_y.max(ab.max.y);
+            let mat_name = mat_map
+                .get(&md.material_name)
+                .cloned()
+                .unwrap_or_else(|| format!("npc_mat_{}_{}", slug, md.material_name));
+            parts.push(NpcPartTemplate {
+                base_mesh: Arc::new(md),
+                material_name: mat_name,
+            });
+        }
+        let raw_height_m = (max_y - min_y).max(0.25);
+
+        let mut clips = HashMap::new();
+        for mut c in bundle.animations {
+            let nl = c.name.to_ascii_lowercase();
+            let canonical = if nl.contains("walk") {
+                "Walk"
+            } else if nl.contains("runfast") || nl.contains("sprint") {
+                "Sprint"
+            } else if nl.contains("run") {
+                "Run"
+            } else if nl.contains("idle") {
+                "Idle"
+            } else if nl.contains("groove") {
+                "You_Groove"
+            } else {
+                c.name.as_str()
+            }
+            .to_string();
+            c.name = canonical.clone();
+            c.looping = matches!(
+                canonical.as_str(),
+                "Idle" | "Walk" | "Run" | "Sprint" | "You_Groove"
+            );
+            clips.entry(canonical).or_insert(c);
+        }
+
+        // Supplement shared Mixamo FBX clips via Universal Retargeting (`WS14`)
+        let content_dir = project_dir.join("Content");
+        let fallback_pairs: &[(&str, &str, bool)] = &[
+            ("Idle", "EngineMixamo/Idle.fbx", true),
+            ("IdleRelaxed", "EngineMixamo/Idle2.fbx", true),
+            ("CombatIdle", "EngineMixamo/Boxing.fbx", true),
+            ("Walk", "EngineMixamo/Standard Walk.fbx", true),
+            ("Run", "EngineMixamo/Run.fbx", true),
+            ("PunchJabLeft", "EngineMixamo/Lead Jab.fbx", false),
+            ("PunchHookRight", "EngineMixamo/Hook Punch.fbx", false),
+            ("HeavyAttack", "EngineMixamo/Illegal Elbow Punch.fbx", false),
+            ("KickFront", "Salvo/front_kick.fbx", false),
+            ("HitBody", "EngineMixamo/Light Hit To Head.fbx", false),
+            ("HitHeavy", "EngineMixamo/Head Hit.fbx", false),
+            ("Death", "EngineMixamo/Dying.fbx", false),
+            ("Dodge", "EngineMixamo/Left Block.fbx", false),
+            ("DialogueGesture", "EngineMixamo/Arm Stretching.fbx", true),
+        ];
+        for &(tag, rel, looping) in fallback_pairs {
+            if clips.contains_key(tag) {
+                continue;
+            }
+            let resolved = engine_assets::player_clips::resolve_clip_source(&content_dir, Path::new(rel))
+                .ok()
+                .filter(|p| p.is_file())
+                .or_else(|| {
+                    let direct = project_dir.join("assets/animations/mixamo").join(
+                        rel.strip_prefix("EngineMixamo/").unwrap_or(rel),
+                    );
+                    direct.is_file().then_some(direct)
+                })
+                .or_else(|| {
+                    let repo_fbx = PathBuf::from("assets/animations/mixamo")
+                        .join(rel.strip_prefix("EngineMixamo/").unwrap_or(rel));
+                    repo_fbx.is_file().then_some(repo_fbx)
+                });
+            if let Some(fbx_path) = resolved {
+                if let Ok((_, mut clip, rep)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                    &fbx_path,
+                    Some(tag),
+                    Some(&skeleton),
+                ) {
+                    if rep.retargeted_tracks > 0 && clip.duration > 0.01 {
+                        clip.name = tag.to_string();
+                        clip.looping = looping;
+                        clips.insert(tag.to_string(), clip);
+                    }
+                }
+            }
+        }
+        // Guarantee a valid Idle fallback even if offline assets aren't present
+        if !clips.contains_key("Idle") {
+            if let Some(base) = clips
+                .get("You_Groove")
+                .or_else(|| clips.get("Walk"))
+                .or_else(|| clips.values().next())
+                .cloned()
+            {
+                let mut idle = base;
+                idle.name = "Idle".into();
+                idle.looping = true;
+                clips.insert("Idle".into(), idle);
+            }
+        }
+        if !clips.contains_key("Run") {
+            if let Some(mut walk_copy) = clips.get("Walk").cloned() {
+                walk_copy.name = "Run".into();
+                walk_copy.looping = true;
+                clips.insert("Run".into(), walk_copy);
+            }
+        }
+
+        ctx.logger.info(
+            "SkeletalNpcFleet",
+            format!(
+                "Cached template '{}' ({} bones, {} meshes, {} clips, rawH={:.2}m)",
+                slug,
+                skeleton.bones.len(),
+                parts.len(),
+                clips.len(),
+                raw_height_m
+            ),
+        );
+        let natural_walk_speed = clips
+            .get("Walk")
+            .and_then(|c| {
+                engine_animation::root_motion::compute_clip_natural_stride_speed(
+                    &skeleton,
+                    c,
+                    1.0,
+                )
+            })
+            .unwrap_or(1.50);
+        let natural_run_speed = clips
+            .get("Run")
+            .and_then(|c| {
+                engine_animation::root_motion::compute_clip_natural_stride_speed(
+                    &skeleton,
+                    c,
+                    1.0,
+                )
+            })
+            .unwrap_or(4.30);
+
+        self.templates.insert(
+            key.clone(),
+            NpcModelTemplate {
+                slug,
+                model_path: model_path.to_path_buf(),
+                skeleton,
+                parts,
+                clips,
+                raw_height_m,
+                ground_min_y: min_y,
+                natural_walk_speed,
+                natural_run_speed,
+            },
+        );
+        Some(key)
+    }
+
+    pub fn spawn_skeletal_npc(
+        &mut self,
+        inst: &NpcRuntimeInstance,
+        template_key: &str,
+        target_height_m: f32,
+        ground_y: f32,
+        ctx: &EngineContext,
+    ) -> Option<EntityId> {
+        let tpl = self.templates.get(template_key)?.clone();
+        let rig_scale = (target_height_m / tpl.raw_height_m.max(0.25)).clamp(0.35, 2.25);
+
+        let safe_name = format!(
+            "NPC_{}_{}",
+            inst.runtime_id,
+            inst.def
+                .display_name
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect::<String>()
+        );
+        let root_pos = Vec3::new(
+            inst.position.x,
+            ground_y - tpl.ground_min_y * rig_scale,
+            inst.position.z,
+        );
+        let root_rot = Quat::from_rotation_y(inst.yaw_deg.to_radians());
+
+        let mut world = ctx.world.write();
+        let root_id = if let Some(existing_id) = world.find_by_name(&safe_name).map(|e| e.id) {
+            if let Some(re) = world.get_mut(existing_id) {
+                re.mesh = None;
+                re.material = None;
+                re.transform.position = root_pos;
+                re.transform.rotation = root_rot;
+                re.transform.scale = Vec3::splat(rig_scale);
+                re.active = inst.alive;
+            }
+            existing_id
+        } else {
+            let mut e = Entity::new(safe_name);
+            e.class_name = "SkeletalCharacterActor".into();
+            e.persistent = false;
+            e.tags.insert("M50DynamicActor".into());
+            e.tags.insert(
+                match inst.def.role {
+                    NpcRole::Hostile | NpcRole::Boss => "Enemy",
+                    NpcRole::Merchant => "Merchant",
+                    _ => "FriendlyNPC",
+                }
+                .into(),
+            );
+            e.transform.position = root_pos;
+            e.transform.rotation = root_rot;
+            e.transform.scale = Vec3::splat(rig_scale);
+            world.spawn(e)
+        };
+
+        let mut parts = Vec::with_capacity(tpl.parts.len());
+        {
+            let mut reg = ctx.asset_registry.write();
+            for (p_idx, p_tpl) in tpl.parts.iter().enumerate() {
+                let mesh_key = format!("SkeletalNpc_{}_Part_{}", inst.runtime_id, p_idx);
+                let part_md = (*p_tpl.base_mesh).clone();
+                reg.register_mutable_mesh(mesh_key.clone(), part_md);
+                if world.find_by_name(&mesh_key).is_none() {
+                    let mut child =
+                        Entity::new(mesh_key.clone()).with_mesh(mesh_key.clone(), p_tpl.material_name.clone());
+                    child.class_name = "SkeletalCharacterPart".into();
+                    child.persistent = false;
+                    child.parent = Some(root_id);
+                    world.spawn(child);
+                }
+                parts.push((mesh_key, p_tpl.base_mesh.clone()));
+            }
+        }
+        drop(world);
+
+        let bind_pose: Vec<BoneTransform> = tpl
+            .skeleton
+            .bones
+            .iter()
+            .map(|b| b.local_bind_pose)
+            .collect();
+        let skin_mats = tpl.skeleton.compute_skin_matrices(&bind_pose);
+        let init_state = if tpl.clips.contains_key("Idle") {
+            "Idle".to_string()
+        } else {
+            tpl.clips.keys().next().cloned().unwrap_or_default()
+        };
+
+        self.rigs.insert(
+            inst.runtime_id,
+            ActiveSkeletalNpcRig {
+                npc_id: inst.runtime_id,
+                template_key: template_key.to_string(),
+                root_entity: root_id,
+                rig_scale,
+                parts,
+                current_state: init_state,
+                anim_time: (inst.runtime_id as f32) * 0.41,
+                prev_state: None,
+                prev_time: 0.0,
+                blend_elapsed: 0.0,
+                blend_duration: 0.16,
+                attack_variant: 0,
+                was_attacking: false,
+                dead_elapsed: 0.0,
+                lod_counter: inst.runtime_id as u32,
+                skin_mats,
+                pose_buf: bind_pose.clone(),
+                prev_pose_buf: bind_pose,
+            },
+        );
+        Some(root_id)
+    }
+
+    pub fn step_and_sync(
+        &mut self,
+        npcs: &DragonNpcRuntime,
+        ctx: &EngineContext,
+        camera_pos: Vec3,
+        dt: f32,
+    ) {
+        let mut world = ctx.world.write();
+        for (rid, rig) in &mut self.rigs {
+            let Some(inst) = npcs.active_npcs.get(rid) else {
+                continue;
+            };
+            let Some(tpl) = self.templates.get(&rig.template_key) else {
+                continue;
+            };
+
+            if let Some(re) = world.get_mut(rig.root_entity) {
+                re.transform.position = Vec3::new(
+                    inst.position.x,
+                    inst.position.y - tpl.ground_min_y * rig.rig_scale,
+                    inst.position.z,
+                );
+                re.transform.rotation = Quat::from_rotation_y(inst.yaw_deg.to_radians());
+                re.transform.scale = Vec3::splat(rig.rig_scale);
+                re.active = inst.alive || rig.dead_elapsed < 6.0;
+            }
+
+            if !inst.alive {
+                rig.dead_elapsed += dt;
+            } else {
+                rig.dead_elapsed = 0.0;
+            }
+
+            let is_attacking = inst.alive && inst.behavior == CanonicalNpcBehavior::Attack;
+            if is_attacking && !rig.was_attacking {
+                rig.attack_variant = rig.attack_variant.wrapping_add(1);
+            }
+            rig.was_attacking = is_attacking;
+
+            let desired_state = select_npc_clip_state(inst, rig.attack_variant, &tpl.clips);
+            if desired_state != rig.current_state && tpl.clips.contains_key(desired_state) {
+                rig.prev_state = Some(rig.current_state.clone());
+                rig.prev_time = rig.anim_time;
+                rig.current_state = desired_state.to_string();
+                rig.anim_time = 0.0;
+                rig.blend_elapsed = 0.0;
+                rig.blend_duration = if is_attacking || !inst.alive { 0.10 } else { 0.18 };
+            }
+
+            rig.lod_counter = rig.lod_counter.wrapping_add(1);
+            let dist = inst.position.distance(camera_pos);
+            let stride = if dist < 18.0 || is_attacking || !inst.alive {
+                1
+            } else if dist < 38.0 {
+                2
+            } else if dist < 75.0 {
+                5
+            } else {
+                12
+            };
+
+            // Advance clip timer every frame proportionally to locomotion speed vs measured stride speed (fixes NPC foot sliding WS17/WS56)
+            let speed_rate = match desired_state {
+                "Walk" => (inst.velocity.length() / (tpl.natural_walk_speed * rig.rig_scale).max(0.65)).clamp(0.60, 1.50),
+                "Run" | "Sprint" => (inst.velocity.length() / (tpl.natural_run_speed * rig.rig_scale).max(1.80)).clamp(0.65, 1.55),
+                _ => 1.0,
+            };
+            rig.anim_time += dt * speed_rate;
+            if rig.prev_state.is_some() {
+                rig.blend_elapsed += dt;
+                if rig.blend_elapsed >= rig.blend_duration {
+                    rig.prev_state = None;
+                }
+            }
+
+            if rig.lod_counter % stride != 0 {
+                continue;
+            }
+            let Some(clip) = tpl.clips.get(&rig.current_state).or_else(|| tpl.clips.values().next()) else {
+                continue;
+            };
+            let sample_t = if clip.looping && clip.duration > 0.0 {
+                rig.anim_time % clip.duration
+            } else {
+                rig.anim_time.min(clip.duration.max(0.0))
+            };
+            clip.sample_pose_into(sample_t, &tpl.skeleton, &mut rig.pose_buf);
+
+            if let Some(ref prev_st) = rig.prev_state {
+                if let Some(pclip) = tpl.clips.get(prev_st) {
+                    let alpha = (rig.blend_elapsed / rig.blend_duration.max(0.01)).clamp(0.0, 1.0);
+                    let pt = if pclip.looping && pclip.duration > 0.0 {
+                        (rig.prev_time + rig.blend_elapsed) % pclip.duration
+                    } else {
+                        (rig.prev_time + rig.blend_elapsed).min(pclip.duration.max(0.0))
+                    };
+                    pclip.sample_pose_into(pt, &tpl.skeleton, &mut rig.prev_pose_buf);
+                    for (dst, src) in rig.pose_buf.iter_mut().zip(rig.prev_pose_buf.iter()) {
+                        *dst = src.lerp(*dst, alpha);
+                    }
+                }
+            }
+
+            engine_animation::root_motion::lock_root_bone_in_place(
+                &tpl.skeleton,
+                &mut rig.pose_buf,
+                true,
+                false,
+            );
+            rig.skin_mats = tpl.skeleton.compute_skin_matrices(&rig.pose_buf);
+        }
+    }
+
+    pub fn skin_queue_items(&self) -> impl Iterator<Item = (&str, &Arc<MeshData>, &[Mat4])> {
+        self.rigs.values().flat_map(|rig| {
+            let mats = rig.skin_mats.as_slice();
+            rig.parts
+                .iter()
+                .map(move |(key, md)| (key.as_str(), md, mats))
+        })
+    }
+}
+
+fn select_npc_clip_state<'a>(
+    inst: &NpcRuntimeInstance,
+    attack_variant: u32,
+    clips: &HashMap<String, AnimationClip>,
+) -> &'a str {
+    let has = |k: &str| clips.contains_key(k);
+    match inst.behavior {
+        CanonicalNpcBehavior::Dead | CanonicalNpcBehavior::Knockdown => {
+            if has("Death") { "Death" } else { "Idle" }
+        }
+        CanonicalNpcBehavior::HitReaction | CanonicalNpcBehavior::Stagger => {
+            if inst.behavior == CanonicalNpcBehavior::Stagger && has("HitHeavy") {
+                "HitHeavy"
+            } else if has("HitBody") {
+                "HitBody"
+            } else {
+                "Idle"
+            }
+        }
+        CanonicalNpcBehavior::Attack => {
+            let choices = match (inst.def.role, attack_variant % 3) {
+                (NpcRole::Boss, 2) => ["HeavyAttack", "PunchHookRight", "KickFront"],
+                (NpcRole::Boss, 1) => ["PunchHookRight", "HeavyAttack", "PunchJabLeft"],
+                (_, 2) => ["KickFront", "PunchHookRight", "PunchJabLeft"],
+                (_, 1) => ["PunchHookRight", "PunchJabLeft", "HeavyAttack"],
+                _ => ["PunchJabLeft", "PunchHookRight", "KickFront"],
+            };
+            for c in choices {
+                if has(c) {
+                    return c;
+                }
+            }
+            "Idle"
+        }
+        CanonicalNpcBehavior::Dodge => {
+            if has("Dodge") { "Dodge" } else { "Idle" }
+        }
+        CanonicalNpcBehavior::Chase | CanonicalNpcBehavior::Flee | CanonicalNpcBehavior::Retreat => {
+            if has("Run") {
+                "Run"
+            } else if has("Walk") {
+                "Walk"
+            } else {
+                "Idle"
+            }
+        }
+        CanonicalNpcBehavior::Patrol
+        | CanonicalNpcBehavior::Wander
+        | CanonicalNpcBehavior::Follow
+        | CanonicalNpcBehavior::Investigate
+        | CanonicalNpcBehavior::ReturnHome => {
+            if inst.velocity.length() > 3.2 && has("Run") {
+                "Run"
+            } else if inst.velocity.length() > 0.15 && has("Walk") {
+                "Walk"
+            } else if has("Idle") {
+                "Idle"
+            } else {
+                "Walk"
+            }
+        }
+        CanonicalNpcBehavior::Talk => {
+            if has("DialogueGesture") { "DialogueGesture" } else { "Idle" }
+        }
+        CanonicalNpcBehavior::Alert | CanonicalNpcBehavior::Guard | CanonicalNpcBehavior::Defend => {
+            if matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss) && has("CombatIdle") {
+                "CombatIdle"
+            } else {
+                "Idle"
+            }
+        }
+        _ => {
+            if inst.def.role == NpcRole::Ambient
+                && (inst.runtime_id % 5 == 0)
+                && has("You_Groove")
+            {
+                "You_Groove"
+            } else if matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
+                && inst.threat_score > 0.1
+                && has("CombatIdle")
+            {
+                "CombatIdle"
+            } else if has("Idle") {
+                "Idle"
+            } else {
+                "IdleRelaxed"
+            }
+        }
+    }
+}
+
+fn candidate_asset_paths(project_dir: &Path, asset_rel: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let p = Path::new(asset_rel);
+    if p.is_absolute() {
+        out.push(p.to_path_buf());
+        return out;
+    }
+    out.push(project_dir.join(asset_rel));
+    out.push(project_dir.join("Content").join(asset_rel));
+    out.push(project_dir.join("Content/Characters").join(asset_rel));
+    out.push(project_dir.join("assets").join(asset_rel));
+    out.push(project_dir.join("assets/characters/remy").join(asset_rel));
+    out.push(PathBuf::from(asset_rel));
+    out.push(PathBuf::from("assets/characters/remy").join(asset_rel));
+    out
+}

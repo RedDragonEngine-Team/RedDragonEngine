@@ -220,9 +220,17 @@ pub(crate) struct RuntimeZombie {
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 struct ProtagonistRigConfig {
+    instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     character_model: Option<String>,
     character_scale: Option<f32>,
     character_material: Option<String>,
+    character_shading_model: Option<String>,
+    #[serde(default)]
+    skin_smoothing_passes: u8,
+    #[serde(default)]
+    limit_skin_strain: bool,
+    #[serde(default)]
+    separate_hands_from_legs: bool,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -343,6 +351,7 @@ pub(crate) struct StandaloneGame {
     pub(crate) m50_session: Option<engine_gameplay::m50_unified_session::UnifiedGameplaySession>,
     pub(crate) m50_ui_backend: engine_ui::egui_backend::DragonUiEguiBackend,
     pending_key_presses: HashSet<KeyCode>,
+    scripted_held: HashSet<KeyCode>,
     pub(crate) lmb_just_pressed: bool,
     rmb_just_pressed: bool,
     pub(crate) dragon_input: engine_core::dragon_input::DragonInput,
@@ -368,6 +377,8 @@ pub(crate) struct StandaloneGame {
     pub(crate) remy_sm: Option<AnimStateMachine>,
     pub(crate) remy_clips: BTreeMap<String, AnimationClip>,
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
+    instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
+    player_limiters: std::collections::HashMap<String, engine_animation::player_skin::StrainLimiter>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     pub(crate) player_rig_scale: f32,
     pub(crate) player_crouched: bool,
@@ -389,6 +400,68 @@ pub(crate) struct StandaloneGame {
     pub(crate) last_mouse: Option<(f64, f64)>,
     pub(crate) last_frame: Instant,
     pub(crate) elapsed: f32,
+}
+
+fn scripted_key(k: &str) -> Option<KeyCode> {
+    match k {
+        "W" => Some(KeyCode::KeyW),
+        "S" => Some(KeyCode::KeyS),
+        "A" => Some(KeyCode::KeyA),
+        "D" => Some(KeyCode::KeyD),
+        "Shift" => Some(KeyCode::ShiftLeft),
+        "Space" => Some(KeyCode::Space),
+        "Ctrl" => Some(KeyCode::ControlLeft),
+        "E" => Some(KeyCode::KeyE),
+        "R" => Some(KeyCode::KeyR),
+        "G" => Some(KeyCode::KeyG),
+        "X" => Some(KeyCode::KeyX),
+        "C" => Some(KeyCode::KeyC),
+        "V" => Some(KeyCode::KeyV),
+        "Z" => Some(KeyCode::KeyZ),
+        "Tab" => Some(KeyCode::Tab),
+        "1" => Some(KeyCode::Digit1),
+        "2" => Some(KeyCode::Digit2),
+        "3" => Some(KeyCode::Digit3),
+        "4" => Some(KeyCode::Digit4),
+        "F5" => Some(KeyCode::F5),
+        "F7" => Some(KeyCode::F7),
+        "F9" => Some(KeyCode::F9),
+        "I" => Some(KeyCode::KeyI),
+        "L" => Some(KeyCode::KeyL),
+        "M" => Some(KeyCode::KeyM),
+        "Q" => Some(KeyCode::KeyQ),
+        "F" => Some(KeyCode::KeyF),
+        "Esc" => Some(KeyCode::Escape),
+        "Up" => Some(KeyCode::ArrowUp),
+        "Down" => Some(KeyCode::ArrowDown),
+        "Enter" => Some(KeyCode::Enter),
+        _ => None,
+    }
+}
+
+fn scripted_holds(script: &str, frame: u64) -> HashSet<KeyCode> {
+    let mut keys = HashSet::new();
+    for token in script.split(';').map(str::trim) {
+        let Some((when, actions)) = token.split_once(':') else { continue };
+        let Some((start, end)) = when.split_once("..") else { continue };
+        let (Ok(start), Ok(end)) = (start.parse::<u64>(), end.parse::<u64>()) else { continue };
+        if (start..=end).contains(&frame) {
+            keys.extend(actions.split('+').filter_map(scripted_key));
+        }
+    }
+    keys
+}
+
+#[test]
+fn scripted_hold_releases_every_key_after_the_inclusive_end() {
+    let script = "1..2:W+E+Space;2..3:Shift;3:I;4:L;5:M";
+    assert!(scripted_holds(script, 0).is_empty());
+    assert_eq!(scripted_holds(script, 2).len(), 4);
+    assert_eq!(scripted_holds(script, 3), HashSet::from([KeyCode::ShiftLeft]));
+    assert!(scripted_holds(script, 4).is_empty());
+    assert_eq!(scripted_key("L"), Some(KeyCode::KeyL));
+    assert_eq!(scripted_key("I"), Some(KeyCode::KeyI));
+    assert_eq!(scripted_key("M"), Some(KeyCode::KeyM));
 }
 
 impl StandaloneGame {
@@ -831,11 +904,24 @@ impl StandaloneGame {
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default();
-        let custom_model_path = protagonist_rig_cfg
-            .character_model
-            .as_deref()
-            .map(|rel| base_dir.join(rel))
-            .filter(|p| p.exists());
+        let custom_model_path = std::env::var("RDE_PROTAGONIST_MODEL_OVERRIDE")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(|p| {
+                let pb = std::path::PathBuf::from(&p);
+                if pb.is_absolute() { pb } else { base_dir.join(pb) }
+            })
+            .filter(|p| p.exists())
+            .or_else(|| {
+                protagonist_rig_cfg
+                    .character_model
+                    .as_deref()
+                    .map(|rel| base_dir.join(rel))
+                    .filter(|p| p.exists())
+            });
+        let force_original_gltf_mat = std::env::var_os("RDE_ORIGINAL_GLTF_MATERIAL")
+            .is_some_and(|v| v == "1");
+        let shading_override = std::env::var("RDE_MATERIAL_SHADING_OVERRIDE").ok();
         let remy_dir = Self::resolve_remy_dir(&base_dir);
         let player_glb_path = custom_model_path
             .clone()
@@ -858,10 +944,69 @@ impl StandaloneGame {
                 }) {
                     {
                         let mut mats = ctx.materials.write();
+                        let desired_sm = shading_override
+                            .as_deref()
+                            .or(protagonist_rig_cfg.character_shading_model.as_deref());
                         for m in &bundle.materials {
-                            // The authored material includes the project's shading model.
-                            if !packaged_materials.contains(&m.name) {
-                                mats.insert(m.clone());
+                            // Always register an untouched `gltf_orig_<name>` copy for Original Material Mode (`WS26`).
+                            let mut orig_copy = m.clone();
+                            orig_copy.name = format!("gltf_orig_{}", m.name);
+                            orig_copy.shading_model =
+                                engine_core::material::MaterialShadingModel::DefaultLit;
+                            mats.insert(orig_copy);
+
+                            let mut mat = m.clone();
+                            if force_original_gltf_mat {
+                                mat.name = format!("gltf_orig_{}", m.name);
+                                if std::env::var_os("RDE_DISABLE_NORMAL_MAPS")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    mat.normal_texture = None;
+                                }
+                                mat.shading_model = match shading_override.as_deref() {
+                                    Some("anime") | Some("StylizedAnime") => {
+                                        engine_core::material::MaterialShadingModel::StylizedAnime
+                                    }
+                                    _ => engine_core::material::MaterialShadingModel::DefaultLit,
+                                };
+                                mats.insert(mat);
+                            } else {
+                                if let Some(sm_str) = desired_sm {
+                                    mat.shading_model = match sm_str {
+                                        "pbr" | "DefaultLit" | "StandardPbr" => {
+                                            engine_core::material::MaterialShadingModel::DefaultLit
+                                        }
+                                        "anime" | "StylizedAnime" => {
+                                            engine_core::material::MaterialShadingModel::StylizedAnime
+                                        }
+                                        "Subsurface" => {
+                                            engine_core::material::MaterialShadingModel::Subsurface
+                                        }
+                                        _ => mat.shading_model,
+                                    };
+                                }
+                                if !packaged_materials.contains(&mat.name)
+                                    || protagonist_rig_cfg.character_material.is_none()
+                                {
+                                    mats.insert(mat);
+                                }
+                            }
+                        }
+                        if !force_original_gltf_mat {
+                            if let (Some(ref target_mat), Some(sm_str)) =
+                                (&protagonist_rig_cfg.character_material, desired_sm)
+                            {
+                                if let Some(existing) = mats.get_mut(target_mat) {
+                                    existing.shading_model = match sm_str {
+                                        "pbr" | "DefaultLit" | "StandardPbr" => {
+                                            engine_core::material::MaterialShadingModel::DefaultLit
+                                        }
+                                        "anime" | "StylizedAnime" => {
+                                            engine_core::material::MaterialShadingModel::StylizedAnime
+                                        }
+                                        _ => existing.shading_model,
+                                    };
+                                }
                             }
                         }
                     }
@@ -987,7 +1132,15 @@ impl StandaloneGame {
                         {
                             let mut reg = ctx.asset_registry.write();
                             for mut md in bundle.meshes {
-                                if using_custom_rig {
+                                if using_custom_rig && protagonist_rig_cfg.separate_hands_from_legs {
+                                    let count = engine_animation::player_skin::separate_hands_from_legs(&mut md, &skel);
+                                    ctx.logger.info("Skinning", format!("Separated hand and leg weights on {count} vertices"));
+                                }
+                                if using_custom_rig && protagonist_rig_cfg.skin_smoothing_passes > 0 {
+                                    engine_animation::player_skin::smooth_weights(
+                                        &mut md, protagonist_rig_cfg.skin_smoothing_passes,
+                                    );
+                                } else if using_custom_rig {
                                     let w_rep = engine_animation::skinning::repair_humanoid_torso_shoulder_weights(&mut md, &skel);
                                     if w_rep.contralateral_leaks_fixed > 0 || w_rep.midline_torso_rebalanced > 0 {
                                         ctx.logger.info(
@@ -1008,10 +1161,14 @@ impl StandaloneGame {
                                 min_y = min_y.min(aabb.min.y);
                                 max_y = max_y.max(aabb.max.y);
                                 let key = format!("Remy_{}", md.name);
-                                let mat_name = protagonist_rig_cfg
-                                    .character_material
-                                    .clone()
-                                    .unwrap_or_else(|| md.material_name.clone());
+                                let mat_name = if force_original_gltf_mat {
+                                    format!("gltf_orig_{}", md.material_name)
+                                } else {
+                                    protagonist_rig_cfg
+                                        .character_material
+                                        .clone()
+                                        .unwrap_or_else(|| md.material_name.clone())
+                                };
                                 reg.register_mutable_mesh(key.clone(), md.clone());
                                 reg.register_mutable_mesh(md.name.clone(), md.clone());
                                 mesh_part_specs.push((key.clone(), mat_name));
@@ -1324,7 +1481,8 @@ impl StandaloneGame {
         }
         let action_rpg = None;
         let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()
-            && std::env::var_os("RDE_RUNTIME_CAPTURE").is_none();
+            && (std::env::var_os("RDE_RUNTIME_CAPTURE").is_none()
+                || std::env::var_os("RDE_FORCE_MAIN_MENU").is_some());
         let mut m50_ui_backend =
             engine_ui::egui_backend::DragonUiEguiBackend::new(Some(base_dir.clone()));
         let m50_session = if !has_survival_inventory
@@ -1335,7 +1493,7 @@ impl StandaloneGame {
                 &ctx,
                 show_menu_initially,
             );
-            sess.ensure_world_entities_spawned(&ctx, None, zombies.is_empty());
+            sess.ensure_world_entities_spawned(&ctx, Some(&mut physics), zombies.is_empty());
             ctx.logger.info(
                 "UnifiedSession",
                 format!(
@@ -1388,6 +1546,7 @@ impl StandaloneGame {
             m50_session,
             m50_ui_backend,
             pending_key_presses: HashSet::new(),
+            scripted_held: HashSet::new(),
             lmb_just_pressed: false,
             rmb_just_pressed: false,
             dragon_input: engine_core::dragon_input::DragonInput::new(),
@@ -1413,6 +1572,11 @@ impl StandaloneGame {
             remy_sm,
             remy_clips,
             remy_morph_tracks,
+            instrument_grip: protagonist_rig_cfg.instrument_grip,
+            player_limiters: remy_parts.iter()
+                .filter(|_| using_custom_rig && protagonist_rig_cfg.limit_skin_strain)
+                .map(|(key, mesh)| (key.clone(), engine_animation::player_skin::StrainLimiter::new(mesh)))
+                .collect(),
             remy_parts,
             player_rig_scale,
             player_crouched: false,
@@ -1502,6 +1666,20 @@ impl ApplicationHandler for StandaloneGame {
                 } else {
                     self.ctx.logger.warn("Lighting", format!("Unknown preset {requested}"));
                 }
+            }
+            if let Ok(vm) = std::env::var("RDE_CAPTURE_VIEW_MODE") {
+                use engine_render::view_mode::ViewportMode;
+                renderer.settings.view_mode = match vm.to_ascii_lowercase().as_str() {
+                    "normals" => ViewportMode::Normals,
+                    "basecolor" | "albedo" => ViewportMode::BaseColor,
+                    "metallic" => ViewportMode::Metallic,
+                    "roughness" => ViewportMode::Roughness,
+                    "ao" => ViewportMode::AoOnly,
+                    "gi" => ViewportMode::GiOnly,
+                    "direct" => ViewportMode::DirectLighting,
+                    "unlit" => ViewportMode::Unlit,
+                    _ => ViewportMode::Lit,
+                };
             }
             if std::env::var_os("RDE_RUNTIME_RTX").is_some_and(|value| value == "1") {
                 use engine_render::vulkan_renderer::rtx_production::{
@@ -1790,6 +1968,22 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                     }
+                    if self.player_hp <= 0.0 && self.m50_session.is_some() {
+                        if code == KeyCode::KeyR {
+                            let sp = self.spawn_pos;
+                            let sy = self.spawn_yaw;
+                            if let Some(ref mut sess) = self.m50_session {
+                                sess.player_hp = sess.player_max_hp;
+                                sess.player_hp_trail = sess.player_max_hp;
+                                sess.player_energy = sess.player_max_energy;
+                                sess.boss_stagger_rem_s = 0.0;
+                            }
+                            self.player_hp = 100.0;
+                            self.player_ctrl.position = sp;
+                            self.player_ctrl.yaw = sy;
+                            self.show_toast("Riprova! Lorenzo è tornato in Piazza Noce.");
+                        }
+                    }
                     if !self.inventory_open && self.m50_session.is_none() {
                         if code == KeyCode::KeyF {
                             self.fire_pistol();
@@ -1942,52 +2136,14 @@ impl ApplicationHandler for StandaloneGame {
                 ) {
                     if cap >= 8 {
                         let f_idx = cap - 8;
-                        self.keys.remove(&KeyCode::KeyW);
-                        self.keys.remove(&KeyCode::KeyS);
-                        self.keys.remove(&KeyCode::KeyA);
-                        self.keys.remove(&KeyCode::KeyD);
-                        self.keys.remove(&KeyCode::ShiftLeft);
-                        self.keys.remove(&KeyCode::KeyV);
-                        let map_key = |k: &str| -> Option<KeyCode> {
-                            match k {
-                                "W" => Some(KeyCode::KeyW),
-                                "S" => Some(KeyCode::KeyS),
-                                "A" => Some(KeyCode::KeyA),
-                                "D" => Some(KeyCode::KeyD),
-                                "Shift" => Some(KeyCode::ShiftLeft),
-                                "Space" => Some(KeyCode::Space),
-                                "Ctrl" => Some(KeyCode::ControlLeft),
-                                "E" => Some(KeyCode::KeyE),
-                                "R" => Some(KeyCode::KeyR),
-                                "G" => Some(KeyCode::KeyG),
-                                "X" => Some(KeyCode::KeyX),
-                                "C" => Some(KeyCode::KeyC),
-                                "V" => Some(KeyCode::KeyV),
-                                "Z" => Some(KeyCode::KeyZ),
-                                "Tab" => Some(KeyCode::Tab),
-                                "1" => Some(KeyCode::Digit1),
-                                "2" => Some(KeyCode::Digit2),
-                                "3" => Some(KeyCode::Digit3),
-                                "4" => Some(KeyCode::Digit4),
-                                "F5" => Some(KeyCode::F5),
-                                "F9" => Some(KeyCode::F9),
-                                "Enter" => Some(KeyCode::Enter),
-                                _ => None,
-                            }
-                        };
+                        for key in self.scripted_held.drain() {
+                            self.keys.remove(&key);
+                        }
+                        self.scripted_held = scripted_holds(&script, f_idx);
+                        self.keys.extend(self.scripted_held.iter().copied());
                         for tok in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
                             if let Some((when, act)) = tok.split_once(':') {
-                                if let Some((s_str, e_str)) = when.split_once("..") {
-                                    if let (Ok(sf), Ok(ef)) = (s_str.parse::<u64>(), e_str.parse::<u64>()) {
-                                        if f_idx >= sf && f_idx <= ef {
-                                            for sub in act.split('+') {
-                                                if let Some(kc) = map_key(sub) {
-                                                    self.keys.insert(kc);
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if let Ok(tf) = when.parse::<u64>() {
+                                if let Ok(tf) = when.parse::<u64>() {
                                     if f_idx == tf {
                                         if act == "LMB" || act == "Attack" {
                                             self.lmb_just_pressed = true;
@@ -2003,7 +2159,7 @@ impl ApplicationHandler for StandaloneGame {
                                                 self.player_ctrl.yaw = yd.to_radians();
                                                 self.player_ctrl.cam_yaw = yd.to_radians();
                                             }
-                                        } else if let Some(kc) = map_key(act) {
+                                        } else if let Some(kc) = scripted_key(act) {
                                             self.pending_key_presses.insert(kc);
                                         }
                                     }
@@ -2240,6 +2396,16 @@ impl ApplicationHandler for StandaloneGame {
                             e.transform.position = self.player_ctrl.position;
                             e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                         }
+                        if self.pending_key_presses.contains(&KeyCode::F7) {
+                            if let Some(ref mut sess) = self.m50_session {
+                                let pos_now = self.player_ctrl.position;
+                                if let Some((np_pos, np_yaw, dname)) = sess.cycle_possession(pos_now) {
+                                    self.player_ctrl.position = np_pos;
+                                    self.player_ctrl.yaw = np_yaw;
+                                    self.show_toast(&format!("Controllo attivo: {dname} ([F7] rilascia)"));
+                                }
+                            }
+                        }
                         if let (Some(skel), Some(sm)) =
                             (self.remy_skel.as_ref(), self.remy_sm.as_mut())
                         {
@@ -2427,6 +2593,19 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     "Walk"
                                 }
+                            } else if self.m50_session.as_ref().is_some_and(|s| {
+                                s.npcs.active_npcs.values().any(|n| {
+                                    n.alive
+                                        && matches!(
+                                            n.def.role,
+                                            engine_gameplay::dragon_npc::NpcRole::Hostile
+                                                | engine_gameplay::dragon_npc::NpcRole::Boss
+                                        )
+                                        && n.position.distance(self.player_ctrl.position) <= 8.5
+                                })
+                            }) && self.remy_clips.contains_key("CombatIdle")
+                            {
+                                "CombatIdle"
                             } else {
                                 "Idle"
                             };
@@ -2434,16 +2613,41 @@ impl ApplicationHandler for StandaloneGame {
                                 sm.state_clips
                                     .entry(target_state.into())
                                     .or_insert_with(|| target_state.into());
-                                sm.transition_to(target_state, 0.14, 0.0);
+                                let xfade = if attack.is_some() { 0.08 } else { 0.16 };
+                                sm.transition_to(target_state, xfade, 0.0);
                             }
                             if let Some(clip) = self
                                 .remy_clips
                                 .get(&sm.current_state)
                                 .or_else(|| self.remy_clips.values().next())
                             {
-                                sm.current_time += dt;
+                                let prev_clip_t = if clip.looping && clip.duration > 0.0 {
+                                    sm.current_time % clip.duration
+                                } else {
+                                    sm.current_time.min(clip.duration.max(0.0))
+                                };
+                                let rig_scl_now = self.player_rig_scale.max(0.01);
+                                let sl = sm.current_state.to_ascii_lowercase();
+                                let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
+                                    let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                        skel, clip, rig_scl_now,
+                                    )
+                                    .unwrap_or(if sl.contains("sprint") {
+                                        6.40
+                                    } else if sl.contains("run") {
+                                        4.35
+                                    } else {
+                                        1.52
+                                    });
+                                    (speed / nat.max(0.5)).clamp(0.45, 1.75)
+                                } else {
+                                    1.0
+                                };
+                                sm.current_time += dt * loco_rate;
                                 if let Some((_, progress)) = attack {
-                                    sm.current_time = progress * clip.duration;
+                                    // Map swing [0..1] to the active full-body kinetic window [0.06..0.88]
+                                    let mapped = (0.06 + progress * 0.82).clamp(0.0, 0.96);
+                                    sm.current_time = mapped * clip.duration;
                                 } else if let Some((_, prog)) = weapon_anim_override {
                                     if prog >= 0.0 {
                                         sm.current_time = prog * clip.duration;
@@ -2461,6 +2665,25 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     sm.current_time.min(clip.duration.max(0.0))
                                 };
+                                // Timeline-driven AnimationNotify dispatch (`WS23`, `WS70`)
+                                if dt > 1e-4 && !clip.notifies.is_empty() {
+                                    let wrapped = clip.looping && sample_t < prev_clip_t;
+                                    for n in &clip.notifies {
+                                        let hit_n = if wrapped {
+                                            n.time >= prev_clip_t || n.time <= sample_t
+                                        } else {
+                                            n.time >= prev_clip_t && n.time <= sample_t
+                                        };
+                                        if hit_n && n.hook_name == "anim.footstep" {
+                                            self.action_sounds.play(
+                                                &self.audio,
+                                                "locomotion.footstep_1",
+                                                self.config.master_volume * 0.55,
+                                                0.96,
+                                            );
+                                        }
+                                    }
+                                }
                                 let mut pose = Vec::with_capacity(skel.bones.len());
                                 clip.sample_pose_into(sample_t, skel, &mut pose);
                                 let morph_tracks = self.remy_morph_tracks.get(&clip.name);
@@ -2500,6 +2723,7 @@ impl ApplicationHandler for StandaloneGame {
                                     !self.player_ctrl.grounded,
                                 );
 
+                                engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
                                 let player_pos_now = self.player_ctrl.position;
                                 let player_rot_now = Quat::from_rotation_y(self.player_ctrl.yaw);
                                 let rig_scl = self.player_rig_scale.max(0.01);
@@ -2532,14 +2756,17 @@ impl ApplicationHandler for StandaloneGame {
                                             } else {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
-                                            let stance = speed < 0.25 || (f_world.y - gy) < 0.11;
+                                            let sole_h = leg.bind_ankle_height_m * rig_scl;
+                                            let stance = speed < 0.20
+                                                || (speed < 2.8
+                                                    && (f_world.y - (gy + sole_h)) < 0.048);
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
                                                 ground_normal: gn,
                                                 stance_phase: stance,
                                             });
                                         }
-                                        let fik_w = if speed < 0.25 { 0.85 } else { 0.45 };
+                                        let fik_w = 0.88;
                                         fik.solve_onto_poses(
                                             skel,
                                             &mut pose,
@@ -2668,7 +2895,6 @@ impl ApplicationHandler for StandaloneGame {
                                         player_pos_now,
                                     );
                                     let holster_sway = self.player_secondary_motion.holster_socket_delta_quat();
-                                    let mut pending_left_ik: Option<(Vec3, [f32; 3], f32)> = None;
                                     if let Some(ref sess) = self.m50_session {
                                         let force_hand_env = std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
                                             .is_some_and(|v| v == "1");
@@ -2688,22 +2914,43 @@ impl ApplicationHandler for StandaloneGame {
                                                 eval_wsm.left_hand_ik_weight = if eval_wsm.spec.two_handed_grip { 1.0 } else { 0.0 };
                                                 eval_wsm.world_body_active = false;
                                             }
-                                            let (wpos, wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
+                                            let (mut wpos, mut wrot, wscl, left_grip) = eval_wsm.evaluate_world_attachment(
                                                 (b_pos, b_rot),
                                                 (h_pos, h_rot),
                                                 holster_sway,
                                             );
                                             if w_idx == sess.active_weapon_idx {
                                                 if let Some(lg) = left_grip {
-                                                    pending_left_ik = Some((
-                                                        lg,
-                                                        eval_wsm.spec.left_elbow_pole_hint,
+                                                    let _ = engine_animation::procedural_ik::apply_hand_ik(
+                                                        skel, &mut pose, player_pos_now, player_rot_now,
+                                                        rig_scl, true, lg, None,
+                                                        Vec3::from_array(eval_wsm.spec.left_elbow_pole_hint),
                                                         eval_wsm.left_hand_ik_weight,
-                                                    ));
+                                                    );
+                                                }
+                                                if let Some(profile) = self.instrument_grip.as_ref().filter(|profile| {
+                                                    eval_wsm.spec.mesh_name.as_deref() == Some(profile.mesh.as_str())
+                                                        && !eval_wsm.world_body_active
+                                                        && eval_wsm.hand_socket_blend > 0.0
+                                                }) {
+                                                    if let Some(palms) = profile.palms(skel, &pose, player_mat) {
+                                                        let playing = eval_wsm.performance != engine_gameplay::weapon_state::InstrumentPerformanceMode::Inactive;
+                                                        (wpos, wrot) = profile.fit(
+                                                            palms, (wpos, wrot), wscl.y,
+                                                            eval_wsm.hand_socket_blend,
+                                                            (eval_wsm.left_hand_ik_weight / 0.8).min(1.0), playing,
+                                                        );
+                                                    }
                                                 }
                                             }
                                             if let Some(wid) = world.find_by_name(&eval_wsm.spec.entity_name).map(|e| e.id) {
                                                 if eval_wsm.world_body_active {
+                                                    let need_sync = world
+                                                        .get(wid)
+                                                        .is_some_and(|we| we.transform.position.distance(wpos) > 0.03);
+                                                    if need_sync && self.physics.has_body(wid) {
+                                                        self.physics.remove_body(wid);
+                                                    }
                                                     if !self.physics.has_body(wid) {
                                                         self.physics.add_body(
                                                             wid,
@@ -2744,21 +2991,6 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         }
-                                    }
-                                    // Apply Two-Hand LeftHand IK (`WS50`) so left hand grips the instrument/weapon neck accurately!
-                                    if let Some((grip_world, pole_hint, ik_w)) = pending_left_ik {
-                                        let _ = engine_animation::procedural_ik::apply_hand_ik(
-                                            skel,
-                                            &mut pose,
-                                            player_pos_now,
-                                            player_rot_now,
-                                            rig_scl,
-                                            true,
-                                            grip_world,
-                                            None,
-                                            Vec3::from_array(pole_hint),
-                                            ik_w,
-                                        );
                                     }
                                 } else if let Some(ref ws) = self.weapon_socket {
                                     let in_hand = attack.is_some()
@@ -2812,7 +3044,18 @@ impl ApplicationHandler for StandaloneGame {
                                         self.ctx.logger.warn("WeaponSocket", format!("Bone '{}' not found in skeleton ({} bones)", bone_name, skel.bones.len()));
                                     }
                                 }
-                                let skin_mats = skel.compute_skin_matrices(&pose);
+                                if std::env::var_os("RDE_CAPTURE_BIND_POSE")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    pose = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+                                }
+                                let skin_mats = if std::env::var_os("RDE_CAPTURE_UNSKINNED")
+                                    .is_some_and(|v| v == "1")
+                                {
+                                    vec![glam::Mat4::IDENTITY; skel.bones.len()]
+                                } else {
+                                    skel.compute_skin_matrices(&pose)
+                                };
                                 if let Some(r) = self.renderer.as_mut() {
                                     // The draw binds each part's mutable vertex buffer, just like the editor.
                                     let mut posed_parts = 0;
@@ -2849,8 +3092,9 @@ impl ApplicationHandler for StandaloneGame {
                                                 }
                                             }
                                         }
-                                        if r.queue_skin_pose_with_morphs(
+                                        if r.queue_character_pose(
                                             name, mesh, &skin_mats, &morphs,
+                                            self.player_limiters.get_mut(name),
                                         ) {
                                             posed_parts += 1;
                                             morph_animated_parts += usize::from(track_used);
@@ -3127,6 +3371,11 @@ impl ApplicationHandler for StandaloneGame {
                             self.base_dir.clone()
                         };
                         let mut m50_teleport: Option<(Vec3, f32)> = None;
+                        let mut m50_align_yaw: Option<f32> = None;
+                        let mut m50_dlg_cam: Option<(Vec3, Vec3)> = None;
+                        let mut m50_boss_bar: Option<(String, f32, f32, u8)> = None;
+                        let mut m50_wpn_label = String::new();
+                        let mut m50_demo_done = false;
                         let mut m50_quit = false;
                         let mut m50_ui_blocks = false;
                         let camera_snap = self.camera.clone();
@@ -3166,6 +3415,7 @@ impl ApplicationHandler for StandaloneGame {
                         }
 
                         let m50_sess_opt = &mut self.m50_session;
+                        let m50_phys_opt = &mut self.physics;
                         let m50_backend = &mut self.m50_ui_backend;
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
@@ -3244,10 +3494,15 @@ impl ApplicationHandler for StandaloneGame {
                                     &camera_snap,
                                     [scr.width(), scr.height()],
                                     &ctx_clone,
-                                    None,
+                                    Some(m50_phys_opt),
                                     true,
                                 );
                                 m50_teleport = frame_out.requested_teleport;
+                                m50_align_yaw = frame_out.requested_player_yaw;
+                                m50_dlg_cam = frame_out.dialogue_camera_focus;
+                                m50_boss_bar = frame_out.boss_status.clone();
+                                m50_wpn_label = frame_out.weapon_hud_label.clone();
+                                m50_demo_done = frame_out.demo_completed && !sess.ui.is_layer_open("MainMenu");
                                 m50_quit = frame_out.requested_quit;
                                 m50_ui_blocks = sess.ui.blocks_gameplay_input();
 
@@ -3271,7 +3526,69 @@ impl ApplicationHandler for StandaloneGame {
                                             &ctx_clone,
                                             dt,
                                         );
+                                        if let Some((ref bname, bhp, bmax, bphase)) = m50_boss_bar {
+                                            if bhp > 0.0 && player_pos.distance(Vec3::new(0.4, 0.0, -16.5)) < 26.0 {
+                                                let bw = 420.0_f32.min(scr.width() * 0.45);
+                                                let bx = scr.center().x - bw * 0.5;
+                                                let by = scr.top() + 88.0;
+                                                let rect = egui::Rect::from_min_size(egui::pos2(bx, by), egui::vec2(bw, 22.0));
+                                                painter.rect_filled(rect, 4.0, egui::Color32::from_rgba_unmultiplied(18, 8, 22, 215));
+                                                let fill_w = (bhp / bmax.max(1.0)).clamp(0.0, 1.0) * (bw - 4.0);
+                                                painter.rect_filled(
+                                                    egui::Rect::from_min_size(egui::pos2(bx + 2.0, by + 2.0), egui::vec2(fill_w, 18.0)),
+                                                    3.0,
+                                                    egui::Color32::from_rgb(205, 36, 138),
+                                                );
+                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(245, 200, 66)));
+                                                painter.text(
+                                                    egui::pos2(scr.center().x, by - 11.0),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    format!("👑 {} — FASE {} ({:.0}/{:.0})", bname.to_uppercase(), bphase, bhp, bmax),
+                                                    egui::FontId::proportional(13.5),
+                                                    egui::Color32::from_rgb(255, 220, 96),
+                                                );
+                                            }
+                                        }
+                                        if !m50_wpn_label.is_empty() && !m50_ui_blocks {
+                                            let wrect = egui::Rect::from_min_size(
+                                                egui::pos2(scr.left() + 18.0, scr.top() + 146.0),
+                                                egui::vec2(260.0, 24.0),
+                                            );
+                                            painter.rect_filled(wrect, 4.0, egui::Color32::from_rgba_unmultiplied(14, 16, 24, 210));
+                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 210, 255)));
+                                            painter.text(
+                                                egui::pos2(wrect.left() + 10.0, wrect.center().y),
+                                                egui::Align2::LEFT_CENTER,
+                                                &m50_wpn_label,
+                                                egui::FontId::proportional(12.5),
+                                                egui::Color32::WHITE,
+                                            );
+                                        }
                                     });
+                                if m50_demo_done {
+                                    egui::Area::new(egui::Id::new("runtime_m52_demo_complete"))
+                                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -34.0])
+                                        .order(egui::Order::Foreground)
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(14, 10, 24, 230))
+                                                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(165, 72, 240)))
+                                                .rounding(egui::Rounding::same(8.0))
+                                                .inner_margin(egui::Margin::symmetric(20.0, 12.0))
+                                                .show(ui, |ui| {
+                                                    ui.vertical_centered(|ui| {
+                                                        ui.colored_label(
+                                                            egui::Color32::from_rgb(255, 214, 80),
+                                                            egui::RichText::new("🏆 MISSIONE COMPLETATA — PROBLEMI ALLA NOCE!").strong().size(17.0),
+                                                        );
+                                                        ui.colored_label(
+                                                            egui::Color32::from_rgb(220, 228, 240),
+                                                            "Piazza Noce è libera! Esplora liberamente, [ESC] Pausa / Rigioca o [F5] Salva.",
+                                                        );
+                                                    });
+                                                });
+                                        });
+                                }
                             } else {
                                 if let Some(hud) = hud_opt {
                                     let mut temp_rt = engine_ui::dragon_ui::DragonUiRuntime::new();
@@ -3421,7 +3738,7 @@ impl ApplicationHandler for StandaloneGame {
                                         p.text(
                                             egui::pos2(c.x, c.y + 26.0),
                                             egui::Align2::CENTER_CENTER,
-                                            "Premi [R] per riprovare  •  [ESC] Esci",
+                                            "Premi [R] Riprova  •  [F9] Carica Salvataggio  •  [ESC] Menu",
                                             egui::FontId::proportional(16.0),
                                             egui::Color32::from_rgb(225, 228, 235),
                                         );
@@ -3446,6 +3763,13 @@ impl ApplicationHandler for StandaloneGame {
                                     });
                             }
                         });
+                        if let Some(ay) = m50_align_yaw {
+                            self.player_ctrl.yaw = ay;
+                        }
+                        if let Some((dpos, dtgt)) = m50_dlg_cam {
+                            self.camera.position = self.camera.position.lerp(dpos, (dt * 6.0).clamp(0.0, 1.0));
+                            self.camera.target = self.camera.target.lerp(dtgt, (dt * 6.0).clamp(0.0, 1.0));
+                        }
                         m50_post_teleport = m50_teleport;
                         m50_post_quit = m50_quit;
                         if self.m50_session.is_some() {
@@ -3536,12 +3860,32 @@ impl ApplicationHandler for StandaloneGame {
                 if let Some(capture) = self.capture.as_ref() {
                     let follow_cam = std::env::var_os("RDE_CAPTURE_FOLLOW_CAM")
                         .is_some_and(|v| v == "1");
+                    let in_dialogue = self
+                        .m50_session
+                        .as_ref()
+                        .is_some_and(|s| s.dialogues.blocks_player_locomotion());
                     if follow_cam {
-                        let yaw = self.player_ctrl.yaw;
-                        let back = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
-                        self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.18, 0.0);
-                        self.camera.position =
-                            self.player_ctrl.position + back * 3.25 + Vec3::new(0.45, 1.68, 0.0);
+                        if !in_dialogue {
+                            let cy = self.player_ctrl.cam_yaw;
+                            let back = Vec3::new(-cy.sin(), 0.0, -cy.cos());
+                            let right_v = Vec3::new(cy.cos(), 0.0, -cy.sin());
+                            let shoulder = right_v * 0.28;
+                            self.camera.target =
+                                self.player_ctrl.position + shoulder + Vec3::new(0.0, 1.22, 0.0);
+                            let mut cam_pos =
+                                self.player_ctrl.position + shoulder + back * 3.25 + Vec3::new(0.0, 1.68, 0.0);
+                            let arm_vec = cam_pos - self.camera.target;
+                            let arm_len = arm_vec.length();
+                            if arm_len > 0.25 {
+                                let arm_dir = arm_vec / arm_len;
+                                if let Some(hit) = self.physics.raycast(self.camera.target, arm_dir, arm_len) {
+                                    if hit.distance > 0.35 && hit.distance < arm_len {
+                                        cam_pos = self.camera.target + arm_dir * (hit.distance - 0.22).max(0.45);
+                                    }
+                                }
+                            }
+                            self.camera.position = cam_pos;
+                        }
                         self.camera.fov_degrees = capture.view.fov;
                     } else {
                         self.camera.position = capture.view.position;
@@ -3554,6 +3898,11 @@ impl ApplicationHandler for StandaloneGame {
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
                 let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
                 if let Some(r) = self.renderer.as_mut() {
+                    if let Some(ref sess) = self.m50_session {
+                        for (mkey, base_md, skin_mats) in sess.skeletal_npcs.skin_queue_items() {
+                            r.queue_skin_pose(mkey, base_md, skin_mats);
+                        }
+                    }
                     if let Some(td) = tex_delta {
                         let _ = r.update_egui_textures(&td);
                     }
@@ -3572,11 +3921,17 @@ impl ApplicationHandler for StandaloneGame {
                             .ok()
                             .and_then(|s| s.parse::<u64>().ok())
                             .unwrap_or(0);
+                        let video_stride = std::env::var("RDE_CAPTURE_VIDEO_STRIDE")
+                            .ok()
+                            .and_then(|s| s.parse::<u64>().ok())
+                            .unwrap_or(1)
+                            .max(1);
                         if warmed {
                             if let Some(ref vdir) = video_dir_opt {
                                 let vf_idx = capture.frames - 8;
-                                if vf_idx < video_total_frames {
-                                    let frame_p = Path::new(vdir).join(format!("frame_{vf_idx:04}.png"));
+                                if vf_idx < video_total_frames && (vf_idx % video_stride == 0) {
+                                    let out_idx = vf_idx / video_stride;
+                                    let frame_p = Path::new(vdir).join(format!("frame_{out_idx:05}.png"));
                                     let _ = r.request_screenshot_png(&self.ctx, &frame_p);
                                 }
                                 if vf_idx == video_total_frames && capture.screenshot_frame.is_none() {

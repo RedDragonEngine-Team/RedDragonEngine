@@ -918,7 +918,9 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         let mip_scale = exp2(scene.ground_environment.w);
         let texel = textureSampleGrad(normal_tex, normal_sampler, in.uv, duv1 * mip_scale, duv2 * mip_scale).rgb;
         let map_normal = decode_material_normal(texel);
-        if (any(abs(map_normal.xy) > vec2<f32>(0.004))) {
+        if (any(abs(map_normal.xy) > vec2<f32>(0.004))
+            && max(max(abs(duv1.x), abs(duv1.y)), max(abs(duv2.x), abs(duv2.y))) <= 0.25)
+        {
             n = perturb_material_normal(n_geom, map_normal, dp1, dp2, duv1, duv2);
         }
     }
@@ -1330,7 +1332,7 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
         // Subtle subsurface terminator blush band on skin shadow boundary
         let sss_band = anime_skin_w * smoothstep(0.08, 0.36, lit_factor) * (1.0 - smoothstep(0.36, 0.70, lit_factor));
         let sss_glow = base_albedo * vec3<f32>(0.24, 0.06, 0.05) * sss_band;
-        let lit_gain = mix(1.07, 1.02, anime_skin_w);
+        let lit_gain = mix(1.04, 0.94, anime_skin_w);
         let toon_lit = mix(base_albedo * shadow_tint, base_albedo * lit_gain, cel_ramp) + sss_glow;
 
         // WS14 Eyes + WS15 Dual-Band Kajiya-Kay Anisotropic Hair + WS16 Leather/Cloth/Metal Specular:
@@ -1642,10 +1644,16 @@ fn shade_surface(in: VsOut, front_facing: bool) -> vec4<f32> {
     let kd_ibl = (vec3<f32>(1.0) - f_ibl) * (1.0 - metallic);
     let env_on = env_enabled();
     var gi_irrad: vec3<f32>;
+    let sky_lin_amb = srgb_to_linear(max(scene.sky_environment.xyz, vec3<f32>(0.0)));
+    let gnd_lin_amb = srgb_to_linear(max(scene.ground_environment.xyz, vec3<f32>(0.0)));
+    let hemi_sky = mix(gnd_lin_amb, sky_lin_amb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
     if (env_on) {
-        gi_irrad = env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z;
+        let sh_irrad = env_sh_irradiance(n) * (1.0 / PI) * scene.env_params.y * scene.env_params2.z;
+        gi_irrad = max(sh_irrad, hemi_sky * 0.32 * scene.sky_gi.w);
     } else {
-        gi_irrad = sample_ambient_cube(n) * scene.sky_gi.w * (1.0 / PI) * 1.15;
+        // The 6-axis ambient cube already encodes linear hemispherical sky/ground radiance.
+        let cube_irrad = sample_ambient_cube(n);
+        gi_irrad = max(cube_irrad * 0.72, hemi_sky * 0.42) * scene.sky_gi.w;
     }
     let is_sheer_translucent = alpha < 0.96 && !masked;
     var env_diff_contrib = kd_ibl * base_albedo * gi_irrad * colored_ao * trans_diff_scale;
