@@ -153,24 +153,40 @@ impl SkeletalNpcFleet {
 
         // Register namespaced materials per GLB slug so identical internal names like
         // `Material_0` or `BPY_PBRSource` never overwrite another character's textures!
-        // Also sanitize accidental Translucent blend modes on opaque character bodies/clothing
-        // (eliminates transparent / see-through character glitches while preserving real glass/lenses).
+        // Smart Material Classification (`WS63`–`WS64`): preserves intentional AlphaMask (hair cards,
+        // eyelashes) and glass/lens/visor/veil surfaces while fixing accidental AlphaBlend (`Translucent`)
+        // on opaque character bodies/clothing and logging every applied correction.
         let mut mat_map = HashMap::new();
         {
             let mut mats = ctx.materials.write();
             for m in &bundle.materials {
                 let ml = m.name.to_ascii_lowercase();
-                let is_intentional_glass = ml.contains("glass")
+                let is_intentional_transparent = ml.contains("glass")
                     || ml.contains("lens")
                     || ml.contains("visor")
-                    || ml.contains("transparent");
+                    || ml.contains("transparent")
+                    || ml.contains("veil")
+                    || ml.contains("hair")
+                    || ml.contains("lash");
+                let needs_opaque_fix = !is_intentional_transparent
+                    && (m.blend_mode == engine_core::material::MaterialBlendMode::Translucent
+                        || m.base_color[3] < 0.99);
+                if needs_opaque_fix {
+                    ctx.logger.info(
+                        "MaterialAudit",
+                        format!(
+                            "Character '{}' material '{}': converted accidental {:?} (alpha={:.2}) -> Opaque",
+                            slug, m.name, m.blend_mode, m.base_color[3]
+                        ),
+                    );
+                }
 
                 let ns_orig = format!("gltf_orig_{}_{}", slug, m.name);
                 if mats.get(&ns_orig).is_none() {
                     let mut orig_copy = m.clone();
                     orig_copy.name = ns_orig;
                     orig_copy.shading_model = MaterialShadingModel::DefaultLit;
-                    if !is_intentional_glass {
+                    if needs_opaque_fix {
                         orig_copy.blend_mode = engine_core::material::MaterialBlendMode::Opaque;
                         orig_copy.base_color[3] = 1.0;
                     }
@@ -182,7 +198,7 @@ impl SkeletalNpcFleet {
                     let mut anime_mat = m.clone();
                     anime_mat.name = ns_name.clone();
                     anime_mat.shading_model = MaterialShadingModel::StylizedAnime;
-                    if !is_intentional_glass {
+                    if needs_opaque_fix {
                         anime_mat.blend_mode = engine_core::material::MaterialBlendMode::Opaque;
                         anime_mat.base_color[3] = 1.0;
                     }
@@ -197,6 +213,7 @@ impl SkeletalNpcFleet {
         let mut parts = Vec::with_capacity(bundle.meshes.len());
         for mut md in bundle.meshes {
             engine_animation::player_skin::separate_hands_from_legs(&mut md, &skeleton);
+            engine_animation::player_skin::relax_long_garment_cross_leg_weights(&mut md, &skeleton);
             engine_animation::player_skin::smooth_weights(&mut md, passes);
             let ab = md.aabb();
             min_y = min_y.min(ab.min.y);

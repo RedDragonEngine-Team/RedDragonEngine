@@ -143,11 +143,25 @@ mod tests {
             .available_entries()
             .map(|e| e.character_id.as_str())
             .collect();
-        assert_eq!(active_ids.len(), 6);
+        assert_eq!(active_ids.len(), 9, "All 9 canonical characters must be active (M54 WS02)");
         assert!(active_ids.contains(&"mvt.protagonist"));
-        assert!(!active_ids.contains(&"band.andrea"));
-        assert!(!active_ids.contains(&"band.davide"));
-        assert!(!active_ids.contains(&"band.salvatore"));
+        assert!(active_ids.contains(&"band.andrea"));
+        assert!(active_ids.contains(&"band.davide"));
+        assert!(active_ids.contains(&"band.salvatore"));
+
+        // Verify exact WS02 band identities
+        assert_eq!(
+            reg.get("band.andrea").and_then(|e| e.model_asset.as_deref()),
+            Some("Content/Characters/Band/Band_Chitarrista.glb")
+        );
+        assert_eq!(
+            reg.get("band.davide").and_then(|e| e.model_asset.as_deref()),
+            Some("Content/Characters/Band/Band_Bassista.glb")
+        );
+        assert_eq!(
+            reg.get("band.salvatore").and_then(|e| e.model_asset.as_deref()),
+            Some("Content/Characters/Band/Band_Batterista.glb")
+        );
 
         let lorenzo = reg.get("mvt.protagonist").expect("Protagonist slot");
         assert!(lorenzo.display_name.contains("Lorenzo"));

@@ -255,3 +255,72 @@ pub fn separate_hands_from_legs(mesh: &mut MeshData, skeleton: &Skeleton) -> usi
     }
     changed
 }
+
+/// Generic long-garment / coat-hem cross-leg relaxation (`WS14`):
+/// When an auto-rigged humanoid wears a long coat or skirt, vertices between the thighs often
+/// carry strong weights from BOTH left and right legs simultaneously, causing extreme stretching
+/// during sprints and high kicks. This pass redirects a controlled fraction of the minor opposing-leg
+/// weight smoothly onto `Hips` (the garment's natural anchor) without creating a hard crotch seam.
+pub fn relax_long_garment_cross_leg_weights(mesh: &mut MeshData, skeleton: &Skeleton) -> usize {
+    if !mesh.secondary_skin_weights.is_empty() || mesh.skin_weights.len() != mesh.vertices.len() {
+        return 0;
+    }
+    let Some(hips_idx) = crate::root_motion::find_pelvis_or_root_bone(skeleton) else {
+        return 0;
+    };
+    let mut leg_side = vec![0u8; skeleton.bones.len()]; // 1 = Left leg, 2 = Right leg
+    for (side, tag) in [("Left", 1u8), ("Right", 2u8)] {
+        for part in ["UpLeg", "Leg", "Foot"] {
+            if let Some(i) = skeleton.find_socket_bone(&format!("{side}{part}")) {
+                leg_side[i] = tag;
+            }
+        }
+    }
+    let side_of = |j: u16| leg_side.get(j as usize).copied().unwrap_or(0);
+    let mut relaxed = 0usize;
+    for sw in &mut mesh.skin_weights {
+        let mut left_w = 0.0_f32;
+        let mut right_w = 0.0_f32;
+        for (&j, &w) in sw.joints.iter().zip(&sw.weights) {
+            match side_of(j) {
+                1 => left_w += w,
+                2 => right_w += w,
+                _ => {}
+            }
+        }
+        // Only act on vertices with significant simultaneous cross-leg conflict (> 18% each leg)
+        let minor_w = left_w.min(right_w);
+        if minor_w < 0.18 {
+            continue;
+        }
+        let minor_side = if left_w <= right_w { 1u8 } else { 2u8 };
+        let mut transferred = 0.0_f32;
+        for (&j, w) in sw.joints.iter().zip(&mut sw.weights) {
+            if side_of(j) == minor_side && *w > 0.0 {
+                let take = *w * 0.65;
+                *w -= take;
+                transferred += take;
+            }
+        }
+        if transferred > 0.0 {
+            // Deposit transferred mass onto Hips (reuse existing Hips slot or weakest slot)
+            if let Some(pos) = sw.joints.iter().position(|&j| j as usize == hips_idx) {
+                sw.weights[pos] += transferred;
+            } else {
+                let weakest = (0..4)
+                    .min_by(|&a, &b| sw.weights[a].total_cmp(&sw.weights[b]))
+                    .unwrap_or(3);
+                sw.joints[weakest] = hips_idx as u16;
+                sw.weights[weakest] = transferred;
+            }
+            let sum: f32 = sw.weights.iter().sum();
+            if sum > 1e-6 {
+                for w in &mut sw.weights {
+                    *w /= sum;
+                }
+            }
+            relaxed += 1;
+        }
+    }
+    relaxed
+}

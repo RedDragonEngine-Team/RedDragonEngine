@@ -851,4 +851,63 @@ mod tests {
         }
         assert_eq!(sm.state, WeaponLifecycleState::AvailableForPickup);
     }
+
+    #[test]
+    fn ws61_100_cycle_weapon_stress_and_grip_error_under_1cm() {
+        let mut sm = WeaponStateMachine::new(
+            sample_spec(),
+            WeaponLifecycleState::World,
+            Vec3::new(0.8, 0.2, 0.0),
+        );
+        let mut grip_errors_m = Vec::new();
+        for cycle in 0..100 {
+            // Approach -> Pickup -> Equipped
+            let _ = sm.tick(0.016, Vec3::new(0.4, 0.2, 0.0), false);
+            assert!(sm.begin_pickup(Vec3::new(0.4, 0.2, 0.0), true).is_some(), "cycle {cycle} pickup");
+            for _ in 0..45 {
+                let _ = sm.tick(0.02, Vec3::new(0.4, 0.2, 0.0), false);
+            }
+            assert_eq!(sm.state, WeaponLifecycleState::Equipped);
+            assert!(!sm.world_body_active);
+
+            // Evaluate grip error in stable ArmedIdle / LightAttack / Guard / InstrumentPlay
+            let back = (Vec3::new(0.0, 1.35, -0.15), Quat::IDENTITY);
+            let hand = (Vec3::new(0.28, 1.15, 0.25), Quat::IDENTITY);
+            for (guard, mv, run, atk) in [
+                (false, false, false, None),
+                (true, false, false, None),
+                (false, true, true, None),
+                (false, false, false, Some("GuitarLightSwing")),
+            ] {
+                sm.resolve_grip_profile(guard, mv, run, atk);
+                let (wpos, wrot, _scl, left_pos, _left_rot, _pole, _tip) =
+                    sm.evaluate_world_attachment_with_profile(back, hand, Quat::IDENTITY);
+                let expected_left = wpos + wrot * Vec3::from_array(sm.spec.left_hand_grip_local_offset);
+                if let Some(lp) = left_pos {
+                    grip_errors_m.push(lp.distance(expected_left));
+                }
+            }
+
+            // Sheathe -> Draw -> Drop -> AvailableForPickup
+            assert!(sm.begin_sheathe().is_some());
+            for _ in 0..35 {
+                let _ = sm.tick(0.02, Vec3::ZERO, false);
+            }
+            assert_eq!(sm.state, WeaponLifecycleState::Holstered);
+            assert!(sm.begin_draw().is_some());
+            for _ in 0..35 {
+                let _ = sm.tick(0.02, Vec3::ZERO, false);
+            }
+            assert_eq!(sm.state, WeaponLifecycleState::Equipped);
+            assert!(sm.drop_to_world(Vec3::ZERO, 0.0, 0.18).is_some());
+            assert!(sm.world_body_active);
+            for _ in 0..20 {
+                let _ = sm.tick(0.02, Vec3::ZERO, false);
+            }
+            assert_eq!(sm.state, WeaponLifecycleState::AvailableForPickup);
+        }
+        grip_errors_m.sort_by(|a, b| a.total_cmp(b));
+        let p95 = grip_errors_m[(grip_errors_m.len() * 95 / 100).min(grip_errors_m.len() - 1)];
+        assert!(p95 < 0.01, "Weapon grip error P95 {p95:.5}m exceeded 1cm target!");
+    }
 }

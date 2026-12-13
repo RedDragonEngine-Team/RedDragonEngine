@@ -207,6 +207,55 @@ pub fn resolve_camera_spring_arm(
     out
 }
 
+/// Near-plane-protected & frame-rate-independent Camera Collision Solver (`WS68`–`WS70`, `WS75`):
+/// - Expands Minkowski probe by `near_plane_m * 1.5 + 0.08` so the near frustum plane never clips walls.
+/// - Pulls in immediately on obstruction (0 clipping) and recovers smoothly via `1 - exp(-dt * 7.5)`
+///   when clear (identical recovery curve at 30, 60, and 120 FPS; zero snap or jitter).
+/// Returns `(resolved_camera_pos, resolved_dist, obstructed)`.
+pub fn resolve_camera_spring_arm_with_near_plane(
+    focus: Vec3,
+    desired_pos: Vec3,
+    probe_radius: f32,
+    near_plane_m: f32,
+    prev_dist: f32,
+    dt: f32,
+    obstacles: &[ObstacleBox],
+) -> (Vec3, f32, bool) {
+    let delta = desired_pos - focus;
+    let total_dist = delta.length();
+    if total_dist < 1e-4 {
+        return (desired_pos, 0.0, false);
+    }
+    let dir = delta / total_dist;
+    let safe_r = probe_radius.max(near_plane_m * 1.5 + 0.08).max(0.14);
+    let mut best_t = total_dist;
+    let mut obstructed = false;
+
+    for b in obstacles {
+        let bmin = b.min - Vec3::splat(safe_r);
+        let bmax = b.max + Vec3::splat(safe_r);
+        if let Some(t_hit) = ray_aabb_hit(focus, dir, bmin, bmax, best_t) {
+            if t_hit > 0.02 && t_hit < best_t {
+                best_t = t_hit;
+                obstructed = true;
+            }
+        }
+    }
+
+    let target_dist = best_t.max(0.38_f32.min(total_dist));
+    let smooth_dist = if target_dist < prev_dist || prev_dist <= 0.0 {
+        // Immediate pull-in on new obstruction (zero wall clipping)
+        target_dist
+    } else {
+        // Frame-rate independent exponential recovery when obstacle clears
+        let alpha = 1.0 - (-dt.clamp(0.0, 0.1) * 7.5).exp();
+        prev_dist + (target_dist - prev_dist) * alpha
+    };
+    let mut out = focus + dir * smooth_dist;
+    out.y = out.y.max(safe_r + 0.05);
+    (out, smooth_dist, obstructed)
+}
+
 fn ray_aabb_hit(origin: Vec3, dir: Vec3, bmin: Vec3, bmax: Vec3, max_t: f32) -> Option<f32> {
     let mut tmin = 0.0_f32;
     let mut tmax = max_t;
@@ -241,6 +290,35 @@ mod tests {
     #[test]
     fn test_capsule_wall_slide_and_stair_step_up() {
         let col = CharacterCollider::default();
+
+        // Near-plane camera protection + 30/60/120 FPS smooth recovery (`WS69`, `WS70`, `WS75`)
+        let wall = ObstacleBox {
+            min: Vec3::new(-2.0, 0.0, -2.5),
+            max: Vec3::new(2.0, 4.0, -2.0),
+        };
+        let focus = Vec3::new(0.0, 1.5, 0.0);
+        let desired = Vec3::new(0.0, 1.5, -4.0);
+        let (cam_hit, d_hit, obstructed) =
+            resolve_camera_spring_arm_with_near_plane(focus, desired, 0.18, 0.10, 4.0, 1.0 / 60.0, &[wall]);
+        assert!(obstructed);
+        // Camera must stay at least near_plane * 1.5 + 0.08 (= 0.23m) in front of wall face z=-2.0
+        assert!(cam_hit.z > -1.80, "Near-plane clipped wall: z={}", cam_hit.z);
+
+        // Recovery after wall clears must converge identically at 30, 60, and 120 FPS
+        let mut final_dists = Vec::new();
+        for fps in [30usize, 60, 120] {
+            let dt = 1.0_f32 / fps as f32;
+            let mut d = d_hit;
+            for _ in 0..(fps / 2) {
+                let (_, nd, obs) =
+                    resolve_camera_spring_arm_with_near_plane(focus, desired, 0.18, 0.10, d, dt, &[]);
+                assert!(!obs);
+                d = nd;
+            }
+            final_dists.push(d);
+        }
+        assert!((final_dists[0] - final_dists[1]).abs() < 0.02);
+        assert!((final_dists[1] - final_dists[2]).abs() < 0.02);
 
         // 1. Tall wall at X in [1.0..2.0], Y in [0.0..3.0], Z in [-2.0..2.0]
         let wall = ObstacleBox {

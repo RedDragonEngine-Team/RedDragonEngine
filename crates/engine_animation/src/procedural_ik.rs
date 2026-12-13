@@ -303,13 +303,27 @@ impl FootPlacementIkSolver {
 
     /// Returns the live P95 stance-phase foot slip (in meters) across recent frames.
     pub fn p95_foot_slip_m(&self) -> f32 {
+        self.foot_sliding_stats().p95_m
+    }
+
+    /// Computes full statistical breakdown (mean, median, P95, P99, max, sample count) of stance-phase foot slip.
+    pub fn foot_sliding_stats(&self) -> FootSlidingStats {
         if self.slip_samples.is_empty() {
-            return 0.0;
+            return FootSlidingStats::default();
         }
         let mut sorted = self.slip_samples.clone();
         sorted.sort_by(|a, b| a.total_cmp(b));
-        let idx = ((sorted.len() as f32) * 0.95) as usize;
-        sorted[idx.min(sorted.len().saturating_sub(1))]
+        let n = sorted.len();
+        let sum: f32 = sorted.iter().sum();
+        let pct = |p: f32| sorted[((n as f32 * p) as usize).min(n - 1)];
+        FootSlidingStats {
+            mean_m: sum / n as f32,
+            median_m: pct(0.50),
+            p95_m: pct(0.95),
+            p99_m: pct(0.99),
+            max_m: sorted[n - 1],
+            sample_count: n,
+        }
     }
 
     /// Applies Pelvis height adjustment, Stance Foot anti-slide X/Z lock, Two-Bone Knee IK,
@@ -446,7 +460,7 @@ impl FootPlacementIkSolver {
             };
 
             let leg_weight = if c.stance_phase {
-                (ik_weight * 1.15).clamp(0.0, 0.99)
+                (ik_weight * 1.25).clamp(0.0, 1.0)
             } else {
                 ik_weight * 0.55
             };
@@ -505,10 +519,45 @@ pub fn apply_world_translation_offset_to_bone(
     poses[bone_idx].translation = parent_world.inverse().transform_point3(desired_world);
 }
 
-/// Deterministic post-IK Twist Distribution & Anatomical Joint Constraints (Fase 2):
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct FootSlidingStats {
+    pub mean_m: f32,
+    pub median_m: f32,
+    pub p95_m: f32,
+    pub p99_m: f32,
+    pub max_m: f32,
+    pub sample_count: usize,
+}
+
+/// Soft anatomical joint limit specification (`WS19`): progressive `tanh` compression inside
+/// `[max_swing_rad - soft_zone_rad, max_swing_rad]` prevents hard snapping and impossible poses.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct JointLimitSpec {
+    pub max_swing_rad: f32,
+    pub soft_zone_rad: f32,
+}
+
+pub fn soft_clamp_rotation(bind_rot: Quat, pose_rot: Quat, limit: JointLimitSpec) -> (Quat, bool) {
+    let delta = (bind_rot.inverse() * pose_rot).normalize();
+    let (axis, angle) = delta.to_axis_angle();
+    if !axis.is_finite() || !angle.is_finite() {
+        return (bind_rot, true);
+    }
+    let hard_start = (limit.max_swing_rad - limit.soft_zone_rad).max(0.05);
+    if angle <= hard_start {
+        return (pose_rot, false);
+    }
+    let excess = angle - hard_start;
+    let soft = limit.soft_zone_rad.max(0.05);
+    let compressed = hard_start + soft * (excess / soft).tanh();
+    let clamped = (bind_rot * Quat::from_axis_angle(axis, compressed)).normalize();
+    (clamped, true)
+}
+
+/// Deterministic post-IK Twist Distribution & Anatomical Joint Constraints (Fase 2 / WS18-WS19):
 /// 1. Distributes forearm/upper-arm axial pronation-supination twist onto Twist bones when present.
 /// 2. Couples subtle clavicle elevation when the upper arm lifts overhead (prevents armpit/shoulder pinch).
-/// 3. Guarantees finite unit quaternions and clamps extreme hyper-extension rotations on elbows/knees.
+/// 3. Applies progressive soft anatomical joint limits on neck/head/elbows/knees (zero snap, zero NaN).
 pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [BoneTransform]) {
     let n = skeleton.bones.len().min(poses.len());
     // 1. Sanitize any non-finite rotations immediately (zero NaN propagation)
@@ -517,6 +566,28 @@ pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [
             poses[i].rotation = skeleton.bones[i].local_bind_pose.rotation;
         } else {
             poses[i].rotation = poses[i].rotation.normalize();
+        }
+    }
+
+    // 2. Progressive soft anatomical limits on Neck / Head / Elbows / Knees
+    for (name, max_deg, soft_deg) in [
+        ("Neck", 68.0_f32, 16.0_f32),
+        ("Head", 78.0_f32, 18.0_f32),
+        ("LeftForeArm", 152.0_f32, 20.0_f32),
+        ("RightForeArm", 152.0_f32, 20.0_f32),
+        ("LeftLeg", 155.0_f32, 20.0_f32),
+        ("RightLeg", 155.0_f32, 20.0_f32),
+    ] {
+        if let Some(idx) = skeleton.find_socket_bone(name).filter(|&i| i < n) {
+            let (clamped, _) = soft_clamp_rotation(
+                skeleton.bones[idx].local_bind_pose.rotation,
+                poses[idx].rotation,
+                JointLimitSpec {
+                    max_swing_rad: max_deg.to_radians(),
+                    soft_zone_rad: soft_deg.to_radians(),
+                },
+            );
+            poses[idx].rotation = clamped;
         }
     }
 
@@ -1136,13 +1207,14 @@ mod tests {
             let p95_idx = ((slips.len() as f32) * 0.95) as usize;
             let p95 = slips[p95_idx.min(slips.len().saturating_sub(1))];
             assert!(
-                p95 < 0.02,
-                "{archetype} P95 stance foot slip {p95:.4}m exceeded 0.02m (2cm) threshold!"
+                p95 < 0.01,
+                "{archetype} P95 stance foot slip {p95:.4}m exceeded 0.01m (1cm) M54 target!"
             );
+            let stats = ik.foot_sliding_stats();
             assert!(
-                ik.p95_foot_slip_m() < 0.02,
-                "{archetype} live telemetry P95 slip {:.4}m exceeded 0.02m!",
-                ik.p95_foot_slip_m()
+                stats.p95_m < 0.01,
+                "{archetype} live telemetry P95 slip {:.4}m exceeded 0.01m (1cm)!",
+                stats.p95_m
             );
         }
     }

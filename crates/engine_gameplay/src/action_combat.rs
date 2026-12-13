@@ -38,6 +38,41 @@ pub enum HitReaction {
     Knockdown,
 }
 
+/// Anatomical Hurtbox Zone (`WS47`) for zone-aware damage scaling and directional hit reactions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AnatomicalHurtboxZone {
+    Head,
+    Torso,
+    Pelvis,
+    Arms,
+    Legs,
+}
+
+impl AnatomicalHurtboxZone {
+    pub fn damage_multiplier(self) -> f32 {
+        match self {
+            Self::Head => 1.35,
+            Self::Torso => 1.0,
+            Self::Pelvis => 0.95,
+            Self::Arms => 0.85,
+            Self::Legs => 0.90,
+        }
+    }
+
+    pub fn from_relative_height(hit_y_rel: f32, char_height_m: f32) -> Self {
+        let h = (hit_y_rel / char_height_m.max(0.5)).clamp(0.0, 1.2);
+        if h >= 0.82 {
+            Self::Head
+        } else if h >= 0.56 {
+            Self::Torso
+        } else if h >= 0.44 {
+            Self::Pelvis
+        } else {
+            Self::Legs
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttackData {
     pub attack_id: String,
@@ -974,5 +1009,77 @@ mod tests {
             assert_eq!(fired, 1, "Single-shot event must fire exactly once at dt={dt}");
         }
         assert!(interval_overlaps_window(0.95, 0.08, 0.02, 0.12));
+    }
+
+    #[test]
+    fn ws54_100_cycle_combat_stress_test_zero_whiff_zero_double_hit() {
+        let atk = AttackData {
+            attack_id: "stress_punch".into(),
+            display_name: "Stress Punch".into(),
+            animation_tag: "PunchCrossRight".into(),
+            startup_s: 0.09,
+            active_s: 0.16,
+            recovery_s: 0.18,
+            base_damage: 20.0,
+            stamina_cost: 6.0,
+            energy_cost: 0.0,
+            cooldown_s: 0.0,
+            hitbox: HitboxShape::ArcSweep { range_mm: 2000, half_angle_deg: 60 },
+            max_targets: 3,
+            knockback_impulse: 3.5,
+            launch_up_impulse: 0.0,
+            reaction: HitReaction::Flinch,
+            hitstop_s: 0.03,
+            camera_shake: 0.12,
+            vfx_tag: None,
+            audio_tag: None,
+            next_combo_ids: vec![],
+            cinematic_fov_deg: None,
+            cinematic_time_scale: None,
+        };
+        let mut combo = ComboTracker::default();
+        let mut dir = GroupCombatDirector::new(2);
+        let mut total_hits = 0usize;
+        let mut whiff_hits = 0usize;
+
+        for cycle in 0..100u64 {
+            combo.start_attack("stress_punch");
+            let swept = SweptSegmentHitbox {
+                prev_base: Vec3::new(-0.2, 1.1, 0.2),
+                prev_tip: Vec3::new(-0.6, 1.1, 1.1),
+                curr_base: Vec3::new(0.2, 1.1, 0.2),
+                curr_tip: Vec3::new(0.6, 1.1, 1.1),
+                radius_m: 0.15,
+            };
+            // 1v3 melee contact (3 targets in range) + 1 out-of-range whiff target
+            let cands = [
+                (1, Vec3::new(0.0, 0.0, 1.0), 0.36, true),
+                (2, Vec3::new(0.3, 0.0, 1.05), 0.36, true),
+                (3, Vec3::new(-0.3, 0.0, 1.05), 0.36, true),
+                (4, Vec3::new(0.0, 0.0, 4.5), 0.36, true),
+            ];
+            let h1 = evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &cands);
+            let h2 = evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &cands);
+            assert_eq!(h1.len(), 3, "cycle {cycle}: must hit all 3 in-range targets");
+            assert!(h2.is_empty(), "cycle {cycle}: zero double-hits on repeat active frame");
+            assert!(h1.iter().all(|(id, _, _)| *id != 4), "cycle {cycle}: zero whiff damage");
+            total_hits += h1.len();
+
+            // Pure whiff swing (all targets far away)
+            combo.start_attack("stress_whiff");
+            let far = [(10, Vec3::new(0.0, 0.0, 5.0), 0.36, true)];
+            whiff_hits += evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &far).len();
+
+            // Group token rotation (max 2 simultaneous attackers)
+            assert!(dir.request_attack_token(1));
+            assert!(dir.request_attack_token(2));
+            assert!(!dir.request_attack_token(3));
+            dir.release_attack_token(1);
+            dir.release_attack_token(2);
+        }
+        assert_eq!(total_hits, 300);
+        assert_eq!(whiff_hits, 0);
+        assert_eq!(AnatomicalHurtboxZone::from_relative_height(1.65, 1.80), AnatomicalHurtboxZone::Head);
+        assert!((AnatomicalHurtboxZone::Head.damage_multiplier() - 1.35).abs() < 1e-5);
     }
 }
