@@ -1079,6 +1079,13 @@ impl EditorApp {
                                         (egui::Key::Q, "SwitchTarget"),
                                         (egui::Key::F5, "QuickSave"),
                                         (egui::Key::F9, "QuickLoad"),
+                                        (egui::Key::ArrowUp, "ChoiceUp"),
+                                        (egui::Key::ArrowDown, "ChoiceDown"),
+                                        (egui::Key::Enter, "ChoiceConfirm"),
+                                        (egui::Key::Num1, "Choice1"),
+                                        (egui::Key::Num2, "Choice2"),
+                                        (egui::Key::Num3, "Choice3"),
+                                        (egui::Key::Num4, "Choice4"),
                                     ] {
                                         di.feed_digital_action(act, i.key_down(ekey), 0.12);
                                     }

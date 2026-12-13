@@ -1177,6 +1177,22 @@ impl ApplicationHandler for StandaloneGame {
             renderer
                 .settings
                 .apply_engine_video_settings(&self.config.engine_settings);
+            // Use the same lighting path as the editor. An explicit capture override
+            // leaves both the project file and GPU quality settings untouched.
+            let preset_path = self.base_dir.join("Content/Data/lighting_preset.json");
+            let requested = std::env::var("RDE_LIGHTING_PRESET").ok()
+                .or_else(|| std::fs::read_to_string(&preset_path).ok()
+                    .and_then(|raw| serde_json::from_str::<String>(&raw).ok()));
+            if let Some(requested) = requested {
+                use engine_render::lighting_presets::DirectionalLightingPreset;
+                if let Some(preset) = DirectionalLightingPreset::ALL.iter()
+                    .find(|p| p.label().eq_ignore_ascii_case(requested.trim())) {
+                    preset.apply_to_world(&mut self.ctx.world.write(), &mut renderer.settings);
+                    self.ctx.logger.info("Lighting", format!("Applied {}", preset.label()));
+                } else {
+                    self.ctx.logger.warn("Lighting", format!("Unknown preset {requested}"));
+                }
+            }
             if std::env::var_os("RDE_RUNTIME_RTX").is_some_and(|value| value == "1") {
                 use engine_render::vulkan_renderer::rtx_production::{
                     RayBudgetPreset, RtxProductionMode,
@@ -2332,6 +2348,13 @@ impl ApplicationHandler for StandaloneGame {
                                         (KeyCode::Escape, "Pause"),
                                         (KeyCode::F5, "QuickSave"),
                                         (KeyCode::F9, "QuickLoad"),
+                                        (KeyCode::ArrowUp, "ChoiceUp"),
+                                        (KeyCode::ArrowDown, "ChoiceDown"),
+                                        (KeyCode::Enter, "ChoiceConfirm"),
+                                        (KeyCode::Digit1, "Choice1"),
+                                        (KeyCode::Digit2, "Choice2"),
+                                        (KeyCode::Digit3, "Choice3"),
+                                        (KeyCode::Digit4, "Choice4"),
                                     ] {
                                         di.feed_digital_action(act, keys_now.contains(&kc), 0.12);
                                     }

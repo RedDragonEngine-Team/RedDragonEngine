@@ -339,6 +339,109 @@
       "melee_weapon_profile": null,
       "ranged_weapon_profile": null,
       "metadata": {}
+    },
+    {
+      "id": "key.sala_prove_noce",
+      "name": "Chiave della Sala Prove della Noce",
+      "category": "KeyItem",
+      "weight_kg": 0.12,
+      "grid_size": [1, 1],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": false,
+        "carriable": true,
+        "interactable": true,
+        "destructible": false
+      },
+      "equip_slot": null,
+      "compatible_slots": [],
+      "max_durability": null,
+      "durability_wear_per_use": 0.0,
+      "destructible_health": null,
+      "equip_modifiers": [],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [],
+      "socket_attachment": null,
+      "melee_weapon_profile": null,
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "unlocks": "Porta_SalaProve_Noce"
+      }
+    },
+    {
+      "id": "item.plettro_acciaio_iron_vein",
+      "name": "Plettro d'Acciaio Iron Vein (Backstage Pass)",
+      "category": "KeyItem",
+      "weight_kg": 0.05,
+      "grid_size": [1, 1],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": false,
+        "carriable": true,
+        "interactable": true,
+        "destructible": false
+      },
+      "equip_slot": null,
+      "compatible_slots": [],
+      "max_durability": null,
+      "durability_wear_per_use": 0.0,
+      "destructible_health": null,
+      "equip_modifiers": [],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [],
+      "socket_attachment": null,
+      "melee_weapon_profile": null,
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "ws79_authored": true
+      }
+    },
+    {
+      "id": "equip.anello_teschio_argento",
+      "name": "Anello Teschio d'Argento",
+      "category": "Accessory",
+      "weight_kg": 0.08,
+      "grid_size": [1, 1],
+      "max_stack": 1,
+      "capabilities": {
+        "usable": false,
+        "equippable": true,
+        "carriable": true,
+        "interactable": true,
+        "destructible": false
+      },
+      "equip_slot": "Accessory2",
+      "compatible_slots": ["Accessory1", "Accessory2"],
+      "max_durability": null,
+      "durability_wear_per_use": 0.0,
+      "destructible_health": null,
+      "equip_modifiers": [
+        [
+          "Strength",
+          {
+            "id": "mod.skull_ring_str",
+            "source_id": "equip::equip.anello_teschio_argento",
+            "op": "Add",
+            "magnitude": 6.0,
+            "priority": 0,
+            "remaining_seconds": null,
+            "stack_policy": "Replace"
+          }
+        ]
+      ],
+      "granted_abilities": [],
+      "granted_universal_ability_ids": [],
+      "consumable_effects": [],
+      "socket_attachment": null,
+      "melee_weapon_profile": null,
+      "ranged_weapon_profile": null,
+      "metadata": {
+        "merchant_stock": true
+      }
     }
   ],
   "world_placements": [

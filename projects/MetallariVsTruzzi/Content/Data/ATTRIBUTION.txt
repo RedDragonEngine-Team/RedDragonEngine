@@ -17,3 +17,6 @@ All character rigs, skeletal animations, 3D props, vehicles, audio synthesis pat
 4. **Urban Cartography & Elevation Data (Quartiere Noce — Palermo)**
    - Source: OpenStreetMap contributors (ODbL) & Italian Open Elevation / LiDAR public datasets.
    - Attribution: © OpenStreetMap contributors, licensed under ODbL 1.0.
+
+- Tonefirst Classic UI-Free & Fab City Ambience Pack (`D:\materiale-per-engine\Suoni fab\UI_Classic-Free` & `City`):
+  Curated UI hover/click/confirm/cancel/locked/menu, Quest complete, Shop coin, Pickup unlock, Notification ping, and Palermo day/night/rain urban ambience WAVs integrated non-destructively in `Content/Audio/UI/` and `Content/Audio/Ambience/` (Mandato 50).

@@ -2089,7 +2089,13 @@ impl UnifiedGameplaySession {
         let mut out = UnifiedSessionFrameOutput::default();
 
         // 1. Drain UI commands (`DragonUiRuntime` clicks, choices, drag-and-drop, hotbar clicks)
+        let dialogue_was_open = self.active_dialogue_ui.is_some();
         let ui_cmds = self.ui.drain_commands();
+        let dialogue_command = ui_cmds.iter().any(|cmd| match cmd {
+            UiGameplayCommand::SelectDialogueChoice { .. } => true,
+            UiGameplayCommand::CustomHook { hook_name, .. } => hook_name == "ui.dialogue.advance",
+            _ => false,
+        });
         for cmd in ui_cmds {
             self.handle_ui_command(cmd, player_pos, player_yaw_rad, &mut out);
         }
@@ -2182,7 +2188,39 @@ impl UnifiedGameplaySession {
         }
 
         // 3. Step Active Dialogue Typewriter & Choices (`WS30–WS33`, `WS73`)
-        if let Some(mut dlg_st) = self.active_dialogue_ui.take() {
+        let interact_pressed = interact_pressed && !dialogue_command;
+        let mut choice = None;
+        if let Some(st) = self.active_dialogue_ui.as_mut() {
+            if !dialogue_command && !st.choices.is_empty() && !self.ui.is_layer_open("Pause") {
+                let input = ctx.dragon_input.read();
+                let pressed = |key| input.is_pressed(InputContextKind::Dialogue, key)
+                    || input.is_pressed(InputContextKind::Ui, key);
+                let len = st.choices.len();
+                let up = pressed("ChoiceUp");
+                if up || pressed("ChoiceDown") {
+                    for offset in 1..=len {
+                        let step = if up { len - offset } else { offset };
+                        let next = (st.selected_choice + step) % len;
+                        if st.choices[next].available {
+                            st.selected_choice = next;
+                            break;
+                        }
+                    }
+                }
+                let shortcut = ["Choice1", "Choice2", "Choice3", "Choice4"]
+                    .iter().position(|key| pressed(key));
+                let confirm = pressed("ChoiceConfirm")
+                    || (interact_pressed && st.revealed_chars >= st.full_text.chars().count() as f32);
+                choice = shortcut.or_else(|| confirm.then_some(st.selected_choice))
+                    .filter(|&idx| st.choices.get(idx).is_some_and(|c| c.available));
+            }
+        }
+        if let Some(choice_index) = choice {
+            self.handle_ui_command(
+                UiGameplayCommand::SelectDialogueChoice { choice_index },
+                player_pos, player_yaw_rad, &mut out,
+            );
+        } else if let Some(mut dlg_st) = self.active_dialogue_ui.take() {
             let total_chars = dlg_st.full_text.chars().count() as f32;
             if dlg_st.revealed_chars < total_chars {
                 dlg_st.revealed_chars =
@@ -2262,7 +2300,7 @@ impl UnifiedGameplaySession {
         self.floating_damage.retain(|fd| fd.age_s < fd.duration_s);
 
         // 5. `DragonInteractionController` (`WS24–WS29`)
-        if !self.ui.blocks_gameplay_input() {
+        if !dialogue_was_open && !self.ui.blocks_gameplay_input() {
             for (&rid, inst) in &self.npcs.active_npcs {
                 if let Some(t) = self.interaction.system.targets.get_mut(&rid) {
                     t.position = inst.position;
@@ -2423,7 +2461,7 @@ impl UnifiedGameplaySession {
             physics.as_deref_mut(),
         );
         // The modal may have opened during this tick, after the input snapshot.
-        let combat_allowed = !gameplay_blocked
+        let combat_allowed = !dialogue_was_open && !gameplay_blocked
             && !self.ui.blocks_gameplay_input()
             && !self.dialogues.blocks_player_combat();
         if combat_allowed && lock_pressed {
@@ -2589,11 +2627,10 @@ impl UnifiedGameplaySession {
                 if let Some(ref dlg_st) = self.active_dialogue_ui {
                     let sid = dlg_st.session_id;
                     let did = dlg_st.dialogue_id.clone();
-                    let graph_choice_idx = dlg_st
-                        .choices
-                        .get(choice_index)
-                        .map(|c| c.index)
-                        .unwrap_or(choice_index);
+                    let Some(choice) = dlg_st.choices.get(choice_index).filter(|c| c.available) else {
+                        return;
+                    };
+                    let graph_choice_idx = choice.index;
                     if let Some(comp) = self.compiled_dialogues.get(&did).cloned() {
                         let wq = self.build_world_query();
                         if let Ok(dirs) =

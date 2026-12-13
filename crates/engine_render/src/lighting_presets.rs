@@ -1,4 +1,4 @@
-//! Mandato 21 Part III §9 — 11 Directional Art Lighting Presets (`engine_render::lighting_presets`).
+//! Mandato 21 Part III §9 — Directional Art Lighting Presets (`engine_render::lighting_presets`).
 //!
 //! Coherently configures sun direction, intensity, color temperature, sky irradiance, GI bounce,
 //! exposure, bloom, fog, tone mapper, and color grading preset. Editable live from the Editor and
@@ -23,10 +23,21 @@ pub enum DirectionalLightingPreset {
     SurvivalHorrorInterior,
     WarmInterior,
     IndustrialLighting,
+    AnimeDaylight,
+    AnimeOvercast,
+    AnimeGoldenHour,
+    AnimeSunset,
+    AnimeNight,
+    AnimeUrbanNeon,
+    AnimeRain,
+    AnimeConcert,
+    AnimeCombat,
+    AnimeDialogue,
+    AnimeCinematic,
 }
 
 impl DirectionalLightingPreset {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 22] = [
         Self::MediterraneanDaylight,
         Self::GoldenAfternoon,
         Self::AnimeBlueSky,
@@ -38,6 +49,17 @@ impl DirectionalLightingPreset {
         Self::SurvivalHorrorInterior,
         Self::WarmInterior,
         Self::IndustrialLighting,
+        Self::AnimeDaylight,
+        Self::AnimeOvercast,
+        Self::AnimeGoldenHour,
+        Self::AnimeSunset,
+        Self::AnimeNight,
+        Self::AnimeUrbanNeon,
+        Self::AnimeRain,
+        Self::AnimeConcert,
+        Self::AnimeCombat,
+        Self::AnimeDialogue,
+        Self::AnimeCinematic,
     ];
 
     pub fn label(self) -> &'static str {
@@ -53,11 +75,155 @@ impl DirectionalLightingPreset {
             Self::SurvivalHorrorInterior => "Survival Horror Interior",
             Self::WarmInterior => "Warm Interior",
             Self::IndustrialLighting => "Industrial Lighting",
+            Self::AnimeDaylight => "Anime Daylight",
+            Self::AnimeOvercast => "Anime Overcast",
+            Self::AnimeGoldenHour => "Anime Golden Hour",
+            Self::AnimeSunset => "Anime Sunset",
+            Self::AnimeNight => "Anime Night",
+            Self::AnimeUrbanNeon => "Anime Urban Neon",
+            Self::AnimeRain => "Anime Rain",
+            Self::AnimeConcert => "Anime Concert",
+            Self::AnimeCombat => "Anime Combat",
+            Self::AnimeDialogue => "Anime Dialogue",
+            Self::AnimeCinematic => "Anime Cinematic",
+
         }
     }
 
     pub fn apply_to(self, s: &mut RenderSettings) {
         match self {
+            Self::AnimeDaylight => {
+                Self::AnimeBlueSky.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.44, 0.82, 0.32]).normalize();
+                s.sun_color = [1.0, 0.91, 0.8];
+                s.sun_intensity = 2.08;
+                s.sky_color = [0.41, 0.63, 1.0];
+                s.gi_intensity = 0.86;
+                s.exposure = 1.0;
+                s.bloom_intensity = 0.14;
+                s.fog_density = 0.0012;
+                s.color_grading = ColorGradingPreset::Anime.to_settings();
+            }
+            Self::AnimeOvercast => {
+                Self::Overcast.apply_to(s);
+                s.sun_direction = Vec3::from_array([-0.3, 0.91, 0.37]).normalize();
+                s.sun_color = [0.84, 0.89, 1.0];
+                s.sun_intensity = 1.26;
+                s.sky_color = [0.56, 0.64, 0.84];
+                s.gi_intensity = 0.99;
+                s.exposure = 1.04;
+                s.bloom_intensity = 0.08;
+                s.fog_density = 0.0038;
+                s.color_grading = ColorGradingPreset::FilmNeutral.to_settings();
+            }
+            Self::AnimeGoldenHour => {
+                Self::GoldenAfternoon.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.84, 0.38, 0.28]).normalize();
+                s.sun_color = [1.0, 0.65, 0.34];
+                s.sun_intensity = 2.35;
+                s.sky_color = [0.38, 0.49, 0.82];
+                s.gi_intensity = 0.78;
+                s.exposure = 1.05;
+                s.bloom_intensity = 0.21;
+                s.fog_density = 0.0026;
+                s.color_grading = ColorGradingPreset::WarmSunset.to_settings();
+            }
+            Self::AnimeSunset => {
+                Self::CinematicSunset.apply_to(s);
+                s.sun_direction = Vec3::from_array([-0.85, 0.21, 0.44]).normalize();
+                s.sun_color = [1.0, 0.39, 0.2];
+                s.sun_intensity = 2.08;
+                s.sky_color = [0.36, 0.24, 0.68];
+                s.gi_intensity = 0.68;
+                s.exposure = 1.03;
+                s.bloom_intensity = 0.28;
+                s.fog_density = 0.0032;
+                s.color_grading = ColorGradingPreset::WarmSunset.to_settings();
+            }
+            Self::AnimeNight => {
+                Self::UrbanNight.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.31, 0.72, -0.61]).normalize();
+                s.sun_color = [0.51, 0.64, 1.0];
+                s.sun_intensity = 0.46;
+                s.sky_color = [0.1, 0.14, 0.34];
+                s.gi_intensity = 0.38;
+                s.exposure = 1.03;
+                s.bloom_intensity = 0.25;
+                s.fog_density = 0.0037;
+                s.color_grading = ColorGradingPreset::ColdNight.to_settings();
+            }
+            Self::AnimeUrbanNeon => {
+                Self::UrbanNight.apply_to(s);
+                s.sun_direction = Vec3::from_array([-0.61, 0.62, 0.49]).normalize();
+                s.sun_color = [0.74, 0.5, 1.0];
+                s.sun_intensity = 0.64;
+                s.sky_color = [0.15, 0.12, 0.43];
+                s.gi_intensity = 0.46;
+                s.exposure = 0.98;
+                s.bloom_intensity = 0.41;
+                s.fog_density = 0.0032;
+                s.color_grading = ColorGradingPreset::Urban.to_settings();
+            }
+            Self::AnimeRain => {
+                Self::RainyNight.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.38, 0.86, 0.27]).normalize();
+                s.sun_color = [0.56, 0.68, 0.96];
+                s.sun_intensity = 0.78;
+                s.sky_color = [0.16, 0.22, 0.38];
+                s.gi_intensity = 0.58;
+                s.exposure = 0.99;
+                s.bloom_intensity = 0.24;
+                s.fog_density = 0.006;
+                s.color_grading = ColorGradingPreset::ColdNight.to_settings();
+            }
+            Self::AnimeConcert => {
+                Self::UrbanNight.apply_to(s);
+                s.sun_direction = Vec3::from_array([-0.64, 0.55, 0.49]).normalize();
+                s.sun_color = [0.98, 0.59, 0.9];
+                s.sun_intensity = 0.98;
+                s.sky_color = [0.16, 0.1, 0.38];
+                s.gi_intensity = 0.49;
+                s.exposure = 1.04;
+                s.bloom_intensity = 0.48;
+                s.fog_density = 0.0028;
+                s.color_grading = ColorGradingPreset::Anime.to_settings();
+            }
+            Self::AnimeCombat => {
+                Self::AnimeBlueSky.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.48, 0.57, 0.67]).normalize();
+                s.sun_color = [1.0, 0.83, 0.69];
+                s.sun_intensity = 2.18;
+                s.sky_color = [0.36, 0.39, 0.8];
+                s.gi_intensity = 0.77;
+                s.exposure = 0.97;
+                s.bloom_intensity = 0.18;
+                s.fog_density = 0.0013;
+                s.color_grading = ColorGradingPreset::Anime.to_settings();
+            }
+            Self::AnimeDialogue => {
+                Self::GoldenAfternoon.apply_to(s);
+                s.sun_direction = Vec3::from_array([-0.3, 0.58, 0.77]).normalize();
+                s.sun_color = [1.0, 0.83, 0.72];
+                s.sun_intensity = 1.62;
+                s.sky_color = [0.5, 0.51, 0.76];
+                s.gi_intensity = 0.97;
+                s.exposure = 1.05;
+                s.bloom_intensity = 0.12;
+                s.fog_density = 0.0018;
+                s.color_grading = ColorGradingPreset::FilmNeutral.to_settings();
+            }
+            Self::AnimeCinematic => {
+                Self::BlueHour.apply_to(s);
+                s.sun_direction = Vec3::from_array([0.73, 0.34, -0.6]).normalize();
+                s.sun_color = [1.0, 0.59, 0.42];
+                s.sun_intensity = 1.42;
+                s.sky_color = [0.21, 0.25, 0.55];
+                s.gi_intensity = 0.65;
+                s.exposure = 1.01;
+                s.bloom_intensity = 0.26;
+                s.fog_density = 0.0034;
+                s.color_grading = ColorGradingPreset::Cinematic.to_settings();
+            }
             Self::MediterraneanDaylight => {
                 s.sun_direction = Vec3::new(0.42, 0.86, 0.28).normalize();
                 s.sun_color = [1.0, 0.97, 0.90];
@@ -442,8 +608,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_all_11_directional_lighting_presets_produce_valid_settings() {
-        assert_eq!(DirectionalLightingPreset::ALL.len(), 11);
+    fn test_all_directional_lighting_presets_produce_valid_settings() {
+        assert_eq!(DirectionalLightingPreset::ALL.len(), 22);
         for p in DirectionalLightingPreset::ALL {
             let mut s = RenderSettings::default();
             p.apply_to(&mut s);
