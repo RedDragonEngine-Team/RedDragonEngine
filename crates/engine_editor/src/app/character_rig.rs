@@ -55,6 +55,7 @@ impl EditorApp {
         project_root: Option<&std::path::Path>,
     ) -> LoadedCharacterRig {
         let mut smoothing = 0;
+        let mut separate_hands = false;
         let mut custom_glb: Option<std::path::PathBuf> = None;
         let mut custom_scale: Option<f32> = None;
         let mut custom_mat: Option<String> = None;
@@ -65,6 +66,8 @@ impl EditorApp {
                         let cand = root.join(rel);
                         if cand.exists() {
                             custom_glb = Some(cand);
+                            separate_hands = val.get("separate_hands_from_legs")
+                                .and_then(|v| v.as_bool()).unwrap_or(false);
                             smoothing = val.get("skin_smoothing_passes")
                                 .and_then(|v| v.as_u64())
                                 .and_then(|n| u8::try_from(n).ok())
@@ -100,6 +103,11 @@ impl EditorApp {
                     let mut max_y = f32::NEG_INFINITY;
                     let mut parts = Vec::new();
                     for mut mesh in bundle.meshes {
+                        if separate_hands {
+                            engine_animation::player_skin::separate_hands_from_legs(
+                                &mut mesh, &bundle.skeletons[0],
+                            );
+                        }
                         engine_animation::player_skin::smooth_weights(&mut mesh, smoothing);
                         let aabb = mesh.aabb();
                         min_y = min_y.min(aabb.min.y);

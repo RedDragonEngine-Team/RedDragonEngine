@@ -227,6 +227,8 @@ struct ProtagonistRigConfig {
     skin_smoothing_passes: u8,
     #[serde(default)]
     limit_skin_strain: bool,
+    #[serde(default)]
+    separate_hands_from_legs: bool,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -1054,6 +1056,10 @@ impl StandaloneGame {
                         {
                             let mut reg = ctx.asset_registry.write();
                             for mut md in bundle.meshes {
+                                if using_custom_rig && protagonist_rig_cfg.separate_hands_from_legs {
+                                    let count = engine_animation::player_skin::separate_hands_from_legs(&mut md, &skel);
+                                    ctx.logger.info("Skinning", format!("Separated hand and leg weights on {count} vertices"));
+                                }
                                 if using_custom_rig && protagonist_rig_cfg.skin_smoothing_passes > 0 {
                                     engine_animation::player_skin::smooth_weights(
                                         &mut md, protagonist_rig_cfg.skin_smoothing_passes,

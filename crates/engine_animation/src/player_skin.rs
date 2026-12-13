@@ -210,3 +210,48 @@ impl StrainLimiter {
         }
     }
 }
+
+/// Reject accidental hand/thigh couplings on auto-rigged humanoids whose palms
+/// rest beside the legs. Preserve the dominant limb and its wrist blend.
+pub fn separate_hands_from_legs(mesh: &mut MeshData, skeleton: &Skeleton) -> usize {
+    if !mesh.secondary_skin_weights.is_empty() {
+        return 0;
+    }
+    let mut groups = vec![0u8; skeleton.bones.len()];
+    for side in ["Left", "Right"] {
+        for (part, group) in [("Hand", 1), ("UpLeg", 2), ("Leg", 2)] {
+            if let Some(i) = skeleton.find_socket_bone(&format!("{side}{part}")) {
+                groups[i] = group;
+            }
+        }
+    }
+    let group = |id: u16| groups.get(id as usize).copied().unwrap_or_default();
+    let mut changed = 0;
+    for sw in &mut mesh.skin_weights {
+        let strongest = (0..4)
+            .max_by(|&a, &b| sw.weights[a].total_cmp(&sw.weights[b]))
+            .unwrap();
+        let limb = group(sw.joints[strongest]);
+        if limb == 0 {
+            continue;
+        }
+        let mut removed = false;
+        for (joint, w) in sw.joints.iter().zip(&mut sw.weights) {
+            let other = group(*joint);
+            if other != 0 && other != limb && *w > 0. {
+                *w = 0.;
+                removed = true;
+            }
+        }
+        if removed {
+            let sum = sw.weights.iter().sum::<f32>();
+            if sum > 0. {
+                for w in &mut sw.weights {
+                    *w /= sum;
+                }
+            }
+            changed += 1;
+        }
+    }
+    changed
+}

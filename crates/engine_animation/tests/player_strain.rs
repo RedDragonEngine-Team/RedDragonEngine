@@ -53,3 +53,53 @@ fn seek_back_to_rest_has_no_residual_displacement() {
         assert_eq!(a.position, b.position);
     }
 }
+
+#[test]
+fn thigh_motion_does_not_drag_the_palm_or_remove_forearm_blending() {
+    use engine_animation::{
+        player_skin::separate_hands_from_legs, skin_vertices_into, Bone, Skeleton,
+    };
+    use engine_core::mesh::SkinWeight;
+    use glam::Mat4;
+    let rig = Skeleton {
+        name: "test".into(),
+        root_transform: Mat4::IDENTITY,
+        bones: ["LeftHand", "LeftUpLeg", "LeftForeArm", "Hips"]
+            .map(|name| Bone {
+                name: format!("mixamorig:{name}"),
+                parent: None,
+                local_bind_pose: Default::default(),
+                inverse_bind_matrix: Mat4::IDENTITY,
+            })
+            .to_vec(),
+    };
+    let mut mesh = strip();
+    mesh.skin_weights = vec![
+        SkinWeight {
+            joints: [0, 1, 2, 3],
+            weights: [0.6, 0.2, 0.2, 0.]
+        };
+        5
+    ];
+    mesh.skin_weights[1].weights = [0.1, 0.7, 0., 0.2];
+    mesh.skin_weights[2].weights = [0.1, 0., 0.9, 0.];
+    assert_eq!(separate_hands_from_legs(&mut mesh, &rig), 4);
+    assert_eq!(separate_hands_from_legs(&mut mesh, &rig), 0);
+    assert_eq!(mesh.skin_weights[1].weights[0], 0.);
+    assert_eq!(mesh.skin_weights[2].weights, [0.1, 0., 0.9, 0.]);
+    for sw in &mesh.skin_weights {
+        assert!((sw.weights.iter().sum::<f32>() - 1.).abs() < 1e-6);
+    }
+    let mut out = mesh.vertices.clone();
+    skin_vertices_into(
+        &mesh,
+        &[
+            Mat4::IDENTITY,
+            Mat4::from_translation(Vec3::Y),
+            Mat4::from_translation(Vec3::X),
+            Mat4::IDENTITY,
+        ],
+        &mut out,
+    );
+    assert!(Vec3::from_array(out[0].position).abs_diff_eq(Vec3::X * 0.25, 1e-6));
+}
