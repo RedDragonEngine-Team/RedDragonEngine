@@ -2937,8 +2937,64 @@ impl UnifiedGameplaySession {
             }
         }
 
+        // Mandato 53 Fase 1.4: Character-vs-character melee separation (prevents NPCs from
+        // clipping into the player or stacking on top of each other during combat!).
+        if run_internal_combat && !self.ui.blocks_gameplay_input() {
+            let npc_ids: Vec<u64> = self.npcs.active_npcs.keys().copied().collect();
+            for &nid in &npc_ids {
+                if let Some(inst) = self.npcs.active_npcs.get_mut(&nid) {
+                    if !inst.alive {
+                        continue;
+                    }
+                    let min_sep = if inst.def.role == NpcRole::Boss { 0.98 } else { 0.74 };
+                    let delta = Vec3::new(inst.position.x - player_pos.x, 0.0, inst.position.z - player_pos.z);
+                    let dist = delta.length();
+                    if dist > 1e-4 && dist < min_sep {
+                        let push = (delta / dist) * (min_sep - dist) * (dt * 12.0).clamp(0.25, 1.0);
+                        inst.position.x += push.x;
+                        inst.position.z += push.z;
+                    }
+                }
+            }
+            for i in 0..npc_ids.len() {
+                for j in (i + 1)..npc_ids.len() {
+                    let (a_id, b_id) = (npc_ids[i], npc_ids[j]);
+                    let pair = self.npcs.active_npcs.get(&a_id).zip(self.npcs.active_npcs.get(&b_id));
+                    if let Some((a, b)) = pair {
+                        if !a.alive || !b.alive {
+                            continue;
+                        }
+                        let d = Vec3::new(b.position.x - a.position.x, 0.0, b.position.z - a.position.z);
+                        let dist = d.length();
+                        let min_pair = if a.def.role == NpcRole::Boss || b.def.role == NpcRole::Boss {
+                            0.92
+                        } else {
+                            0.68
+                        };
+                        if dist > 1e-4 && dist < min_pair {
+                            let half_push = (d / dist) * (min_pair - dist) * 0.5;
+                            if let Some(am) = self.npcs.active_npcs.get_mut(&a_id) {
+                                am.position.x -= half_push.x;
+                                am.position.z -= half_push.z;
+                            }
+                            if let Some(bm) = self.npcs.active_npcs.get_mut(&b_id) {
+                                bm.position.x += half_push.x;
+                                bm.position.z += half_push.z;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 7. `DragonTargetingSystem` + Internal Swept Combat (`WS43–WS48`)
         let candidates = self.collect_target_candidates(run_internal_combat);
+        // Mandato 53 Fase 1.3: Never allow hard lock-on to stick to dead entities or non-hostile civilians!
+        if let Some(locked_id) = self.targeting.hard_locked_target {
+            if !candidates.iter().any(|c| c.id == locked_id) {
+                self.targeting.hard_locked_target = None;
+            }
+        }
         let aspect = (viewport_wh[0].max(1.0)) / (viewport_wh[1].max(1.0));
         let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
         let move_dir = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());

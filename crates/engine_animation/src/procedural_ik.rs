@@ -325,7 +325,9 @@ impl FootPlacementIkSolver {
         let world_mats = compute_world_bone_matrices(skeleton, poses, actor_world);
 
         // 1. Measure per-foot vertical delta against real ground height and compute lowest pelvis drop
+        //    (Mandato 53 Fase 1.1: also eliminate animation-induced floating when BOTH feet hover above ground!)
         let mut lowest_delta = 0.0_f32;
+        let mut min_foot_float = f32::INFINITY;
         let mut anim_foot_positions = Vec::with_capacity(self.legs.len());
         for (li, leg) in self.legs.iter_mut().enumerate() {
             let anim_foot = world_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
@@ -335,6 +337,11 @@ impl FootPlacementIkSolver {
                 leg.smoothed_offset_y = 0.0;
                 continue;
             };
+            let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
+            let foot_float = anim_foot.y - (c.ground_y + leg_sole_h);
+            if foot_float.is_finite() {
+                min_foot_float = min_foot_float.min(foot_float);
+            }
             let delta_y =
                 (c.ground_y - actor_pos.y).clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
             let interp = (dt * 18.0).clamp(0.0, 1.0);
@@ -342,8 +349,13 @@ impl FootPlacementIkSolver {
             lowest_delta = lowest_delta.min(leg.smoothed_offset_y);
         }
 
-        // 2. Smoothly lower pelvis in world Y (transformed into pelvis parent local space so rotated armatures work!)
-        let target_pelvis = lowest_delta.clamp(-self.max_pelvis_drop_m, 0.0) * ik_weight;
+        // 2. Smoothly lower pelvis in world Y (handles both terrain drops and hovering animation hips!)
+        let anim_hover_drop = if min_foot_float.is_finite() && min_foot_float > 0.004 && min_foot_float < 0.24 {
+            -min_foot_float
+        } else {
+            0.0
+        };
+        let target_pelvis = (lowest_delta + anim_hover_drop).clamp(-self.max_pelvis_drop_m, 0.0) * ik_weight;
         self.pelvis_offset_y +=
             (target_pelvis - self.pelvis_offset_y) * (dt * 14.0).clamp(0.0, 1.0);
         if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
@@ -383,12 +395,12 @@ impl FootPlacementIkSolver {
             };
 
             // Preserve natural animated foot lift during swing phase relative to this leg's bind ankle height,
-            // clamping floor penetration and pinning planted feet tightly (`WS17`, `WS18`).
+            // clamping floor penetration and pinning planted feet flush on ground (Mandato 53 Fase 1.1: 0mm hover!).
             let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
             let raw_clearance =
-                (anim_foot_positions[li].y - actor_pos.y - leg_sole_h).max(0.0);
+                (anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h).max(0.0);
             let anim_clearance = if c.stance_phase {
-                raw_clearance * 0.15
+                0.0
             } else {
                 raw_clearance
             };
@@ -412,9 +424,9 @@ impl FootPlacementIkSolver {
             };
 
             let leg_weight = if c.stance_phase {
-                (ik_weight * 1.15).clamp(0.0, 0.96)
+                (ik_weight * 1.15).clamp(0.0, 0.99)
             } else {
-                ik_weight * 0.50
+                ik_weight * 0.55
             };
             leg.last_target_world = target_world;
             leg.last_pole_world = pole_world;
@@ -434,7 +446,7 @@ impl FootPlacementIkSolver {
     }
 }
 
-fn apply_world_translation_offset_to_bone(
+pub fn apply_world_translation_offset_to_bone(
     skeleton: &Skeleton,
     poses: &mut [BoneTransform],
     actor_world: Mat4,

@@ -552,6 +552,39 @@ impl SkeletalNpcFleet {
                 true,
                 false,
             );
+            // Mandato 53 Fase 1.1: Preserve exact anatomical limb lengths on ALL NPCs (eliminates
+            // thigh/shin/arm stretching & compression during Mixamo/FBX crossfades!).
+            engine_animation::player_skin::preserve_limb_lengths(&tpl.skeleton, &mut rig.pose_buf);
+
+            // Ground-plant alive NPCs by shifting pelvis Y so lowest foot never hovers or sinks into pavement.
+            if inst.alive {
+                let globals = tpl.skeleton.compute_global_bone_matrices(&rig.pose_buf);
+                let mut min_foot_y = f32::INFINITY;
+                for (bi, bone) in tpl.skeleton.bones.iter().enumerate() {
+                    let nl = bone.name.to_ascii_lowercase();
+                    if nl.contains("foot") || nl.contains("toe") || nl.contains("ankle") {
+                        let fy = globals[bi].w_axis.y;
+                        if fy.is_finite() {
+                            min_foot_y = min_foot_y.min(fy);
+                        }
+                    }
+                }
+                if min_foot_y.is_finite() {
+                    let target_foot_y = tpl.ground_min_y + 0.04;
+                    let delta_y = (target_foot_y - min_foot_y).clamp(-0.22, 0.22);
+                    if delta_y.abs() > 0.004 {
+                        if let Some(pelvis_idx) = engine_animation::root_motion::find_pelvis_or_root_bone(&tpl.skeleton) {
+                            engine_animation::procedural_ik::apply_world_translation_offset_to_bone(
+                                &tpl.skeleton,
+                                &mut rig.pose_buf,
+                                glam::Mat4::IDENTITY,
+                                pelvis_idx,
+                                Vec3::Y * delta_y,
+                            );
+                        }
+                    }
+                }
+            }
             rig.skin_mats = tpl.skeleton.compute_skin_matrices(&rig.pose_buf);
         }
     }

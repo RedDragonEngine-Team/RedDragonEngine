@@ -2794,7 +2794,8 @@ impl ApplicationHandler for StandaloneGame {
                                             &pose,
                                             actor_world,
                                         );
-                                        let mut contacts = Vec::with_capacity(fik.legs.len());
+                                        let mut raw_contacts: Vec<(f32, Vec3, f32)> = Vec::with_capacity(fik.legs.len());
+                                        let mut min_clearance = f32::INFINITY;
                                         for leg in &fik.legs {
                                             let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
                                             let ray_orig = Vec3::new(f_world.x, player_pos_now.y + 0.85, f_world.z);
@@ -2806,12 +2807,26 @@ impl ApplicationHandler for StandaloneGame {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
                                             let sole_h = leg.bind_ankle_height_m * rig_scl;
-                                            // Height relative to this rig's ankle, not a global speed cutoff.
                                             let clearance = f_world.y - (gy + sole_h);
-                                            let stance = clearance < if leg.locked_world_xz.is_some() {
-                                                0.052
+                                            if clearance.is_finite() {
+                                                min_clearance = min_clearance.min(clearance);
+                                            }
+                                            raw_contacts.push((gy, gn, clearance));
+                                        }
+                                        let hover_base = if min_clearance.is_finite() && min_clearance > 0.0 && min_clearance < 0.20 {
+                                            min_clearance
+                                        } else {
+                                            0.0
+                                        };
+                                        let mut contacts = Vec::with_capacity(fik.legs.len());
+                                        for (leg, (gy, gn, clearance)) in fik.legs.iter().zip(raw_contacts) {
+                                            // Mandato 53 Fase 1.1: Normalize against hover_base so the lowest foot
+                                            // is always locked into stance phase (eliminates mid-air floating & sliding!).
+                                            let rel_clearance = clearance - hover_base;
+                                            let stance = rel_clearance < if leg.locked_world_xz.is_some() {
+                                                0.055
                                             } else {
-                                                0.035
+                                                0.038
                                             };
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
@@ -2819,7 +2834,7 @@ impl ApplicationHandler for StandaloneGame {
                                                 stance_phase: stance,
                                             });
                                         }
-                                        let fik_w = 0.88;
+                                        let fik_w = 0.92;
                                         fik.solve_onto_poses(
                                             skel,
                                             &mut pose,
@@ -3514,6 +3529,13 @@ impl ApplicationHandler for StandaloneGame {
                                         rmb_edge || keys_now.contains(&KeyCode::KeyK),
                                         0.12,
                                     );
+                                    di.feed_digital_action(
+                                        "Block",
+                                        keys_now.contains(&KeyCode::KeyV)
+                                            || keys_now.contains(&KeyCode::ControlLeft)
+                                            || keys_now.contains(&KeyCode::ControlRight),
+                                        0.12,
+                                    );
                                     for (kc, act) in [
                                         (KeyCode::KeyE, "Interact"),
                                         (KeyCode::KeyF, "Examine"),
@@ -3521,7 +3543,6 @@ impl ApplicationHandler for StandaloneGame {
                                         (KeyCode::KeyG, "PlayInstrument"),
                                         (KeyCode::KeyX, "DropWeapon"),
                                         (KeyCode::KeyC, "KickAttack"),
-                                        (KeyCode::KeyV, "Block"),
                                         (KeyCode::KeyZ, "Dodge"),
                                         (KeyCode::Digit1, "Ability1"),
                                         (KeyCode::Digit2, "Ability2"),
@@ -3598,7 +3619,7 @@ impl ApplicationHandler for StandaloneGame {
                                                     3.0,
                                                     egui::Color32::from_rgb(205, 36, 138),
                                                 );
-                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(245, 200, 66)));
+                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(245, 200, 66)));
                                                 painter.text(
                                                     egui::pos2(scr.center().x, by - 11.0),
                                                     egui::Align2::CENTER_CENTER,
@@ -3614,7 +3635,7 @@ impl ApplicationHandler for StandaloneGame {
                                                 egui::vec2(260.0, 24.0),
                                             );
                                             painter.rect_filled(wrect, 4.0, egui::Color32::from_rgba_unmultiplied(14, 16, 24, 210));
-                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 210, 255)));
+                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0, 210, 255)));
                                             painter.text(
                                                 egui::pos2(wrect.left() + 10.0, wrect.center().y),
                                                 egui::Align2::LEFT_CENTER,
@@ -3622,6 +3643,77 @@ impl ApplicationHandler for StandaloneGame {
                                                 egui::FontId::proportional(12.5),
                                                 egui::Color32::WHITE,
                                             );
+                                        }
+                                        // Mandato 53 Fase 1.5 & 2.3: Crisp Metal Anime Skill Bar [1]-[4] with key badges,
+                                        // skill names, energy costs, cooldown progress overlay & ready glow!
+                                        if !m50_ui_blocks && sess.abilities.len() > sess.first_skill {
+                                            let slot_count = (sess.abilities.len() - sess.first_skill).min(4);
+                                            let slot_w = 136.0_f32;
+                                            let slot_h = 54.0_f32;
+                                            let gap = 8.0_f32;
+                                            let total_w = slot_count as f32 * slot_w + (slot_count.saturating_sub(1)) as f32 * gap;
+                                            let start_x = scr.center().x - total_w * 0.5;
+                                            let base_y = scr.bottom() - slot_h - 18.0;
+                                            for s_idx in 0..slot_count {
+                                                let ab = &sess.abilities[sess.first_skill + s_idx];
+                                                let cd_rem = sess.ability_cooldowns.get(&ab.attack_id).copied().unwrap_or(0.0);
+                                                let can_afford = sess.player_energy >= ab.energy_cost;
+                                                let ready = cd_rem <= 0.01 && can_afford;
+                                                let rx = start_x + s_idx as f32 * (slot_w + gap);
+                                                let srect = egui::Rect::from_min_size(egui::pos2(rx, base_y), egui::vec2(slot_w, slot_h));
+                                                let bg = if ready {
+                                                    egui::Color32::from_rgba_unmultiplied(22, 14, 34, 224)
+                                                } else {
+                                                    egui::Color32::from_rgba_unmultiplied(14, 14, 20, 196)
+                                                };
+                                                let border_col = if ready {
+                                                    egui::Color32::from_rgb(192, 74, 255)
+                                                } else if cd_rem > 0.01 {
+                                                    egui::Color32::from_rgb(245, 165, 52)
+                                                } else {
+                                                    egui::Color32::from_rgb(76, 82, 98)
+                                                };
+                                                painter.rect_filled(srect, 5.0, bg);
+                                                if cd_rem > 0.01 && ab.cooldown_s > 0.01 {
+                                                    let frac = (cd_rem / ab.cooldown_s).clamp(0.0, 1.0);
+                                                    let cd_rect = egui::Rect::from_min_size(
+                                                        egui::pos2(srect.left(), srect.bottom() - slot_h * frac),
+                                                        egui::vec2(slot_w, slot_h * frac),
+                                                    );
+                                                    painter.rect_filled(cd_rect, 4.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 130));
+                                                }
+                                                painter.rect_stroke(srect, 5.0, egui::Stroke::new(1.5_f32, border_col));
+                                                // Key badge [1]..[4]
+                                                let badge = egui::Rect::from_min_size(egui::pos2(srect.left() + 5.0, srect.top() + 5.0), egui::vec2(18.0, 18.0));
+                                                painter.rect_filled(badge, 3.0, border_col);
+                                                painter.text(
+                                                    badge.center(),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    format!("{}", s_idx + 1),
+                                                    egui::FontId::proportional(11.5),
+                                                    egui::Color32::BLACK,
+                                                );
+                                                let short_name = ab.display_name.split('—').next().unwrap_or(&ab.display_name).trim();
+                                                painter.text(
+                                                    egui::pos2(srect.left() + 28.0, srect.top() + 14.0),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    short_name,
+                                                    egui::FontId::proportional(11.2),
+                                                    if ready { egui::Color32::WHITE } else { egui::Color32::from_rgb(160, 168, 182) },
+                                                );
+                                                let status_txt = if cd_rem > 0.01 {
+                                                    format!("CD {:.1}s", cd_rem)
+                                                } else {
+                                                    format!("EN {:.0} · {}", ab.energy_cost, if ready { "PRONTO" } else { "CARICA" })
+                                                };
+                                                painter.text(
+                                                    egui::pos2(srect.left() + 8.0, srect.bottom() - 12.0),
+                                                    egui::Align2::LEFT_CENTER,
+                                                    status_txt,
+                                                    egui::FontId::proportional(10.0),
+                                                    if ready { egui::Color32::from_rgb(120, 232, 255) } else { egui::Color32::from_rgb(240, 184, 92) },
+                                                );
+                                            }
                                         }
                                     });
                                 if m50_demo_done {
@@ -3631,7 +3723,7 @@ impl ApplicationHandler for StandaloneGame {
                                         .show(ui_ctx, |ui| {
                                             egui::Frame::none()
                                                 .fill(egui::Color32::from_rgba_unmultiplied(14, 10, 24, 230))
-                                                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(165, 72, 240)))
+                                                .stroke(egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(165, 72, 240)))
                                                 .rounding(egui::Rounding::same(8.0))
                                                 .inner_margin(egui::Margin::symmetric(20.0, 12.0))
                                                 .show(ui, |ui| {
