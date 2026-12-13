@@ -276,7 +276,7 @@ pub struct UnifiedGameplaySession {
     pub demo_completed: bool,
     pub possessed_npc_id: Option<u64>,
     buffered_attack_kind: Option<u8>,
-    pending_align_yaw: Option<f32>,
+    pending_align_yaw: Option<(f32, f32)>,
     pending_teleport: Option<(Vec3, f32)>,
     pending_quit: bool,
     npcs_ground_snapped: bool,
@@ -2300,7 +2300,8 @@ impl UnifiedGameplaySession {
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.45);
-        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8)
+            .map(|yaw| (yaw, ab.startup_s.clamp(0.0, 0.15)));
 
         self.pending_attack_audio = ab.audio_tag.clone();
         self.attack_animation = Some((ab.animation_tag.clone(), self.active_attack_remaining_s));
@@ -2358,7 +2359,8 @@ impl UnifiedGameplaySession {
         let base_pt = player_pos + Vec3::Y * 1.05;
         win.prev_socket_start = Some(base_pt);
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
-        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6)
+            .map(|yaw| (yaw, win.startup_s));
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = duration_s.max(0.28);
         self.attack_animation = Some((clip_tag.to_string(), self.active_attack_remaining_s));
@@ -3002,6 +3004,9 @@ impl UnifiedGameplaySession {
                 self.dodge_remaining_s = 0.52;
                 self.dodge_clip_tag = "DodgeRollForward".into();
                 self.active_attack_remaining_s = 0.0;
+                self.active_swept_window = None;
+                self.pending_align_yaw = None;
+                self.buffered_attack_kind = None;
                 out.audio_cues.push("jump".into());
             }
             if self.combo_step_window_s > 0.0 {
@@ -3131,9 +3136,10 @@ impl UnifiedGameplaySession {
             } else {
                 None
             };
-            let fire_light = self.active_attack_remaining_s <= 0.02 && (attack_pressed || buffered == Some(0));
-            let fire_kick = self.active_attack_remaining_s <= 0.02 && (kick_pressed || buffered == Some(1));
-            let fire_heavy = self.active_attack_remaining_s <= 0.02 && (heavy_pressed || buffered == Some(2));
+            let ready = self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
+            let fire_light = ready && (attack_pressed || buffered == Some(0));
+            let fire_kick = ready && (kick_pressed || buffered == Some(1));
+            let fire_heavy = ready && (heavy_pressed || buffered == Some(2));
 
             if fire_light {
                 // Stop instrument performance immediately when entering combat (`WS54`)
@@ -3225,7 +3231,7 @@ impl UnifiedGameplaySession {
                 }
             }
             for (idx, &trig) in ab_triggers.iter().enumerate() {
-                if trig && idx + self.first_skill < self.abilities.len() {
+                if trig && self.dodge_remaining_s <= 0.0 && idx + self.first_skill < self.abilities.len() {
                     let ab_idx = idx + self.first_skill;
                     let is_guitar_skill = self.abilities[ab_idx].attack_id.contains("guitar");
                     if is_guitar_skill {
@@ -3370,8 +3376,17 @@ impl UnifiedGameplaySession {
         if let Some(tp) = self.pending_teleport.take() {
             out.requested_teleport = Some(tp);
         }
-        if let Some(ay) = self.pending_align_yaw.take() {
-            out.requested_player_yaw = Some(ay);
+        if let Some((goal, remaining)) = self.pending_align_yaw.take() {
+            if combat_allowed && self.active_attack_remaining_s > 0.0
+                && out.requested_teleport.is_none() && self.dodge_remaining_s <= 0.0
+            {
+                if let Some(yaw) = Self::assisted_facing(player_yaw_rad, goal, dt.min(remaining)) {
+                    out.requested_player_yaw = Some(yaw);
+                    if remaining > dt && (goal - yaw).sin().abs() > 1e-4 {
+                        self.pending_align_yaw = Some((goal, remaining - dt));
+                    }
+                }
+            }
         }
         out.weapon_hud_label = match self.weapons.get(self.active_weapon_idx) {
             Some(w) if w.state.is_in_hand() => format!("{} (IN MANO)", w.spec.display_name),
@@ -3413,12 +3428,27 @@ impl UnifiedGameplaySession {
         out
     }
 
+    // A soft target is a small startup correction, never permission to turn
+    // around. Work across the +/-pi seam and consume only the startup interval.
+    fn assisted_facing(current: f32, goal: f32, dt: f32) -> Option<f32> {
+        let delta = goal - current;
+        let angle = delta.sin().atan2(delta.cos());
+        if !angle.is_finite() || !dt.is_finite() || dt <= 0.0 || angle.abs() > 60f32.to_radians() {
+            return None;
+        }
+        let step = 240f32.to_radians() * dt;
+        Some(current + angle.clamp(-step, step))
+    }
+
     pub fn compute_soft_align_yaw(&self, player_pos: Vec3, max_dist_m: f32) -> Option<f32> {
         let tgt = self
             .targeting
             .hard_locked_target
             .or(self.targeting.soft_target)
-            .and_then(|id| self.npcs.active_npcs.get(&id).filter(|n| n.alive).map(|n| n.position))
+            .and_then(|id| self.npcs.active_npcs.get(&id))
+            .filter(|n| n.alive && matches!(n.def.role, NpcRole::Hostile | NpcRole::Boss)
+                && n.position.distance(player_pos) <= max_dist_m)
+            .map(|n| n.position)
             .or_else(|| {
                 self.npcs
                     .active_npcs
@@ -5127,6 +5157,24 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn startup_facing_is_bounded_and_frame_rate_independent() {
+        let assist = UnifiedGameplaySession::assisted_facing;
+        assert!(assist(0.0, std::f32::consts::PI, 0.033).is_none());
+        let seam = assist(179f32.to_radians(), -179f32.to_radians(), 0.033).unwrap();
+        assert!((seam.to_degrees() - 181.0).abs() < 1e-3);
+        for fps in [30, 60, 120] {
+            let mut yaw = 0.0;
+            let mut remaining = 0.12_f32;
+            while remaining > 0.0 {
+                let dt = remaining.min(1.0 / fps as f32);
+                yaw = assist(yaw, 50f32.to_radians(), dt).unwrap();
+                remaining -= dt;
+            }
+            assert!((yaw.to_degrees() - 28.8).abs() < 1e-3);
+        }
     }
 
     #[test]
