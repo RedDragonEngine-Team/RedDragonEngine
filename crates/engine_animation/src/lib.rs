@@ -4,6 +4,7 @@
 //! Object/Transform animations, and UE5 Animation Blueprints (`abp`).
 
 pub mod abp;
+pub mod player_skin;
 pub mod character_systems;
 pub mod combat_reactions;
 pub mod compression;

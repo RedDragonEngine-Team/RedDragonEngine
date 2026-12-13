@@ -4386,17 +4386,7 @@ impl EditorApp {
                 }
             }
 
-            // M49 Player Rig Safety: enforce bind-pose translation & scale on all non-root bones
-            // so FBX cm-vs-m unit differences never stretch limbs or fingers!
-            for (bi, b) in self.mannequin_skel.bones.iter().enumerate() {
-                if bi > 0 {
-                    let nl = b.name.to_ascii_lowercase();
-                    if !nl.contains("hips") && !nl.contains("pelvis") {
-                        poses[bi].translation = b.local_bind_pose.translation;
-                        poses[bi].scale = b.local_bind_pose.scale;
-                    }
-                }
-            }
+            engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
                 self.action_rpg.socket_bone_globals =

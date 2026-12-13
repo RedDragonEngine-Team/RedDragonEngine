@@ -223,6 +223,8 @@ struct ProtagonistRigConfig {
     character_model: Option<String>,
     character_scale: Option<f32>,
     character_material: Option<String>,
+    #[serde(default)]
+    skin_smoothing_passes: u8,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -1049,7 +1051,11 @@ impl StandaloneGame {
                         {
                             let mut reg = ctx.asset_registry.write();
                             for mut md in bundle.meshes {
-                                if using_custom_rig {
+                                if using_custom_rig && protagonist_rig_cfg.skin_smoothing_passes > 0 {
+                                    engine_animation::player_skin::smooth_weights(
+                                        &mut md, protagonist_rig_cfg.skin_smoothing_passes,
+                                    );
+                                } else if using_custom_rig {
                                     let w_rep = engine_animation::skinning::repair_humanoid_torso_shoulder_weights(&mut md, &skel);
                                     if w_rep.contralateral_leaks_fixed > 0 || w_rep.midline_torso_rebalanced > 0 {
                                         ctx.logger.info(
@@ -2525,6 +2531,7 @@ impl ApplicationHandler for StandaloneGame {
                                     !self.player_ctrl.grounded,
                                 );
 
+                                engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
                                 let player_pos_now = self.player_ctrl.position;
                                 let player_rot_now = Quat::from_rotation_y(self.player_ctrl.yaw);
                                 let rig_scl = self.player_rig_scale.max(0.01);

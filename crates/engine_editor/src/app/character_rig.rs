@@ -54,6 +54,7 @@ impl EditorApp {
         ctx: &EngineContext,
         project_root: Option<&std::path::Path>,
     ) -> LoadedCharacterRig {
+        let mut smoothing = 0;
         let mut custom_glb: Option<std::path::PathBuf> = None;
         let mut custom_scale: Option<f32> = None;
         let mut custom_mat: Option<String> = None;
@@ -64,6 +65,10 @@ impl EditorApp {
                         let cand = root.join(rel);
                         if cand.exists() {
                             custom_glb = Some(cand);
+                            smoothing = val.get("skin_smoothing_passes")
+                                .and_then(|v| v.as_u64())
+                                .and_then(|n| u8::try_from(n).ok())
+                                .unwrap_or_default();
                         }
                     }
                     custom_scale = val
@@ -94,7 +99,8 @@ impl EditorApp {
                     let mut min_y = f32::INFINITY;
                     let mut max_y = f32::NEG_INFINITY;
                     let mut parts = Vec::new();
-                    for mesh in bundle.meshes {
+                    for mut mesh in bundle.meshes {
+                        engine_animation::player_skin::smooth_weights(&mut mesh, smoothing);
                         let aabb = mesh.aabb();
                         min_y = min_y.min(aabb.min.y);
                         max_y = max_y.max(aabb.max.y);
