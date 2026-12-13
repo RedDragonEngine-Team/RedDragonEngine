@@ -49,6 +49,57 @@ mod tests {
     }
 
     #[test]
+    fn auxiliary_joints_cannot_steal_an_arm_or_wrist_track() {
+        use crate::retarget::{classify_semantic_joint as joint, SemanticJoint::*};
+        assert_eq!(joint("upperarm_l"), Some(LeftUpperArm));
+        assert_eq!(joint("Rig:lowerarm_l"), Some(LeftForearm));
+        assert_eq!(joint("lower_arm.R"), Some(RightForearm));
+        assert_eq!(joint("RightShoulder"), Some(RightClavicle));
+        assert_eq!(joint("ball_l"), Some(LeftToe));
+        assert_eq!(joint("LeftToe_End"), None);
+        assert_eq!(joint("lowerarm_twist_01_l"), None);
+        assert_eq!(joint("RightHandIndex1"), None);
+        assert_eq!(joint("Armature|Root"), Some(Root));
+        assert_eq!(joint("eye_r"), Some(RightEye));
+        assert_eq!(joint("upper_chest"), Some(UpperChest));
+    }
+
+    #[test]
+    fn hips_follow_source_through_a_scaled_rotated_armature_without_double_motion() {
+        let src = make_humanoid("source", "", 1.0);
+        let mut dst = src.clone();
+        dst.bones.truncate(1);
+        dst.bones.push(Bone {
+            name: "Armature".into(),
+            parent: None,
+            local_bind_pose: BoneTransform {
+                rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                scale: Vec3::splat(0.01),
+                translation: Vec3::ZERO,
+            },
+            inverse_bind_matrix: Mat4::IDENTITY,
+        });
+        dst.bones[0].parent = Some(1);
+        dst.bones[0].local_bind_pose.translation = Vec3::Z * 120.0;
+        let mut key = src.bones[0].local_bind_pose;
+        key.translation = Vec3::new(0.1, 0.9, 0.4);
+        let clip = AnimationClip {
+            name: "Step".into(),
+            duration: 1.0,
+            tracks: [(0, vec![Keyframe { time: 0.0, transform: key }])].into(),
+            notifies: vec![],
+            looping: false,
+        };
+        let motion = retarget_clip(&clip, &src, &dst, &RetargetProfile::build_auto(&src, &dst));
+        let mut pose = vec![];
+        motion.sample_pose_into(0.0, &dst, &mut pose);
+        let position = |pose: &[BoneTransform]| dst.compute_global_bone_matrices(pose)[0].w_axis.truncate();
+        assert!(position(&pose).distance(key.translation * 1.2) < 1e-5);
+        crate::root_motion::lock_root_bone_in_place(&dst, &mut pose, true, false);
+        assert!(position(&pose).distance(Vec3::Y * 1.08) < 1e-5);
+    }
+
+    #[test]
     fn test_b_and_k_retargeting_3_proportions_and_bvh_roundtrip() {
         let mixamo = make_humanoid("Mixamo", "mixamorig:", 1.0);
         let unreal = make_humanoid("Manny", "", 1.25);

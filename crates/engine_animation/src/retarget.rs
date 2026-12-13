@@ -8,9 +8,18 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SemanticJoint {
+    Root,
     Hips,
     Spine,
     Chest,
+    UpperChest,
+    LeftClavicle,
+    RightClavicle,
+    LeftToe,
+    RightToe,
+    Jaw,
+    LeftEye,
+    RightEye,
     Neck,
     Head,
     LeftUpperArm,
@@ -30,7 +39,11 @@ pub enum SemanticJoint {
 /// Automatic semantic classifier supporting Mixamo (`mixamorig:*`), Unreal Mannequin/Manny (`pelvis`, `thigh_l`),
 /// Unity Humanoid, and Blender Rigify bone names!
 pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
-    let n = bone_name.to_lowercase();
+    let n = bone_name.rsplit([':', '|']).next()?.to_ascii_lowercase();
+    // Auxiliary deformation joints only match by unique normalized name.
+    if n.contains("twist") || n.contains("roll") || n.ends_with("end") {
+        return None;
+    }
     // Finger and thumb joints contain "hand" in Mixamo/Blender names, but must
     // never collapse onto the wrist when semantic fallback is used.
     if [
@@ -46,6 +59,29 @@ pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
     let is_right =
         n.contains("right") || n.ends_with("_r") || n.ends_with(".r") || n.starts_with("r_");
 
+    let sided = |left, right| match (is_left, is_right) {
+        (true, false) => Some(left),
+        (false, true) => Some(right),
+        _ => None,
+    };
+    if n == "root" {
+        return Some(SemanticJoint::Root);
+    }
+    if n.contains("shoulder") || n.contains("clavicle") || n.contains("collar") {
+        return sided(SemanticJoint::LeftClavicle, SemanticJoint::RightClavicle);
+    }
+    if n.contains("toe") || n.starts_with("ball_") {
+        return sided(SemanticJoint::LeftToe, SemanticJoint::RightToe);
+    }
+    if n.contains("eye") && !n.contains("lid") && !n.contains("brow") {
+        return sided(SemanticJoint::LeftEye, SemanticJoint::RightEye);
+    }
+    if n == "jaw" {
+        return Some(SemanticJoint::Jaw);
+    }
+    if n.contains("upperchest") || n.contains("upper_chest") || n == "spine_03" {
+        return Some(SemanticJoint::UpperChest);
+    }
     if n.contains("hip") || n.contains("pelvis") {
         return Some(SemanticJoint::Hips);
     }
@@ -66,20 +102,15 @@ pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
     if n.contains("spine") {
         return Some(SemanticJoint::Spine);
     }
-    if n.contains("upperarm") || n.contains("arm") && !n.contains("fore") {
+    if n.contains("lowerarm") || n.contains("lower_arm") || n.contains("forearm") {
+        return sided(SemanticJoint::LeftForearm, SemanticJoint::RightForearm);
+    }
+    if n.contains("arm") && !n.contains("fore") {
         if is_left {
             return Some(SemanticJoint::LeftUpperArm);
         }
         if is_right {
             return Some(SemanticJoint::RightUpperArm);
-        }
-    }
-    if n.contains("forearm") || n.contains("lowerarm") {
-        if is_left {
-            return Some(SemanticJoint::LeftForearm);
-        }
-        if is_right {
-            return Some(SemanticJoint::RightForearm);
         }
     }
     if n.contains("hand") {
@@ -90,7 +121,7 @@ pub fn classify_semantic_joint(bone_name: &str) -> Option<SemanticJoint> {
             return Some(SemanticJoint::RightHand);
         }
     }
-    if n.contains("upleg") || n.contains("thigh") {
+    if n.contains("upleg") || n.contains("upperleg") || n.contains("upper_leg") || n.contains("thigh") {
         if is_left {
             return Some(SemanticJoint::LeftThigh);
         }
@@ -397,25 +428,6 @@ fn dst_bone_depth(dst: &Skeleton, mut idx: usize) -> usize {
     depth
 }
 
-fn sample_track_rotation(kfs: &[Keyframe], t: f32, fallback: Quat) -> Quat {
-    if kfs.is_empty() {
-        return fallback;
-    }
-    if t <= kfs[0].time {
-        return kfs[0].transform.rotation;
-    }
-    let last = kfs.len() - 1;
-    if t >= kfs[last].time {
-        return kfs[last].transform.rotation;
-    }
-    let i = kfs.partition_point(|k| k.time < t).saturating_sub(1);
-    let k0 = &kfs[i];
-    let k1 = &kfs[(i + 1).min(last)];
-    let span = (k1.time - k0.time).max(1e-6);
-    let alpha = ((t - k0.time) / span).clamp(0.0, 1.0);
-    k0.transform.rotation.slerp(k1.transform.rotation, alpha).normalize()
-}
-
 /// Retargets `src_clip` onto `dst` skeleton using world-space pose-aligned rotation transfer
 /// (cleanly bridging T-pose vs A-pose rest postures and mismatched local joint axes) and world-scaled root motion.
 pub fn retarget_clip(
@@ -492,19 +504,19 @@ pub fn retarget_clip(
 
     let (_, dst_root_rot, _) = dst.root_transform.to_scale_rotation_translation();
     let dst_root_rot = dst_root_rot.normalize();
-    let dst_root_inv = if dst.root_transform.determinant().abs() > 1e-12 {
-        dst.root_transform.inverse()
-    } else {
-        Mat4::IDENTITY
-    };
-
     let mut animated_mapped: Vec<(usize, usize)> = all_mapped
         .into_iter()
         .filter(|(si, _)| src_clip.tracks.contains_key(si))
         .collect();
     animated_mapped.sort_by_key(|&(_, di)| dst_bone_depth(dst, di));
 
-    let mut tracks: HashMap<usize, Vec<Keyframe>> = HashMap::new();
+    let mut retargeted = AnimationClip {
+        name: format!("{}_Retargeted_{}", src_clip.name, dst.name),
+        duration: src_clip.duration,
+        looping: src_clip.looping,
+        tracks: HashMap::new(),
+        notifies: src_clip.notifies.clone(),
+    };
     let mut src_pose_buf: Vec<BoneTransform> = Vec::new();
 
     for (src_bone_idx, dst_idx) in animated_mapped {
@@ -512,7 +524,8 @@ pub fn retarget_clip(
             continue;
         };
         let dst_bind = dst.bones[dst_idx].local_bind_pose;
-        let is_root = dst.bones[dst_idx].parent.is_none();
+        let transfers_motion = dst.bones[dst_idx].parent.is_none()
+            || classify_semantic_joint(&dst.bones[dst_idx].name) == Some(SemanticJoint::Hips);
 
         // Build ancestor chain from root down to `dst_idx`'s immediate parent
         let mut ancestors = Vec::new();
@@ -538,21 +551,23 @@ pub fn retarget_clip(
             let g_dst_desired = (g_src_anim * offset_q[dst_idx]).normalize();
 
             let mut g_dst_parent = dst_root_rot;
+            let mut parent_matrix = dst.root_transform;
             for &anc in &ancestors {
-                let anc_bind_rot = dst.bones[anc].local_bind_pose.rotation;
-                let anc_local_rot = match tracks.get(&anc) {
-                    Some(anc_kfs) => sample_track_rotation(anc_kfs, kf.time, anc_bind_rot),
-                    None => anc_bind_rot,
-                };
-                g_dst_parent = (g_dst_parent * anc_local_rot).normalize();
+                let local = retargeted.sample_bone(anc, kf.time, dst.bones[anc].local_bind_pose);
+                g_dst_parent = (g_dst_parent * local.rotation).normalize();
+                if transfers_motion {
+                    parent_matrix *= local.to_mat4();
+                }
             }
             let dst_rot = (g_dst_parent.inverse() * g_dst_desired).normalize();
 
-            let dst_trans = if is_root {
+            // Imported armatures can sit above Hips. Convert the desired model-space
+            // position through the animated parent exactly once, including its unit scale.
+            let dst_trans = if transfers_motion && parent_matrix.determinant().abs() > 1e-12 {
                 let src_world_pos = src_globals[src_bone_idx].w_axis.truncate();
                 let dst_world_pos = p_dst_bind[dst_idx]
                     + (src_world_pos - p_src_bind[src_bone_idx]) * profile.root_height_scale;
-                dst_root_inv.transform_point3(dst_world_pos)
+                parent_matrix.inverse().transform_point3(dst_world_pos)
             } else {
                 dst_bind.translation
             };
@@ -565,16 +580,9 @@ pub fn retarget_clip(
                 },
             });
         }
-        tracks.insert(dst_idx, keyframes);
+        retargeted.tracks.insert(dst_idx, keyframes);
     }
 
-    let mut retargeted = AnimationClip {
-        name: format!("{}_Retargeted_{}", src_clip.name, dst.name),
-        duration: src_clip.duration,
-        looping: src_clip.looping,
-        tracks,
-        notifies: src_clip.notifies.clone(),
-    };
     preserve_planted_foot_contacts(src_clip, src, dst, profile, &mut retargeted);
     retargeted
 }

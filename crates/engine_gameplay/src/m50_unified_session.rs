@@ -1400,9 +1400,16 @@ impl UnifiedGameplaySession {
                 &pid,
             );
             let spawned_skel_eid = resolved_glb.and_then(|path| {
-                let tpl_key = self
-                    .skeletal_npcs
-                    .ensure_template_loaded(&self.project_dir, &path, ctx)?;
+                let skin_profile = reg_entry.or_else(|| {
+                    self.character_registry.entries.iter().find(|entry| {
+                        entry.available && entry.model_asset.as_deref()
+                            .is_some_and(|asset| path.ends_with(asset))
+                    })
+                });
+                let tpl_key = self.skeletal_npcs.ensure_template_with_skin_profile(
+                    &self.project_dir, &path, ctx,
+                    skin_profile.map_or(0, |entry| entry.skin_smoothing_passes),
+                )?;
                 let inst_snap = self.npcs.active_npcs.get(&rid)?.clone();
                 self.skeletal_npcs
                     .spawn_skeletal_npc(&inst_snap, &tpl_key, target_h, pos.y, ctx)
@@ -5125,7 +5132,7 @@ mod tests {
     #[test]
     fn lorenzo_unarmed_spawn_and_save_migration_and_possession_work() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("projects")
+            .join("../../projects")
             .join(["Metallari", "VsTruzzi"].concat());
         let ctx = EngineContext::new();
         let mut phys = DragonPhysicsWorld::default();

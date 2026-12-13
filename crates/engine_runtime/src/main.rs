@@ -2778,6 +2778,12 @@ impl ApplicationHandler for StandaloneGame {
                                             fik_w,
                                             dt,
                                         );
+                                    } else {
+                                        // Discard pre-jump and pre-kick contacts even when IK is bypassed.
+                                        fik.solve_onto_poses(
+                                            skel, &mut pose, player_pos_now, player_rot_now,
+                                            rig_scl, false, &[], 0.0, dt,
+                                        );
                                     }
                                 }
 

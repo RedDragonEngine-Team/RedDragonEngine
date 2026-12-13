@@ -98,7 +98,21 @@ impl SkeletalNpcFleet {
         model_path: &Path,
         ctx: &EngineContext,
     ) -> Option<String> {
-        let key = model_path.to_string_lossy().replace('\\', "/");
+        self.ensure_template_with_skin_profile(project_dir, model_path, ctx, 0)
+    }
+
+    pub fn ensure_template_with_skin_profile(
+        &mut self,
+        project_dir: &Path,
+        model_path: &Path,
+        ctx: &EngineContext,
+        smoothing_passes: u8,
+    ) -> Option<String> {
+        let passes = smoothing_passes.min(6);
+        let mut key = model_path.to_string_lossy().replace('\\', "/");
+        if passes > 0 {
+            key.push_str(&format!("#smooth={passes}"));
+        }
         if self.templates.contains_key(&key) {
             return Some(key);
         }
@@ -152,6 +166,7 @@ impl SkeletalNpcFleet {
         let mut parts = Vec::with_capacity(bundle.meshes.len());
         for mut md in bundle.meshes {
             engine_animation::player_skin::separate_hands_from_legs(&mut md, &skeleton);
+            engine_animation::player_skin::smooth_weights(&mut md, passes);
             let ab = md.aabb();
             min_y = min_y.min(ab.min.y);
             max_y = max_y.max(ab.max.y);
@@ -266,7 +281,7 @@ impl SkeletalNpcFleet {
         ctx.logger.info(
             "SkeletalNpcFleet",
             format!(
-                "Cached template '{}' ({} bones, {} meshes, {} clips, rawH={:.2}m)",
+                "Cached template '{}' ({} bones, {} meshes, {} clips, rawH={:.2}m, smooth={passes})",
                 slug,
                 skeleton.bones.len(),
                 parts.len(),
