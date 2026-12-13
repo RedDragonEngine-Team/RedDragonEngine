@@ -974,11 +974,10 @@ mod tests {
         if !lib_dir.is_dir() {
             return;
         }
-        let salvo_glb = engine_root
-            .join("projects/MetallariVsTruzzi/Content/Characters/Salvo/Salvo_Ironclad.glb");
-        let target_skel = salvo_glb
+        let remy_glb = engine_root.join("assets/characters/remy/Remy.glb");
+        let target_skel = remy_glb
             .is_file()
-            .then(|| crate::import_gltf(&salvo_glb).ok())
+            .then(|| crate::import_gltf(&remy_glb).ok())
             .flatten()
             .and_then(|b| b.skeletons.into_iter().next());
 

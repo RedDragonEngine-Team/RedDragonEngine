@@ -513,7 +513,9 @@ impl EditorApp {
                         &self.ctx,
                         false,
                     );
-                    sess.ensure_world_entities_spawned(&self.ctx, None, false);
+                    let spawn_skeletal_npcs =
+                        !sess.npcs.active_npcs.is_empty() || self.zombie_enemies.is_empty();
+                    sess.ensure_world_entities_spawned(&self.ctx, Some(&mut self.physics), spawn_skeletal_npcs);
                     for (&actor_id, &eid) in &sess.interactable_world_entities {
                         if let Some(spec) = sess.interactable_specs.iter().find(|s| s.actor_id == actor_id) {
                             if spec.archetype == "Door" && !self.physics.has_body(eid) {

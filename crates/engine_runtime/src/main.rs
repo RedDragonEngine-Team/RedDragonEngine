@@ -424,6 +424,7 @@ fn scripted_key(k: &str) -> Option<KeyCode> {
         "3" => Some(KeyCode::Digit3),
         "4" => Some(KeyCode::Digit4),
         "F5" => Some(KeyCode::F5),
+        "F7" => Some(KeyCode::F7),
         "F9" => Some(KeyCode::F9),
         "I" => Some(KeyCode::KeyI),
         "L" => Some(KeyCode::KeyL),
@@ -1480,7 +1481,8 @@ impl StandaloneGame {
         }
         let action_rpg = None;
         let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()
-            && std::env::var_os("RDE_RUNTIME_CAPTURE").is_none();
+            && (std::env::var_os("RDE_RUNTIME_CAPTURE").is_none()
+                || std::env::var_os("RDE_FORCE_MAIN_MENU").is_some());
         let mut m50_ui_backend =
             engine_ui::egui_backend::DragonUiEguiBackend::new(Some(base_dir.clone()));
         let m50_session = if !has_survival_inventory
@@ -1491,7 +1493,7 @@ impl StandaloneGame {
                 &ctx,
                 show_menu_initially,
             );
-            sess.ensure_world_entities_spawned(&ctx, None, zombies.is_empty());
+            sess.ensure_world_entities_spawned(&ctx, Some(&mut physics), zombies.is_empty());
             ctx.logger.info(
                 "UnifiedSession",
                 format!(
@@ -1966,6 +1968,22 @@ impl ApplicationHandler for StandaloneGame {
                             }
                         }
                     }
+                    if self.player_hp <= 0.0 && self.m50_session.is_some() {
+                        if code == KeyCode::KeyR {
+                            let sp = self.spawn_pos;
+                            let sy = self.spawn_yaw;
+                            if let Some(ref mut sess) = self.m50_session {
+                                sess.player_hp = sess.player_max_hp;
+                                sess.player_hp_trail = sess.player_max_hp;
+                                sess.player_energy = sess.player_max_energy;
+                                sess.boss_stagger_rem_s = 0.0;
+                            }
+                            self.player_hp = 100.0;
+                            self.player_ctrl.position = sp;
+                            self.player_ctrl.yaw = sy;
+                            self.show_toast("Riprova! Lorenzo è tornato in Piazza Noce.");
+                        }
+                    }
                     if !self.inventory_open && self.m50_session.is_none() {
                         if code == KeyCode::KeyF {
                             self.fire_pistol();
@@ -2378,6 +2396,16 @@ impl ApplicationHandler for StandaloneGame {
                             e.transform.position = self.player_ctrl.position;
                             e.transform.rotation = Quat::from_rotation_y(self.player_ctrl.yaw);
                         }
+                        if self.pending_key_presses.contains(&KeyCode::F7) {
+                            if let Some(ref mut sess) = self.m50_session {
+                                let pos_now = self.player_ctrl.position;
+                                if let Some((np_pos, np_yaw, dname)) = sess.cycle_possession(pos_now) {
+                                    self.player_ctrl.position = np_pos;
+                                    self.player_ctrl.yaw = np_yaw;
+                                    self.show_toast(&format!("Controllo attivo: {dname} ([F7] rilascia)"));
+                                }
+                            }
+                        }
                         if let (Some(skel), Some(sm)) =
                             (self.remy_skel.as_ref(), self.remy_sm.as_mut())
                         {
@@ -2565,6 +2593,19 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     "Walk"
                                 }
+                            } else if self.m50_session.as_ref().is_some_and(|s| {
+                                s.npcs.active_npcs.values().any(|n| {
+                                    n.alive
+                                        && matches!(
+                                            n.def.role,
+                                            engine_gameplay::dragon_npc::NpcRole::Hostile
+                                                | engine_gameplay::dragon_npc::NpcRole::Boss
+                                        )
+                                        && n.position.distance(self.player_ctrl.position) <= 8.5
+                                })
+                            }) && self.remy_clips.contains_key("CombatIdle")
+                            {
+                                "CombatIdle"
                             } else {
                                 "Idle"
                             };
@@ -2572,16 +2613,41 @@ impl ApplicationHandler for StandaloneGame {
                                 sm.state_clips
                                     .entry(target_state.into())
                                     .or_insert_with(|| target_state.into());
-                                sm.transition_to(target_state, 0.14, 0.0);
+                                let xfade = if attack.is_some() { 0.08 } else { 0.16 };
+                                sm.transition_to(target_state, xfade, 0.0);
                             }
                             if let Some(clip) = self
                                 .remy_clips
                                 .get(&sm.current_state)
                                 .or_else(|| self.remy_clips.values().next())
                             {
-                                sm.current_time += dt;
+                                let prev_clip_t = if clip.looping && clip.duration > 0.0 {
+                                    sm.current_time % clip.duration
+                                } else {
+                                    sm.current_time.min(clip.duration.max(0.0))
+                                };
+                                let rig_scl_now = self.player_rig_scale.max(0.01);
+                                let sl = sm.current_state.to_ascii_lowercase();
+                                let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
+                                    let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                        skel, clip, rig_scl_now,
+                                    )
+                                    .unwrap_or(if sl.contains("sprint") {
+                                        6.40
+                                    } else if sl.contains("run") {
+                                        4.35
+                                    } else {
+                                        1.52
+                                    });
+                                    (speed / nat.max(0.5)).clamp(0.45, 1.75)
+                                } else {
+                                    1.0
+                                };
+                                sm.current_time += dt * loco_rate;
                                 if let Some((_, progress)) = attack {
-                                    sm.current_time = progress * clip.duration;
+                                    // Map swing [0..1] to the active full-body kinetic window [0.06..0.88]
+                                    let mapped = (0.06 + progress * 0.82).clamp(0.0, 0.96);
+                                    sm.current_time = mapped * clip.duration;
                                 } else if let Some((_, prog)) = weapon_anim_override {
                                     if prog >= 0.0 {
                                         sm.current_time = prog * clip.duration;
@@ -2599,6 +2665,25 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     sm.current_time.min(clip.duration.max(0.0))
                                 };
+                                // Timeline-driven AnimationNotify dispatch (`WS23`, `WS70`)
+                                if dt > 1e-4 && !clip.notifies.is_empty() {
+                                    let wrapped = clip.looping && sample_t < prev_clip_t;
+                                    for n in &clip.notifies {
+                                        let hit_n = if wrapped {
+                                            n.time >= prev_clip_t || n.time <= sample_t
+                                        } else {
+                                            n.time >= prev_clip_t && n.time <= sample_t
+                                        };
+                                        if hit_n && n.hook_name == "anim.footstep" {
+                                            self.action_sounds.play(
+                                                &self.audio,
+                                                "locomotion.footstep_1",
+                                                self.config.master_volume * 0.55,
+                                                0.96,
+                                            );
+                                        }
+                                    }
+                                }
                                 let mut pose = Vec::with_capacity(skel.bones.len());
                                 clip.sample_pose_into(sample_t, skel, &mut pose);
                                 let morph_tracks = self.remy_morph_tracks.get(&clip.name);
@@ -2671,14 +2756,17 @@ impl ApplicationHandler for StandaloneGame {
                                             } else {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
-                                            let stance = speed < 0.25 || (f_world.y - gy) < 0.11;
+                                            let sole_h = leg.bind_ankle_height_m * rig_scl;
+                                            let stance = speed < 0.20
+                                                || (speed < 2.8
+                                                    && (f_world.y - (gy + sole_h)) < 0.048);
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
                                                 ground_normal: gn,
                                                 stance_phase: stance,
                                             });
                                         }
-                                        let fik_w = if speed < 0.25 { 0.85 } else { 0.45 };
+                                        let fik_w = 0.88;
                                         fik.solve_onto_poses(
                                             skel,
                                             &mut pose,
@@ -2857,6 +2945,12 @@ impl ApplicationHandler for StandaloneGame {
                                             }
                                             if let Some(wid) = world.find_by_name(&eval_wsm.spec.entity_name).map(|e| e.id) {
                                                 if eval_wsm.world_body_active {
+                                                    let need_sync = world
+                                                        .get(wid)
+                                                        .is_some_and(|we| we.transform.position.distance(wpos) > 0.03);
+                                                    if need_sync && self.physics.has_body(wid) {
+                                                        self.physics.remove_body(wid);
+                                                    }
                                                     if !self.physics.has_body(wid) {
                                                         self.physics.add_body(
                                                             wid,
@@ -3277,6 +3371,11 @@ impl ApplicationHandler for StandaloneGame {
                             self.base_dir.clone()
                         };
                         let mut m50_teleport: Option<(Vec3, f32)> = None;
+                        let mut m50_align_yaw: Option<f32> = None;
+                        let mut m50_dlg_cam: Option<(Vec3, Vec3)> = None;
+                        let mut m50_boss_bar: Option<(String, f32, f32, u8)> = None;
+                        let mut m50_wpn_label = String::new();
+                        let mut m50_demo_done = false;
                         let mut m50_quit = false;
                         let mut m50_ui_blocks = false;
                         let camera_snap = self.camera.clone();
@@ -3316,6 +3415,7 @@ impl ApplicationHandler for StandaloneGame {
                         }
 
                         let m50_sess_opt = &mut self.m50_session;
+                        let m50_phys_opt = &mut self.physics;
                         let m50_backend = &mut self.m50_ui_backend;
                         let out = self.egui_ctx.run(raw, |ui_ctx| {
                             let scr = ui_ctx.screen_rect();
@@ -3394,10 +3494,15 @@ impl ApplicationHandler for StandaloneGame {
                                     &camera_snap,
                                     [scr.width(), scr.height()],
                                     &ctx_clone,
-                                    None,
+                                    Some(m50_phys_opt),
                                     true,
                                 );
                                 m50_teleport = frame_out.requested_teleport;
+                                m50_align_yaw = frame_out.requested_player_yaw;
+                                m50_dlg_cam = frame_out.dialogue_camera_focus;
+                                m50_boss_bar = frame_out.boss_status.clone();
+                                m50_wpn_label = frame_out.weapon_hud_label.clone();
+                                m50_demo_done = frame_out.demo_completed && !sess.ui.is_layer_open("MainMenu");
                                 m50_quit = frame_out.requested_quit;
                                 m50_ui_blocks = sess.ui.blocks_gameplay_input();
 
@@ -3421,7 +3526,69 @@ impl ApplicationHandler for StandaloneGame {
                                             &ctx_clone,
                                             dt,
                                         );
+                                        if let Some((ref bname, bhp, bmax, bphase)) = m50_boss_bar {
+                                            if bhp > 0.0 && player_pos.distance(Vec3::new(0.4, 0.0, -16.5)) < 26.0 {
+                                                let bw = 420.0_f32.min(scr.width() * 0.45);
+                                                let bx = scr.center().x - bw * 0.5;
+                                                let by = scr.top() + 88.0;
+                                                let rect = egui::Rect::from_min_size(egui::pos2(bx, by), egui::vec2(bw, 22.0));
+                                                painter.rect_filled(rect, 4.0, egui::Color32::from_rgba_unmultiplied(18, 8, 22, 215));
+                                                let fill_w = (bhp / bmax.max(1.0)).clamp(0.0, 1.0) * (bw - 4.0);
+                                                painter.rect_filled(
+                                                    egui::Rect::from_min_size(egui::pos2(bx + 2.0, by + 2.0), egui::vec2(fill_w, 18.0)),
+                                                    3.0,
+                                                    egui::Color32::from_rgb(205, 36, 138),
+                                                );
+                                                painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(245, 200, 66)));
+                                                painter.text(
+                                                    egui::pos2(scr.center().x, by - 11.0),
+                                                    egui::Align2::CENTER_CENTER,
+                                                    format!("👑 {} — FASE {} ({:.0}/{:.0})", bname.to_uppercase(), bphase, bhp, bmax),
+                                                    egui::FontId::proportional(13.5),
+                                                    egui::Color32::from_rgb(255, 220, 96),
+                                                );
+                                            }
+                                        }
+                                        if !m50_wpn_label.is_empty() && !m50_ui_blocks {
+                                            let wrect = egui::Rect::from_min_size(
+                                                egui::pos2(scr.left() + 18.0, scr.top() + 146.0),
+                                                egui::vec2(260.0, 24.0),
+                                            );
+                                            painter.rect_filled(wrect, 4.0, egui::Color32::from_rgba_unmultiplied(14, 16, 24, 210));
+                                            painter.rect_stroke(wrect, 4.0, egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 210, 255)));
+                                            painter.text(
+                                                egui::pos2(wrect.left() + 10.0, wrect.center().y),
+                                                egui::Align2::LEFT_CENTER,
+                                                &m50_wpn_label,
+                                                egui::FontId::proportional(12.5),
+                                                egui::Color32::WHITE,
+                                            );
+                                        }
                                     });
+                                if m50_demo_done {
+                                    egui::Area::new(egui::Id::new("runtime_m52_demo_complete"))
+                                        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -34.0])
+                                        .order(egui::Order::Foreground)
+                                        .show(ui_ctx, |ui| {
+                                            egui::Frame::none()
+                                                .fill(egui::Color32::from_rgba_unmultiplied(14, 10, 24, 230))
+                                                .stroke(egui::Stroke::new(2.0, egui::Color32::from_rgb(165, 72, 240)))
+                                                .rounding(egui::Rounding::same(8.0))
+                                                .inner_margin(egui::Margin::symmetric(20.0, 12.0))
+                                                .show(ui, |ui| {
+                                                    ui.vertical_centered(|ui| {
+                                                        ui.colored_label(
+                                                            egui::Color32::from_rgb(255, 214, 80),
+                                                            egui::RichText::new("🏆 MISSIONE COMPLETATA — PROBLEMI ALLA NOCE!").strong().size(17.0),
+                                                        );
+                                                        ui.colored_label(
+                                                            egui::Color32::from_rgb(220, 228, 240),
+                                                            "Piazza Noce è libera! Esplora liberamente, [ESC] Pausa / Rigioca o [F5] Salva.",
+                                                        );
+                                                    });
+                                                });
+                                        });
+                                }
                             } else {
                                 if let Some(hud) = hud_opt {
                                     let mut temp_rt = engine_ui::dragon_ui::DragonUiRuntime::new();
@@ -3571,7 +3738,7 @@ impl ApplicationHandler for StandaloneGame {
                                         p.text(
                                             egui::pos2(c.x, c.y + 26.0),
                                             egui::Align2::CENTER_CENTER,
-                                            "Premi [R] per riprovare  •  [ESC] Esci",
+                                            "Premi [R] Riprova  •  [F9] Carica Salvataggio  •  [ESC] Menu",
                                             egui::FontId::proportional(16.0),
                                             egui::Color32::from_rgb(225, 228, 235),
                                         );
@@ -3596,6 +3763,13 @@ impl ApplicationHandler for StandaloneGame {
                                     });
                             }
                         });
+                        if let Some(ay) = m50_align_yaw {
+                            self.player_ctrl.yaw = ay;
+                        }
+                        if let Some((dpos, dtgt)) = m50_dlg_cam {
+                            self.camera.position = self.camera.position.lerp(dpos, (dt * 6.0).clamp(0.0, 1.0));
+                            self.camera.target = self.camera.target.lerp(dtgt, (dt * 6.0).clamp(0.0, 1.0));
+                        }
                         m50_post_teleport = m50_teleport;
                         m50_post_quit = m50_quit;
                         if self.m50_session.is_some() {
@@ -3686,12 +3860,32 @@ impl ApplicationHandler for StandaloneGame {
                 if let Some(capture) = self.capture.as_ref() {
                     let follow_cam = std::env::var_os("RDE_CAPTURE_FOLLOW_CAM")
                         .is_some_and(|v| v == "1");
+                    let in_dialogue = self
+                        .m50_session
+                        .as_ref()
+                        .is_some_and(|s| s.dialogues.blocks_player_locomotion());
                     if follow_cam {
-                        let yaw = self.player_ctrl.yaw;
-                        let back = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
-                        self.camera.target = self.player_ctrl.position + Vec3::new(0.0, 1.18, 0.0);
-                        self.camera.position =
-                            self.player_ctrl.position + back * 3.25 + Vec3::new(0.45, 1.68, 0.0);
+                        if !in_dialogue {
+                            let cy = self.player_ctrl.cam_yaw;
+                            let back = Vec3::new(-cy.sin(), 0.0, -cy.cos());
+                            let right_v = Vec3::new(cy.cos(), 0.0, -cy.sin());
+                            let shoulder = right_v * 0.28;
+                            self.camera.target =
+                                self.player_ctrl.position + shoulder + Vec3::new(0.0, 1.22, 0.0);
+                            let mut cam_pos =
+                                self.player_ctrl.position + shoulder + back * 3.25 + Vec3::new(0.0, 1.68, 0.0);
+                            let arm_vec = cam_pos - self.camera.target;
+                            let arm_len = arm_vec.length();
+                            if arm_len > 0.25 {
+                                let arm_dir = arm_vec / arm_len;
+                                if let Some(hit) = self.physics.raycast(self.camera.target, arm_dir, arm_len) {
+                                    if hit.distance > 0.35 && hit.distance < arm_len {
+                                        cam_pos = self.camera.target + arm_dir * (hit.distance - 0.22).max(0.45);
+                                    }
+                                }
+                            }
+                            self.camera.position = cam_pos;
+                        }
                         self.camera.fov_degrees = capture.view.fov;
                     } else {
                         self.camera.position = capture.view.position;
@@ -3704,6 +3898,11 @@ impl ApplicationHandler for StandaloneGame {
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
                 let niagara_mesh = self.niagara.build_billboard_mesh(cam_right, cam_up);
                 if let Some(r) = self.renderer.as_mut() {
+                    if let Some(ref sess) = self.m50_session {
+                        for (mkey, base_md, skin_mats) in sess.skeletal_npcs.skin_queue_items() {
+                            r.queue_skin_pose(mkey, base_md, skin_mats);
+                        }
+                    }
                     if let Some(td) = tex_delta {
                         let _ = r.update_egui_textures(&td);
                     }
@@ -3722,11 +3921,17 @@ impl ApplicationHandler for StandaloneGame {
                             .ok()
                             .and_then(|s| s.parse::<u64>().ok())
                             .unwrap_or(0);
+                        let video_stride = std::env::var("RDE_CAPTURE_VIDEO_STRIDE")
+                            .ok()
+                            .and_then(|s| s.parse::<u64>().ok())
+                            .unwrap_or(1)
+                            .max(1);
                         if warmed {
                             if let Some(ref vdir) = video_dir_opt {
                                 let vf_idx = capture.frames - 8;
-                                if vf_idx < video_total_frames {
-                                    let frame_p = Path::new(vdir).join(format!("frame_{vf_idx:04}.png"));
+                                if vf_idx < video_total_frames && (vf_idx % video_stride == 0) {
+                                    let out_idx = vf_idx / video_stride;
+                                    let frame_p = Path::new(vdir).join(format!("frame_{out_idx:05}.png"));
                                     let _ = r.request_screenshot_png(&self.ctx, &frame_p);
                                 }
                                 if vf_idx == video_total_frames && capture.screenshot_frame.is_none() {

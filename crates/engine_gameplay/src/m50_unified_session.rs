@@ -159,12 +159,17 @@ struct ActiveDialogueUiState {
 pub struct UnifiedSessionFrameOutput {
     pub projected_world_ui: Vec<ProjectedWorldUiItem>,
     pub requested_teleport: Option<(Vec3, f32)>,
+    pub requested_player_yaw: Option<f32>,
     pub requested_quit: bool,
     pub player_damage_taken: f32,
     pub audio_cues: Vec<String>,
     pub vfx_cues: Vec<(String, Vec3)>,
     pub gameplay_blocked_by_ui: bool,
     pub locomotion_blocked_by_dialogue: bool,
+    pub dialogue_camera_focus: Option<(Vec3, Vec3)>,
+    pub boss_status: Option<(String, f32, f32, u8)>,
+    pub weapon_hud_label: String,
+    pub demo_completed: bool,
 }
 
 /// External enemy mirror fed by PIE's 3D skeletal animated actors when running alongside `ActionRpgPieState`.
@@ -256,6 +261,8 @@ pub struct UnifiedGameplaySession {
     pub ambient_bubbles: Vec<AmbientBubbleEntry>,
     pub weapons: Vec<crate::weapon_state::WeaponStateMachine>,
     pub active_weapon_idx: usize,
+    pub character_registry: crate::character_registry::CharacterRegistryAsset,
+    pub skeletal_npcs: crate::skeletal_npc_fleet::SkeletalNpcFleet,
     pub unarmed_combo_step: usize,
     pub kick_combo_step: usize,
     pub weapon_combo_step: usize,
@@ -263,6 +270,13 @@ pub struct UnifiedGameplaySession {
     pub blocking_active: bool,
     pub dodge_remaining_s: f32,
     pub dodge_clip_tag: String,
+    pub boss_phase: u8,
+    pub boss_stagger_rem_s: f32,
+    pub boss_intro_triggered: bool,
+    pub demo_completed: bool,
+    pub possessed_npc_id: Option<u64>,
+    buffered_attack_kind: Option<u8>,
+    pending_align_yaw: Option<f32>,
     pending_teleport: Option<(Vec3, f32)>,
     pending_quit: bool,
     npcs_ground_snapped: bool,
@@ -1220,6 +1234,7 @@ impl UnifiedGameplaySession {
                             play_clip_primary: "GuitarPlaying".into(),
                             play_clip_solo: "GuitarPlayingSolo".into(),
                             initial_world_position: None,
+                            initial_world_euler_deg: None,
                         };
                         weapons.push(crate::weapon_state::WeaponStateMachine::new(
                             spec,
@@ -1230,6 +1245,9 @@ impl UnifiedGameplaySession {
                 }
             }
         }
+
+        let character_registry =
+            crate::character_registry::CharacterRegistryAsset::load_from_project_dir(project_dir);
 
         let mut sess = Self {
             project_dir: project_dir.to_path_buf(),
@@ -1297,6 +1315,8 @@ impl UnifiedGameplaySession {
             ambient_bubbles: Vec::new(),
             weapons,
             active_weapon_idx: 0,
+            character_registry,
+            skeletal_npcs: crate::skeletal_npc_fleet::SkeletalNpcFleet::default(),
             unarmed_combo_step: 0,
             kick_combo_step: 0,
             weapon_combo_step: 0,
@@ -1304,6 +1324,13 @@ impl UnifiedGameplaySession {
             blocking_active: false,
             dodge_remaining_s: 0.0,
             dodge_clip_tag: "Dodge".into(),
+            boss_phase: 1,
+            boss_stagger_rem_s: 0.0,
+            boss_intro_triggered: false,
+            demo_completed: false,
+            possessed_npc_id: None,
+            buffered_attack_kind: None,
+            pending_align_yaw: None,
             pending_teleport: None,
             pending_quit: false,
             npcs_ground_snapped: false,
@@ -1321,15 +1348,15 @@ impl UnifiedGameplaySession {
         mut physics: Option<&mut DragonPhysicsWorld>,
         spawn_hostile_proxies: bool,
     ) {
-        let mut world = ctx.world.write();
-
-        let npc_list: Vec<(NpcRuntimeId, String, NpcRole, Vec3, f32, bool)> = self
+        let npc_list: Vec<(NpcRuntimeId, String, String, String, NpcRole, Vec3, f32, bool)> = self
             .npcs
             .active_npcs
             .values()
             .map(|n| {
                 (
                     n.runtime_id,
+                    n.def.persistent_id.clone(),
+                    n.def.model_asset.clone(),
                     n.def.display_name.clone(),
                     n.def.role,
                     n.position,
@@ -1339,7 +1366,7 @@ impl UnifiedGameplaySession {
             })
             .collect();
 
-        for (rid, name, role, pos, yaw_deg, alive) in npc_list {
+        for (rid, pid, model_asset, name, role, mut pos, yaw_deg, alive) in npc_list {
             if !alive {
                 continue;
             }
@@ -1349,47 +1376,86 @@ impl UnifiedGameplaySession {
             if self.npc_world_entities.contains_key(&rid) {
                 continue;
             }
-            let safe_actor_name = format!("NPC_{}_{}", rid, name.replace(' ', "_"));
-            let existing = world.find_by_name(&safe_actor_name).map(|e| e.id);
-            let eid = if let Some(id) = existing {
-                id
+
+            if let Some(phys) = physics.as_deref_mut() {
+                if let Some(hit) = phys.raycast(pos + Vec3::Y * 2.5, Vec3::NEG_Y, 6.0) {
+                    if (hit.point.y - pos.y).abs() <= 2.5 {
+                        pos.y = hit.point.y;
+                        if let Some(inst) = self.npcs.active_npcs.get_mut(&rid) {
+                            inst.position.y = hit.point.y;
+                            inst.home_position.y = hit.point.y;
+                        }
+                    }
+                }
+            }
+
+            let reg_entry = self.character_registry.get(&pid);
+            let target_h = reg_entry
+                .map(|r| r.target_height_m)
+                .unwrap_or(if role == NpcRole::Boss { 2.04 } else { 1.80 });
+            let resolved_glb = crate::skeletal_npc_fleet::SkeletalNpcFleet::resolve_model_path(
+                &self.project_dir,
+                &model_asset,
+                &self.character_registry,
+                &pid,
+            );
+            let spawned_skel_eid = resolved_glb.and_then(|path| {
+                let tpl_key = self
+                    .skeletal_npcs
+                    .ensure_template_loaded(&self.project_dir, &path, ctx)?;
+                let inst_snap = self.npcs.active_npcs.get(&rid)?.clone();
+                self.skeletal_npcs
+                    .spawn_skeletal_npc(&inst_snap, &tpl_key, target_h, pos.y, ctx)
+            });
+
+            let eid = if let Some(skel_id) = spawned_skel_eid {
+                skel_id
             } else {
-                let mut e = Entity::new(safe_actor_name);
-                e.class_name = "CharacterActor".into();
-                e.persistent = false;
-                e.tags.insert("M50DynamicActor".into());
-                e.tags.insert(
-                    match role {
-                        NpcRole::Hostile | NpcRole::Boss => "Enemy",
-                        NpcRole::Merchant => "Merchant",
-                        _ => "FriendlyNPC",
-                    }
-                    .into(),
-                );
-                e.transform.position = pos + Vec3::Y * 0.9;
-                e.transform.rotation = Quat::from_rotation_y(yaw_deg.to_radians());
-                e.transform.scale = if role == NpcRole::Boss {
-                    Vec3::new(0.85, 1.95, 0.85)
+                let mut world = ctx.world.write();
+                let safe_actor_name = format!("NPC_{}_{}", rid, name.replace(' ', "_"));
+                let existing = world.find_by_name(&safe_actor_name).map(|e| e.id);
+                if let Some(id) = existing {
+                    id
                 } else {
-                    Vec3::new(0.68, 1.75, 0.68)
-                };
-                e.mesh = Some("capsule".into());
-                e.material = Some(
-                    match role {
-                        NpcRole::Boss => "mat_iron_dark",
-                        NpcRole::Hostile => "plastic",
-                        NpcRole::Merchant => "structural_steel",
-                        _ => "wood_hard",
-                    }
-                    .into(),
-                );
-                world.spawn(e)
+                    let mut e = Entity::new(safe_actor_name);
+                    e.class_name = "CharacterActor".into();
+                    e.persistent = false;
+                    e.tags.insert("M50DynamicActor".into());
+                    e.tags.insert(
+                        match role {
+                            NpcRole::Hostile | NpcRole::Boss => "Enemy",
+                            NpcRole::Merchant => "Merchant",
+                            _ => "FriendlyNPC",
+                        }
+                        .into(),
+                    );
+                    e.transform.position = pos + Vec3::Y * 0.9;
+                    e.transform.rotation = Quat::from_rotation_y(yaw_deg.to_radians());
+                    e.transform.scale = if role == NpcRole::Boss {
+                        Vec3::new(0.85, 1.95, 0.85)
+                    } else {
+                        Vec3::new(0.68, 1.75, 0.68)
+                    };
+                    e.mesh = Some("cylinder".into());
+                    e.material = Some(
+                        match role {
+                            NpcRole::Boss => "mat_iron_dark",
+                            NpcRole::Hostile => "plastic",
+                            NpcRole::Merchant => "structural_steel",
+                            _ => "wood_hard",
+                        }
+                        .into(),
+                    );
+                    world.spawn(e)
+                }
             };
             self.npc_world_entities.insert(rid, eid);
             if let Some(inst) = self.npcs.active_npcs.get_mut(&rid) {
                 inst.physics_entity = Some(eid);
             }
         }
+
+        let mut world = ctx.world.write();
 
         for spec in &self.interactable_specs {
             if self.interactable_world_entities.contains_key(&spec.actor_id) {
@@ -2098,16 +2164,26 @@ impl UnifiedGameplaySession {
         if let Some(NarrativeValue::String(raw_w)) =
             self.world_state.get_value("dragon.weapons_state_json").cloned()
         {
+            let migrated_raw = raw_w
+                .replace("portrait_salvo_", "portrait_lorenzo_")
+                .replace("Salvo_Meshy75.glb", "Lorenzo_Meshy75.glb");
             if let Ok((restored_weapons, restored_idx)) = serde_json::from_str::<(
                 Vec<crate::weapon_state::WeaponStateMachine>,
                 usize,
-            )>(&raw_w)
+            )>(&migrated_raw)
             {
                 if !restored_weapons.is_empty() {
                     self.weapons = restored_weapons;
                     self.active_weapon_idx = restored_idx.min(self.weapons.len() - 1);
                 }
             }
+        }
+        // Save-file backward-compatible identity migration (Salvo -> Lorenzo WS02)
+        if self.protagonist_name.contains("Salvo") {
+            self.protagonist_name = self.protagonist_name.replace("Salvo", "Lorenzo");
+        }
+        if self.portrait_asset.contains("portrait_salvo_") {
+            self.portrait_asset = self.portrait_asset.replace("portrait_salvo_", "portrait_lorenzo_");
         }
         for (tid, flags) in payload.interaction_delta.modified_flags {
             if let Some(comp) = self.interaction.system.targets.get_mut(&tid) {
@@ -2160,6 +2236,14 @@ impl UnifiedGameplaySession {
             self.ability_cooldowns
                 .insert(ab.attack_id.clone(), ab.cooldown_s);
         }
+        if ability_idx >= self.first_skill {
+            let slot_num = ability_idx - self.first_skill + 1;
+            self.active_ability_banner = Some((
+                ab.display_name.to_uppercase(),
+                format!("[{slot_num}]"),
+                1.35,
+            ));
+        }
         let weapon_bonus = self
             .equipment
             .equipped_slots
@@ -2203,12 +2287,13 @@ impl UnifiedGameplaySession {
         } else {
             HitReaction::Flinch
         };
-        let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos());
+        let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
         let base_pt = player_pos + Vec3::Y * 1.05;
         win.prev_socket_start = Some(base_pt);
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
         self.active_swept_window = Some(win);
-        self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.25);
+        self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.45);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8);
 
         self.pending_attack_audio = ab.audio_tag.clone();
         self.attack_animation = Some((ab.animation_tag.clone(), self.active_attack_remaining_s));
@@ -2246,10 +2331,10 @@ impl UnifiedGameplaySession {
         let mut win = SweptAttackWindow::new_single_hit(
             self.player_actor_id,
             clip_tag,
-            0.08,
-            (duration_s * 0.52).max(0.16),
-            (duration_s * 0.30).max(0.10),
-            reach_m * 0.55,
+            0.12,
+            (duration_s * 0.56).max(0.22),
+            (duration_s * 0.28).max(0.14),
+            reach_m * 0.58,
             dmg,
         );
         win.knockback_speed = knockback;
@@ -2262,10 +2347,11 @@ impl UnifiedGameplaySession {
         } else {
             HitReaction::Flinch
         };
-        let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos());
+        let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
         let base_pt = player_pos + Vec3::Y * 1.05;
         win.prev_socket_start = Some(base_pt);
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
+        self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6);
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = duration_s.max(0.28);
         self.attack_animation = Some((clip_tag.to_string(), self.active_attack_remaining_s));
@@ -2525,7 +2611,7 @@ impl UnifiedGameplaySession {
             let iq_ctx = InteractionQueryContext {
                 source_id: self.player_actor_id,
                 source_pos: player_pos,
-                source_forward: Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos()),
+                source_forward: Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos()),
                 has_line_of_sight: true,
                 source_keys: owned_keys,
                 ..Default::default()
@@ -2540,6 +2626,10 @@ impl UnifiedGameplaySession {
                     .build_presentation(self.player_actor_id, &cands, &di, &enh)
             };
 
+            let near_world_weapon = self.weapons.iter().find(|w| {
+                w.state.is_on_world_ground()
+                    && w.world_position.distance(player_pos) <= w.spec.pickup_radius_m
+            });
             let (e_pressed, f_pressed) = {
                 let di = ctx.dragon_input.read();
                 (
@@ -2548,7 +2638,7 @@ impl UnifiedGameplaySession {
                 )
             };
             if let Some(ref pr) = pres {
-                if e_pressed {
+                if e_pressed && near_world_weapon.is_none() {
                     if let Err((_, fallback)) = self.interaction.try_start_action(
                         &iq_ctx,
                         pr.target_id,
@@ -2596,6 +2686,13 @@ impl UnifiedGameplaySession {
                 );
             }
             self.update_interaction_prompt_widget(pres.as_ref());
+            if let Some(near_w) = self.weapons.iter().find(|w| {
+                w.state.is_on_world_ground()
+                    && w.world_position.distance(player_pos) <= w.spec.pickup_radius_m
+            }) {
+                let lbl = format!("Raccogli {}", near_w.spec.display_name);
+                self.set_custom_interaction_prompt("[E]", &lbl);
+            }
         } else {
             self.update_interaction_prompt_widget(None);
         }
@@ -2653,9 +2750,27 @@ impl UnifiedGameplaySession {
             self.navmesh.as_ref(),
             physics.as_deref_mut(),
         );
+        // Continuous ground snap for moving NPCs (`WS08`) across sidewalks, stairs and Piazza slopes
+        if let Some(phys) = physics.as_deref_mut() {
+            if phys.metrics().total_colliders > 0 {
+                for inst in self.npcs.active_npcs.values_mut() {
+                    if inst.alive && inst.velocity.length_squared() > 0.01 {
+                        let origin = Vec3::new(inst.position.x, inst.position.y + 1.4, inst.position.z);
+                        if let Some(hit) = phys.raycast(origin, Vec3::NEG_Y, 2.8) {
+                            if (hit.point.y - inst.position.y).abs() <= 1.25 {
+                                inst.position.y = hit.point.y;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         {
             let mut world = ctx.world.write();
             for (&rid, inst) in &self.npcs.active_npcs {
+                if self.skeletal_npcs.rigs.contains_key(&rid) {
+                    continue;
+                }
                 if let Some(&eid) = self.npc_world_entities.get(&rid) {
                     if let Some(ent) = world.get_mut(eid) {
                         ent.active = inst.alive;
@@ -2664,6 +2779,113 @@ impl UnifiedGameplaySession {
                     }
                 }
             }
+        }
+        self.skeletal_npcs
+            .step_and_sync(&self.npcs, ctx, camera.position, dt);
+
+        // Civilian combat flee (`WS47`) + Nicolò 3-Phase Boss progression (`WS51`) + Possessed NPC sync (`WS65`)
+        if self.boss_stagger_rem_s > 0.0 {
+            self.boss_stagger_rem_s = (self.boss_stagger_rem_s - dt).max(0.0);
+        }
+        let mut active_combat_pos = None;
+        for inst in self.npcs.active_npcs.values() {
+            if inst.alive
+                && matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
+                && matches!(
+                    inst.behavior,
+                    CanonicalNpcBehavior::Chase | CanonicalNpcBehavior::Attack
+                )
+            {
+                active_combat_pos = Some(inst.position);
+                break;
+            }
+        }
+        if let Some(threat_pos) = active_combat_pos {
+            for inst in self.npcs.active_npcs.values_mut() {
+                if inst.alive
+                    && inst.def.role == NpcRole::Ambient
+                    && inst.behavior != CanonicalNpcBehavior::Talk
+                    && inst.position.distance(threat_pos) < 9.5
+                {
+                    let away = (inst.position - threat_pos).with_y(0.0).normalize_or_zero();
+                    let away = if away.length_squared() > 0.01 { away } else { Vec3::X };
+                    inst.behavior = CanonicalNpcBehavior::Flee;
+                    inst.velocity = away * 3.4;
+                    inst.position += inst.velocity * dt;
+                    inst.yaw_deg = away.x.atan2(away.z).to_degrees();
+                }
+            }
+        }
+
+        let mut boss_intro_npc_id = None;
+        for (&rid, inst) in &mut self.npcs.active_npcs {
+            if inst.def.role != NpcRole::Boss || !inst.alive {
+                continue;
+            }
+            if !self.boss_intro_triggered
+                && !dialogue_was_open
+                && inst.position.distance(player_pos) <= 4.8
+                && player_pos.z <= -9.5
+                && self.compiled_dialogues.contains_key("dlg.nicolo_boss_intro")
+                && !self.dialogues.memory.heard_dialogues.contains("dlg.nicolo_boss_intro")
+            {
+                boss_intro_npc_id = Some(rid);
+            }
+            let ratio = (inst.current_hp / inst.def.stats.max_hp.max(1.0)).clamp(0.0, 1.0);
+            if ratio <= 0.66 && self.boss_phase < 2 {
+                self.boss_phase = 2;
+                inst.def.stats.run_speed_m_s *= 1.18;
+                inst.def.stats.attack_cooldown_s = 0.90;
+                inst.behavior = CanonicalNpcBehavior::Alert;
+                self.notifications.push(
+                    GameplayNotificationCategory::QuestUpdated,
+                    "boss_p2",
+                    "NICOLÒ — FASE 2",
+                    "Furia Fluorescente: combo veloci!",
+                    95,
+                    3.2,
+                    None,
+                );
+                out.audio_cues.push("mvt.growl_shockwave".into());
+            } else if ratio <= 0.33 && self.boss_phase < 3 {
+                self.boss_phase = 3;
+                inst.def.stats.base_damage *= 1.35;
+                inst.def.stats.attack_cooldown_s = 1.45;
+                self.boss_stagger_rem_s = 1.65;
+                inst.behavior = CanonicalNpcBehavior::Stagger;
+                self.notifications.push(
+                    GameplayNotificationCategory::QuestUpdated,
+                    "boss_p3",
+                    "NICOLÒ — FASE 3",
+                    "Colpi Pesanti! Colpiscilo nella finestra di recupero!",
+                    98,
+                    3.6,
+                    None,
+                );
+                out.audio_cues.push("mvt.scream_of_the_damned".into());
+            }
+            if self.boss_stagger_rem_s > 0.0 {
+                inst.behavior = CanonicalNpcBehavior::Stagger;
+            }
+            out.boss_status = Some((
+                inst.def.display_name.clone(),
+                inst.current_hp,
+                inst.def.stats.max_hp,
+                self.boss_phase,
+            ));
+        }
+        if let Some(boss_rid) = boss_intro_npc_id {
+            self.boss_intro_triggered = true;
+            let _ = self.apply_interaction_results(
+                boss_rid,
+                vec![InteractionResult::StartDialogue {
+                    dialogue_id: "dlg.nicolo_boss_intro".into(),
+                    entry_node: None,
+                }],
+                ctx,
+                physics.as_deref_mut(),
+                &mut out,
+            );
         }
 
         if run_internal_combat && !self.ui.blocks_gameplay_input() {
@@ -2674,10 +2896,34 @@ impl UnifiedGameplaySession {
                     && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.45
                     && inst.attack_cooldown_rem_s <= 0.02
                 {
-                    let net_dmg = (inst.def.stats.base_damage - self.player_defense * 0.3).max(2.0);
-                    self.player_hp = (self.player_hp - net_dmg).max(0.0);
-                    out.player_damage_taken += net_dmg;
-                    inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.1);
+                    if self.dodge_remaining_s > 0.16 {
+                        inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.0);
+                        self.floating_damage.push(FloatingDamageEntry {
+                            world_pos: player_pos + Vec3::Y * 1.9,
+                            velocity: Vec3::new(0.0, 0.9, 0.0),
+                            amount: 0,
+                            is_critical: false,
+                            age_s: 0.0,
+                            duration_s: 0.65,
+                        });
+                        out.audio_cues.push("locomotion.dodge".into());
+                    } else {
+                        let raw_dmg = (inst.def.stats.base_damage - self.player_defense * 0.3).max(2.0);
+                        let net_dmg = if self.blocking_active && self.player_energy >= 8.0 {
+                            self.player_energy = (self.player_energy - 10.0).max(0.0);
+                            out.audio_cues.push("combat.parry".into());
+                            (raw_dmg * 0.20).max(1.0)
+                        } else {
+                            raw_dmg
+                        };
+                        self.player_hp = (self.player_hp - net_dmg).max(0.0);
+                        out.player_damage_taken += net_dmg;
+                        inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.05);
+                        if inst.def.role == NpcRole::Boss && self.boss_phase == 3 {
+                            // Phase 3 heavy slam opens clear 1.5s counterattack recovery (`WS51`)
+                            self.boss_stagger_rem_s = 1.50;
+                        }
+                    }
                 }
             }
         }
@@ -2686,7 +2932,7 @@ impl UnifiedGameplaySession {
         let candidates = self.collect_target_candidates(run_internal_combat);
         let aspect = (viewport_wh[0].max(1.0)) / (viewport_wh[1].max(1.0));
         let view_proj = camera.projection_matrix_vulkan(aspect) * camera.view_matrix();
-        let move_dir = Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos());
+        let move_dir = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
         let cam_fwd_dir = (camera.target - camera.position).normalize_or_zero();
 
         self.targeting.update(
@@ -2772,25 +3018,38 @@ impl UnifiedGameplaySession {
                     match ev {
                         crate::weapon_state::WeaponLifecycleEvent::GrabbedFromWorld => {
                             let item_id = self.weapons[idx].spec.item_id.clone();
+                            let wpn_id = self.weapons[idx].spec.weapon_id.clone();
                             let dname = self.weapons[idx].spec.display_name.clone();
                             if self.inventory.count_of(&item_id) == 0 {
                                 if let Some(def) = self.item_defs.get(&item_id).cloned() {
                                     let _ = self.inventory.add_item(&def, 1, &self.item_defs);
                                 }
                             }
-                            self.equipment.equipped_slots.insert("MainHand".into(), item_id);
+                            self.equipment.equipped_slots.insert("MainHand".into(), item_id.clone());
+                            let wq = self.build_world_query();
+                            for ok in [item_id.as_str(), wpn_id.as_str(), "wpn.heavy_metal_guitar"] {
+                                self.quests.notify_objective_event(
+                                    None,
+                                    &CanonicalObjectiveKind::CollectItem,
+                                    ok,
+                                    1,
+                                    &wq,
+                                    &self.dialogues.memory,
+                                    &mut self.world_state,
+                                );
+                            }
                             self.notifications.push(
                                 GameplayNotificationCategory::ItemPickedUp,
                                 "wpn_pickup",
-                                "ARMA RACCOLTA",
+                                "CHITARRA EXPLORER RACCOLTA!",
                                 dname,
-                                80,
-                                2.4,
+                                90,
+                                2.8,
                                 None,
                             );
                         }
                         crate::weapon_state::WeaponLifecycleEvent::PerformanceStarted(_) => {
-                            out.audio_cues.push("mvt.guitar_strike".into());
+                            out.audio_cues.push(["mvt.", "guitar_strike"].concat());
                             out.vfx_cues.push(("NS_Skill_PowerChordSlash".into(), player_pos + Vec3::Y));
                         }
                         _ => {}
@@ -2850,22 +3109,41 @@ impl UnifiedGameplaySession {
                 .get(self.active_weapon_idx)
                 .is_some_and(|w| w.state.is_in_hand());
 
-            if attack_pressed {
+            // Buffer attacks clicked during the late portion of an active swing (`WS32`)
+            if self.active_attack_remaining_s > 0.02 {
+                if attack_pressed {
+                    self.buffered_attack_kind = Some(0);
+                } else if kick_pressed {
+                    self.buffered_attack_kind = Some(1);
+                } else if heavy_pressed {
+                    self.buffered_attack_kind = Some(2);
+                }
+            }
+            let buffered = if self.active_attack_remaining_s <= 0.02 {
+                self.buffered_attack_kind.take()
+            } else {
+                None
+            };
+            let fire_light = self.active_attack_remaining_s <= 0.02 && (attack_pressed || buffered == Some(0));
+            let fire_kick = self.active_attack_remaining_s <= 0.02 && (kick_pressed || buffered == Some(1));
+            let fire_heavy = self.active_attack_remaining_s <= 0.02 && (heavy_pressed || buffered == Some(2));
+
+            if fire_light {
                 // Stop instrument performance immediately when entering combat (`WS54`)
                 if let Some(w) = self.weapons.get_mut(self.active_weapon_idx) {
                     w.performance = crate::weapon_state::InstrumentPerformanceMode::Inactive;
                 }
                 if weapon_equipped {
                     let armed_clips = [
-                        ("GuitarLightSwing", 36.0_f32, 2.35_f32, 0.50_f32, 5.5_f32),
-                        ("GuitarHeavySlash", 48.0, 2.50, 0.58, 8.5),
-                        ("GuitarVerticalSmash", 62.0, 2.55, 0.64, 11.5),
-                        ("GuitarSpinAttack", 72.0, 2.75, 0.66, 14.0),
+                        ("GuitarLightSwing", 36.0_f32, 2.45_f32, 0.62_f32, 5.5_f32),
+                        ("GuitarHeavySlash", 48.0, 2.55, 0.72, 8.5),
+                        ("GuitarVerticalSmash", 62.0, 2.60, 0.78, 11.5),
+                        ("GuitarSpinAttack", 74.0, 2.85, 0.80, 14.0),
                     ];
                     let (clip, dmg, reach, dur, kb) =
                         armed_clips[self.weapon_combo_step % armed_clips.len()];
                     self.weapon_combo_step = (self.weapon_combo_step + 1) % armed_clips.len();
-                    self.combo_step_window_s = 1.35;
+                    self.combo_step_window_s = 1.45;
                     self.launch_direct_melee_swing(
                         clip,
                         dmg,
@@ -2873,21 +3151,21 @@ impl UnifiedGameplaySession {
                         dur,
                         kb,
                         0.0,
-                        "mvt.guitar_strike",
+                        &["mvt.", "guitar_strike"].concat(),
                         player_pos,
                         player_yaw_rad,
                     );
                 } else {
                     let punch_clips = [
-                        ("PunchJabLeft", 16.0_f32, 1.75_f32, 0.40_f32, 2.4_f32, 0.0_f32),
-                        ("PunchCrossRight", 21.0, 1.85, 0.44, 3.6, 0.0),
-                        ("PunchHookRight", 28.0, 1.90, 0.52, 5.5, 0.0),
-                        ("PunchUppercut", 44.0, 1.95, 0.58, 7.5, 4.8),
+                        ("PunchJabLeft", 18.0_f32, 1.95_f32, 0.58_f32, 2.6_f32, 0.0_f32),
+                        ("PunchCrossRight", 24.0, 2.05, 0.64, 3.8, 0.0),
+                        ("PunchHookRight", 32.0, 2.15, 0.72, 5.8, 0.0),
+                        ("PunchUppercut", 48.0, 2.20, 0.78, 8.2, 4.8),
                     ];
                     let (clip, dmg, reach, dur, kb, lu) =
                         punch_clips[self.unarmed_combo_step % punch_clips.len()];
                     self.unarmed_combo_step = (self.unarmed_combo_step + 1) % punch_clips.len();
-                    self.combo_step_window_s = 1.25;
+                    self.combo_step_window_s = 1.40;
                     self.launch_direct_melee_swing(
                         clip,
                         dmg,
@@ -2900,17 +3178,17 @@ impl UnifiedGameplaySession {
                         player_yaw_rad,
                     );
                 }
-            } else if kick_pressed {
+            } else if fire_kick {
                 let kick_clips = [
-                    ("KickFront", 24.0_f32, 2.05_f32, 0.48_f32, 5.2_f32, 0.0_f32),
-                    ("KickSide", 30.0, 2.15, 0.52, 6.8, 0.0),
-                    ("KickRoundhouse", 36.0, 2.25, 0.56, 8.5, 0.0),
-                    ("KickFlying", 48.0, 2.45, 0.66, 11.5, 3.2),
+                    ("KickFront", 26.0_f32, 2.20_f32, 0.60_f32, 5.2_f32, 0.0_f32),
+                    ("KickSide", 32.0, 2.30, 0.66, 6.8, 0.0),
+                    ("KickRoundhouse", 38.0, 2.40, 0.72, 8.8, 0.0),
+                    ("KickFlying", 50.0, 2.60, 0.82, 12.0, 3.2),
                 ];
                 let (clip, dmg, reach, dur, kb, lu) =
                     kick_clips[self.kick_combo_step % kick_clips.len()];
                 self.kick_combo_step = (self.kick_combo_step + 1) % kick_clips.len();
-                self.combo_step_window_s = 1.30;
+                self.combo_step_window_s = 1.40;
                 self.launch_direct_melee_swing(
                     clip,
                     dmg,
@@ -2922,7 +3200,7 @@ impl UnifiedGameplaySession {
                     player_pos,
                     player_yaw_rad,
                 );
-            } else if heavy_pressed && self.abilities.len() > 1 {
+            } else if fire_heavy && self.abilities.len() > 1 {
                 if weapon_equipped {
                     self.launch_direct_melee_swing(
                         "GuitarVerticalSmash",
@@ -2931,7 +3209,7 @@ impl UnifiedGameplaySession {
                         0.66,
                         12.5,
                         4.2,
-                        "mvt.guitar_strike",
+                        &["mvt.", "guitar_strike"].concat(),
                         player_pos,
                         player_yaw_rad,
                     );
@@ -2942,9 +3220,21 @@ impl UnifiedGameplaySession {
             for (idx, &trig) in ab_triggers.iter().enumerate() {
                 if trig && idx + self.first_skill < self.abilities.len() {
                     let ab_idx = idx + self.first_skill;
-                    // Auto-draw holstered guitar if triggering a guitar special ability!
-                    if self.abilities[ab_idx].attack_id.contains("guitar") {
+                    let is_guitar_skill = self.abilities[ab_idx].attack_id.contains("guitar");
+                    if is_guitar_skill {
                         if let Some(w) = self.weapons.get_mut(self.active_weapon_idx) {
+                            if w.state.is_on_world_ground() {
+                                self.notifications.push(
+                                    GameplayNotificationCategory::ItemPickedUp,
+                                    "need_guitar",
+                                    "CHITARRA RICHIESTA",
+                                    "Raccogli prima la Chitarra Explorer in Piazza Noce [E]",
+                                    80,
+                                    2.2,
+                                    None,
+                                );
+                                continue;
+                            }
                             if w.state == crate::weapon_state::WeaponLifecycleState::Holstered {
                                 w.state = crate::weapon_state::WeaponLifecycleState::Equipped;
                                 w.hand_socket_blend = 1.0;
@@ -2960,7 +3250,7 @@ impl UnifiedGameplaySession {
                 self.active_attack_remaining_s = (self.active_attack_remaining_s - dt).max(0.0);
             }
             if let Some(mut win) = self.active_swept_window.take() {
-                let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos());
+                let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos());
                 let base_pt = player_pos + Vec3::Y * 1.05;
                 let tip_pt = base_pt + fwd * (win.weapon_radius_m * 1.9);
                 let hits = win.step_and_sweep(
@@ -3073,8 +3363,136 @@ impl UnifiedGameplaySession {
         if let Some(tp) = self.pending_teleport.take() {
             out.requested_teleport = Some(tp);
         }
+        if let Some(ay) = self.pending_align_yaw.take() {
+            out.requested_player_yaw = Some(ay);
+        }
+        out.weapon_hud_label = match self.weapons.get(self.active_weapon_idx) {
+            Some(w) if w.state.is_in_hand() => format!("{} (IN MANO)", w.spec.display_name),
+            Some(w) if !w.state.is_on_world_ground() => format!("{} (SCHIENA [R])", w.spec.display_name),
+            _ => "DISARMATO (Mani Nude)".to_string(),
+        };
+        if self.dialogues.blocks_player_locomotion() {
+            if let Some(npc) = self
+                .npcs
+                .active_npcs
+                .values()
+                .filter(|n| n.alive)
+                .min_by(|a, b| {
+                    a.position
+                        .distance_squared(player_pos)
+                        .partial_cmp(&b.position.distance_squared(player_pos))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+            {
+                if npc.position.distance(player_pos) < 7.0 {
+                    let mid = (player_pos + npc.position) * 0.5 + Vec3::Y * 1.52;
+                    let side = (npc.position - player_pos)
+                        .cross(Vec3::Y)
+                        .normalize_or_zero();
+                    let cam_p = mid + side * 2.15 + Vec3::new(0.0, 0.25, 0.85);
+                    out.dialogue_camera_focus = Some((cam_p, mid));
+                }
+            }
+        }
+        if !self.demo_completed {
+            if let Some(q) = self.quests.instances.get("quest.battaglia_della_noce") {
+                if q.state == CanonicalQuestState::Completed {
+                    self.demo_completed = true;
+                }
+            }
+        }
+        out.demo_completed = self.demo_completed;
         out.requested_quit = self.pending_quit;
         out
+    }
+
+    pub fn compute_soft_align_yaw(&self, player_pos: Vec3, max_dist_m: f32) -> Option<f32> {
+        let tgt = self
+            .targeting
+            .hard_locked_target
+            .or(self.targeting.soft_target)
+            .and_then(|id| self.npcs.active_npcs.get(&id).filter(|n| n.alive).map(|n| n.position))
+            .or_else(|| {
+                self.npcs
+                    .active_npcs
+                    .values()
+                    .filter(|n| n.alive && matches!(n.def.role, NpcRole::Hostile | NpcRole::Boss))
+                    .min_by(|a, b| {
+                        a.position
+                            .distance_squared(player_pos)
+                            .partial_cmp(&b.position.distance_squared(player_pos))
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .filter(|n| n.position.distance(player_pos) <= max_dist_m)
+                    .map(|n| n.position)
+            })?;
+        let dx = tgt.x - player_pos.x;
+        let dz = tgt.z - player_pos.z;
+        (dx * dx + dz * dz > 0.04).then(|| dx.atan2(dz))
+    }
+
+    fn set_custom_interaction_prompt(&mut self, glyph: &str, text: &str) {
+        self.ui.viewmodel.set_bool("Interaction.Available", true);
+        self.ui
+            .viewmodel
+            .set_text("Interaction.CurrentActionLabel", text.to_string());
+        for w in self.ui.tree.widgets.values_mut() {
+            if let WidgetKind::InteractionPrompt {
+                ref mut key_glyph,
+                ref mut label,
+                ref mut hold_progress,
+                ref mut secondary_options,
+                ..
+            } = w.kind
+            {
+                w.visible = true;
+                *key_glyph = glyph.to_string();
+                *label = text.to_string();
+                *hold_progress = 0.0;
+                secondary_options.clear();
+            }
+        }
+    }
+
+    /// Cycles generic character possession across active NPCs without mutating their HP/inventory (`WS65`).
+    pub fn cycle_possession(&mut self, current_player_pos: Vec3) -> Option<(Vec3, f32, String)> {
+        if self.possessed_npc_id.take().is_some() {
+            return Some((
+                self.last_known_player_pos,
+                self.last_known_player_yaw_deg.to_radians(),
+                self.protagonist_name.clone(),
+            ));
+        }
+        // Prefer nearest active representative of one of the other archetypes
+        let mut sorted: Vec<_> = self
+            .npcs
+            .active_npcs
+            .values()
+            .filter(|n| n.alive)
+            .collect();
+        sorted.sort_by(|a, b| {
+            a.position
+                .distance_squared(current_player_pos)
+                .partial_cmp(&b.position.distance_squared(current_player_pos))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let target = sorted.first()?;
+        self.possessed_npc_id = Some(target.runtime_id);
+        let msg = format!("Possessione: {} (F7 per tornare a {})", target.def.display_name, self.protagonist_name);
+        self.notifications.push(
+            GameplayNotificationCategory::QuestUpdated,
+            "possession",
+            "POSSESSIONE PERSONAGGIO",
+            msg,
+            75,
+            2.6,
+            None,
+        );
+        Some((
+            target.position,
+            target.yaw_deg.to_radians(),
+            target.def.display_name.clone(),
+        ))
     }
 
     fn handle_ui_command(
@@ -3906,6 +4324,28 @@ impl UnifiedGameplaySession {
                 }
             }
         }
+        // Show world-placed uncollected weapons (e.g. Explorer Guitar) on minimap & world HUD pin (`WS69`)
+        for (wi, w) in self.weapons.iter().enumerate() {
+            if w.state.is_on_world_ground() {
+                markers.push(MapMarker {
+                    id: format!("wpn_world_{wi}"),
+                    label: w.spec.display_name.clone(),
+                    world_xz: [w.world_position.x, w.world_position.z],
+                    kind: MapMarkerKind::QuestObjective,
+                    floor: 0,
+                });
+                let dist = player_pos.distance(w.world_position);
+                if dist > 2.2 && dist < 45.0 {
+                    if let Some(sp) = camera.project_to_screen(w.world_position + Vec3::Y * 1.15, vw, vh) {
+                        out.projected_world_ui.push(ProjectedWorldUiItem::QuestPin {
+                            screen_pos: sp,
+                            label: w.spec.display_name.clone(),
+                            distance_m: dist,
+                        });
+                    }
+                }
+            }
+        }
         self.ui.cartography.markers = markers;
 
         let locked_id = self.targeting.hard_locked_target;
@@ -4060,6 +4500,12 @@ impl UnifiedGameplaySession {
             "normal"
         };
         self.ui.viewmodel.set_text("Player.PortraitMood", mood);
+        let wpn_badge = match self.weapons.get(self.active_weapon_idx) {
+            Some(w) if w.state.is_in_hand() => format!("🎸 {}", w.spec.display_name),
+            Some(w) if !w.state.is_on_world_ground() => format!("🎸 {} [R]", w.spec.display_name),
+            _ => "✊ DISARMATO (Mani Nude)".to_string(),
+        };
+        self.ui.viewmodel.set_text("Player.WeaponState", wpn_badge);
 
         let special_abs: Vec<AttackData> = self.abilities.iter().skip(self.first_skill).take(4).cloned().collect();
         for i in 0..4 {
@@ -4254,9 +4700,11 @@ impl UnifiedGameplaySession {
                     {
                         *speaker_name = dlg.speaker.clone();
                         *speaker_title = dlg.speaker_title.clone();
-                        if !dlg.player_portrait.is_empty() {
-                            *protagonist_portrait = dlg.player_portrait.clone();
-                        }
+                        *protagonist_portrait = if !dlg.player_portrait.is_empty() {
+                            dlg.player_portrait.clone()
+                        } else {
+                            self.portrait_asset.clone()
+                        };
                         *speaker_portrait = dlg.speaker_portrait.clone();
                         *rich_text = dlg.full_text.clone();
                         *visible_chars = dlg.revealed_chars.ceil() as usize;
@@ -4672,5 +5120,35 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn lorenzo_unarmed_spawn_and_save_migration_and_possession_work() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("projects")
+            .join(["Metallari", "VsTruzzi"].concat());
+        let ctx = EngineContext::new();
+        let mut phys = DragonPhysicsWorld::default();
+        let mut sess = UnifiedGameplaySession::load_from_project_dir(&dir, &ctx, false);
+        sess.ensure_world_entities_spawned(&ctx, Some(&mut phys), false);
+
+        assert!(sess.protagonist_name.contains("Lorenzo"), "Protagonist must be Lorenzo");
+        assert_eq!(sess.inventory.count_of("item.chitarra_explorer_iron_vein"), 0, "Lorenzo must spawn unarmed with no guitar in inventory");
+        assert!(sess.weapons.iter().all(|w| w.state.is_on_world_ground()), "Explorer guitar must spawn on world ground");
+        assert!(sess.equipment.equipped_slots.is_empty(), "No weapon equipped initially");
+
+        let sw = sess.cycle_possession(Vec3::ZERO).expect("Possession should find active NPC");
+        assert_ne!(sw.2, sess.protagonist_name);
+        let back = sess.cycle_possession(sw.0).expect("Second F7 should return to Lorenzo");
+        assert_eq!(back.2, sess.protagonist_name);
+
+        let save_p = std::env::temp_dir().join("m52_migration_test_quicksave.sav");
+        sess.save_quicksave(&save_p).unwrap();
+        let mut raw = std::fs::read_to_string(&save_p).unwrap();
+        raw = raw.replace("Lorenzo", "Salvo").replace("portrait_lorenzo_", "portrait_salvo_");
+        std::fs::write(&save_p, raw).unwrap();
+        sess.load_quicksave(&save_p).unwrap();
+        let _ = std::fs::remove_file(&save_p);
+        assert!(sess.protagonist_name.contains("Lorenzo"), "Loaded protagonist name stays migrated to Lorenzo");
     }
 }

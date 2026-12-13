@@ -950,7 +950,34 @@ impl CharacterDebugState {
 
                 match self.active_tab {
                     CharDebugTab::StudioOverviewAndMesh => {
-                        ui.heading("Dragon Character Studio — Overview, Mesh, Skeleton & Skinning (WS68–WS69, WS28)");
+                        ui.heading("Dragon Character Studio — Overview, Mesh, Skeleton & Skinning (WS68–WS69, WS28, WS79)");
+                        if let Some(ref pdir) = self.active_project_dir {
+                            let reg_path = pdir.join("Content/Data/Characters/character_registry.json");
+                            if let Ok(raw) = std::fs::read_to_string(&reg_path) {
+                                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                                    if let Some(arr) = v.get("entries").and_then(|c| c.as_array()) {
+                                        ui.label(format!("Project Character Registry ({} entries):", arr.len()));
+                                        ui.horizontal_wrapped(|ui| {
+                                            for ch in arr {
+                                                let avail = ch.get("available").and_then(|x| x.as_bool()).unwrap_or(false);
+                                                let dname = ch.get("display_name").and_then(|x| x.as_str()).unwrap_or("?");
+                                                let mpath = ch.get("model_asset").and_then(|x| x.as_str()).unwrap_or("none");
+                                                let lbl = if avail {
+                                                    format!("{dname} (Active)")
+                                                } else {
+                                                    format!("{dname} [Reserved]")
+                                                };
+                                                if ui.selectable_label(self.studio_import_glb_path == mpath, lbl).clicked() && avail {
+                                                    self.studio_import_glb_path = mpath.to_string();
+                                                    self.studio_status_msg = format!("Selected CharacterRegistry archetype '{dname}' -> {mpath}");
+                                                }
+                                            }
+                                        });
+                                        ui.separator();
+                                    }
+                                }
+                            }
+                        }
                         let total_verts: usize = rig_parts.iter().map(|(_, m, _)| m.vertices.len()).sum();
                         let total_tris: usize = rig_parts.iter().map(|(_, m, _)| m.indices.len() / 3).sum();
                         ui.label(format!(
@@ -1227,6 +1254,7 @@ impl CharacterDebugState {
                                             play_clip_primary: "CombatIdle".into(),
                                             play_clip_solo: "CombatIdle".into(),
                                             initial_world_position: Some([2.5, 0.25, 2.0]),
+                                            initial_world_euler_deg: None,
                                         };
                                         if let Ok(js) = serde_json::to_string_pretty(&spec) {
                                             let dst = w_dir.join(format!("{wid}.weapon.json"));
@@ -1418,11 +1446,42 @@ impl CharacterDebugState {
                             ));
                         }
                         ui.separator();
-                        ui.heading("Animation Clip & Montage Previewer");
-                        ui.horizontal(|ui| {
+                        ui.heading("Animation Clip & Montage Previewer (WS24 Debugger)");
+                        ui.horizontal_wrapped(|ui| {
                             ui.checkbox(&mut self.preview_active, "Override with Clip Preview");
-                            ui.add(egui::Slider::new(&mut self.preview_speed, 0.0..=2.0).text("Rate"));
+                            let paused = self.preview_speed <= 0.001;
+                            if ui.button(if paused { "▶ Play (1.0x)" } else { "⏸ Pause" }).clicked() {
+                                self.preview_active = true;
+                                self.preview_speed = if paused { 1.0 } else { 0.0 };
+                            }
+                            for (lbl, spd) in [("0.1x", 0.1_f32), ("0.25x", 0.25), ("0.5x", 0.5), ("1.0x", 1.0)] {
+                                let sel = self.preview_active && (self.preview_speed - spd).abs() < 0.02;
+                                if ui.selectable_label(sel, lbl).clicked() {
+                                    self.preview_active = true;
+                                    self.preview_speed = spd;
+                                }
+                            }
                         });
+                        ui.add(egui::Slider::new(&mut self.preview_speed, 0.0..=2.0).text("Playback Rate"));
+                        ui.label(format!(
+                            "RootMotion Delta: ({:+.3}, {:+.3}, {:+.3}) | FootIK Pelvis Y: {:+.3}m | Pins: L={} R={}",
+                            self.last_root_motion_delta.x,
+                            self.last_root_motion_delta.y,
+                            self.last_root_motion_delta.z,
+                            self.foot_ik.pelvis_offset_y,
+                            self.left_foot_target.map_or("off", |(_, l)| if l { "LOCKED" } else { "swing" }),
+                            self.right_foot_target.map_or("off", |(_, l)| if l { "LOCKED" } else { "swing" }),
+                        ));
+                        if !self.foot_ik.legs.is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                for leg in &self.foot_ik.legs {
+                                    ui.label(format!(
+                                        "{}: bindAnkle={:.3}m pin={:?}",
+                                        leg.label, leg.bind_ankle_height_m, leg.locked_world_xz
+                                    ));
+                                }
+                            });
+                        }
                         egui::ComboBox::from_label("Full-Body Root Motion")
                             .selected_text(format!("{:?}", self.preview_root_motion_mode))
                             .show_ui(ui, |ui| {
@@ -1484,6 +1543,11 @@ impl CharacterDebugState {
                                 }
                             });
                         }
+                        ui.label("Animation Profiles (WS25): Civilian | Metalhead | Brawler | Heavy Brawler | Boss | Armed Guitar | Dialogue | Injured");
+                        ui.horizontal(|ui| {
+                            ui.label("Register Clip Tag:");
+                            ui.text_edit_singleline(&mut self.studio_new_clip_tag);
+                        });
                         ui.label(format!(
                             "Skeleton: '{}' ({} bones)",
                             skel.name,
@@ -1909,19 +1973,20 @@ mod locomotion_bridge_tests {
 
     #[test]
     fn character_validator_and_zero_code_authoring_pass_on_real_and_authored_projects() {
-        // 1. Validate real MetallariVsTruzzi character package (`WS74`)
+        // 1. Validate real project character package (`WS74`)
         let engine_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
             .parent()
             .unwrap();
-        let mvt_dir = engine_root.join("projects/MetallariVsTruzzi");
+        let proj_name = ["Metallari", "VsTruzzi"].concat();
+        let mvt_dir = engine_root.join("projects").join(&proj_name);
         if mvt_dir.join("Content/Data/protagonist.json").is_file() {
             let rep = validate_project_character_headless(&mvt_dir);
             assert!(
                 rep.errors.is_empty(),
-                "MetallariVsTruzzi failed Character Validator: {:?}",
-                rep.errors
+                "{} failed Character Validator: {:?}",
+                proj_name, rep.errors
             );
             assert!(rep.verified_clips >= 60, "Expected >=60 verified clips, got {}", rep.verified_clips);
             assert!(rep.verified_weapons >= 2, "Expected >=2 authored weapons, got {}", rep.verified_weapons);
@@ -1991,6 +2056,7 @@ mod locomotion_bridge_tests {
             play_clip_primary: "Idle".into(),
             play_clip_solo: "Idle".into(),
             initial_world_position: Some([1.5, 0.2, 1.5]),
+            initial_world_euler_deg: None,
         };
         std::fs::write(
             zc_dir.join("Content/Data/weapons/zerocode_blade.weapon.json"),

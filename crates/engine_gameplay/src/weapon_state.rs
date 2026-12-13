@@ -123,6 +123,8 @@ pub struct WeaponAuthoringSpec {
     pub play_clip_solo: String,
     #[serde(default)]
     pub initial_world_position: Option<[f32; 3]>,
+    #[serde(default)]
+    pub initial_world_euler_deg: Option<[f32; 3]>,
 }
 
 fn default_left_pole() -> [f32; 3] {
@@ -198,6 +200,17 @@ pub struct WeaponStateMachine {
 impl WeaponStateMachine {
     pub fn new(spec: WeaponAuthoringSpec, initial_state: WeaponLifecycleState, world_pos: Vec3) -> Self {
         let in_hand = initial_state.is_in_hand();
+        let world_rotation = spec
+            .initial_world_euler_deg
+            .map(|e| {
+                Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    e[1].to_radians(),
+                    e[0].to_radians(),
+                    e[2].to_radians(),
+                )
+            })
+            .unwrap_or_else(|| Quat::from_euler(glam::EulerRot::YXZ, 0.35, -1.35, 0.0));
         Self {
             left_hand_ik_weight: if in_hand && spec.two_handed_grip { 1.0 } else { 0.0 },
             hand_socket_blend: if in_hand { 1.0 } else { 0.0 },
@@ -209,7 +222,7 @@ impl WeaponStateMachine {
             transition_duration_s: 0.0,
             socket_event_fired: false,
             world_position: world_pos,
-            world_rotation: Quat::from_euler(glam::EulerRot::YXZ, 0.35, -1.35, 0.0),
+            world_rotation,
         }
     }
 
@@ -538,6 +551,7 @@ mod tests {
             play_clip_primary: "GuitarPlaying".into(),
             play_clip_solo: "GuitarPlayingSolo".into(),
             initial_world_position: None,
+            initial_world_euler_deg: Some([-18.0, -35.0, 0.0]),
         }
     }
 

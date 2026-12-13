@@ -3433,7 +3433,7 @@ mod tests {
     #[test]
     fn gltf_character_import_preserves_pbr_channels_linear_factors_and_tpose_retarget() {
         let glb = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../projects/MetallariVsTruzzi/Content/Characters/Salvo_M75/Salvo_Meshy75.glb");
+            .join("../../assets/characters/remy/Remy.glb");
         if !glb.exists() {
             return;
         }

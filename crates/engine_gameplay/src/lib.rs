@@ -8,6 +8,8 @@ pub mod ai_validation;
 pub mod builders;
 pub mod camera;
 pub mod character_locomotion;
+pub mod character_registry;
+pub mod skeletal_npc_fleet;
 pub mod cinematic;
 pub mod collision;
 pub mod combat;
