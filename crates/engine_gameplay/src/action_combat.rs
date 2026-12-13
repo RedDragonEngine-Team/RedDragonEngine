@@ -76,6 +76,39 @@ impl AttackData {
     pub fn is_in_cancel_window(&self, elapsed_s: f32) -> bool {
         elapsed_s >= (self.startup_s + self.active_s * 0.65)
     }
+
+    /// Continuous normalized interval `[t_prev, t_curr]` overlap test against the active hit window
+    /// (FPS, playback-rate, and hitstop independent — never relies on exact frame equality).
+    pub fn overlaps_active_interval(&self, prev_elapsed_s: f32, curr_elapsed_s: f32) -> bool {
+        let dur = self.total_duration_s().max(1e-4);
+        interval_overlaps_window(
+            (prev_elapsed_s / dur).clamp(0.0, 1.0),
+            (curr_elapsed_s / dur).clamp(0.0, 1.0),
+            (self.startup_s / dur).clamp(0.0, 1.0),
+            ((self.startup_s + self.active_s) / dur).clamp(0.0, 1.0),
+        )
+    }
+}
+
+/// Evaluates whether a continuous normalized time interval `[t_prev, t_curr]` overlaps `[win_start, win_end]`.
+/// Handles both forward progression and wrap-around looping clips identically across any FPS or time-scale.
+pub fn interval_overlaps_window(t_prev: f32, t_curr: f32, win_start: f32, win_end: f32) -> bool {
+    if t_curr >= t_prev {
+        t_curr >= win_start && t_prev <= win_end
+    } else {
+        // Loop wrap-around: [t_prev, 1.0] U [0.0, t_curr]
+        (1.0 >= win_start && t_prev <= win_end) || (t_curr >= win_start && 0.0 <= win_end)
+    }
+}
+
+/// Evaluates whether a single-shot normalized animation event (`attach_weapon`, `impact`, `foot_plant`)
+/// was crossed during `[t_prev, t_curr]` (FPS / playback-rate / hitstop independent).
+pub fn interval_crossed_point(t_prev: f32, t_curr: f32, trigger_t: f32) -> bool {
+    if t_curr >= t_prev {
+        t_prev < trigger_t && t_curr >= trigger_t
+    } else {
+        (t_prev < trigger_t && trigger_t <= 1.0) || (0.0 <= trigger_t && t_curr >= trigger_t)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -926,5 +959,20 @@ mod tests {
         // Second frame of same swing must deduplicate enemy 1 (zero double-hit!)
         let hits2 = evaluate_swept_bone_hits(&swept, Vec3::Z, &atk, &mut combo, &candidates);
         assert!(hits2.is_empty());
+
+        // Continuous normalized interval event evaluation is invariant across 30/60/144 FPS & slow-mo
+        for dt in [1.0_f32 / 30.0, 1.0 / 60.0, 1.0 / 144.0, 0.25 / 60.0] {
+            let mut fired = 0usize;
+            let mut prev = 0.0_f32;
+            while prev < 1.0 {
+                let curr = (prev + dt).min(1.0);
+                if interval_crossed_point(prev, curr, 0.45) {
+                    fired += 1;
+                }
+                prev = curr;
+            }
+            assert_eq!(fired, 1, "Single-shot event must fire exactly once at dt={dt}");
+        }
+        assert!(interval_overlaps_window(0.95, 0.08, 0.02, 0.12));
     }
 }

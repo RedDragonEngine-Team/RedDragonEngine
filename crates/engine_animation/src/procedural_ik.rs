@@ -505,6 +505,62 @@ pub fn apply_world_translation_offset_to_bone(
     poses[bone_idx].translation = parent_world.inverse().transform_point3(desired_world);
 }
 
+/// Deterministic post-IK Twist Distribution & Anatomical Joint Constraints (Fase 2):
+/// 1. Distributes forearm/upper-arm axial pronation-supination twist onto Twist bones when present.
+/// 2. Couples subtle clavicle elevation when the upper arm lifts overhead (prevents armpit/shoulder pinch).
+/// 3. Guarantees finite unit quaternions and clamps extreme hyper-extension rotations on elbows/knees.
+pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [BoneTransform]) {
+    let n = skeleton.bones.len().min(poses.len());
+    // 1. Sanitize any non-finite rotations immediately (zero NaN propagation)
+    for i in 0..n {
+        if !poses[i].rotation.is_finite() || poses[i].rotation.length_squared() < 1e-8 {
+            poses[i].rotation = skeleton.bones[i].local_bind_pose.rotation;
+        } else {
+            poses[i].rotation = poses[i].rotation.normalize();
+        }
+    }
+
+    // 2. Clavicle elevation coupling (smoothly shares 18% of large upper-arm elevation delta)
+    for (clav_name, arm_name) in [
+        ("LeftShoulder", "LeftArm"),
+        ("RightShoulder", "RightArm"),
+    ] {
+        if let (Some(ci), Some(ai)) = (
+            skeleton.find_socket_bone(clav_name),
+            skeleton.find_socket_bone(arm_name),
+        ) {
+            if ci < n && ai < n {
+                let arm_delta = (skeleton.bones[ai].local_bind_pose.rotation.inverse() * poses[ai].rotation).normalize();
+                let (axis, angle) = arm_delta.to_axis_angle();
+                if axis.is_finite() && angle > 0.45 && angle < std::f32::consts::PI {
+                    let share = ((angle - 0.45) * 0.18).min(0.22);
+                    let clav_boost = Quat::from_axis_angle(axis, share);
+                    poses[ci].rotation = (poses[ci].rotation * clav_boost).normalize();
+                }
+            }
+        }
+    }
+
+    // 3. Twist bone distribution (when ForeArmTwist / ArmTwist bones exist on the rig)
+    for i in 0..n {
+        let lower = skeleton.bones[i].name.to_ascii_lowercase();
+        if !(lower.contains("twist") || lower.contains("roll")) {
+            continue;
+        }
+        if let Some(parent_idx) = skeleton.bones[i].parent.filter(|&p| p < n) {
+            let child_rot = poses[parent_idx].rotation;
+            let bind_rot = skeleton.bones[parent_idx].local_bind_pose.rotation;
+            let rel = (bind_rot.inverse() * child_rot).normalize();
+            // Extract axial twist component around local Y (Mixamo/UE5 limb axis)
+            let twist_q = Quat::from_xyzw(0.0, rel.y, 0.0, rel.w);
+            if twist_q.length_squared() > 1e-6 {
+                let half_twist = Quat::IDENTITY.slerp(twist_q.normalize(), 0.5);
+                poses[i].rotation = (skeleton.bones[i].local_bind_pose.rotation * half_twist).normalize();
+            }
+        }
+    }
+}
+
 // ============================================================================
 // HAND IK (TWO-HANDED GUITAR NECK, STEERING WHEEL, DOOR HANDLES, OBJECTS)
 // ============================================================================

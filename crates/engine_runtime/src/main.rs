@@ -3137,6 +3137,10 @@ impl ApplicationHandler for StandaloneGame {
                                         self.ctx.logger.warn("WeaponSocket", format!("Bone '{}' not found in skeleton ({} bones)", bone_name, skel.bones.len()));
                                     }
                                 }
+                                engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                                    skel,
+                                    &mut pose,
+                                );
                                 if std::env::var_os("RDE_CAPTURE_BIND_POSE")
                                     .is_some_and(|v| v == "1")
                                 {

@@ -136,17 +136,44 @@ impl SkeletalNpcFleet {
             })
             .collect();
 
+        let rig_validation =
+            engine_animation::retarget::validate_humanoid_rig_import(&skeleton, &bundle.meshes);
+        if !rig_validation.is_valid() {
+            ctx.logger.warn(
+                "RigValidation",
+                format!(
+                    "Character '{}' failed strict humanoid checks: missing_core={:?}, non_finite={}, bad_joints={}",
+                    slug,
+                    rig_validation.missing_core_bones,
+                    rig_validation.non_finite_bind_bones,
+                    rig_validation.out_of_range_joint_vertices
+                ),
+            );
+        }
+
         // Register namespaced materials per GLB slug so identical internal names like
         // `Material_0` or `BPY_PBRSource` never overwrite another character's textures!
+        // Also sanitize accidental Translucent blend modes on opaque character bodies/clothing
+        // (eliminates transparent / see-through character glitches while preserving real glass/lenses).
         let mut mat_map = HashMap::new();
         {
             let mut mats = ctx.materials.write();
             for m in &bundle.materials {
+                let ml = m.name.to_ascii_lowercase();
+                let is_intentional_glass = ml.contains("glass")
+                    || ml.contains("lens")
+                    || ml.contains("visor")
+                    || ml.contains("transparent");
+
                 let ns_orig = format!("gltf_orig_{}_{}", slug, m.name);
                 if mats.get(&ns_orig).is_none() {
                     let mut orig_copy = m.clone();
                     orig_copy.name = ns_orig;
                     orig_copy.shading_model = MaterialShadingModel::DefaultLit;
+                    if !is_intentional_glass {
+                        orig_copy.blend_mode = engine_core::material::MaterialBlendMode::Opaque;
+                        orig_copy.base_color[3] = 1.0;
+                    }
                     mats.insert(orig_copy);
                 }
 
@@ -155,6 +182,10 @@ impl SkeletalNpcFleet {
                     let mut anime_mat = m.clone();
                     anime_mat.name = ns_name.clone();
                     anime_mat.shading_model = MaterialShadingModel::StylizedAnime;
+                    if !is_intentional_glass {
+                        anime_mat.blend_mode = engine_core::material::MaterialBlendMode::Opaque;
+                        anime_mat.base_color[3] = 1.0;
+                    }
                     mats.insert(anime_mat);
                 }
                 mat_map.insert(m.name.clone(), ns_name);
@@ -221,8 +252,10 @@ impl SkeletalNpcFleet {
             ("HitBody", "EngineMixamo/Light Hit To Head.fbx", false),
             ("HitHeavy", "EngineMixamo/Head Hit.fbx", false),
             ("Death", "EngineMixamo/Dying.fbx", false),
-            ("Dodge", "EngineMixamo/Left Block.fbx", false),
-            ("DialogueGesture", "EngineMixamo/Arm Stretching.fbx", true),
+            ("Dodge", "Salvo/dodge_back.fbx", false),
+            ("DialogueGesture", "Salvo/talk_animate_hands.fbx", true),
+            ("GuitarPlaying", "EngineMixamo/Guitar Playing.fbx", true),
+            ("PlayingDrums", "EngineMixamo/Playing Drums.fbx", true),
         ];
         for &(tag, rel, looping) in fallback_pairs {
             if clips.contains_key(tag) {
@@ -585,6 +618,10 @@ impl SkeletalNpcFleet {
                     }
                 }
             }
+            engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                &tpl.skeleton,
+                &mut rig.pose_buf,
+            );
             rig.skin_mats = tpl.skeleton.compute_skin_matrices(&rig.pose_buf);
         }
     }

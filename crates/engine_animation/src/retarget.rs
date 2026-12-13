@@ -976,3 +976,226 @@ pub fn import_bvh(text: &str, name: &str) -> Result<(Skeleton, AnimationClip)> {
         },
     ))
 }
+
+/// Required core semantic joints for any Universal Humanoid rig (Mixamo, Meshy, UE5 Mannequin).
+pub const CORE_HUMANOID_JOINTS: &[SemanticJoint] = &[
+    SemanticJoint::Hips,
+    SemanticJoint::Spine,
+    SemanticJoint::Head,
+    SemanticJoint::LeftUpperArm,
+    SemanticJoint::LeftForearm,
+    SemanticJoint::LeftHand,
+    SemanticJoint::RightUpperArm,
+    SemanticJoint::RightForearm,
+    SemanticJoint::RightHand,
+    SemanticJoint::LeftThigh,
+    SemanticJoint::LeftShin,
+    SemanticJoint::LeftFoot,
+    SemanticJoint::RightThigh,
+    SemanticJoint::RightShin,
+    SemanticJoint::RightFoot,
+];
+
+/// Structured import-time validation report for Universal Humanoid rigs (no silent fallbacks).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HumanoidRigValidationReport {
+    pub rig_name: String,
+    pub bone_count: usize,
+    pub mapped_core_bones: usize,
+    pub missing_core_bones: Vec<SemanticJoint>,
+    pub has_clavicles: bool,
+    pub has_twist_bones: bool,
+    pub has_articulated_fingers: bool,
+    pub unnormalized_weight_vertices: usize,
+    pub out_of_range_joint_vertices: usize,
+    pub hand_leg_leakage_vertices: usize,
+    pub non_finite_bind_bones: usize,
+    pub inverted_scale_bones: usize,
+}
+
+impl HumanoidRigValidationReport {
+    /// Strict validation: fails on any missing core bone, non-finite transform, or invalid joint index.
+    pub fn is_valid(&self) -> bool {
+        self.missing_core_bones.is_empty()
+            && self.non_finite_bind_bones == 0
+            && self.out_of_range_joint_vertices == 0
+    }
+
+    pub fn ensure_valid(&self) -> Result<()> {
+        if !self.missing_core_bones.is_empty() {
+            bail!(
+                "Rig '{}' missing {} core humanoid bones: {:?}",
+                self.rig_name,
+                self.missing_core_bones.len(),
+                self.missing_core_bones
+            );
+        }
+        if self.non_finite_bind_bones > 0 {
+            bail!(
+                "Rig '{}' has {} non-finite bind/inverse-bind bone transforms",
+                self.rig_name,
+                self.non_finite_bind_bones
+            );
+        }
+        if self.out_of_range_joint_vertices > 0 {
+            bail!(
+                "Rig '{}' has {} vertices referencing out-of-range joint indices (>= {})",
+                self.rig_name,
+                self.out_of_range_joint_vertices,
+                self.bone_count
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Validates any imported humanoid skeleton + skinned meshes immediately at import time:
+/// reports missing core bones, clavicles/twists/fingers availability, unnormalized weights,
+/// out-of-range joint indices, hand/forearm-to-leg weight leakage, and non-finite/inverted bind matrices.
+pub fn validate_humanoid_rig_import(
+    skeleton: &Skeleton,
+    meshes: &[engine_core::mesh::MeshData],
+) -> HumanoidRigValidationReport {
+    let mut found = HashSet::new();
+    let mut has_twist_bones = false;
+    let mut has_articulated_fingers = false;
+    let mut non_finite_bind_bones = 0usize;
+    let mut inverted_scale_bones = 0usize;
+
+    for bone in &skeleton.bones {
+        let lower = bone.name.to_ascii_lowercase();
+        if lower.contains("twist") || lower.contains("roll") {
+            has_twist_bones = true;
+        }
+        if ["thumb", "index", "middle", "ring", "pinky", "finger"]
+            .iter()
+            .any(|f| lower.contains(f))
+        {
+            has_articulated_fingers = true;
+        }
+        if let Some(sj) = classify_semantic_joint(&bone.name) {
+            found.insert(sj);
+        }
+        let lb = bone.local_bind_pose;
+        if !lb.translation.is_finite()
+            || !lb.rotation.is_finite()
+            || !lb.scale.is_finite()
+            || !bone.inverse_bind_matrix.is_finite()
+        {
+            non_finite_bind_bones += 1;
+        }
+        if lb.scale.x < 0.0 || lb.scale.y < 0.0 || lb.scale.z < 0.0 {
+            inverted_scale_bones += 1;
+        }
+    }
+
+    let missing_core_bones: Vec<SemanticJoint> = CORE_HUMANOID_JOINTS
+        .iter()
+        .copied()
+        .filter(|j| !found.contains(j))
+        .collect();
+    let mapped_core_bones = CORE_HUMANOID_JOINTS.len() - missing_core_bones.len();
+    let has_clavicles =
+        found.contains(&SemanticJoint::LeftClavicle) && found.contains(&SemanticJoint::RightClavicle);
+
+    let mut limb_group = vec![0u8; skeleton.bones.len()];
+    for (i, bone) in skeleton.bones.iter().enumerate() {
+        match classify_semantic_joint(&bone.name) {
+            Some(SemanticJoint::LeftHand | SemanticJoint::RightHand | SemanticJoint::LeftForearm | SemanticJoint::RightForearm) => {
+                limb_group[i] = 1;
+            }
+            Some(SemanticJoint::LeftThigh | SemanticJoint::RightThigh | SemanticJoint::LeftShin | SemanticJoint::RightShin) => {
+                limb_group[i] = 2;
+            }
+            _ => {}
+        }
+    }
+
+    let mut unnormalized_weight_vertices = 0usize;
+    let mut out_of_range_joint_vertices = 0usize;
+    let mut hand_leg_leakage_vertices = 0usize;
+    let bone_count = skeleton.bones.len();
+
+    for mesh in meshes {
+        for sw in &mesh.skin_weights {
+            let sum: f32 = sw.weights.iter().sum();
+            if !sum.is_finite() || (sum - 1.0).abs() > 0.015 {
+                unnormalized_weight_vertices += 1;
+            }
+            let mut has_arm = false;
+            let mut has_leg = false;
+            let mut bad_idx = false;
+            for (&j, &w) in sw.joints.iter().zip(&sw.weights) {
+                if w > 1e-4 {
+                    if (j as usize) >= bone_count {
+                        bad_idx = true;
+                    } else {
+                        match limb_group[j as usize] {
+                            1 => has_arm = true,
+                            2 => has_leg = true,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if bad_idx {
+                out_of_range_joint_vertices += 1;
+            }
+            if has_arm && has_leg {
+                hand_leg_leakage_vertices += 1;
+            }
+        }
+    }
+
+    HumanoidRigValidationReport {
+        rig_name: skeleton.name.clone(),
+        bone_count,
+        mapped_core_bones,
+        missing_core_bones,
+        has_clavicles,
+        has_twist_bones,
+        has_articulated_fingers,
+        unnormalized_weight_vertices,
+        out_of_range_joint_vertices,
+        hand_leg_leakage_vertices,
+        non_finite_bind_bones,
+        inverted_scale_bones,
+    }
+}
+
+#[cfg(test)]
+mod rig_validation_tests {
+    use super::*;
+    use engine_core::mesh::{MeshData, SkinWeight, Vertex};
+
+    #[test]
+    fn humanoid_rig_import_validator_catches_missing_bones_weight_leakage_and_nans() {
+        let mut skel = Skeleton {
+            name: "IncompleteTestRig".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone { name: "Hips".into(), parent: None, local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+                Bone { name: "LeftHand".into(), parent: Some(0), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+                Bone { name: "LeftUpLeg".into(), parent: Some(0), local_bind_pose: BoneTransform::default(), inverse_bind_matrix: Mat4::IDENTITY },
+            ],
+        };
+        let mut mesh = MeshData::new(
+            "m",
+            vec![Vertex { position: [0.0; 3], normal: [0.0, 1.0, 0.0], uv: [0.0; 2], color: [1.0; 4] }],
+            vec![],
+        );
+        mesh.skin_weights = vec![SkinWeight { joints: [1, 2, 99, 0], weights: [0.5, 0.4, 0.3, 0.0] }];
+        let rep = validate_humanoid_rig_import(&skel, &[mesh]);
+        assert!(!rep.is_valid());
+        assert!(rep.ensure_valid().is_err());
+        assert!(!rep.missing_core_bones.is_empty());
+        assert_eq!(rep.hand_leg_leakage_vertices, 1);
+        assert_eq!(rep.out_of_range_joint_vertices, 1);
+        assert_eq!(rep.unnormalized_weight_vertices, 1);
+
+        skel.bones[0].local_bind_pose.translation = Vec3::splat(f32::NAN);
+        let rep_nan = validate_humanoid_rig_import(&skel, &[]);
+        assert_eq!(rep_nan.non_finite_bind_bones, 1);
+        assert!(rep_nan.ensure_valid().is_err());
+    }
+}

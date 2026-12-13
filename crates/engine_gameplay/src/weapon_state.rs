@@ -468,45 +468,70 @@ impl WeaponStateMachine {
         }
         match self.state {
             WeaponLifecycleState::PickingUp => {
+                let dur = self.transition_duration_s.max(0.1);
+                let prev_norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
                 self.transition_elapsed_s += dt;
-                let norm = (self.transition_elapsed_s / self.transition_duration_s.max(0.1)).clamp(0.0, 1.0);
-                // Synchronized grab event at 45% of pickup animation (`WS36`, `WS47`)!
-                if !self.socket_event_fired && norm >= 0.45 {
+                let norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
+                // Continuous normalized interval event at 45% of pickup animation (FPS/time-scale independent)
+                if !self.socket_event_fired
+                    && crate::action_combat::interval_crossed_point(prev_norm, norm, 0.45)
+                {
                     self.socket_event_fired = true;
                     self.world_body_active = false;
                     self.hand_socket_blend = 1.0;
                     events.push(WeaponLifecycleEvent::GrabbedFromWorld);
                 }
                 if norm >= 1.0 {
+                    if !self.socket_event_fired {
+                        self.socket_event_fired = true;
+                        self.world_body_active = false;
+                        events.push(WeaponLifecycleEvent::GrabbedFromWorld);
+                    }
                     self.state = WeaponLifecycleState::Equipped;
                     self.hand_socket_blend = 1.0;
                     events.push(WeaponLifecycleEvent::EquippedReady);
                 }
             }
             WeaponLifecycleState::Drawing => {
+                let dur = self.transition_duration_s.max(0.1);
+                let prev_norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
                 self.transition_elapsed_s += dt;
-                let norm = (self.transition_elapsed_s / self.transition_duration_s.max(0.1)).clamp(0.0, 1.0);
-                // Synchronized back -> hand socket handoff at 42% of draw animation (`WS36`, `WS49`)!
-                if !self.socket_event_fired && norm >= 0.42 {
+                let norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
+                // Continuous normalized interval event at 42% of draw animation
+                if !self.socket_event_fired
+                    && crate::action_combat::interval_crossed_point(prev_norm, norm, 0.42)
+                {
                     self.socket_event_fired = true;
                     events.push(WeaponLifecycleEvent::SocketSwitchedToHand);
                 }
                 self.hand_socket_blend = ((norm - 0.30) / 0.35).clamp(0.0, 1.0);
                 if norm >= 1.0 {
+                    if !self.socket_event_fired {
+                        self.socket_event_fired = true;
+                        events.push(WeaponLifecycleEvent::SocketSwitchedToHand);
+                    }
                     self.state = WeaponLifecycleState::Equipped;
                     self.hand_socket_blend = 1.0;
                     events.push(WeaponLifecycleEvent::EquippedReady);
                 }
             }
             WeaponLifecycleState::ReturningToHolster => {
+                let dur = self.transition_duration_s.max(0.1);
+                let prev_norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
                 self.transition_elapsed_s += dt;
-                let norm = (self.transition_elapsed_s / self.transition_duration_s.max(0.1)).clamp(0.0, 1.0);
-                if !self.socket_event_fired && norm >= 0.55 {
+                let norm = (self.transition_elapsed_s / dur).clamp(0.0, 1.0);
+                if !self.socket_event_fired
+                    && crate::action_combat::interval_crossed_point(prev_norm, norm, 0.55)
+                {
                     self.socket_event_fired = true;
                     events.push(WeaponLifecycleEvent::SocketSwitchedToHolster);
                 }
                 self.hand_socket_blend = 1.0 - ((norm - 0.35) / 0.35).clamp(0.0, 1.0);
                 if norm >= 1.0 {
+                    if !self.socket_event_fired {
+                        self.socket_event_fired = true;
+                        events.push(WeaponLifecycleEvent::SocketSwitchedToHolster);
+                    }
                     self.state = WeaponLifecycleState::Holstered;
                     self.hand_socket_blend = 0.0;
                     events.push(WeaponLifecycleEvent::HolsteredReady);

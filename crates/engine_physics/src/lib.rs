@@ -1261,7 +1261,10 @@ impl PhysicsWorld {
         }
 
         let disp_len = desired_translation.length();
-        let substeps = ((disp_len / 0.25).ceil() as usize).clamp(1, 8);
+        // Continuous CCD sweep step <= 45% of capsule radius prevents tunneling into thin walls/buildings
+        // even during high-speed dodges or low-FPS frames (30 FPS).
+        let max_substep_m = (r * 0.45).max(0.10);
+        let substeps = ((disp_len / max_substep_m).ceil() as usize).clamp(1, 12);
         let sub_disp = desired_translation / substeps as f32;
         let sub_dt = (dt / substeps as f32).max(1.0 / 240.0);
 
