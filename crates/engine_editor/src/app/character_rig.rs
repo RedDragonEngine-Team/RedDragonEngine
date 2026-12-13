@@ -47,6 +47,151 @@ impl EditorApp {
         }
     }
 
+    /// Loads the project's data-driven protagonist model from `Content/Data/protagonist.json`
+    /// (`character_model`, `character_scale`, `character_material`), falling back to Remy (`Remy.glb`)
+    /// or the procedural mannequin rig.
+    pub(crate) fn load_remy_or_fallback_rig_for_project(
+        ctx: &EngineContext,
+        project_root: Option<&std::path::Path>,
+    ) -> LoadedCharacterRig {
+        let mut custom_glb: Option<std::path::PathBuf> = None;
+        let mut custom_scale: Option<f32> = None;
+        let mut custom_mat: Option<String> = None;
+        if let Some(root) = project_root {
+            if let Ok(raw) = std::fs::read_to_string(root.join("Content/Data/protagonist.json")) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if let Some(rel) = val.get("character_model").and_then(|v| v.as_str()) {
+                        let cand = root.join(rel);
+                        if cand.exists() {
+                            custom_glb = Some(cand);
+                        }
+                    }
+                    custom_scale = val
+                        .get("character_scale")
+                        .and_then(|v| v.as_f64())
+                        .map(|v| v as f32);
+                    custom_mat = val
+                        .get("character_material")
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                }
+            }
+        }
+        let remy_path = custom_glb.unwrap_or_else(|| Self::resolve_remy_dir().join("Remy.glb"));
+        if remy_path.exists() {
+            if let Ok(bundle) = engine_assets::import_gltf(&remy_path) {
+                if !bundle.meshes.is_empty() && !bundle.skeletons.is_empty() {
+                    {
+                        let mut mats = ctx.materials.write();
+                        for m in &bundle.materials {
+                            if mats.get(&m.name).is_none() {
+                                let mut tuned = m.clone();
+                                Self::tune_character_anime_material(&mut tuned);
+                                mats.insert(tuned);
+                            }
+                        }
+                    }
+                    let mut min_y = f32::INFINITY;
+                    let mut max_y = f32::NEG_INFINITY;
+                    let mut parts = Vec::new();
+                    for mesh in bundle.meshes {
+                        let aabb = mesh.aabb();
+                        min_y = min_y.min(aabb.min.y);
+                        max_y = max_y.max(aabb.max.y);
+                        let key = format!("Remy_{}", mesh.name);
+                        let mat_name = custom_mat
+                            .clone()
+                            .unwrap_or_else(|| mesh.material_name.clone());
+                        ctx.insert_mutable_mesh(key.clone(), mesh.clone());
+                        parts.push((key, mesh, mat_name));
+                    }
+                    let raw_h = (max_y - min_y).max(0.01);
+                    let scale = custom_scale.unwrap_or_else(|| 1.80 / raw_h);
+
+                    let skel = bundle.skeletons[0].clone();
+                    let mut clips = std::collections::HashMap::new();
+                    for mut clip in bundle.animations {
+                        if clip.name.to_lowercase().contains("walk") {
+                            clip.notifies.push(engine_animation::AnimNotify {
+                                time: clip.duration * 0.25,
+                                hook_name: "anim.footstep".into(),
+                                payload: json!({"foot": "L"}),
+                            });
+                            clip.notifies.push(engine_animation::AnimNotify {
+                                time: clip.duration * 0.75,
+                                hook_name: "anim.footstep".into(),
+                                payload: json!({"foot": "R"}),
+                            });
+                        }
+                        clips.insert(clip.name.clone(), clip);
+                    }
+
+                    // Load companion Mixamo animation-only GLB clips (Idle fallback, FastRun, PistolIdle, Shooting)
+                    let remy_dir = Self::resolve_remy_dir();
+                    if !clips.keys().any(|k| k.to_lowercase().contains("idle")) {
+                        for idle_src in ["Idle.glb", "Remy.glb"] {
+                            let ipath = remy_dir.join(idle_src);
+                            if ipath.exists() {
+                                if let Ok(extra) =
+                                    engine_assets::import_gltf_animations_for_skeleton(&ipath, &skel)
+                                {
+                                    if let Some(mut clip) = extra
+                                        .into_iter()
+                                        .find(|c| c.name.to_lowercase().contains("idle"))
+                                    {
+                                        clip.name = "Idle".into();
+                                        clip.looping = true;
+                                        clips.insert("Idle".into(), clip);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (fname, canonical, looping) in [
+                        ("FastRun.glb", "FastRun", true),
+                        ("PistolIdle.glb", "PistolIdle", true),
+                        ("Shooting.glb", "Shooting", false),
+                    ] {
+                        if clips.contains_key(canonical) {
+                            continue;
+                        }
+                        let cpath = remy_dir.join(fname);
+                        if cpath.exists() {
+                            if let Ok(extra) =
+                                engine_assets::import_gltf_animations_for_skeleton(&cpath, &skel)
+                            {
+                                if let Some(mut clip) = extra.into_iter().next() {
+                                    clip.name = canonical.into();
+                                    clip.looping = looping;
+                                    if canonical == "FastRun" {
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.22,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "L", "sprint": true}),
+                                        });
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.72,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "R", "sprint": true}),
+                                        });
+                                    }
+                                    clips.insert(canonical.into(), clip);
+                                }
+                            }
+                        }
+                    }
+                    let mut sm = AnimStateMachine::new("Idle");
+                    for cname in clips.keys() {
+                        sm.state_clips.insert(cname.clone(), cname.clone());
+                    }
+                    return (parts, scale, skel, clips, sm);
+                }
+            }
+        }
+        Self::load_remy_or_fallback_rig(ctx)
+    }
+
     /// Loads Remy (`assets/characters/remy/Remy.glb`) with his Mixamo skeleton, materials, and `Idle`/`Walking`
     /// animations; falls back gracefully to the procedural mannequin rig if `Remy.glb` is not present.
     pub(crate) fn load_remy_or_fallback_rig(ctx: &EngineContext) -> LoadedCharacterRig {

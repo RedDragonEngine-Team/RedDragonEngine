@@ -218,6 +218,13 @@ pub(crate) struct RuntimeZombie {
     previous_visual_state: Option<&'static str>,
 }
 
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+struct ProtagonistRigConfig {
+    character_model: Option<String>,
+    character_scale: Option<f32>,
+    character_material: Option<String>,
+}
+
 #[derive(Clone, Debug, serde::Deserialize)]
 struct WeaponSocketConfig {
     entity_name: String,
@@ -363,6 +370,7 @@ pub(crate) struct StandaloneGame {
     remy_morph_tracks: BTreeMap<String, engine_assets::MorphTracksByMesh>,
     pub(crate) remy_parts: Vec<(String, MeshData)>,
     weapon_socket: Option<WeaponSocketConfig>,
+    weapon_socket_logged: bool,
     pub(crate) remy_dir: Option<PathBuf>,
     pub(crate) zombie_dir: Option<PathBuf>,
     pub(crate) zombies: Vec<RuntimeZombie>,
@@ -813,19 +821,33 @@ impl StandaloneGame {
                 Err(_) => None,
             };
 
-        // 6. Load Animated Remy Rig if Remy_Player is in the packaged scene
+        // 6. Load Animated Player Rig (data-driven `protagonist.json` character_model, or fallback `Remy.glb`)
+        let protagonist_rig_cfg: ProtagonistRigConfig =
+            std::fs::read_to_string(base_dir.join("Content/Data/protagonist.json"))
+                .ok()
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or_default();
+        let custom_model_path = protagonist_rig_cfg
+            .character_model
+            .as_deref()
+            .map(|rel| base_dir.join(rel))
+            .filter(|p| p.exists());
         let remy_dir = Self::resolve_remy_dir(&base_dir);
+        let player_glb_path = custom_model_path
+            .clone()
+            .or_else(|| remy_dir.as_ref().map(|d| d.join("Remy.glb")));
+        let using_custom_rig = custom_model_path.is_some();
         let mut remy_skel = None;
         let mut remy_sm = None;
         let mut remy_clips = BTreeMap::new();
         let mut remy_morph_tracks = BTreeMap::new();
         let mut remy_parts = Vec::new();
-        if let Some(ref rdir) = remy_dir {
+        if let Some(ref glb_path) = player_glb_path {
             if ctx.world.read().find_by_name("Remy_Player").is_some() {
-                if let Ok(bundle) = import_gltf(&rdir.join("Remy.glb")).inspect_err(|error| {
+                if let Ok(bundle) = import_gltf(glb_path).inspect_err(|error| {
                     ctx.logger.warn(
                         "Animation",
-                        format!("Could not load packaged player rig: {error:#}"),
+                        format!("Could not load player rig '{}': {error:#}", glb_path.display()),
                     );
                 }) {
                     {
@@ -841,9 +863,12 @@ impl StandaloneGame {
                         let mut sm = AnimStateMachine::new("Idle");
                         let mut morph_animations = bundle.morph_animations;
                         for mut clip in bundle.animations {
-                            let cname = if clip.name.to_lowercase().contains("walk") {
+                            let lower = clip.name.to_lowercase();
+                            let cname = if lower.contains("walk") {
                                 "Walk".to_string()
-                            } else if clip.name.to_lowercase().contains("idle") {
+                            } else if lower.contains("run") {
+                                "Run".to_string()
+                            } else if lower.contains("idle") {
                                 "Idle".to_string()
                             } else {
                                 clip.name.clone()
@@ -854,26 +879,57 @@ impl StandaloneGame {
                                 remy_morph_tracks.remove(&cname);
                             }
                             clip.name = cname.clone();
+                            clip.looping = matches!(cname.as_str(), "Idle" | "Walk" | "Run");
                             sm.state_clips.insert(cname.clone(), cname.clone());
                             remy_clips.insert(cname, clip);
                         }
-                        // Load companion Mixamo clips: FastRun, PistolIdle, Shooting
-                        for (fname, canonical, looping) in [
-                            ("FastRun.glb", "Run", true),
-                            ("PistolIdle.glb", "PistolIdle", true),
-                            ("Shooting.glb", "Shooting", false),
-                        ] {
-                            let cpath = rdir.join(fname);
-                            if cpath.exists() {
-                                if let Ok(extra) =
-                                    import_gltf_animations_for_skeleton(&cpath, &skel)
-                                {
-                                    if let Some(mut clip) = extra.into_iter().next() {
-                                        clip.name = canonical.into();
-                                        clip.looping = looping;
-                                        sm.state_clips.insert(canonical.into(), canonical.into());
-                                        remy_morph_tracks.remove(canonical);
-                                        remy_clips.insert(canonical.into(), clip);
+                        // Retarget companion Mixamo GLB clips for any missing locomotion states (e.g. Idle on Meshy GLB)
+                        if let Some(ref rdir) = remy_dir {
+                            if !remy_clips.contains_key("Idle") {
+                                for idle_src in ["Idle.glb", "Remy.glb"] {
+                                    let ipath = rdir.join(idle_src);
+                                    if ipath.exists() {
+                                        if let Ok(extra) =
+                                            import_gltf_animations_for_skeleton(&ipath, &skel)
+                                        {
+                                            if let Some(mut clip) = extra
+                                                .into_iter()
+                                                .find(|c| c.name.to_lowercase().contains("idle"))
+                                            {
+                                                clip.name = "Idle".into();
+                                                clip.looping = true;
+                                                sm.state_clips.insert("Idle".into(), "Idle".into());
+                                                remy_clips.insert("Idle".into(), clip);
+                                                ctx.logger.info(
+                                                    "Animation",
+                                                    format!("Retargeted Idle clip from {idle_src} onto player skeleton"),
+                                                );
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            for (fname, canonical, looping) in [
+                                ("FastRun.glb", "Run", true),
+                                ("PistolIdle.glb", "PistolIdle", true),
+                                ("Shooting.glb", "Shooting", false),
+                            ] {
+                                if remy_clips.contains_key(canonical) {
+                                    continue;
+                                }
+                                let cpath = rdir.join(fname);
+                                if cpath.exists() {
+                                    if let Ok(extra) =
+                                        import_gltf_animations_for_skeleton(&cpath, &skel)
+                                    {
+                                        if let Some(mut clip) = extra.into_iter().next() {
+                                            clip.name = canonical.into();
+                                            clip.looping = looping;
+                                            sm.state_clips.insert(canonical.into(), canonical.into());
+                                            remy_morph_tracks.remove(canonical);
+                                            remy_clips.insert(canonical.into(), clip);
+                                        }
                                     }
                                 }
                             }
@@ -888,7 +944,7 @@ impl StandaloneGame {
                                 match result {
                                     Ok((_, mut clip, report)) if report.retargeted_tracks > 0
                                         && clip.duration > 0.0 && !clip.tracks.is_empty() => {
-                                        clip.looping = false;
+                                        clip.looping = matches!(tag.as_str(), "GuitarPlaying");
                                         clip.name = tag.clone();
                                         ctx.logger.info("Animation", format!(
                                             "Player clip {tag}: {} tracks, {:.2}s",
@@ -903,13 +959,65 @@ impl StandaloneGame {
                             },
                             Err(e) => ctx.logger.warn("Animation", e),
                         }
-                        let mut reg = ctx.asset_registry.write();
-                        for md in bundle.meshes {
-                            // Match exact editor mesh key format `Remy_<mesh.name>`
-                            let key = format!("Remy_{}", md.name);
-                            reg.register_mutable_mesh(key.clone(), md.clone());
-                            reg.register_mutable_mesh(md.name.clone(), md.clone());
-                            remy_parts.push((key, md));
+                        let mut min_y = f32::INFINITY;
+                        let mut max_y = f32::NEG_INFINITY;
+                        let mut mesh_part_specs = Vec::new();
+                        {
+                            let mut reg = ctx.asset_registry.write();
+                            for md in bundle.meshes {
+                                let aabb = md.aabb();
+                                min_y = min_y.min(aabb.min.y);
+                                max_y = max_y.max(aabb.max.y);
+                                let key = format!("Remy_{}", md.name);
+                                let mat_name = protagonist_rig_cfg
+                                    .character_material
+                                    .clone()
+                                    .unwrap_or_else(|| md.material_name.clone());
+                                reg.register_mutable_mesh(key.clone(), md.clone());
+                                reg.register_mutable_mesh(md.name.clone(), md.clone());
+                                mesh_part_specs.push((key.clone(), mat_name));
+                                remy_parts.push((key, md));
+                            }
+                        }
+                        if using_custom_rig {
+                            let raw_h = (max_y - min_y).max(0.01);
+                            let target_scale = protagonist_rig_cfg
+                                .character_scale
+                                .unwrap_or_else(|| 1.80 / raw_h);
+                            let mut w = ctx.world.write();
+                            if let Some(root_id) = w.find_by_name("Remy_Player").map(|e| e.id) {
+                                if let Some(root) = w.get_mut(root_id) {
+                                    root.transform.scale = Vec3::splat(target_scale);
+                                }
+                                let old_children: Vec<EntityId> = w
+                                    .entities
+                                    .values()
+                                    .filter(|e| {
+                                        e.parent == Some(root_id)
+                                            || e.tags.iter().any(|t| t == "RemyPart")
+                                    })
+                                    .map(|e| e.id)
+                                    .collect();
+                                for cid in old_children {
+                                    w.despawn(cid);
+                                }
+                                for (idx, (mesh_key, mat_name)) in mesh_part_specs.iter().enumerate() {
+                                    let mut child = Entity::new(format!("Remy_Part_{idx}"))
+                                        .with_mesh(mesh_key.clone(), mat_name.clone());
+                                    child.parent = Some(root_id);
+                                    child.active = show_third_person_body;
+                                    child.tags.insert("RemyPart".into());
+                                    w.spawn(child);
+                                }
+                                ctx.logger.info(
+                                    "Animation",
+                                    format!(
+                                        "Mounted custom protagonist '{}' (height={raw_h:.2}m, scale={target_scale:.3}, parts={})",
+                                        glb_path.display(),
+                                        mesh_part_specs.len()
+                                    ),
+                                );
+                            }
                         }
                         ctx.logger.info(
                             "Animation",
@@ -1185,6 +1293,7 @@ impl StandaloneGame {
             remy_morph_tracks,
             remy_parts,
             weapon_socket,
+            weapon_socket_logged: false,
             remy_dir,
             zombie_dir,
             zombies,
@@ -1930,7 +2039,14 @@ impl ApplicationHandler for StandaloneGame {
                                 (remaining > 0.0 && self.remy_clips.contains_key(tag))
                                     .then(|| (tag.as_str(), (1.0 - remaining / duration).clamp(0.0, 1.0)))
                             });
-                            let target_state = if let Some((tag, _)) = attack {
+                            let capture_state = std::env::var("RDE_CAPTURE_STATE").ok();
+                            let target_state = if let Some(ref st) = capture_state {
+                                if self.remy_clips.contains_key(st) {
+                                    st.as_str()
+                                } else {
+                                    "Idle"
+                                }
+                            } else if let Some((tag, _)) = attack {
                                 tag
                             } else if self.shoot_anim_timer > 0.0
                                 && self.remy_clips.contains_key("Shooting")
@@ -2016,7 +2132,9 @@ impl ApplicationHandler for StandaloneGame {
                                     !self.player_ctrl.grounded,
                                 );
                                 if let Some(ref ws) = self.weapon_socket {
-                                    let in_hand = attack.is_some();
+                                    let in_hand = attack.is_some()
+                                        || std::env::var_os("RDE_CAPTURE_WEAPON_IN_HAND")
+                                            .is_some_and(|v| v == "1");
                                     let bone_name = if in_hand { &ws.hand_bone } else { &ws.holster_bone };
                                     if let Some(bone_idx) = find_bone_index_by_suffix(skel, bone_name) {
                                         let globals = skel.compute_global_bone_matrices(&pose);
@@ -2040,13 +2158,29 @@ impl ApplicationHandler for StandaloneGame {
                                                 + bone_world_rot * Vec3::from_array(offset);
                                             let wrot = bone_world_rot * local_rot;
                                             if let Some(wid) = world.find_by_name(&ws.entity_name).map(|e| e.id) {
+                                                if self.physics.has_body(wid) {
+                                                    self.physics.remove_body(wid);
+                                                }
                                                 if let Some(we) = world.get_mut(wid) {
                                                     we.transform.position = wpos;
                                                     we.transform.rotation = wrot;
                                                     we.transform.scale = Vec3::splat(ws.scale);
+                                                    if !self.weapon_socket_logged {
+                                                        self.weapon_socket_logged = true;
+                                                        self.ctx.logger.info(
+                                                            "WeaponSocket",
+                                                            format!("Attached '{}' to bone '{}' at ({:.2}, {:.2}, {:.2})", ws.entity_name, skel.bones[bone_idx].name, wpos.x, wpos.y, wpos.z),
+                                                        );
+                                                    }
                                                 }
+                                            } else if !self.weapon_socket_logged {
+                                                self.weapon_socket_logged = true;
+                                                self.ctx.logger.warn("WeaponSocket", format!("Entity '{}' not found in world", ws.entity_name));
                                             }
                                         }
+                                    } else if !self.weapon_socket_logged {
+                                        self.weapon_socket_logged = true;
+                                        self.ctx.logger.warn("WeaponSocket", format!("Bone '{}' not found in skeleton ({} bones)", bone_name, skel.bones.len()));
                                     }
                                 }
                                 let skin_mats = skel.compute_skin_matrices(&pose);

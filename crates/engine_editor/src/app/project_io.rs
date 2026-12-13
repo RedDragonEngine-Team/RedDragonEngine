@@ -931,9 +931,46 @@ impl EditorApp {
         let has_remy = self.ctx.world.read().find_by_name("Remy_Player").is_some();
 
         if has_remy {
-            let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig(&self.ctx);
+            let (parts, rscale, skel, clips, sm) = Self::load_remy_or_fallback_rig_for_project(
+                &self.ctx,
+                manifest.content_dir().parent(),
+            );
             self.player_rig_parts = parts;
             self.player_rig_scale = rscale;
+            if let Some(root_id) = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id) {
+                let mut w = self.ctx.world.write();
+                if let Some(root) = w.get_mut(root_id) {
+                    root.transform.scale = glam::Vec3::splat(rscale);
+                }
+                let expected_meshes: std::collections::HashSet<&str> = self
+                    .player_rig_parts
+                    .iter()
+                    .map(|(k, _, _)| k.as_str())
+                    .collect();
+                let current_mismatch = w
+                    .entities
+                    .values()
+                    .filter(|e| e.parent == Some(root_id) || e.tags.contains("RemyPart"))
+                    .any(|e| !e.mesh.as_deref().is_some_and(|m| expected_meshes.contains(m)));
+                if current_mismatch {
+                    let old_children: Vec<engine_core::world::EntityId> = w
+                        .entities
+                        .values()
+                        .filter(|e| e.parent == Some(root_id) || e.tags.contains("RemyPart"))
+                        .map(|e| e.id)
+                        .collect();
+                    for cid in old_children {
+                        w.despawn(cid);
+                    }
+                    for (idx, (mkey, _, mat_name)) in self.player_rig_parts.iter().enumerate() {
+                        let mut child = engine_core::world::Entity::new(format!("Remy_Part_{idx}"))
+                            .with_mesh(mkey.clone(), mat_name.clone());
+                        child.parent = Some(root_id);
+                        child.tags.insert("RemyPart".into());
+                        w.spawn(child);
+                    }
+                }
+            }
             self.set_mannequin_skeleton(skel);
             self.mannequin_clips = clips;
             self.mannequin_sm = sm;

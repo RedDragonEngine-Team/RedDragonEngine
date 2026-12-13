@@ -2121,13 +2121,61 @@ pub fn import_gltf_animations_for_skeleton(
     }
 
     let mut node_to_bone: HashMap<usize, usize> = HashMap::new();
+    let mut node_local_tr: HashMap<usize, (Vec3, Quat, Vec3)> = HashMap::new();
+    let mut node_parent_map: HashMap<usize, usize> = HashMap::new();
     for node in doc.nodes() {
+        let (t, r, s) = node.transform().decomposed();
+        node_local_tr.insert(
+            node.index(),
+            (
+                Vec3::from_array(t),
+                Quat::from_xyzw(r[0], r[1], r[2], r[3]).normalize(),
+                Vec3::from_array(s),
+            ),
+        );
+        for ch in node.children() {
+            node_parent_map.insert(ch.index(), node.index());
+        }
         if let Some(n) = node.name() {
             if let Some(&bi) = bone_by_norm.get(&normalize_bone_name(n)) {
                 node_to_bone.insert(node.index(), bi);
             }
         }
     }
+    let src_global_rot_of = |mut node_idx: usize| -> Quat {
+        let mut chain = Vec::new();
+        loop {
+            if let Some(&(_, r, _)) = node_local_tr.get(&node_idx) {
+                chain.push(r);
+            }
+            if let Some(&p) = node_parent_map.get(&node_idx) {
+                node_idx = p;
+            } else {
+                break;
+            }
+        }
+        chain.into_iter().rev().fold(Quat::IDENTITY, |acc, q| (acc * q).normalize())
+    };
+    let src_parent_rot_of = |node_idx: usize| -> Quat {
+        node_parent_map
+            .get(&node_idx)
+            .map(|&p| src_global_rot_of(p))
+            .unwrap_or(Quat::IDENTITY)
+    };
+    let dst_bind_poses: Vec<BoneTransform> = target_skel
+        .bones
+        .iter()
+        .map(|b| b.local_bind_pose)
+        .collect();
+    let dst_bind_globals = target_skel.compute_global_bone_matrices(&dst_bind_poses);
+    let dst_global_rot_of = |bi: usize| -> Quat {
+        dst_bind_globals
+            .get(bi)
+            .map(|m| m.to_scale_rotation_translation().1.normalize())
+            .unwrap_or(Quat::IDENTITY)
+    };
+    let (_, dst_root_rot, _) = target_skel.root_transform.to_scale_rotation_translation();
+    let dst_root_rot = dst_root_rot.normalize();
 
     let mut animations = Vec::new();
     for (ai, anim) in doc.animations().enumerate() {
@@ -2145,6 +2193,22 @@ pub fn import_gltf_animations_for_skeleton(
             let Some(&bone_idx) = node_to_bone.get(&target_node) else {
                 continue;
             };
+            let bone_parent = target_skel.bones.get(bone_idx).and_then(|b| b.parent);
+            let is_root_bone = bone_parent.is_none();
+            let (src_rest_t, src_rest_r, _) = node_local_tr
+                .get(&target_node)
+                .copied()
+                .unwrap_or((Vec3::ZERO, Quat::IDENTITY, Vec3::ONE));
+            let dst_bind = target_skel
+                .bones
+                .get(bone_idx)
+                .map(|b| b.local_bind_pose)
+                .unwrap_or_default();
+            let src_parent_global_rot = src_parent_rot_of(target_node);
+            let dst_parent_global_rot = bone_parent
+                .map(&dst_global_rot_of)
+                .unwrap_or(dst_root_rot);
+
             let reader = ch.reader(|b| Some(&buffers[b.index()]));
             let Some(times_iter) = reader.read_inputs() else {
                 continue;
@@ -2156,14 +2220,23 @@ pub fn import_gltf_animations_for_skeleton(
             if let Some(outputs) = reader.read_outputs() {
                 match outputs {
                     gltf::animation::util::ReadOutputs::Translations(it) => {
-                        per_bone_t.insert(
-                            bone_idx,
-                            times
-                                .iter()
-                                .copied()
-                                .zip(it.map(Vec3::from_array))
-                                .collect(),
-                        );
+                        if is_root_bone {
+                            let src_h = src_rest_t.length().max(1e-4);
+                            let dst_h = dst_bind.translation.length().max(1e-4);
+                            let height_ratio = (dst_h / src_h).clamp(0.25, 4.0);
+                            let root_align = (dst_root_rot.inverse() * src_parent_global_rot).normalize();
+                            per_bone_t.insert(
+                                bone_idx,
+                                times
+                                    .iter()
+                                    .copied()
+                                    .zip(it.map(|arr| {
+                                        let delta = Vec3::from_array(arr) - src_rest_t;
+                                        dst_bind.translation + (root_align * delta) * height_ratio
+                                    }))
+                                    .collect(),
+                            );
+                        }
                     }
                     gltf::animation::util::ReadOutputs::Rotations(rot) => {
                         per_bone_r.insert(
@@ -2171,11 +2244,20 @@ pub fn import_gltf_animations_for_skeleton(
                             times
                                 .iter()
                                 .copied()
-                                .zip(
-                                    rot.into_f32().map(|q| {
-                                        Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize()
-                                    }),
-                                )
+                                .zip(rot.into_f32().map(|q| {
+                                    let q_src = Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize();
+                                    // Express source bone delta in world space, then conjugate into target parent's rest frame.
+                                    let world_delta = (src_parent_global_rot
+                                        * q_src
+                                        * src_rest_r.inverse()
+                                        * src_parent_global_rot.inverse())
+                                    .normalize();
+                                    let q_ret = dst_parent_global_rot.inverse()
+                                        * world_delta
+                                        * dst_parent_global_rot
+                                        * dst_bind.rotation;
+                                    q_ret.normalize()
+                                }))
                                 .collect(),
                         );
                     }

@@ -1,0 +1,7 @@
+# MANDATO 51-P — Remaining Limitations
+
+1. **Assenza di ossa dita & morph target facciali nel GLB Meshy**: lo scheletro a 24 ossa non include falangi né blendshape facciali (`Player mesh parts driven by morph tracks: 0`); l'impugnatura della chitarra usa `mixamorig:RightHand` e le espressioni facciali nei dialoghi sono affidate a illuminazione/inquadratura e ritratto HUD.
+2. **Materiale unico (1 slot UV)**: il modello Meshy usa un singolo material slot con mappe 4K BaseColor/Normal + 2K MR. La differenziazione fra pelle, capelli, giacca e borchie è delegata alla mappa Metallic/Roughness; eventuali maschere shader per rim-light selettivo o hair highlight anisotropico sono rimandate al Mandato 51-BIS.
+3. **Fisica secondaria capelli**: la chioma lunga castana è rigidamente skinnata su testa/spalle senza catene d'ossa dinamiche per il vento; l'aggiunta di bone fisiche richiederebbe un re-rig esterno del GLB.
+4. **IK a due mani sulla chitarra & raccolta interattiva**: la chitarra commuta correttamente tra `Spine2` (schiena) e `RightHand` (attacco), ma la mano sinistra non usa ancora un vincolo Two-Bone IK dinamico sul manico e il prompt legacy `Raccogli • Chitarra Elettrica Explorer` compare ancora vicino al personaggio perché l'entità conserva il tag `Interactable` in `game.scene.json` (da rimuovere in 51-BIS).
+5. **Video gameplay dedicati**: gli screenshot Vulkan coprono tutti gli angoli, preset, pose e chitarra; la registrazione di nuovi video continui di combattimento sul nuovo protagonista è pronta da acquisire con la build standalone aggiornata.
