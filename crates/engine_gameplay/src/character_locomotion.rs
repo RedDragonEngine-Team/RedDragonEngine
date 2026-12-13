@@ -21,6 +21,36 @@ use engine_physics::{CharacterMoveResult, PhysicsWorld};
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
+/// Velocity-driven landing impact classification (`WS45`–`WS47`): selects `LandSoft`, `Landing`,
+/// or `HardLanding` strictly from physical vertical impact speed (never a fixed timer).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LandingImpactTier {
+    Soft,
+    Normal,
+    Hard,
+}
+
+impl LandingImpactTier {
+    pub fn from_impact_speed(impact_speed_m_s: f32) -> Self {
+        let v = impact_speed_m_s.abs();
+        if v >= 9.5 {
+            Self::Hard
+        } else if v >= 4.5 {
+            Self::Normal
+        } else {
+            Self::Soft
+        }
+    }
+
+    pub fn canonical_clip_tag(self) -> &'static str {
+        match self {
+            Self::Soft => "LandSoft",
+            Self::Normal => "Landing",
+            Self::Hard => "HardLanding",
+        }
+    }
+}
+
 /// Explicit single-writer authority over character root position, rotation, and capsule state (§2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum MotionAuthorityMode {

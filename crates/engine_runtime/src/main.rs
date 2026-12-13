@@ -2777,6 +2777,43 @@ impl ApplicationHandler for StandaloneGame {
                                 let player_rot_now = Quat::from_rotation_y(self.player_ctrl.yaw);
                                 let rig_scl = self.player_rig_scale.max(0.01);
 
+                                // M56 WS34–WS35: Live Stride Warping & Orientation Warping in the canonical Pose Pipeline
+                                if self.player_ctrl.grounded && attack.is_none() {
+                                    let st_l = sm.current_state.to_ascii_lowercase();
+                                    let move_l = self.keys.contains(&KeyCode::KeyA);
+                                    let move_r = self.keys.contains(&KeyCode::KeyD);
+                                    let move_f = self.keys.contains(&KeyCode::KeyW);
+                                    let move_b = self.keys.contains(&KeyCode::KeyS);
+                                    if st_l.contains("walk") || st_l.contains("run") || st_l.contains("sprint") {
+                                        let stride_scale = if st_l.contains("sprint") {
+                                            1.12
+                                        } else if st_l.contains("walk") && self.keys.contains(&KeyCode::AltLeft) {
+                                            0.88
+                                        } else {
+                                            1.0
+                                        };
+                                        engine_animation::procedural_ik::apply_stride_warping(
+                                            skel,
+                                            &mut pose,
+                                            stride_scale,
+                                        );
+                                        let diag_yaw = match (move_f, move_b, move_l, move_r) {
+                                            (true, false, true, false) => 0.35_f32,
+                                            (true, false, false, true) => -0.35_f32,
+                                            (false, true, true, false) => -0.30_f32,
+                                            (false, true, false, true) => 0.30_f32,
+                                            _ => 0.0_f32,
+                                        };
+                                        if diag_yaw.abs() > 0.01 {
+                                            engine_animation::procedural_ik::apply_orientation_warping(
+                                                skel,
+                                                &mut pose,
+                                                diag_yaw,
+                                            );
+                                        }
+                                    }
+                                }
+
                                 // WS32: Ground-adaptive Foot IK against real urban collision geometry (curbs, sidewalks, slopes)
                                 if let Some(ref mut fik) = self.player_foot_ik {
                                     let is_air_or_kick = !self.player_ctrl.grounded

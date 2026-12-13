@@ -282,6 +282,10 @@ impl SkeletalNpcFleet {
             ("DrunkWalk", "MixamoM55/drunk walk.fbx", true),
             ("DrunkRun", "MixamoM55/drunk run forward.fbx", true),
             ("DrunkTurn", "MixamoM55/drunk turn.fbx", false),
+            ("MutantPunch", "MixamoM56/Mutant Punch.fbx", false),
+            ("RightHook", "MixamoM56/Right Hook.fbx", false),
+            ("SideKick", "MixamoM56/Side Kick.fbx", false),
+            ("SideStep", "MixamoM56/Side Step.fbx", false),
         ];
         for &(tag, rel, looping) in fallback_pairs {
             if clips.contains_key(tag) {

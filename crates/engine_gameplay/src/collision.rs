@@ -256,6 +256,25 @@ pub fn resolve_camera_spring_arm_with_near_plane(
     (out, smooth_dist, obstructed)
 }
 
+/// Returns `true` if any solid `ObstacleBox` intersects the segment `[from, to]` (`WS74`, `WS75`, `WS77`),
+/// preventing melee punches, kicks, and weapon swings from dealing damage through walls or pillars.
+pub fn segment_obstructed_by_obstacles(from: Vec3, to: Vec3, obstacles: &[ObstacleBox]) -> bool {
+    let delta = to - from;
+    let dist = delta.length();
+    if dist < 1e-4 || obstacles.is_empty() {
+        return false;
+    }
+    let dir = delta / dist;
+    for b in obstacles {
+        if let Some(t_hit) = ray_aabb_hit(from, dir, b.min, b.max, dist) {
+            if t_hit > 0.01 && t_hit < dist - 0.01 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn ray_aabb_hit(origin: Vec3, dir: Vec3, bmin: Vec3, bmax: Vec3, max_t: f32) -> Option<f32> {
     let mut tmin = 0.0_f32;
     let mut tmax = max_t;

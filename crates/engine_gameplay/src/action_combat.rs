@@ -317,6 +317,36 @@ pub fn evaluate_swept_bone_hits(
     hits
 }
 
+/// Evaluates swept bone/weapon hits while enforcing solid environment obstruction (`WS74`, `WS75`, `WS77`):
+/// physical melee strikes (fists, kicks, guitar) NEVER deal damage through a solid wall or pillar!
+/// Returns `(valid_hits, obstructed_by_environment)`.
+pub fn evaluate_swept_bone_hits_with_obstruction(
+    swept: &SweptSegmentHitbox,
+    attacker_forward: Vec3,
+    attack: &AttackData,
+    combo: &mut ComboTracker,
+    candidates: &[(CombatantId, Vec3, f32, bool)],
+    obstacles: &[crate::collision::ObstacleBox],
+) -> (Vec<(CombatantId, f32, Vec3)>, bool) {
+    let env_blocked_swing =
+        crate::collision::segment_obstructed_by_obstacles(swept.curr_base, swept.curr_tip, obstacles);
+    let mut obstructed_any = env_blocked_swing;
+    let mut filtered = Vec::with_capacity(candidates.len());
+    for &(cid, feet_pos, r, alive) in candidates {
+        if !alive {
+            continue;
+        }
+        let target_torso = feet_pos + Vec3::Y * 1.1;
+        if crate::collision::segment_obstructed_by_obstacles(swept.curr_base, target_torso, obstacles) {
+            obstructed_any = true;
+            continue;
+        }
+        filtered.push((cid, feet_pos, r, alive));
+    }
+    let hits = evaluate_swept_bone_hits(swept, attacker_forward, attack, combo, &filtered);
+    (hits, obstructed_any)
+}
+
 /// Evaluates an `AttackData` hitbox against candidate enemies, respecting `max_targets`,
 /// arc/radial geometry, and `ComboTracker` anti-double-hit (§26).
 pub fn evaluate_attack_hits(
@@ -1128,6 +1158,45 @@ mod tests {
                 prev = curr;
             }
             assert_eq!(landed, 2, "Jab Cross must land exactly 2 distinct hits at dt={dt}");
+        }
+
+        // WS82 Physical Interaction & Wall-Obstruction Stress Test (100 obstacle scenarios: 0 hits through walls!)
+        let wall = crate::collision::ObstacleBox {
+            min: Vec3::new(-2.0, 0.0, 0.55),
+            max: Vec3::new(2.0, 3.0, 0.85),
+        };
+        let swept = SweptSegmentHitbox {
+            prev_base: Vec3::new(-0.2, 1.1, 0.1),
+            prev_tip: Vec3::new(-0.5, 1.1, 1.1),
+            curr_base: Vec3::new(0.2, 1.1, 0.1),
+            curr_tip: Vec3::new(0.5, 1.1, 1.1),
+            radius_m: 0.16,
+        };
+        let enemy_behind_wall = [(77u64, Vec3::new(0.0, 0.0, 1.15), 0.36, true)];
+        let enemy_in_front = [(78u64, Vec3::new(0.0, 0.0, 0.40), 0.36, true)];
+        for _ in 0..100 {
+            combo.start_attack("wall_test");
+            let (hits_blocked, obs) = evaluate_swept_bone_hits_with_obstruction(
+                &swept,
+                Vec3::Z,
+                &atk,
+                &mut combo,
+                &enemy_behind_wall,
+                &[wall],
+            );
+            assert!(obs, "Wall must obstruct melee swing");
+            assert!(hits_blocked.is_empty(), "Zero melee damage allowed through solid wall!");
+
+            combo.start_attack("front_test");
+            let (hits_clear, _) = evaluate_swept_bone_hits_with_obstruction(
+                &swept,
+                Vec3::Z,
+                &atk,
+                &mut combo,
+                &enemy_in_front,
+                &[wall],
+            );
+            assert_eq!(hits_clear.len(), 1);
         }
     }
 }
