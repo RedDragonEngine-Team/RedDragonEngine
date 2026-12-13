@@ -33,6 +33,10 @@ use std::path::{Component, Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CharDebugTab {
+    StudioOverviewAndMesh,
+    StudioMaterialsAndFace,
+    StudioWeaponsCombosMixamo,
+    StudioValidator,
     MovementProfiles,
     AnimGraphPreviewer,
     IkSocketsVehicle,
@@ -122,6 +126,16 @@ pub struct CharacterDebugState {
     pub crowd_lod_counts: [usize; 4],
     pub crowd_evaluated_this_frame: usize,
     pub crowd_total_npcs: usize,
+
+    // --- Dragon Character Studio (`WS68`–`WS75`) ---
+    pub active_project_dir: Option<std::path::PathBuf>,
+    pub studio_selected_bone: usize,
+    pub studio_expression: engine_animation::secondary_motion::CharacterExpressionPreset,
+    pub studio_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
+    pub studio_turntable: bool,
+    pub studio_new_weapon_id: String,
+    pub studio_new_clip_tag: String,
+    pub studio_status_msg: String,
 }
 
 impl CharacterDebugState {
@@ -198,6 +212,14 @@ impl CharacterDebugState {
             crowd_lod_counts: [0; 4],
             crowd_evaluated_this_frame: 0,
             crowd_total_npcs: 0,
+            active_project_dir: None,
+            studio_selected_bone: 0,
+            studio_expression: engine_animation::secondary_motion::CharacterExpressionPreset::Neutral,
+            studio_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver::default(),
+            studio_turntable: false,
+            studio_new_weapon_id: "wpn_custom_prop".into(),
+            studio_new_clip_tag: "CustomMixamoAction".into(),
+            studio_status_msg: String::new(),
         }
     }
 
@@ -258,6 +280,7 @@ impl CharacterDebugState {
     /// Loads a project-local profile through `Content/Data/protagonist.json`'s
     /// `movement_profile` relative asset reference. Missing references keep the editor preset.
     pub fn load_project_movement_profile(&mut self, project_dir: &Path) -> Result<bool, String> {
+        self.active_project_dir = Some(project_dir.to_path_buf());
         // Never leak one project's profile into another project or keep stale data after a bad ref.
         self.profile = CharacterMovementProfile::preset_humanoid_athletic();
         self.motor.profile = self.profile.clone();
@@ -779,9 +802,9 @@ impl CharacterDebugState {
             return;
         }
         let mut open = self.show_window;
-        egui::Window::new("Character Controller, Locomotion, IK & Animation Debugger [F8]")
+        egui::Window::new("Dragon Character Studio — Mesh, Rig, Materials, Weapons & Validator [F8]")
             .open(&mut open)
-            .default_size([560.0, 620.0])
+            .default_size([720.0, 680.0])
             .resizable(true)
             .show(ctx, |ui| {
                 if let Some(renderer) = renderer {
@@ -906,11 +929,15 @@ impl CharacterDebugState {
                     ui.checkbox(&mut self.overlay_enabled, "3D Viewport Debug Gizmos");
                     ui.separator();
                     for (tab, title) in [
-                        (CharDebugTab::MovementProfiles, "Movement & Profiles"),
-                        (CharDebugTab::AnimGraphPreviewer, "AnimGraph & Preview"),
-                        (CharDebugTab::IkSocketsVehicle, "IK, Grip & Vehicle"),
-                        (CharDebugTab::RagdollAndCrowdLod, "Ragdoll & Crowd LOD"),
-                        (CharDebugTab::ViewportGizmos, "Gizmo Layers"),
+                        (CharDebugTab::StudioOverviewAndMesh, "Studio: Mesh & Skin"),
+                        (CharDebugTab::StudioMaterialsAndFace, "Materials, Face & Hair"),
+                        (CharDebugTab::StudioWeaponsCombosMixamo, "Weapons, Combos & Mixamo Lib"),
+                        (CharDebugTab::StudioValidator, "Validator"),
+                        (CharDebugTab::MovementProfiles, "Movement"),
+                        (CharDebugTab::AnimGraphPreviewer, "AnimGraph"),
+                        (CharDebugTab::IkSocketsVehicle, "IK & Sockets"),
+                        (CharDebugTab::RagdollAndCrowdLod, "Ragdoll & LOD"),
+                        (CharDebugTab::ViewportGizmos, "Gizmos"),
                     ] {
                         ui.selectable_value(&mut self.active_tab, tab, title);
                     }
@@ -918,6 +945,252 @@ impl CharacterDebugState {
                 ui.separator();
 
                 match self.active_tab {
+                    CharDebugTab::StudioOverviewAndMesh => {
+                        ui.heading("Dragon Character Studio — Overview, Mesh, Skeleton & Skinning (WS68–WS69, WS28)");
+                        let total_verts: usize = rig_parts.iter().map(|(_, m, _)| m.vertices.len()).sum();
+                        let total_tris: usize = rig_parts.iter().map(|(_, m, _)| m.indices.len() / 3).sum();
+                        ui.label(format!(
+                            "Mesh Parts: {} | Vertices: {} | Triangles: {} | Skeleton Bones: {} | Loaded Clips: {}",
+                            rig_parts.len(),
+                            total_verts,
+                            total_tris,
+                            skel.bones.len(),
+                            clips.len()
+                        ));
+                        for (pname, md, mat) in rig_parts {
+                            let aabb = md.aabb();
+                            let sz = aabb.max - aabb.min;
+                            ui.label(format!(
+                                "• Part '{}' (mat='{}'): {:.2}m × {:.2}m × {:.2}m | SkinWeights: {}",
+                                pname,
+                                mat,
+                                sz.x,
+                                sz.y,
+                                sz.z,
+                                md.skin_weights.len()
+                            ));
+                        }
+                        ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Preview Framing (WS69):");
+                            for (lbl, yaw_deg) in [
+                                ("Front", 0.0_f32),
+                                ("Rear", 180.0),
+                                ("Left", -90.0),
+                                ("Right", 90.0),
+                            ] {
+                                if ui.button(lbl).clicked() {
+                                    ctrl.yaw = yaw_deg.to_radians();
+                                    ctrl.cam_yaw = 0.0;
+                                }
+                            }
+                            ui.checkbox(&mut self.studio_turntable, "Turntable Auto-Rotate");
+                            ui.checkbox(&mut self.draw_skeleton, "Show 3D Skeleton");
+                        });
+                        if self.studio_turntable {
+                            ctrl.yaw = (ctrl.yaw + 0.015) % std::f32::consts::TAU;
+                        }
+                        ui.separator();
+                        if !skel.bones.is_empty() {
+                            self.studio_selected_bone = self.studio_selected_bone.min(skel.bones.len() - 1);
+                            egui::ComboBox::from_label("Inspect Bone Skin-Weight Influence (WS28)")
+                                .selected_text(format!(
+                                    "[{}] {}",
+                                    self.studio_selected_bone, skel.bones[self.studio_selected_bone].name
+                                ))
+                                .show_ui(ui, |ui| {
+                                    for (bi, b) in skel.bones.iter().enumerate() {
+                                        ui.selectable_value(
+                                            &mut self.studio_selected_bone,
+                                            bi,
+                                            format!("[{bi}] {} (parent={:?})", b.name, b.parent),
+                                        );
+                                    }
+                                });
+                            if let Some((_, md, _)) = rig_parts.first() {
+                                let heat = engine_animation::skinning::compute_skin_weight_heatmap_colors(
+                                    md,
+                                    Some(self.studio_selected_bone),
+                                );
+                                let influenced = md
+                                    .skin_weights
+                                    .iter()
+                                    .filter(|sw| {
+                                        (0..4).any(|k| {
+                                            sw.joints[k] as usize == self.studio_selected_bone
+                                                && sw.weights[k] > 0.05
+                                        })
+                                    })
+                                    .count();
+                                ui.label(format!(
+                                    "Vertices influenced (>0.05) by '{}': {} / {} (heatmap buffer ready: {} rgba samples)",
+                                    skel.bones[self.studio_selected_bone].name,
+                                    influenced,
+                                    md.vertices.len(),
+                                    heat.len()
+                                ));
+                            }
+                        }
+                    }
+
+                    CharDebugTab::StudioMaterialsAndFace => {
+                        ui.heading("Anime Materials, 14 Semantic Regions, Face Expressions & Hair Springs (WS70, WS60, WS27)");
+                        ui.label("14 Semantic Character Regions (Single-Draw PBR + Anime Multi-Domain BRDF):");
+                        ui.weak("1:Skin · 2:Eyes · 3:Eyebrows · 4:Lips · 5:Hair · 6:Jacket · 7:TShirt · 8:Pants · 9:Boots · 10:Belt · 11:Chain · 12:Studs · 13:Zippers · 14:Accessories");
+                        ui.separator();
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Facial Expression Preset (WS60):");
+                            for expr in engine_animation::secondary_motion::CharacterExpressionPreset::ALL {
+                                ui.selectable_value(&mut self.studio_expression, expr, expr.label());
+                            }
+                        });
+                        ui.separator();
+                        ui.label("Secondary Motion Spring Parameters (Hair, Strap & Accessories — WS27):");
+                        ui.checkbox(&mut self.studio_secondary_motion.enabled, "Enable Secondary Motion Springs");
+                        ui.add(
+                            egui::Slider::new(&mut self.studio_secondary_motion.hair_fringe.stiffness, 30.0..=260.0)
+                                .text("Hair Stiffness"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut self.studio_secondary_motion.hair_fringe.damping, 4.0..=40.0)
+                                .text("Hair Damping"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut self.studio_secondary_motion.holster_strap.stiffness, 40.0..=280.0)
+                                .text("Holster Strap Stiffness"),
+                        );
+                    }
+
+                    CharDebugTab::StudioWeaponsCombosMixamo => {
+                        ui.heading("Weapon Authoring, Combo Graphs & Shared Engine Mixamo Library (WS59, WS71–WS73, WS75)");
+                        let content_opt = self.active_project_dir.as_ref().map(|p| p.join("Content"));
+                        let mixamo_lib = engine_assets::player_clips::list_engine_mixamo_library(
+                            content_opt.as_deref(),
+                        );
+                        ui.label(format!(
+                            "Shared Engine Mixamo Library (`assets/animations/mixamo`): {} reusable FBX v7700 clips",
+                            mixamo_lib.len()
+                        ));
+                        egui::ScrollArea::vertical()
+                            .id_salt("mixamo_lib_scroll")
+                            .max_height(190.0)
+                            .show(ui, |ui| {
+                                for entry in &mixamo_lib {
+                                    ui.horizontal(|ui| {
+                                        ui.label(format!("[{}] {}", entry.category, entry.file_name));
+                                        if let Some(ref pdir) = self.active_project_dir {
+                                            if ui.small_button("Assign to Project").clicked() {
+                                                let pc_path = pdir.join("Content/Data/player_clips.json");
+                                                let mut map: std::collections::BTreeMap<String, String> =
+                                                    std::fs::read_to_string(&pc_path)
+                                                        .ok()
+                                                        .and_then(|s| serde_json::from_str(&s).ok())
+                                                        .unwrap_or_default();
+                                                map.insert(entry.suggested_tag.clone(), entry.relative_ref.clone());
+                                                if let Ok(js) = serde_json::to_string_pretty(&map) {
+                                                    let _ = std::fs::write(&pc_path, js);
+                                                    self.studio_status_msg = format!(
+                                                        "Assigned '{}' -> '{}'",
+                                                        entry.suggested_tag, entry.relative_ref
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+                        ui.separator();
+                        if let Some(ref pdir) = self.active_project_dir {
+                            let w_dir = pdir.join("Content/Data/weapons");
+                            let c_dir = pdir.join("Content/Data/combos");
+                            let w_count = std::fs::read_dir(&w_dir)
+                                .map(|rd| rd.flatten().count())
+                                .unwrap_or(0);
+                            let c_count = std::fs::read_dir(&c_dir)
+                                .map(|rd| rd.flatten().count())
+                                .unwrap_or(0);
+                            ui.label(format!(
+                                "Project Authored Weapons: {} (`Content/Data/weapons`) | Authored Combo Graphs: {} (`Content/Data/combos`)",
+                                w_count, c_count
+                            ));
+                            ui.horizontal(|ui| {
+                                ui.text_edit_singleline(&mut self.studio_new_weapon_id);
+                                if ui.button("Create Zero-Code Weapon JSON (WS59/WS75)").clicked() {
+                                    let _ = std::fs::create_dir_all(&w_dir);
+                                    let wid = self.studio_new_weapon_id.trim();
+                                    if !wid.is_empty() {
+                                        let spec = engine_gameplay::weapon_state::WeaponAuthoringSpec {
+                                            weapon_id: wid.to_string(),
+                                            item_id: format!("item.{wid}"),
+                                            entity_name: format!("Prop_{wid}"),
+                                            display_name: wid.replace('_', " "),
+                                            mesh_name: Some("cube".into()),
+                                            material_name: Some("metal".into()),
+                                            back_socket: engine_gameplay::weapon_state::WeaponSocketBinding {
+                                                bone_name: "Spine2".into(),
+                                                local_offset: [0.0, -0.05, -0.20],
+                                                local_euler_deg: [0.0, 180.0, 25.0],
+                                                scale: 1.0,
+                                            },
+                                            right_hand_socket: Default::default(),
+                                            left_hand_grip_local_offset: [0.0, 0.38, 0.0],
+                                            left_elbow_pole_hint: [-0.32, -0.24, -0.20],
+                                            two_handed_grip: true,
+                                            supports_instrument_play: false,
+                                            pickup_radius_m: 2.2,
+                                            world_collider_half_extents: [0.10, 0.10, 0.55],
+                                            attack_reach_m: 2.1,
+                                            base_damage: 30.0,
+                                            pickup_clip: "WeaponPickup".into(),
+                                            draw_clip: "WeaponDraw".into(),
+                                            sheathe_clip: "WeaponSheathe".into(),
+                                            play_clip_primary: "CombatIdle".into(),
+                                            play_clip_solo: "CombatIdle".into(),
+                                            initial_world_position: Some([2.5, 0.25, 2.0]),
+                                        };
+                                        if let Ok(js) = serde_json::to_string_pretty(&spec) {
+                                            let dst = w_dir.join(format!("{wid}.weapon.json"));
+                                            let _ = std::fs::write(&dst, js);
+                                            self.studio_status_msg = format!("Created {}", dst.display());
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        if !self.studio_status_msg.is_empty() {
+                            ui.colored_label(Color32::from_rgb(120, 235, 150), &self.studio_status_msg);
+                        }
+                    }
+
+                    CharDebugTab::StudioValidator => {
+                        ui.heading("Reusable Character & Weapon Package Validator (WS74)");
+                        if let Some(ref pdir) = self.active_project_dir {
+                            let rep = validate_project_character_headless(pdir);
+                            ui.colored_label(
+                                if rep.errors.is_empty() {
+                                    Color32::from_rgb(110, 235, 145)
+                                } else {
+                                    Color32::from_rgb(255, 95, 95)
+                                },
+                                format!(
+                                    "Validation Status: {} | Checks Passed: {} | Warnings: {} | Errors: {}",
+                                    if rep.errors.is_empty() { "PASS" } else { "FAIL" },
+                                    rep.checks_passed,
+                                    rep.warnings.len(),
+                                    rep.errors.len()
+                                ),
+                            );
+                            for err in &rep.errors {
+                                ui.colored_label(Color32::from_rgb(255, 110, 110), format!("✖ {err}"));
+                            }
+                            for warn in &rep.warnings {
+                                ui.colored_label(Color32::from_rgb(255, 210, 110), format!("⚠ {warn}"));
+                            }
+                        } else {
+                            ui.weak("Open a project directory to run full character package validation.");
+                        }
+                    }
+
                     CharDebugTab::MovementProfiles => {
                         ui.heading("Configurable Movement Profile & Authority");
                         ui.label(format!(
@@ -1284,6 +1557,205 @@ pub fn compute_moving_platform_carry(
     (total_delta, yaw_delta)
 }
 
+/// Comprehensive reusable validation report for a project's character, rig, materials, clips, sockets, and combos (`WS74`).
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct CharacterValidationReport {
+    pub project_dir: String,
+    pub model_path: String,
+    pub bone_count: usize,
+    pub vertex_count: usize,
+    pub triangle_count: usize,
+    pub verified_clips: usize,
+    pub verified_weapons: usize,
+    pub verified_combo_graphs: usize,
+    pub checks_passed: usize,
+    pub warnings: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Validates a project's character model, skeleton, skin weights, textures, animations, weapon sockets, and combo graphs (`WS74`).
+pub fn validate_project_character_headless(project_dir: &Path) -> CharacterValidationReport {
+    let mut rep = CharacterValidationReport {
+        project_dir: project_dir.display().to_string(),
+        ..Default::default()
+    };
+    let data_dir = project_dir.join("Content/Data");
+    let protag_path = data_dir.join("protagonist.json");
+    let Ok(protag_raw) = std::fs::read_to_string(&protag_path) else {
+        rep.errors.push(format!("Missing {}", protag_path.display()));
+        return rep;
+    };
+    let Ok(protag_v) = serde_json::from_str::<serde_json::Value>(&protag_raw) else {
+        rep.errors.push("Invalid JSON in protagonist.json".into());
+        return rep;
+    };
+    rep.checks_passed += 1;
+
+    // 1. Validate character GLB, skeleton, humanoid bones, and skin weights
+    let mut loaded_skel: Option<Skeleton> = None;
+    if let Some(model_rel) = protag_v.get("character_model").and_then(|v| v.as_str()) {
+        let mpath = project_dir.join(model_rel);
+        rep.model_path = model_rel.to_string();
+        if !mpath.is_file() {
+            rep.errors.push(format!("Missing character_model '{}'", mpath.display()));
+        } else {
+            match engine_assets::import_gltf(&mpath) {
+                Ok(bundle) => {
+                    rep.checks_passed += 1;
+                    for md in &bundle.meshes {
+                        rep.vertex_count += md.vertices.len();
+                        rep.triangle_count += md.indices.len() / 3;
+                        if md.skin_weights.len() != md.vertices.len() {
+                            rep.errors.push(format!(
+                                "Mesh '{}' skin_weights ({}) != vertices ({})",
+                                md.name,
+                                md.skin_weights.len(),
+                                md.vertices.len()
+                            ));
+                        } else {
+                            let bad_w = md
+                                .skin_weights
+                                .iter()
+                                .filter(|sw| {
+                                    let s: f32 = sw.weights.iter().sum();
+                                    !s.is_finite() || (s - 1.0).abs() > 0.02
+                                })
+                                .count();
+                            if bad_w > 0 {
+                                rep.errors.push(format!("Mesh '{}' has {bad_w} unnormalized skin weights", md.name));
+                            } else {
+                                rep.checks_passed += 1;
+                            }
+                        }
+                    }
+                    if let Some(skel) = bundle.skeletons.into_iter().next() {
+                        rep.bone_count = skel.bones.len();
+                        if let Err(e) = engine_animation::skinning::validate_skeleton(&skel) {
+                            rep.errors.push(format!("Skeleton invalid: {e}"));
+                        } else {
+                            rep.checks_passed += 1;
+                        }
+                        for req_bone in [
+                            "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
+                            "LeftArm", "LeftForeArm", "LeftHand",
+                            "RightArm", "RightForeArm", "RightHand",
+                            "LeftUpLeg", "LeftLeg", "LeftFoot",
+                            "RightUpLeg", "RightLeg", "RightFoot",
+                        ] {
+                            if skel.find_socket_bone(req_bone).is_none() {
+                                rep.errors.push(format!("Missing required humanoid bone '{req_bone}'"));
+                            }
+                        }
+                        if rep.errors.is_empty() {
+                            rep.checks_passed += 1;
+                        }
+                        loaded_skel = Some(skel);
+                    } else {
+                        rep.errors.push("Character GLB contains no skeleton".into());
+                    }
+                }
+                Err(e) => rep.errors.push(format!("Failed to import character GLB: {e}")),
+            }
+        }
+    }
+
+    // 2. Validate character material & texture files
+    if let Some(mat_name) = protag_v.get("character_material").and_then(|v| v.as_str()) {
+        let mat_path = project_dir.join(format!("Saved/materials/{mat_name}.mat.json"));
+        if mat_path.is_file() {
+            if let Ok(raw) = std::fs::read_to_string(&mat_path) {
+                if let Ok(mv) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    rep.checks_passed += 1;
+                    for tkey in ["albedo_texture", "normal_texture", "metallic_roughness_texture"] {
+                        if let Some(trel) = mv.get(tkey).and_then(|x| x.as_str()) {
+                            if !project_dir.join(trel).is_file() {
+                                rep.errors.push(format!("Material '{mat_name}' missing {tkey}: {trel}"));
+                            } else {
+                                rep.checks_passed += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            rep.warnings.push(format!("Material file '{}' not found in Saved/materials", mat_path.display()));
+        }
+    }
+
+    // 3. Validate all `player_clips.json` animations (including `EngineMixamo/...` library clips!)
+    let content_dir = project_dir.join("Content");
+    match engine_assets::player_clips::selected(&content_dir) {
+        Ok(clips) => {
+            rep.verified_clips = clips.len();
+            rep.checks_passed += 1;
+        }
+        Err(e) => rep.errors.push(format!("player_clips.json validation failed: {e}")),
+    }
+
+    // 4. Validate all `Content/Data/weapons/*.weapon.json` sockets & clips
+    let w_dir = data_dir.join("weapons");
+    if let Ok(rd) = std::fs::read_dir(&w_dir) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if !p.to_string_lossy().ends_with(".weapon.json") {
+                continue;
+            }
+            match std::fs::read_to_string(&p)
+                .map_err(|e| e.to_string())
+                .and_then(|s| {
+                    serde_json::from_str::<engine_gameplay::weapon_state::WeaponAuthoringSpec>(&s)
+                        .map_err(|e| e.to_string())
+                }) {
+                Ok(spec) => {
+                    if let Some(ref skel) = loaded_skel {
+                        for bname in [&spec.back_socket.bone_name, &spec.right_hand_socket.bone_name] {
+                            if skel.find_socket_bone(bname).is_none() {
+                                rep.errors.push(format!(
+                                    "Weapon '{}' references missing socket bone '{}'",
+                                    spec.weapon_id, bname
+                                ));
+                            }
+                        }
+                    }
+                    rep.verified_weapons += 1;
+                    rep.checks_passed += 1;
+                }
+                Err(e) => rep.errors.push(format!("Invalid weapon {}: {e}", p.display())),
+            }
+        }
+    }
+
+    // 5. Validate all `Content/Data/combos/*.json` combo graphs
+    let c_dir = data_dir.join("combos");
+    if let Ok(rd) = std::fs::read_dir(&c_dir) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            match engine_gameplay::advanced_combat::ComboGraphAsset::load_from_file(&p) {
+                Ok(graph) => {
+                    if let Some(ref skel) = loaded_skel {
+                        for node in graph.nodes.values() {
+                            if skel.find_socket_bone(&node.socket_bone).is_none() {
+                                rep.errors.push(format!(
+                                    "Combo '{}' node '{}' references missing socket bone '{}'",
+                                    graph.id, node.node_id, node.socket_bone
+                                ));
+                            }
+                        }
+                    }
+                    rep.verified_combo_graphs += 1;
+                    rep.checks_passed += 1;
+                }
+                Err(e) => rep.errors.push(format!("Invalid combo graph {}: {e}", p.display())),
+            }
+        }
+    }
+
+    rep
+}
+
 #[cfg(test)]
 mod locomotion_bridge_tests {
     use super::*;
@@ -1353,5 +1825,119 @@ mod locomotion_bridge_tests {
         assert!(!debug.load_project_movement_profile(&project_dir).unwrap());
         assert_eq!(debug.profile.profile_id, "humanoid_athletic");
         let _ = std::fs::remove_dir_all(project_dir);
+    }
+
+    #[test]
+    fn character_validator_and_zero_code_authoring_pass_on_real_and_authored_projects() {
+        // 1. Validate real MetallariVsTruzzi character package (`WS74`)
+        let engine_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let mvt_dir = engine_root.join("projects/MetallariVsTruzzi");
+        if mvt_dir.join("Content/Data/protagonist.json").is_file() {
+            let rep = validate_project_character_headless(&mvt_dir);
+            assert!(
+                rep.errors.is_empty(),
+                "MetallariVsTruzzi failed Character Validator: {:?}",
+                rep.errors
+            );
+            assert!(rep.verified_clips >= 60, "Expected >=60 verified clips, got {}", rep.verified_clips);
+            assert!(rep.verified_weapons >= 2, "Expected >=2 authored weapons, got {}", rep.verified_weapons);
+            assert!(rep.verified_combo_graphs >= 2, "Expected >=2 authored combo graphs, got {}", rep.verified_combo_graphs);
+            let ev_dir = Path::new("D:/rde-m51p2-evidence/audit");
+            if ev_dir.is_dir() {
+                let _ = std::fs::write(
+                    ev_dir.join("ws74_character_validation_report.json"),
+                    serde_json::to_string_pretty(&rep).unwrap(),
+                );
+            }
+        }
+
+        // 2. WS75 Zero-Code Character, Weapon & Combo Authoring Challenge:
+        // Configure a brand-new character package in a temporary project directory using ONLY JSON data assets
+        // and shared Engine assets (`Remy.glb` + `EngineMixamo/...` clips) with ZERO custom Rust code!
+        let remy_glb = engine_root.join("assets/characters/remy/Remy.glb");
+        if !remy_glb.is_file() {
+            return;
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let zc_dir = std::env::temp_dir().join(format!("rde-ws75-zerocode-{nonce}"));
+        std::fs::create_dir_all(zc_dir.join("Content/Characters")).unwrap();
+        std::fs::create_dir_all(zc_dir.join("Content/Animations")).unwrap();
+        std::fs::create_dir_all(zc_dir.join("Content/Data/weapons")).unwrap();
+        std::fs::create_dir_all(zc_dir.join("Content/Data/combos")).unwrap();
+        std::fs::copy(&remy_glb, zc_dir.join("Content/Characters/HeroZeroCode.glb")).unwrap();
+
+        std::fs::write(
+            zc_dir.join("Content/Data/protagonist.json"),
+            r#"{"name":"ZeroCodeFighter","character_model":"Content/Characters/HeroZeroCode.glb","character_scale":1.0}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            zc_dir.join("Content/Data/player_clips.json"),
+            r#"{"Idle":"EngineMixamo/Idle.fbx","PunchJab":"EngineMixamo/Lead Jab.fbx","KickFly":"EngineMixamo/Flying Kick.fbx","Slash":"EngineMixamo/Great Sword Slash.fbx"}"#,
+        )
+        .unwrap();
+        let w_spec = engine_gameplay::weapon_state::WeaponAuthoringSpec {
+            weapon_id: "wpn_zerocode_blade".into(),
+            item_id: "item.zerocode_blade".into(),
+            entity_name: "Prop_ZeroCodeBlade".into(),
+            display_name: "Zero-Code Great Blade".into(),
+            mesh_name: Some("cube".into()),
+            material_name: Some("metal".into()),
+            back_socket: engine_gameplay::weapon_state::WeaponSocketBinding {
+                bone_name: "Spine2".into(),
+                local_offset: [0.0, 0.0, -0.2],
+                local_euler_deg: [0.0, 180.0, 25.0],
+                scale: 1.0,
+            },
+            right_hand_socket: Default::default(),
+            left_hand_grip_local_offset: [0.0, 0.35, 0.0],
+            left_elbow_pole_hint: [-0.3, -0.2, -0.2],
+            two_handed_grip: true,
+            supports_instrument_play: false,
+            pickup_radius_m: 2.2,
+            world_collider_half_extents: [0.1, 0.1, 0.5],
+            attack_reach_m: 2.2,
+            base_damage: 42.0,
+            pickup_clip: "Idle".into(),
+            draw_clip: "Idle".into(),
+            sheathe_clip: "Idle".into(),
+            play_clip_primary: "Idle".into(),
+            play_clip_solo: "Idle".into(),
+            initial_world_position: Some([1.5, 0.2, 1.5]),
+        };
+        std::fs::write(
+            zc_dir.join("Content/Data/weapons/zerocode_blade.weapon.json"),
+            serde_json::to_string_pretty(&w_spec).unwrap(),
+        )
+        .unwrap();
+        let combo = engine_gameplay::advanced_combat::ComboGraphAsset::preset_heavy_weapon();
+        combo
+            .save_to_file(&zc_dir.join("Content/Data/combos/combo_zerocode.json"))
+            .unwrap();
+
+        let zc_rep = validate_project_character_headless(&zc_dir);
+        assert!(
+            zc_rep.errors.is_empty(),
+            "Zero-Code Character Challenge failed validation: {:?}",
+            zc_rep.errors
+        );
+        assert_eq!(zc_rep.verified_clips, 4);
+        assert_eq!(zc_rep.verified_weapons, 1);
+        assert_eq!(zc_rep.verified_combo_graphs, 1);
+        let ev_dir = Path::new("D:/rde-m51p2-evidence/audit");
+        if ev_dir.is_dir() {
+            let _ = std::fs::write(
+                ev_dir.join("ws75_zerocode_challenge_report.json"),
+                serde_json::to_string_pretty(&zc_rep).unwrap(),
+            );
+        }
+        let _ = std::fs::remove_dir_all(zc_dir);
     }
 }

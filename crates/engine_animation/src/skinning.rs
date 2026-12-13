@@ -221,3 +221,257 @@ pub fn normalize_skin_weights(weights: &mut [SkinWeight], bone_count: usize) {
         }
     }
 }
+
+/// Summary report produced by `repair_humanoid_torso_shoulder_weights` (`WS22`, `WS74`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SkinWeightRepairReport {
+    pub vertices_inspected: usize,
+    pub contralateral_leaks_fixed: usize,
+    pub midline_torso_rebalanced: usize,
+    pub spine2_influenced_before: usize,
+    pub spine2_influenced_after: usize,
+    pub left_shoulder_influenced_before: usize,
+    pub left_shoulder_influenced_after: usize,
+    pub right_shoulder_influenced_before: usize,
+    pub right_shoulder_influenced_after: usize,
+}
+
+/// Repairs auto-rigger (e.g. Meshy/Mixamo) shoulder-to-torso skin weight leakage generically on any humanoid mesh (`WS22`).
+///
+/// Specifically:
+/// 1. Removes contralateral shoulder/arm influence across the sagittal plane (`RightShoulder`/`RightArm` leaking onto `x < -0.015`,
+///    or `LeftShoulder`/`LeftArm` leaking onto `x > +0.015` inside the torso column).
+/// 2. Smoothly transfers excess shoulder/arm weight near the central sternum/spine column (`|x| < shoulder_x * 0.65`)
+///    onto `Spine2` (upper chest) or `Spine1` (mid torso), preventing chest/jacket collapse during overhead swings & punches.
+pub fn repair_humanoid_torso_shoulder_weights(
+    mesh: &mut MeshData,
+    skel: &Skeleton,
+) -> SkinWeightRepairReport {
+    let mut rep = SkinWeightRepairReport {
+        vertices_inspected: mesh.vertices.len(),
+        ..Default::default()
+    };
+    if mesh.skin_weights.len() != mesh.vertices.len() || skel.bones.is_empty() {
+        return rep;
+    }
+    let Some(spine2_idx) = skel.find_socket_bone("Spine2") else {
+        return rep;
+    };
+    let spine1_idx = skel.find_socket_bone("Spine1").unwrap_or(spine2_idx);
+    let Some(l_sh_idx) = skel.find_socket_bone("LeftShoulder") else {
+        return rep;
+    };
+    let Some(r_sh_idx) = skel.find_socket_bone("RightShoulder") else {
+        return rep;
+    };
+    let l_arm_idx = skel.find_socket_bone("LeftArm");
+    let r_arm_idx = skel.find_socket_bone("RightArm");
+
+    let count_influenced = |weights: &[SkinWeight], target_bone: usize| -> usize {
+        weights
+            .iter()
+            .filter(|sw| {
+                (0..4).any(|k| sw.joints[k] as usize == target_bone && sw.weights[k] > 0.05)
+            })
+            .count()
+    };
+    rep.spine2_influenced_before = count_influenced(&mesh.skin_weights, spine2_idx);
+    rep.left_shoulder_influenced_before = count_influenced(&mesh.skin_weights, l_sh_idx);
+    rep.right_shoulder_influenced_before = count_influenced(&mesh.skin_weights, r_sh_idx);
+
+    let bind_poses: Vec<crate::BoneTransform> =
+        skel.bones.iter().map(|b| b.local_bind_pose).collect();
+    let globals = skel.compute_global_bone_matrices(&bind_poses);
+    let pos_of = |bi: usize| globals[bi].transform_point3(Vec3::ZERO);
+    let p_spine1 = pos_of(spine1_idx);
+    let p_spine2 = pos_of(spine2_idx);
+    let p_l_arm = pos_of(l_arm_idx.unwrap_or(l_sh_idx));
+    let p_r_arm = pos_of(r_arm_idx.unwrap_or(r_sh_idx));
+    let arm_half_span = ((p_l_arm.x.abs() + p_r_arm.x.abs()) * 0.5).max(0.14);
+    let l_is_positive_x = p_l_arm.x >= p_r_arm.x;
+    let neck_y = skel
+        .find_socket_bone("Neck")
+        .map(pos_of)
+        .map(|p| p.y)
+        .unwrap_or(p_spine2.y + 0.22);
+    let _hips_y = skel
+        .find_socket_bone("Hips")
+        .map(pos_of)
+        .map(|p| p.y)
+        .unwrap_or(p_spine1.y - 0.18);
+
+    let add_bone_weight = |sw: &mut SkinWeight, bone_id: u16, add_w: f32| {
+        if add_w <= 1e-6 {
+            return;
+        }
+        if let Some(slot) = (0..4).find(|&k| sw.joints[k] == bone_id && sw.weights[k] > 0.0) {
+            sw.weights[slot] += add_w;
+            return;
+        }
+        let min_slot = (0..4)
+            .min_by(|&a, &b| {
+                sw.weights[a]
+                    .partial_cmp(&sw.weights[b])
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(3);
+        sw.joints[min_slot] = bone_id;
+        sw.weights[min_slot] += add_w;
+    };
+
+    let min_upper_chest_y = p_spine2.y - 0.05;
+    for (v, sw) in mesh.vertices.iter().zip(mesh.skin_weights.iter_mut()) {
+        let vx = v.position[0];
+        let vy = v.position[1];
+        // Restrict repair strictly to the upper chest/pectoral band (`vy >= p_spine2.y - 0.05`)
+        // and strictly to clavicle/shoulder bones (`LeftShoulder`/`RightShoulder`), never pulling
+        // lower sleeve, waist hem, or belt vertices onto the spine.
+        if vy < min_upper_chest_y || vy > neck_y + 0.03 || vx.abs() > arm_half_span * 0.85 {
+            continue;
+        }
+        let target_spine = if vy >= p_spine2.y - 0.02 {
+            spine2_idx as u16
+        } else {
+            spine1_idx as u16
+        };
+        let midline_factor = (1.0 - (vx.abs() / (arm_half_span * 0.62)).clamp(0.0, 1.0)).powi(2);
+        let mut transferred = 0.0f32;
+        let mut had_contra = false;
+
+        for k in 0..4 {
+            let j = sw.joints[k] as usize;
+            let w = sw.weights[k];
+            if w <= 1e-5 {
+                continue;
+            }
+            let is_left_limb = j == l_sh_idx;
+            let is_right_limb = j == r_sh_idx;
+            if !is_left_limb && !is_right_limb {
+                continue;
+            }
+            let on_contra_side = if is_left_limb {
+                if l_is_positive_x {
+                    vx < -0.012
+                } else {
+                    vx > 0.012
+                }
+            } else if l_is_positive_x {
+                vx > 0.012
+            } else {
+                vx < -0.012
+            };
+
+            if on_contra_side {
+                transferred += w;
+                sw.weights[k] = 0.0;
+                had_contra = true;
+            } else if midline_factor > 0.04 {
+                let take = w * (midline_factor * 0.78);
+                sw.weights[k] -= take;
+                transferred += take;
+            }
+        }
+
+        if transferred > 1e-5 {
+            add_bone_weight(sw, target_spine, transferred);
+            if had_contra {
+                rep.contralateral_leaks_fixed += 1;
+            } else {
+                rep.midline_torso_rebalanced += 1;
+            }
+        }
+    }
+
+    normalize_skin_weights(&mut mesh.skin_weights, skel.bones.len());
+    rep.spine2_influenced_after = count_influenced(&mesh.skin_weights, spine2_idx);
+    rep.left_shoulder_influenced_after = count_influenced(&mesh.skin_weights, l_sh_idx);
+    rep.right_shoulder_influenced_after = count_influenced(&mesh.skin_weights, r_sh_idx);
+    rep
+}
+
+/// Deformation quality inspection metrics comparing a posed vertex buffer against bind-pose edge lengths (`WS28`, `WS37`).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct DeformationInspectionMetrics {
+    pub triangle_count: usize,
+    pub mean_edge_stretch_ratio: f32,
+    pub max_edge_stretch_ratio: f32,
+    pub min_edge_compression_ratio: f32,
+    pub extreme_stretched_edges: usize,
+}
+
+pub fn inspect_mesh_deformation(
+    bind_mesh: &MeshData,
+    posed_vertices: &[Vertex],
+) -> DeformationInspectionMetrics {
+    if posed_vertices.len() != bind_mesh.vertices.len() || bind_mesh.indices.len() < 3 {
+        return DeformationInspectionMetrics::default();
+    }
+    let mut sum_ratio = 0.0f32;
+    let mut max_ratio = 1.0f32;
+    let mut min_ratio = 1.0f32;
+    let mut extreme = 0usize;
+    let mut edge_cnt = 0usize;
+
+    for tri in bind_mesh.indices.chunks_exact(3) {
+        let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+        if i0 >= posed_vertices.len() || i1 >= posed_vertices.len() || i2 >= posed_vertices.len() {
+            continue;
+        }
+        for (a, b) in [(i0, i1), (i1, i2), (i2, i0)] {
+            let b0 = Vec3::from_array(bind_mesh.vertices[a].position);
+            let b1 = Vec3::from_array(bind_mesh.vertices[b].position);
+            let bind_len = b0.distance(b1);
+            if bind_len < 1e-4 {
+                continue;
+            }
+            let p0 = Vec3::from_array(posed_vertices[a].position);
+            let p1 = Vec3::from_array(posed_vertices[b].position);
+            let ratio = p0.distance(p1) / bind_len;
+            sum_ratio += ratio;
+            max_ratio = max_ratio.max(ratio);
+            min_ratio = min_ratio.min(ratio);
+            if !(0.35..=2.35).contains(&ratio) {
+                extreme += 1;
+            }
+            edge_cnt += 1;
+        }
+    }
+    DeformationInspectionMetrics {
+        triangle_count: bind_mesh.indices.len() / 3,
+        mean_edge_stretch_ratio: if edge_cnt > 0 {
+            sum_ratio / edge_cnt as f32
+        } else {
+            1.0
+        },
+        max_edge_stretch_ratio: max_ratio,
+        min_edge_compression_ratio: min_ratio,
+        extreme_stretched_edges: extreme,
+    }
+}
+
+/// Computes per-vertex RGBA heatmap colors for `selected_bone` (`None` = multi-bone influence count heatmap) (`WS28`).
+pub fn compute_skin_weight_heatmap_colors(
+    mesh: &MeshData,
+    selected_bone: Option<usize>,
+) -> Vec<[f32; 4]> {
+    mesh.skin_weights
+        .iter()
+        .map(|sw| {
+            let val = if let Some(bi) = selected_bone {
+                (0..4)
+                    .filter(|&k| sw.joints[k] as usize == bi)
+                    .map(|k| sw.weights[k])
+                    .sum::<f32>()
+                    .clamp(0.0, 1.0)
+            } else {
+                let active = (0..4).filter(|&k| sw.weights[k] > 0.02).count();
+                (active as f32 / 4.0).clamp(0.0, 1.0)
+            };
+            // Turbo-inspired blue -> cyan -> green -> yellow -> red heatmap
+            let r = ((val - 0.5) * 2.0).clamp(0.0, 1.0);
+            let g = (1.0 - ((val - 0.5).abs() * 2.0)).clamp(0.0, 1.0);
+            let b = ((0.5 - val) * 2.0).clamp(0.0, 1.0);
+            [0.12 + 0.88 * r, 0.12 + 0.88 * g, 0.18 + 0.82 * b, 1.0]
+        })
+        .collect()
+}

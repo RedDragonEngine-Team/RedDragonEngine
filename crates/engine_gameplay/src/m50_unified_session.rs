@@ -254,6 +254,15 @@ pub struct UnifiedGameplaySession {
     pub external_enemies: Vec<ExternalCombatantMirror>,
     pub floating_damage: Vec<FloatingDamageEntry>,
     pub ambient_bubbles: Vec<AmbientBubbleEntry>,
+    pub weapons: Vec<crate::weapon_state::WeaponStateMachine>,
+    pub active_weapon_idx: usize,
+    pub unarmed_combo_step: usize,
+    pub kick_combo_step: usize,
+    pub weapon_combo_step: usize,
+    pub combo_step_window_s: f32,
+    pub blocking_active: bool,
+    pub dodge_remaining_s: f32,
+    pub dodge_clip_tag: String,
     pending_teleport: Option<(Vec3, f32)>,
     pending_quit: bool,
     npcs_ground_snapped: bool,
@@ -1123,6 +1132,105 @@ impl UnifiedGameplaySession {
             }
         }
 
+        // Load generic equippable weapons (`Content/Data/weapons/*.weapon.json`, fallback `Content/Data/weapon_socket.json`)
+        let mut weapons = Vec::new();
+        let weapons_dir = data_dir.join("weapons");
+        if let Ok(entries) = std::fs::read_dir(&weapons_dir) {
+            let mut paths: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.to_string_lossy().ends_with(".weapon.json"))
+                .collect();
+            paths.sort();
+            for p in paths {
+                if let Ok(raw) = std::fs::read_to_string(&p) {
+                    if let Ok(spec) = serde_json::from_str::<crate::weapon_state::WeaponAuthoringSpec>(&raw) {
+                        let (init_state, wpos) = if let Some(wp) = spec.initial_world_position {
+                            (
+                                crate::weapon_state::WeaponLifecycleState::World,
+                                player_spawn_origin + Vec3::from_array(wp),
+                            )
+                        } else {
+                            (
+                                crate::weapon_state::WeaponLifecycleState::Holstered,
+                                player_spawn_origin + Vec3::new(0.85, 0.20, 1.25),
+                            )
+                        };
+                        weapons.push(crate::weapon_state::WeaponStateMachine::new(spec, init_state, wpos));
+                    }
+                }
+            }
+        }
+        if weapons.is_empty() {
+            if let Ok(raw) = std::fs::read_to_string(data_dir.join("weapon_socket.json")) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if let Some(ename) = v.get("entity_name").and_then(|x| x.as_str()) {
+                        let scale = v.get("scale").and_then(|x| x.as_f64()).unwrap_or(1.0) as f32;
+                        let parse_v3 = |key: &str, def: [f32; 3]| -> [f32; 3] {
+                            v.get(key)
+                                .and_then(|a| a.as_array())
+                                .filter(|a| a.len() == 3)
+                                .map(|a| {
+                                    [
+                                        a[0].as_f64().unwrap_or(0.0) as f32,
+                                        a[1].as_f64().unwrap_or(0.0) as f32,
+                                        a[2].as_f64().unwrap_or(0.0) as f32,
+                                    ]
+                                })
+                                .unwrap_or(def)
+                        };
+                        let spec = crate::weapon_state::WeaponAuthoringSpec {
+                            weapon_id: "wpn_primary".into(),
+                            item_id: "item.primary_weapon".into(),
+                            entity_name: ename.to_string(),
+                            display_name: ename.replace('_', " "),
+                            mesh_name: None,
+                            material_name: None,
+                            back_socket: crate::weapon_state::WeaponSocketBinding {
+                                bone_name: v
+                                    .get("holster_bone")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("Spine2")
+                                    .into(),
+                                local_offset: parse_v3("holster_offset", [0.02, -0.08, -0.22]),
+                                local_euler_deg: parse_v3("holster_euler_deg", [0.0, 180.0, 32.0]),
+                                scale,
+                            },
+                            right_hand_socket: crate::weapon_state::WeaponSocketBinding {
+                                bone_name: v
+                                    .get("hand_bone")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("RightHand")
+                                    .into(),
+                                local_offset: parse_v3("hand_offset", [0.0, 0.04, 0.14]),
+                                local_euler_deg: parse_v3("hand_euler_deg", [85.0, 15.0, -25.0]),
+                                scale,
+                            },
+                            left_hand_grip_local_offset: [0.0, 0.44, -0.01],
+                            left_elbow_pole_hint: [-0.34, -0.26, -0.22],
+                            two_handed_grip: true,
+                            supports_instrument_play: true,
+                            pickup_radius_m: 2.35,
+                            world_collider_half_extents: [0.24, 0.08, 0.54],
+                            attack_reach_m: 2.35,
+                            base_damage: 36.0,
+                            pickup_clip: "WeaponPickup".into(),
+                            draw_clip: "WeaponDraw".into(),
+                            sheathe_clip: "WeaponSheathe".into(),
+                            play_clip_primary: "GuitarPlaying".into(),
+                            play_clip_solo: "GuitarPlayingSolo".into(),
+                            initial_world_position: None,
+                        };
+                        weapons.push(crate::weapon_state::WeaponStateMachine::new(
+                            spec,
+                            crate::weapon_state::WeaponLifecycleState::Holstered,
+                            player_spawn_origin + Vec3::new(0.85, 0.20, 1.25),
+                        ));
+                    }
+                }
+            }
+        }
+
         let mut sess = Self {
             project_dir: project_dir.to_path_buf(),
             project_title,
@@ -1187,6 +1295,15 @@ impl UnifiedGameplaySession {
             external_enemies: Vec::new(),
             floating_damage: Vec::new(),
             ambient_bubbles: Vec::new(),
+            weapons,
+            active_weapon_idx: 0,
+            unarmed_combo_step: 0,
+            kick_combo_step: 0,
+            weapon_combo_step: 0,
+            combo_step_window_s: 0.0,
+            blocking_active: false,
+            dodge_remaining_s: 0.0,
+            dodge_clip_tag: "Dodge".into(),
             pending_teleport: None,
             pending_quit: false,
             npcs_ground_snapped: false,
@@ -1324,6 +1441,30 @@ impl UnifiedGameplaySession {
                             BodyKind::Static,
                         );
                     }
+                }
+            }
+        }
+
+        // Ensure world-placed equippable weapons (`WS46`–`WS59`) exist as 3D entities in `ctx.world`
+        for wsm in &self.weapons {
+            if world.find_by_name(&wsm.spec.entity_name).is_none() {
+                if let Some(ref mesh_n) = wsm.spec.mesh_name {
+                    let mut we = Entity::new(wsm.spec.entity_name.clone());
+                    we.transform.position = wsm.world_position;
+                    we.transform.rotation = wsm.world_rotation;
+                    we.transform.scale = if mesh_n == "cube" {
+                        Vec3::new(0.08, 1.25, 0.08)
+                    } else {
+                        Vec3::splat(wsm.spec.right_hand_socket.scale)
+                    };
+                    we.mesh = Some(mesh_n.clone());
+                    we.material = Some(
+                        wsm.spec
+                            .material_name
+                            .clone()
+                            .unwrap_or_else(|| "metal".into()),
+                    );
+                    world.spawn(we);
                 }
             }
         }
@@ -1868,6 +2009,10 @@ impl UnifiedGameplaySession {
     }
 
     pub fn save_quicksave(&mut self, save_path: &Path) -> Result<(), String> {
+        if let Ok(w_json) = serde_json::to_string(&(&self.weapons, self.active_weapon_idx)) {
+            self.world_state
+                .set_persistent("dragon.weapons_state_json", NarrativeValue::String(w_json));
+        }
         let mut modified_flags = HashMap::new();
         for (&tid, comp) in &self.interaction.system.targets {
             if !comp.state_flags.is_empty() {
@@ -1950,6 +2095,20 @@ impl UnifiedGameplaySession {
             self.quests.assets.entry(k).or_insert(v);
         }
         self.world_state = payload.world_state;
+        if let Some(NarrativeValue::String(raw_w)) =
+            self.world_state.get_value("dragon.weapons_state_json").cloned()
+        {
+            if let Ok((restored_weapons, restored_idx)) = serde_json::from_str::<(
+                Vec<crate::weapon_state::WeaponStateMachine>,
+                usize,
+            )>(&raw_w)
+            {
+                if !restored_weapons.is_empty() {
+                    self.weapons = restored_weapons;
+                    self.active_weapon_idx = restored_idx.min(self.weapons.len() - 1);
+                }
+            }
+        }
         for (tid, flags) in payload.interaction_delta.modified_flags {
             if let Some(comp) = self.interaction.system.targets.get_mut(&tid) {
                 comp.state_flags = flags;
@@ -2068,6 +2227,49 @@ impl UnifiedGameplaySession {
             );
         }
         Some(ab.attack_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn launch_direct_melee_swing(
+        &mut self,
+        clip_tag: &str,
+        base_damage: f32,
+        reach_m: f32,
+        duration_s: f32,
+        knockback: f32,
+        launch_up: f32,
+        audio_tag: &str,
+        player_pos: Vec3,
+        player_yaw_rad: f32,
+    ) {
+        let dmg = base_damage + self.player_strength * 0.38;
+        let mut win = SweptAttackWindow::new_single_hit(
+            self.player_actor_id,
+            clip_tag,
+            0.08,
+            (duration_s * 0.52).max(0.16),
+            (duration_s * 0.30).max(0.10),
+            reach_m * 0.55,
+            dmg,
+        );
+        win.knockback_speed = knockback;
+        win.launch_up_speed = launch_up;
+        win.hitstop_s = if dmg >= 45.0 { 0.08 } else { 0.035 };
+        win.reaction = if knockback >= 11.0 {
+            HitReaction::Knockdown
+        } else if launch_up >= 3.0 {
+            HitReaction::LaunchAir
+        } else {
+            HitReaction::Flinch
+        };
+        let fwd = Vec3::new(player_yaw_rad.sin(), 0.0, -player_yaw_rad.cos());
+        let base_pt = player_pos + Vec3::Y * 1.05;
+        win.prev_socket_start = Some(base_pt);
+        win.prev_socket_tip = Some(base_pt + fwd * reach_m);
+        self.active_swept_window = Some(win);
+        self.active_attack_remaining_s = duration_s.max(0.28);
+        self.attack_animation = Some((clip_tag.to_string(), self.active_attack_remaining_s));
+        self.pending_attack_audio = Some(audio_tag.to_string());
     }
 
     /// Main per-frame step shared identically across Dragon Editor PIE and Standalone Runtime!
@@ -2521,14 +2723,236 @@ impl UnifiedGameplaySession {
         }
 
         if run_internal_combat && combat_allowed {
+            let (
+                draw_sheathe_pressed,
+                play_instr_pressed,
+                drop_wpn_pressed,
+                kick_pressed,
+                dodge_pressed,
+                block_held,
+            ) = {
+                let di = ctx.dragon_input.read();
+                (
+                    di.is_pressed(InputContextKind::Gameplay, "DrawSheatheWeapon"),
+                    di.is_pressed(InputContextKind::Gameplay, "PlayInstrument"),
+                    di.is_pressed(InputContextKind::Gameplay, "DropWeapon"),
+                    di.is_pressed(InputContextKind::Gameplay, "KickAttack"),
+                    di.is_pressed(InputContextKind::Gameplay, "Dodge"),
+                    di.is_held(InputContextKind::Gameplay, "Block"),
+                )
+            };
+            self.blocking_active = block_held && self.active_attack_remaining_s <= 0.0;
+            if self.dodge_remaining_s > 0.0 {
+                self.dodge_remaining_s = (self.dodge_remaining_s - dt).max(0.0);
+            }
+            if dodge_pressed && self.dodge_remaining_s <= 0.02 {
+                self.dodge_remaining_s = 0.52;
+                self.dodge_clip_tag = "DodgeRollForward".into();
+                self.active_attack_remaining_s = 0.0;
+                out.audio_cues.push("jump".into());
+            }
+            if self.combo_step_window_s > 0.0 {
+                self.combo_step_window_s = (self.combo_step_window_s - dt).max(0.0);
+                if self.combo_step_window_s <= 0.0 {
+                    self.unarmed_combo_step = 0;
+                    self.kick_combo_step = 0;
+                    self.weapon_combo_step = 0;
+                }
+            }
+
+            // Step all equippable weapons & handle physical pickup (`[E]`), draw/sheathe (`[R]`), play (`[G]`), drop (`[X]`)
+            let one_hand_override = self
+                .attack_animation
+                .as_ref()
+                .is_some_and(|(tag, _)| tag.contains("Spin") || tag.contains("spin"))
+                && self.active_attack_remaining_s > 0.0;
+            for idx in 0..self.weapons.len() {
+                let evs = self.weapons[idx].tick(dt, player_pos, one_hand_override);
+                for ev in evs {
+                    match ev {
+                        crate::weapon_state::WeaponLifecycleEvent::GrabbedFromWorld => {
+                            let item_id = self.weapons[idx].spec.item_id.clone();
+                            let dname = self.weapons[idx].spec.display_name.clone();
+                            if self.inventory.count_of(&item_id) == 0 {
+                                if let Some(def) = self.item_defs.get(&item_id).cloned() {
+                                    let _ = self.inventory.add_item(&def, 1, &self.item_defs);
+                                }
+                            }
+                            self.equipment.equipped_slots.insert("MainHand".into(), item_id);
+                            self.notifications.push(
+                                GameplayNotificationCategory::ItemPickedUp,
+                                "wpn_pickup",
+                                "ARMA RACCOLTA",
+                                dname,
+                                80,
+                                2.4,
+                                None,
+                            );
+                        }
+                        crate::weapon_state::WeaponLifecycleEvent::PerformanceStarted(_) => {
+                            out.audio_cues.push("mvt.guitar_strike".into());
+                            out.vfx_cues.push(("NS_Skill_PowerChordSlash".into(), player_pos + Vec3::Y));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+
+            // Physical world weapon pickup when pressing `Interact` (`[E]`) near a dropped/world weapon (`WS47`)
+            if interact_pressed {
+                if let Some(near_idx) = self.weapons.iter().position(|w| {
+                    matches!(
+                        w.state,
+                        crate::weapon_state::WeaponLifecycleState::AvailableForPickup
+                            | crate::weapon_state::WeaponLifecycleState::World
+                    ) && w.world_position.distance(player_pos) <= w.spec.pickup_radius_m
+                }) {
+                    if self.weapons[near_idx].begin_pickup(player_pos, true).is_some() {
+                        self.active_weapon_idx = near_idx;
+                        out.audio_cues.push("pickup".into());
+                    }
+                }
+            }
+            if draw_sheathe_pressed && !self.weapons.is_empty() {
+                let aidx = self.active_weapon_idx.min(self.weapons.len() - 1);
+                if self.weapons[aidx].toggle_draw_sheathe().is_some() {
+                    out.audio_cues.push("equip".into());
+                }
+            }
+            if play_instr_pressed && !self.weapons.is_empty() {
+                let aidx = self.active_weapon_idx.min(self.weapons.len() - 1);
+                let _ = self.weapons[aidx].toggle_instrument_performance(false);
+            }
+            if drop_wpn_pressed && !self.weapons.is_empty() {
+                let aidx = self.active_weapon_idx.min(self.weapons.len() - 1);
+                if self.weapons[aidx]
+                    .drop_to_world(player_pos, player_yaw_rad, player_pos.y)
+                    .is_some()
+                {
+                    let dropped_item = self.weapons[aidx].spec.item_id.clone();
+                    if self.equipment.equipped_slots.get("MainHand") == Some(&dropped_item) {
+                        self.equipment.equipped_slots.remove("MainHand");
+                    }
+                    self.notifications.push(
+                        GameplayNotificationCategory::ItemPickedUp,
+                        "wpn_drop",
+                        "ARMA RILASCIATA",
+                        self.weapons[aidx].spec.display_name.clone(),
+                        70,
+                        2.0,
+                        None,
+                    );
+                }
+            }
+
+            let weapon_equipped = self
+                .weapons
+                .get(self.active_weapon_idx)
+                .is_some_and(|w| w.state.is_in_hand());
+
             if attack_pressed {
-                let _ = self.trigger_combat_attack(0, player_pos, player_yaw_rad);
+                // Stop instrument performance immediately when entering combat (`WS54`)
+                if let Some(w) = self.weapons.get_mut(self.active_weapon_idx) {
+                    w.performance = crate::weapon_state::InstrumentPerformanceMode::Inactive;
+                }
+                if weapon_equipped {
+                    let armed_clips = [
+                        ("GuitarLightSwing", 36.0_f32, 2.35_f32, 0.50_f32, 5.5_f32),
+                        ("GuitarHeavySlash", 48.0, 2.50, 0.58, 8.5),
+                        ("GuitarVerticalSmash", 62.0, 2.55, 0.64, 11.5),
+                        ("GuitarSpinAttack", 72.0, 2.75, 0.66, 14.0),
+                    ];
+                    let (clip, dmg, reach, dur, kb) =
+                        armed_clips[self.weapon_combo_step % armed_clips.len()];
+                    self.weapon_combo_step = (self.weapon_combo_step + 1) % armed_clips.len();
+                    self.combo_step_window_s = 1.35;
+                    self.launch_direct_melee_swing(
+                        clip,
+                        dmg,
+                        reach,
+                        dur,
+                        kb,
+                        0.0,
+                        "mvt.guitar_strike",
+                        player_pos,
+                        player_yaw_rad,
+                    );
+                } else {
+                    let punch_clips = [
+                        ("PunchJabLeft", 16.0_f32, 1.75_f32, 0.40_f32, 2.4_f32, 0.0_f32),
+                        ("PunchCrossRight", 21.0, 1.85, 0.44, 3.6, 0.0),
+                        ("PunchHookRight", 28.0, 1.90, 0.52, 5.5, 0.0),
+                        ("PunchUppercut", 44.0, 1.95, 0.58, 7.5, 4.8),
+                    ];
+                    let (clip, dmg, reach, dur, kb, lu) =
+                        punch_clips[self.unarmed_combo_step % punch_clips.len()];
+                    self.unarmed_combo_step = (self.unarmed_combo_step + 1) % punch_clips.len();
+                    self.combo_step_window_s = 1.25;
+                    self.launch_direct_melee_swing(
+                        clip,
+                        dmg,
+                        reach,
+                        dur,
+                        kb,
+                        lu,
+                        "sfx.combat.punch_light",
+                        player_pos,
+                        player_yaw_rad,
+                    );
+                }
+            } else if kick_pressed {
+                let kick_clips = [
+                    ("KickFront", 24.0_f32, 2.05_f32, 0.48_f32, 5.2_f32, 0.0_f32),
+                    ("KickSide", 30.0, 2.15, 0.52, 6.8, 0.0),
+                    ("KickRoundhouse", 36.0, 2.25, 0.56, 8.5, 0.0),
+                    ("KickFlying", 48.0, 2.45, 0.66, 11.5, 3.2),
+                ];
+                let (clip, dmg, reach, dur, kb, lu) =
+                    kick_clips[self.kick_combo_step % kick_clips.len()];
+                self.kick_combo_step = (self.kick_combo_step + 1) % kick_clips.len();
+                self.combo_step_window_s = 1.30;
+                self.launch_direct_melee_swing(
+                    clip,
+                    dmg,
+                    reach,
+                    dur,
+                    kb,
+                    lu,
+                    "mvt.heavy_punch",
+                    player_pos,
+                    player_yaw_rad,
+                );
             } else if heavy_pressed && self.abilities.len() > 1 {
-                let _ = self.trigger_combat_attack(1, player_pos, player_yaw_rad);
+                if weapon_equipped {
+                    self.launch_direct_melee_swing(
+                        "GuitarVerticalSmash",
+                        66.0,
+                        2.60,
+                        0.66,
+                        12.5,
+                        4.2,
+                        "mvt.guitar_strike",
+                        player_pos,
+                        player_yaw_rad,
+                    );
+                } else {
+                    let _ = self.trigger_combat_attack(1, player_pos, player_yaw_rad);
+                }
             }
             for (idx, &trig) in ab_triggers.iter().enumerate() {
                 if trig && idx + self.first_skill < self.abilities.len() {
-                    let _ = self.trigger_combat_attack(idx + self.first_skill, player_pos, player_yaw_rad);
+                    let ab_idx = idx + self.first_skill;
+                    // Auto-draw holstered guitar if triggering a guitar special ability!
+                    if self.abilities[ab_idx].attack_id.contains("guitar") {
+                        if let Some(w) = self.weapons.get_mut(self.active_weapon_idx) {
+                            if w.state == crate::weapon_state::WeaponLifecycleState::Holstered {
+                                w.state = crate::weapon_state::WeaponLifecycleState::Equipped;
+                                w.hand_socket_blend = 1.0;
+                                w.left_hand_ik_weight = 1.0;
+                            }
+                        }
+                    }
+                    let _ = self.trigger_combat_attack(ab_idx, player_pos, player_yaw_rad);
                 }
             }
 

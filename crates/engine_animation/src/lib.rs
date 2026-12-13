@@ -16,6 +16,7 @@ pub mod procedural_ik;
 pub mod retarget;
 pub mod root_motion;
 pub mod runtime_graph;
+pub mod secondary_motion;
 pub mod skinning;
 #[cfg(test)]
 mod tests_advanced;

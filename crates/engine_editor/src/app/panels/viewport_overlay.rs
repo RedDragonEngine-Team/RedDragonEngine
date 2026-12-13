@@ -1072,6 +1072,12 @@ impl EditorApp {
                                     for (ekey, act) in [
                                         (egui::Key::E, "Interact"),
                                         (egui::Key::F, "Examine"),
+                                        (egui::Key::R, "DrawSheatheWeapon"),
+                                        (egui::Key::G, "PlayInstrument"),
+                                        (egui::Key::X, "DropWeapon"),
+                                        (egui::Key::C, "KickAttack"),
+                                        (egui::Key::V, "Block"),
+                                        (egui::Key::Z, "Dodge"),
                                         (egui::Key::I, "Inventory"),
                                         (egui::Key::L, "QuestJournal"),
                                         (egui::Key::M, "Map"),

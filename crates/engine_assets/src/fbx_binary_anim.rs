@@ -962,4 +962,82 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn test_shared_engine_mixamo_library_imports_and_retargets() {
+        let engine_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let lib_dir = engine_root.join("assets/animations/mixamo");
+        if !lib_dir.is_dir() {
+            return;
+        }
+        let salvo_glb = engine_root
+            .join("projects/MetallariVsTruzzi/Content/Characters/Salvo/Salvo_Ironclad.glb");
+        let target_skel = salvo_glb
+            .is_file()
+            .then(|| crate::import_gltf(&salvo_glb).ok())
+            .flatten()
+            .and_then(|b| b.skeletons.into_iter().next());
+
+        let entries = crate::player_clips::list_engine_mixamo_library(None);
+        assert!(
+            entries.len() >= 39,
+            "Expected >= 39 shared Mixamo library FBX clips, found {}",
+            entries.len()
+        );
+        let mut catalog_json = Vec::with_capacity(entries.len());
+        for entry in &entries {
+            let p = lib_dir.join(&entry.file_name);
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Clip");
+            let (src_skel, raw_clip, rep) =
+                import_binary_fbx_animation(&p, Some(stem), None).expect("import shared FBX");
+            assert_eq!(rep.fbx_version, 7700, "{:?} must be FBX 7700", p);
+            assert!(
+                raw_clip.duration > 0.2 && !raw_clip.tracks.is_empty(),
+                "{:?} invalid duration/tracks",
+                p
+            );
+            let retargeted_tracks = if let Some(ref skel) = target_skel {
+                let (_, rclip, rrep) =
+                    import_binary_fbx_animation(&p, Some(stem), Some(skel)).expect("retarget FBX");
+                assert!(
+                    rrep.retargeted_tracks >= 18 && !rclip.tracks.is_empty(),
+                    "{:?} retargeted only {} tracks",
+                    p,
+                    rrep.retargeted_tracks
+                );
+                rrep.retargeted_tracks
+            } else {
+                raw_clip.tracks.len()
+            };
+            catalog_json.push(serde_json::json!({
+                "file_name": entry.file_name,
+                "relative_ref": entry.relative_ref,
+                "category": entry.category,
+                "suggested_tag": entry.suggested_tag,
+                "looping": entry.looping,
+                "size_bytes": entry.size_bytes,
+                "fbx_version": rep.fbx_version,
+                "source_bones": src_skel.bones.len(),
+                "source_tracks": raw_clip.tracks.len(),
+                "retargeted_24bone_tracks": retargeted_tracks,
+                "duration_s": (raw_clip.duration * 1000.0).round() / 1000.0,
+            }));
+        }
+        let catalog_payload = serde_json::json!({
+            "library": "RedDragonEngine Shared Mixamo Animation Library",
+            "path": "assets/animations/mixamo",
+            "total_clips": catalog_json.len(),
+            "clips": catalog_json,
+        });
+        let pretty = serde_json::to_string_pretty(&catalog_payload).unwrap();
+        let _ = std::fs::write(lib_dir.join("library_catalog.json"), &pretty);
+        let ev_audit = Path::new("D:/rde-m51p2-evidence/audit");
+        if ev_audit.is_dir() {
+            let _ = std::fs::write(ev_audit.join("engine_mixamo_39_library_audit.json"), &pretty);
+        }
+    }
 }
