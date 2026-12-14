@@ -178,7 +178,16 @@ impl EditorApp {
         ) = Self::build_mannequin_masks(&skeleton);
         self.mannequin_bone_roles = Self::build_mannequin_bone_roles(&skeleton);
         self.mannequin_skel = skeleton;
-        self.character_debug.rebind_skeleton(&self.mannequin_skel);
+        let mesh_min_y = self
+            .player_rig_parts
+            .iter()
+            .map(|(_, mesh, _)| mesh.aabb().min.y)
+            .filter(|y| y.is_finite())
+            .reduce(f32::min);
+        self.character_debug
+            .rebind_skeleton_with_mesh_bounds(&self.mannequin_skel, mesh_min_y);
+        self.pie_stride_speeds.clear();
+        self.pie_prev_player_pose = None;
         self.action_rpg.socket_bone_globals.clear();
     }
 
@@ -3764,6 +3773,12 @@ impl EditorApp {
                     .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation()))
             };
             let local_vel_3 = actor_rot.inverse() * self.player_ctrl.velocity_xz;
+            self.character_debug.anim_graph.locomotion_profile.walk_speed_m_s =
+                self.character_debug.profile.walk_speed_m_s.max(0.4);
+            self.character_debug.anim_graph.locomotion_profile.run_speed_m_s =
+                self.character_debug.profile.run_speed_m_s.max(1.2);
+            self.character_debug.anim_graph.locomotion_profile.sprint_speed_m_s =
+                self.character_debug.profile.sprint_speed_m_s.max(2.0);
             self.character_debug.anim_graph.use_2d_locomotion_blend = self.use_blendspace
                 && !self.horror_weapon_enabled
                 && self.action_rpg.active_vehicle_id.is_none();
@@ -3772,7 +3787,486 @@ impl EditorApp {
                 &self.character_debug.anim_graph,
                 self.character_debug.preview_active,
             );
-            let (mut poses, rm_delta) = if self.character_debug.preview_active {
+            let use_runtime_parity_loco = self.m50_session.is_some()
+                && !self.character_debug.preview_active
+                && !self.horror_weapon_enabled
+                && !self.horror_intro_cutscene.active
+                && self.action_rpg.active_vehicle_id.is_none();
+
+            let (mut poses, rm_delta) = if use_runtime_parity_loco {
+                // MARCO-A02-RECOVERY (WS09): Exact 100% parity with engine_runtime MARCO-A01/A02/A02-BIS pipeline!
+                let skel = &self.mannequin_skel;
+                let rig_scl = self.player_rig_scale.max(0.01);
+                let speed = self.mannequin_speed;
+                let prof = &self.character_debug.profile;
+                let run_threshold = (prof.walk_speed_m_s + prof.run_speed_m_s) * 0.5;
+                let sprint_threshold = (prof.run_speed_m_s + prof.sprint_speed_m_s) * 0.5;
+                let sprint_held = self.keys_held.contains(&KeyCode::ShiftLeft)
+                    || self.keys_held.contains(&KeyCode::ShiftRight);
+                let move_f = self.keys_held.contains(&KeyCode::KeyW);
+                let move_b = self.keys_held.contains(&KeyCode::KeyS);
+                let move_l = self.keys_held.contains(&KeyCode::KeyA);
+                let move_r = self.keys_held.contains(&KeyCode::KeyD);
+                let fwd_in = (move_f as i32 - move_b as i32) as f32;
+                let right_in = (move_r as i32 - move_l as i32) as f32;
+
+                if self.player_ctrl.grounded {
+                    self.pie_landing_elapsed_s = (self.pie_landing_elapsed_s + dt).min(10.0);
+                } else {
+                    self.pie_landing_elapsed_s = 0.0;
+                }
+
+                let (attack, dodge_now, weapon_anim_override, blocking_now, dialogue_active, strafe_locked, react_clip) =
+                    if let Some(ref sess) = self.m50_session {
+                        let atk = sess.attack_animation.as_ref().and_then(|(tag, duration)| {
+                            let rem = sess.active_attack_remaining_s;
+                            let dur = (*duration).max(0.05);
+                            (rem > 0.0 && self.mannequin_clips.contains_key(tag))
+                                .then(|| (tag.as_str(), (1.0 - rem / dur).clamp(0.0, 1.0)))
+                        });
+                        let ddg = (sess.dodge_remaining_s > 0.0
+                            && self.mannequin_clips.contains_key(&sess.dodge_clip_tag))
+                        .then_some(sess.dodge_clip_tag.as_str());
+                        let wov = sess
+                            .weapons
+                            .get(sess.active_weapon_idx)
+                            .and_then(|wsm| wsm.active_override_animation())
+                            .filter(|(tag, _)| self.mannequin_clips.contains_key(*tag));
+                        let rc: Option<&str> = if self.player_hp <= 0.0 {
+                            Some("Death")
+                        } else {
+                            use engine_animation::combat_reactions::ReactionPhase;
+                            use engine_gameplay::unified_combat::LocalizedHitZone;
+                            match sess.player_hit_reaction.phase {
+                                ReactionPhase::Defeated => Some("Death"),
+                                ReactionPhase::KnockdownFall | ReactionPhase::GroundedDown => {
+                                    Some("KnockdownFall")
+                                }
+                                ReactionPhase::GetUpSupine | ReactionPhase::GetUpProne => {
+                                    Some("GetUpFloor")
+                                }
+                                ReactionPhase::Stagger => Some(
+                                    if sess.player_last_hit_zone == LocalizedHitZone::Head
+                                        && self.mannequin_clips.contains_key("HitHeadHeavy")
+                                    {
+                                        "HitHeadHeavy"
+                                    } else if self.mannequin_clips.contains_key("HitStaggerBack") {
+                                        "HitStaggerBack"
+                                    } else {
+                                        "HitHeadLight"
+                                    },
+                                ),
+                                ReactionPhase::Flinch => Some(
+                                    if sess.player_last_hit_zone == LocalizedHitZone::Head
+                                        && self.mannequin_clips.contains_key("HitHeadLight")
+                                    {
+                                        "HitHeadLight"
+                                    } else if self.mannequin_clips.contains_key("HitBody") {
+                                        "HitBody"
+                                    } else {
+                                        "HitHeadLight"
+                                    },
+                                ),
+                                ReactionPhase::None => {
+                                    if sess.player_flinch_remaining_s > 0.0 {
+                                        Some("HitBody")
+                                    } else {
+                                        None
+                                    }
+                                }
+                            }
+                        }
+                        .filter(|rc| self.mannequin_clips.contains_key(*rc));
+                        (
+                            atk,
+                            ddg,
+                            wov,
+                            sess.blocking_active,
+                            sess.dialogues.blocks_player_locomotion(),
+                            self.player_ctrl.strafe_lock_yaw.is_some()
+                                || sess.targeting.hard_locked_target.is_some(),
+                            rc,
+                        )
+                    } else {
+                        (None, None, None, false, false, false, None)
+                    };
+
+                let flinch = react_clip.is_some() && !dialogue_active;
+                let jump_decision = engine_animation::runtime_graph::resolve_jump_landing_state(
+                    self.player_ctrl.grounded,
+                    self.player_ctrl.velocity_y,
+                    self.character_debug.last_landing_impact_speed,
+                    self.pie_landing_elapsed_s,
+                    speed,
+                    &self.mannequin_clips,
+                    engine_animation::runtime_graph::JumpLandingProfile::default(),
+                );
+
+                let target_state: &str = if self.player_hp <= 0.0
+                    && self.mannequin_clips.contains_key("Death")
+                {
+                    "Death"
+                } else if let Some((tag, _)) = attack {
+                    tag
+                } else if let Some(dtag) = dodge_now {
+                    dtag
+                } else if let Some((wtag, _)) = weapon_anim_override {
+                    wtag
+                } else if blocking_now && self.mannequin_clips.contains_key("BlockCenter") {
+                    "BlockCenter"
+                } else if let Some(rc) =
+                    react_clip.filter(|_| self.player_ctrl.grounded && !dialogue_active)
+                {
+                    rc
+                } else if let Some(jd) = jump_decision
+                    .filter(|d| self.mannequin_clips.contains_key(d.clip_tag))
+                {
+                    jd.clip_tag
+                } else if !self.player_ctrl.grounded
+                    && self.player_ctrl.velocity_y < -2.2
+                    && self.mannequin_clips.contains_key("JumpDown")
+                {
+                    "JumpDown"
+                } else if !self.player_ctrl.grounded && self.mannequin_clips.contains_key("Jump") {
+                    "Jump"
+                } else if dialogue_active && self.mannequin_clips.contains_key("DialogueGesture") {
+                    "DialogueGesture"
+                } else if self.character_debug.crouched {
+                    if speed > 0.20 && self.mannequin_clips.contains_key("CrouchWalk") {
+                        "CrouchWalk"
+                    } else if self.mannequin_clips.contains_key("CrouchIdle") {
+                        "CrouchIdle"
+                    } else {
+                        "Idle"
+                    }
+                } else {
+                    // Speed hysteresis (WS05) prevents Walk/Run/Sprint/Idle chatter
+                    let cur_l = self.mannequin_sm.current_state.to_ascii_lowercase();
+                    let was_sprinting = cur_l == "sprint";
+                    let was_running = was_sprinting || cur_l.starts_with("run");
+                    let was_moving = was_running || cur_l.starts_with("walk");
+                    let walk_enter = if was_moving { 0.12 } else { 0.22 };
+                    let run_enter = if was_running {
+                        (run_threshold - 0.25).max(0.6)
+                    } else {
+                        run_threshold + 0.15
+                    };
+                    let sprint_enter = if was_sprinting {
+                        (sprint_threshold - 0.30).max(run_threshold + 0.4)
+                    } else {
+                        sprint_threshold + 0.15
+                    };
+                    if speed > run_enter {
+                        if strafe_locked
+                            && right_in < -0.5
+                            && self.mannequin_clips.contains_key("RunStrafeL")
+                        {
+                            "RunStrafeL"
+                        } else if strafe_locked
+                            && right_in > 0.5
+                            && self.mannequin_clips.contains_key("RunStrafeR")
+                        {
+                            "RunStrafeR"
+                        } else if strafe_locked
+                            && fwd_in < -0.5
+                            && self.mannequin_clips.contains_key("RunBack")
+                        {
+                            "RunBack"
+                        } else if sprint_held
+                            && speed > sprint_enter
+                            && self.mannequin_clips.contains_key("Sprint")
+                        {
+                            "Sprint"
+                        } else if self.mannequin_clips.contains_key("Run") {
+                            "Run"
+                        } else {
+                            "Walk"
+                        }
+                    } else if speed > walk_enter {
+                        if strafe_locked
+                            && right_in < -0.5
+                            && self.mannequin_clips.contains_key("WalkStrafeL")
+                        {
+                            "WalkStrafeL"
+                        } else if strafe_locked
+                            && right_in > 0.5
+                            && self.mannequin_clips.contains_key("WalkStrafeR")
+                        {
+                            "WalkStrafeR"
+                        } else if strafe_locked
+                            && fwd_in < -0.5
+                            && self.mannequin_clips.contains_key("WalkBack")
+                        {
+                            "WalkBack"
+                        } else {
+                            "Walk"
+                        }
+                    } else if self.m50_session.as_ref().is_some_and(|s| {
+                        s.npcs.active_npcs.values().any(|n| {
+                            n.alive
+                                && matches!(
+                                    n.def.role,
+                                    engine_gameplay::dragon_npc::NpcRole::Hostile
+                                        | engine_gameplay::dragon_npc::NpcRole::Boss
+                                )
+                                && n.position.distance(actor_pos) <= 8.5
+                        })
+                    }) && self.mannequin_clips.contains_key("CombatIdle")
+                    {
+                        "CombatIdle"
+                    } else {
+                        "Idle"
+                    }
+                };
+
+                let target_owned = target_state.to_string();
+                self.mannequin_sm
+                    .state_clips
+                    .entry(target_owned.clone())
+                    .or_insert_with(|| target_owned.clone());
+                let xfade = if attack.is_some() {
+                    0.10
+                } else if react_clip.is_some() {
+                    0.06
+                } else if let Some(jd) = jump_decision {
+                    jd.blend_duration_s
+                } else {
+                    0.16
+                };
+                self.mannequin_sm.transition_to_phase_matched(
+                    &target_owned,
+                    xfade,
+                    &self.mannequin_clips,
+                    self.pie_prev_player_pose.as_deref(),
+                );
+
+                let mut pose = Vec::with_capacity(skel.bones.len());
+                if let Some(clip) = self
+                    .mannequin_clips
+                    .get(&self.mannequin_sm.current_state)
+                    .or_else(|| self.mannequin_clips.values().next())
+                {
+                    let sl = self.mannequin_sm.current_state.to_ascii_lowercase();
+                    let is_loco = sl.contains("walk")
+                        || sl.contains("run")
+                        || sl.contains("sprint")
+                        || sl.contains("strafe");
+                    let (loco_rate, computed_stride_scale, nat_speed) = if is_loco {
+                        let nat = *self
+                            .pie_stride_speeds
+                            .entry(self.mannequin_sm.current_state.clone())
+                            .or_insert_with(|| {
+                                engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                    skel, clip, rig_scl,
+                                )
+                                .unwrap_or(if sl.contains("sprint") {
+                                    6.40
+                                } else if sl.contains("run") {
+                                    4.35
+                                } else {
+                                    1.52
+                                })
+                            });
+                        let (r, s) = engine_animation::procedural_ik::compute_stride_and_play_rate(
+                            speed,
+                            nat,
+                            engine_animation::procedural_ik::StrideWarpConfig::default(),
+                        );
+                        (r, s, nat)
+                    } else {
+                        (1.0, 1.0, 0.0)
+                    };
+                    self.mannequin_sm.current_time += dt * loco_rate;
+                    if let Some((tag, progress)) = attack {
+                        let [start, end] = self
+                            .pie_attack_segments_s
+                            .get(tag)
+                            .copied()
+                            .filter(|[a, b]| *a >= 0.0 && *a < *b && *b <= clip.duration)
+                            .unwrap_or([0.06 * clip.duration, 0.88 * clip.duration]);
+                        self.mannequin_sm.current_time = start + (end - start) * progress;
+                    } else if let Some((_, prog)) = weapon_anim_override {
+                        if prog >= 0.0 {
+                            self.mannequin_sm.current_time = prog * clip.duration;
+                        }
+                    }
+                    let sample_t = if clip.looping && clip.duration > 0.0 {
+                        self.mannequin_sm.current_time % clip.duration
+                    } else {
+                        self.mannequin_sm.current_time.min(clip.duration.max(0.0))
+                    };
+                    clip.sample_pose_cyclic_into(sample_t, skel, &mut pose, 0.08);
+                    let outgoing = self
+                        .mannequin_sm
+                        .blend_from_state
+                        .as_ref()
+                        .and_then(|s| self.mannequin_clips.get(s));
+                    let _ = engine_animation::root_motion::blend_locomotion_pose(
+                        skel,
+                        &mut pose,
+                        &mut self.mannequin_sm,
+                        outgoing,
+                        self.pie_prev_player_pose.as_deref(),
+                        !self.player_ctrl.grounded || jump_decision.is_some(),
+                        dt,
+                    );
+                    self.pie_prev_player_pose = Some(pose.clone());
+                    engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
+
+                    // Stride Warping + Orientation / Directional Turn Warping (A01/A02)
+                    let mut yaw_delta_frame = self.player_ctrl.yaw - self.pie_prev_player_yaw;
+                    while yaw_delta_frame > std::f32::consts::PI {
+                        yaw_delta_frame -= std::f32::consts::TAU;
+                    }
+                    while yaw_delta_frame < -std::f32::consts::PI {
+                        yaw_delta_frame += std::f32::consts::TAU;
+                    }
+                    self.pie_prev_player_yaw = self.player_ctrl.yaw;
+                    if self.player_ctrl.grounded && attack.is_none() && is_loco {
+                        let local_travel = (actor_rot.inverse() * self.player_ctrl.velocity_xz)
+                            .try_normalize()
+                            .unwrap_or(Vec3::Z);
+                        engine_animation::procedural_ik::apply_stride_warping_directional(
+                            skel,
+                            &mut pose,
+                            computed_stride_scale,
+                            local_travel,
+                        );
+                        if strafe_locked {
+                            let diag_yaw = match (move_f, move_b, move_l, move_r) {
+                                (true, false, true, false) => 0.35_f32,
+                                (true, false, false, true) => -0.35_f32,
+                                (false, true, true, false) => -0.30_f32,
+                                (false, true, false, true) => 0.30_f32,
+                                _ => 0.0_f32,
+                            };
+                            if diag_yaw.abs() > 0.01 {
+                                engine_animation::procedural_ik::apply_orientation_warping(
+                                    skel, &mut pose, diag_yaw,
+                                );
+                            }
+                        } else if yaw_delta_frame.abs() > 0.015 {
+                            let lead_yaw = (yaw_delta_frame * 2.5).clamp(-0.55, 0.55);
+                            engine_animation::procedural_ik::apply_directional_turn_warping(
+                                skel,
+                                &mut pose,
+                                lead_yaw,
+                                engine_animation::procedural_ik::DirectionalTurnWarpConfig::default(),
+                            );
+                        }
+                    }
+
+                    // A01/A02/A02-BIS Ground-Adaptive Foot IK with detect_stance_contacts
+                    if self.character_debug.foot_ik_enabled
+                        && !self.character_debug.foot_ik.legs.is_empty()
+                    {
+                        let suppress_ik = !self.player_ctrl.grounded
+                            || attack.is_some()
+                            || dodge_now.is_some()
+                            || flinch
+                            || sl.contains("kick")
+                            || sl.contains("jump")
+                            || sl.contains("dodge")
+                            || sl.contains("hit")
+                            || sl.contains("knockdown")
+                            || sl.contains("death")
+                            || sl.contains("getup");
+                        let has_col = self.physics.metrics().total_colliders > 0;
+                        let target_ik_w = if !suppress_ik { 0.92 } else { 0.0 };
+                        if self.player_ctrl.grounded && jump_decision.is_some() {
+                            self.pie_smoothed_foot_ik_weight = target_ik_w;
+                        } else {
+                            self.pie_smoothed_foot_ik_weight +=
+                                (target_ik_w - self.pie_smoothed_foot_ik_weight)
+                                    * (dt * 10.0).clamp(0.0, 1.0);
+                        }
+                        if !suppress_ik && self.pie_smoothed_foot_ik_weight > 0.01 {
+                            let actor_world = glam::Mat4::from_scale_rotation_translation(
+                                Vec3::splat(rig_scl),
+                                actor_rot,
+                                actor_pos,
+                            );
+                            let wm = engine_animation::procedural_ik::compute_world_bone_matrices(
+                                skel,
+                                &pose,
+                                actor_world,
+                            );
+                            let exclude_eid =
+                                resolve_player_entity(&self.ctx.world.read()).map(|e| e.id);
+                            let mut ground_samples =
+                                Vec::with_capacity(self.character_debug.foot_ik.legs.len());
+                            for (li, leg) in self.character_debug.foot_ik.legs.iter().enumerate() {
+                                let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+                                let [qx, qz] =
+                                    self.character_debug.foot_ik.ground_query_xz(li, f_world);
+                                let ray_orig = Vec3::new(qx, actor_pos.y + 0.85, qz);
+                                let (gy, gn) = if has_col {
+                                    self.physics
+                                        .probe_ground_surface(ray_orig, 0.06, 1.45, exclude_eid)
+                                        .filter(|h| {
+                                            h.normal.y >= 0.6
+                                                && (h.point.y - actor_pos.y).abs() <= 0.32
+                                        })
+                                        .map(|h| (h.point.y, h.normal))
+                                        .unwrap_or((actor_pos.y, Vec3::Y))
+                                } else {
+                                    (actor_pos.y, Vec3::Y)
+                                };
+                                ground_samples.push((gy, gn));
+                            }
+                            let travel_delta = Vec3::new(
+                                self.player_ctrl.velocity_xz.x * dt,
+                                0.0,
+                                self.player_ctrl.velocity_xz.z * dt,
+                            );
+                            let contacts = self.character_debug.foot_ik.detect_stance_contacts(
+                                skel,
+                                &pose,
+                                actor_pos,
+                                actor_rot,
+                                rig_scl,
+                                speed,
+                                travel_delta,
+                                &ground_samples,
+                            );
+                            let fik_w = self.pie_smoothed_foot_ik_weight;
+                            self.character_debug.foot_ik.solve_onto_poses(
+                                skel,
+                                &mut pose,
+                                actor_pos,
+                                actor_rot,
+                                rig_scl,
+                                true,
+                                &contacts,
+                                fik_w,
+                                dt,
+                            );
+                        } else {
+                            self.character_debug.foot_ik.solve_onto_poses(
+                                skel, &mut pose, actor_pos, actor_rot, rig_scl, false, &[], 0.0,
+                                dt,
+                            );
+                        }
+                    }
+
+                    // WS11: Live telemetry snapshot in Character Debug panel
+                    let dbg = &mut self.character_debug.anim_graph.debug;
+                    dbg.active_state = self.mannequin_sm.current_state.clone();
+                    dbg.blend_from_state = self.mannequin_sm.blend_from_state.clone();
+                    dbg.state_time_s = sample_t;
+                    dbg.blend_weights.clear();
+                    dbg.blend_weights.push((
+                        format!(
+                            "{} ({:.2}x, stride {:.2}, spd {:.2}/{:.2}m/s, ikW {:.2})",
+                            clip.name, loco_rate, computed_stride_scale, speed, nat_speed, self.pie_smoothed_foot_ik_weight
+                        ),
+                        1.0,
+                    ));
+                } else {
+                    pose = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+                }
+                (pose, engine_animation::root_motion::RootMotionDelta::default())
+            } else if self.character_debug.preview_active {
                 if let Some(pclip) = self
                     .mannequin_clips
                     .get(&self.character_debug.preview_clip_name)
@@ -3823,14 +4317,146 @@ impl EditorApp {
                 )
             };
             self.character_debug.last_root_motion_delta = rm_delta.world_translation;
+
+            // M50 UnifiedGameplaySession combat, dodge, block, weapon & hit-reaction animation overlay in PIE
+            // (mirrors `engine_runtime/src/main.rs` so project attacks/dodges/blocks animate identically in Editor!)
+            let mut m50_active_anim_state: Option<String> = None;
+            let mut m50_suppresses_foot_ik = false;
+            if !use_runtime_parity_loco {
+            if let Some(ref session) = self.m50_session {
+                let m50_attack = session.attack_animation.as_ref().and_then(|(tag, duration)| {
+                    let remaining = session.active_attack_remaining_s;
+                    let dur = (*duration).max(0.05);
+                    (remaining > 0.0 && self.mannequin_clips.contains_key(tag))
+                        .then(|| (tag.as_str(), (1.0 - remaining / dur).clamp(0.0, 0.999)))
+                });
+                let m50_dodge = (session.dodge_remaining_s > 0.0
+                    && self.mannequin_clips.contains_key(&session.dodge_clip_tag))
+                .then(|| {
+                    let dur = self
+                        .mannequin_clips
+                        .get(&session.dodge_clip_tag)
+                        .map(|c| c.duration.max(0.25))
+                        .unwrap_or(0.45);
+                    (
+                        session.dodge_clip_tag.as_str(),
+                        (1.0 - session.dodge_remaining_s / dur).clamp(0.0, 0.999),
+                    )
+                });
+                let m50_weapon_override = session
+                    .weapons
+                    .get(session.active_weapon_idx)
+                    .and_then(|wsm| wsm.active_override_animation())
+                    .filter(|(tag, _)| self.mannequin_clips.contains_key(*tag));
+                let m50_react: Option<&str> = if self.player_hp <= 0.0 {
+                    Some("Death")
+                } else {
+                    use engine_animation::combat_reactions::ReactionPhase;
+                    use engine_gameplay::unified_combat::LocalizedHitZone;
+                    match session.player_hit_reaction.phase {
+                        ReactionPhase::Defeated => Some("Death"),
+                        ReactionPhase::KnockdownFall | ReactionPhase::GroundedDown => {
+                            Some("KnockdownFall")
+                        }
+                        ReactionPhase::GetUpSupine | ReactionPhase::GetUpProne => {
+                            Some("GetUpFloor")
+                        }
+                        ReactionPhase::Stagger => Some(
+                            if session.player_last_hit_zone == LocalizedHitZone::Head
+                                && self.mannequin_clips.contains_key("HitHeadHeavy")
+                            {
+                                "HitHeadHeavy"
+                            } else if self.mannequin_clips.contains_key("HitStaggerBack") {
+                                "HitStaggerBack"
+                            } else {
+                                "HitHeadLight"
+                            },
+                        ),
+                        ReactionPhase::Flinch => Some(
+                            if session.player_last_hit_zone == LocalizedHitZone::Head
+                                && self.mannequin_clips.contains_key("HitHeadLight")
+                            {
+                                "HitHeadLight"
+                            } else if self.mannequin_clips.contains_key("HitBody") {
+                                "HitBody"
+                            } else {
+                                "HitHeadLight"
+                            },
+                        ),
+                        ReactionPhase::None => {
+                            if session.player_flinch_remaining_s > 0.0 {
+                                Some("HitBody")
+                            } else {
+                                None
+                            }
+                        }
+                    }
+                }
+                .filter(|rc| self.mannequin_clips.contains_key(*rc));
+
+                let chosen_action: Option<(&str, f32, bool)> = if let Some((tag, prog)) = m50_attack
+                {
+                    let tl = tag.to_ascii_lowercase();
+                    let full_body = self.mannequin_speed <= 0.65
+                        || tl.contains("kick")
+                        || tl.contains("heavy")
+                        || tl.contains("smash")
+                        || tl.contains("spin")
+                        || tl.contains("takedown")
+                        || tl.contains("mutant");
+                    Some((tag, prog, full_body))
+                } else if let Some((tag, prog)) = m50_dodge {
+                    Some((tag, prog, true))
+                } else if let Some((tag, prog)) = m50_weapon_override {
+                    Some((tag, prog, false))
+                } else if session.blocking_active && self.mannequin_clips.contains_key("BlockCenter")
+                {
+                    let t_norm = (self.mannequin_sm.current_time
+                        / self.mannequin_clips["BlockCenter"].duration.max(0.1))
+                    .fract();
+                    Some(("BlockCenter", t_norm, false))
+                } else if let Some(rc) = m50_react {
+                    let dur = self.mannequin_clips[rc].duration.max(0.2);
+                    let t_norm = (self.mannequin_sm.current_time / dur).fract();
+                    Some((rc, t_norm, true))
+                } else {
+                    None
+                };
+
+                if let Some((clip_tag, t_norm, full_body)) = chosen_action {
+                    if let Some(mc) = self.mannequin_clips.get(clip_tag) {
+                        let ov = sample_clip_normalized(Some(mc), t_norm, &self.mannequin_skel);
+                        let mask = if full_body {
+                            &self.mannequin_full_body_mask
+                        } else {
+                            &self.mannequin_upper_body_mask
+                        };
+                        let env = if clip_tag == "BlockCenter" {
+                            0.92
+                        } else {
+                            let fade_in = (t_norm / 0.10).clamp(0.0, 1.0);
+                            let fade_out = ((1.0 - t_norm) / 0.14).clamp(0.0, 1.0);
+                            0.96 * fade_in.min(fade_out).max(0.25)
+                        };
+                        poses = blend_layered_pose(&poses, &ov, mask, env);
+                        m50_active_anim_state = Some(clip_tag.to_string());
+                        m50_suppresses_foot_ik = full_body;
+                    }
+                }
+            }
+            }
+
             if let Some(session) = self.m50_session.as_mut() {
+                let strike_state = m50_active_anim_state
+                    .as_deref()
+                    .unwrap_or(self.mannequin_sm.current_state.as_str());
                 session.update_rendered_strike_from_pose(
                     &self.mannequin_skel,
                     &poses,
                     self.player_ctrl.position,
                     actor_rot,
                     self.player_rig_scale,
-                    &self.mannequin_sm.current_state,
+                    strike_state,
                 );
             }
             self.character_debug.pending_root_motion_mode = evaluated_root_motion_mode;
@@ -4113,7 +4739,8 @@ impl EditorApp {
             // Ground-Adaptive Foot IK + Pelvis Lowering + Slope Ankle Alignment + Stance Anti-Slide Lock (§5)
             // Disabled in Survival Horror (`horror_weapon_enabled`) where Remy uses handcrafted REmake clips +
             // damped sole alignment so 2-bone Foot IK never twists Mixamo's legs/hips on indoor furniture!
-            if self.character_debug.foot_ik_enabled
+            if !use_runtime_parity_loco
+                && self.character_debug.foot_ik_enabled
                 && !self.horror_weapon_enabled
                 && !gameplay_pose_locked
                 && !self.character_debug.preview_active
@@ -4154,6 +4781,7 @@ impl EditorApp {
                 let foot_ik_w = if self.player_ctrl.grounded
                     && self.action_rpg.combat_ctrl.active_node_id.is_none()
                     && !self.action_rpg.cinematic.active
+                    && !m50_suppresses_foot_ik
                 {
                     if self.mannequin_speed < 0.35 {
                         0.85
@@ -4469,7 +5097,9 @@ impl EditorApp {
                 }
             }
 
-            engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
+            if !use_runtime_parity_loco {
+                engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
+            }
             engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
                 &self.mannequin_skel,
                 &mut poses,

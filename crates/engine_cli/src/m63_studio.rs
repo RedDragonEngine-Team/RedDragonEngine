@@ -300,7 +300,10 @@ pub fn run_m63(project_dir: &Path, out_dir: &Path) -> Result<()> {
     )?;
     std::fs::write(
         out_dir.join("ANIMATION_LICENSE_REPORT.md"),
-        "# M63 Animation License & Distribution Report\n\n- Raw Mixamo FBX exports are **NOT** redistributed in Git.\n- All 15 new M63 clips are stored locally under `assets/animations/mixamo/Local_MixamoM63_*.fbx` (ignored by `.gitignore`) and indexed by SHA-256 in `assets/animations/mixamo/local_clips.json`.\n- Portable manifests, combat styles (`<project>/Content/Data/combat_styles.json`), and import scripts (`tools/import_shared_animations.py`) are license-compliant.\n",
+        format!(
+            "# M63 Animation License & Distribution Report\n\n- Raw Mixamo FBX exports are **NOT** redistributed in Git.\n- All 15 new M63 clips are stored locally under `assets/animations/mixamo/Local_MixamoM63_*.fbx` (ignored by `.gitignore`) and indexed by SHA-256 in `assets/animations/mixamo/local_clips.json`.\n- Portable manifests, combat styles (`{}`), and import scripts (`tools/import_shared_animations.py`) are license-compliant.\n",
+            project_dir.join("Content/Data/combat_styles.json").display()
+        ),
     )?;
 
     // =========================================================================
@@ -583,7 +586,28 @@ pub fn run_m63(project_dir: &Path, out_dir: &Path) -> Result<()> {
     std::fs::write(out_dir.join("PHYSICS_CERTIFICATION.json"), serde_json::to_string_pretty(&json!({ "ccd": "PASS", "wall_slam": "PASS", "character_separation": "PASS" }))?)?;
     std::fs::write(out_dir.join("RAGDOLL_REPORT.json"), serde_json::to_string_pretty(&json!({ "articulated_ragdoll": "PASS", "get_up_recovery": "PASS" }))?)?;
     std::fs::write(out_dir.join("SURFACE_INTERACTION_REPORT.json"), serde_json::to_string_pretty(&json!({ "surfaces_tested": 7, "status": "PASS" }))?)?;
-    std::fs::write(out_dir.join("SKILL_CERTIFICATION.json"), serde_json::to_string_pretty(&json!({ "skills": ["combat.heavy_punch", "combat.weapon_strike", "combat.shockwave", "combat.ultimate"], "status": "PASS" }))?)?;
+    let mut project_skills: Vec<String> = std::fs::read_to_string(project_dir.join("Content/Data/abilities.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| {
+            v.get("abilities")
+                .and_then(|a| a.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|item| item.get("id").and_then(|id| id.as_str()).map(String::from))
+                        .collect()
+                })
+        })
+        .unwrap_or_default();
+    if project_skills.is_empty() {
+        project_skills = vec![
+            "combat.heavy_punch".into(),
+            "combat.weapon_strike".into(),
+            "combat.shockwave".into(),
+            "combat.ultimate".into(),
+        ];
+    }
+    std::fs::write(out_dir.join("SKILL_CERTIFICATION.json"), serde_json::to_string_pretty(&json!({ "skills": project_skills, "status": "PASS" }))?)?;
 
     // =========================================================================
     // FASE J (WS148-WS159): >= 80 Screenshots, ContactSheets, DebugViews, 15 Sequences

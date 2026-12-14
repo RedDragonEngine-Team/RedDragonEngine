@@ -40,6 +40,7 @@ mod validate_physics;
 mod validate_pipeline;
 mod validate_projects;
 mod validate_render;
+mod validate_rig;
 mod validate_world_sim;
 mod vault_cmd;
 mod world_packager;
@@ -387,6 +388,17 @@ enum Commands {
         /// Audit a glTF/GLB using its source inverse bind matrices before automatic repair.
         #[arg(long)]
         preserve_inverse_bind_matrices: bool,
+    },
+    /// Validate humanoid GLB/glTF rig(s) against the Dragon Humanoid Rig Standard (Basic/Standard/Advanced/Cinematic).
+    ValidateRig {
+        /// Path to a .glb/.gltf file or directory of character assets.
+        path: PathBuf,
+        /// Target profile: auto | basic | standard | advanced | cinematic.
+        #[arg(long, default_value = "auto")]
+        profile: String,
+        /// Emit full JSON validation report.
+        #[arg(long)]
+        json: bool,
     },
     /// Run End-to-End Professional Editor, Asset Pipeline & AI-Native Workflow validation (`PipelineShowcase` + on-disk projects) (§11).
     ValidatePipeline {
@@ -1255,6 +1267,13 @@ fn main() -> anyhow::Result<()> {
             );
             println!("{}", serde_json::to_string_pretty(&report)?);
             anyhow::ensure!(report.valid, "Asset validation failed");
+        }
+        Commands::ValidateRig {
+            path,
+            profile,
+            json,
+        } => {
+            validate_rig::run(&path, &profile, json)?;
         }
         Commands::ValidatePipeline { out } => {
             validate_pipeline::run_pipeline_validation(out.as_deref())?;

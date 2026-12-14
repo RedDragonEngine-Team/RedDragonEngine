@@ -1230,10 +1230,11 @@ impl PhysicsWorld {
         let center_y_off = r + half_h;
         let shape = Capsule::new_y(half_h, r);
 
+        const CONTROLLER_OFFSET_M: f32 = 0.02;
         let keep_ground_glue = was_grounded && desired_translation.y <= 0.001;
         let controller = KinematicCharacterController {
             up: Vector::y_axis(),
-            offset: CharacterLength::Absolute(0.02),
+            offset: CharacterLength::Absolute(CONTROLLER_OFFSET_M),
             slide: true,
             autostep: if keep_ground_glue && step_height > 0.01 {
                 Some(CharacterAutostep {
@@ -1311,7 +1312,34 @@ impl PhysicsWorld {
             }
         }
 
-        let resolved_foot = pos - Vec3::Y * center_y_off;
+        let mut resolved_foot = pos - Vec3::Y * center_y_off;
+        // Stop idle vertical creep: when stationary on the ground (`desired_translation.y <= 0`),
+        // Rapier's `normal_nudge_factor` (1e-4) nudges the resting capsule upward by +0.1 mm/frame
+        // above its `CONTROLLER_OFFSET_M` equilibrium. Clamp back to `rest_y` and suppress micro XZ drift.
+        if was_grounded
+            && grounded
+            && desired_translation.x.abs() < 1e-5
+            && desired_translation.z.abs() < 1e-5
+            && desired_translation.y <= 0.0
+            && resolved_foot.y > current_foot_pos.y
+            && (resolved_foot.y - current_foot_pos.y) < 0.002
+        {
+            if let Some(probe) =
+                self.probe_ground_surface(current_foot_pos, r * 0.65, 0.28, ignore_entity)
+            {
+                if probe.normal.y >= 0.45 && current_foot_pos.y >= probe.point.y {
+                    resolved_foot.y = current_foot_pos.y;
+                    let dx = resolved_foot.x - current_foot_pos.x;
+                    let dz = resolved_foot.z - current_foot_pos.z;
+                    if dx.hypot(dz) < 0.002 {
+                        resolved_foot.x = current_foot_pos.x;
+                        resolved_foot.z = current_foot_pos.z;
+                    }
+                    ground_normal = probe.normal;
+                    support_entity = probe.entity;
+                }
+            }
+        }
         // Downward support probe when grounded to capture exact floor normal & moving platform entity
         if grounded && support_entity.is_none() {
             if let Some(probe) =
@@ -3159,5 +3187,119 @@ mod tests {
         physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
         assert!(!physics.has_body(entity));
         assert!(physics.raycast(ray_start, Vec3::NEG_Y, 10.0).is_none());
+    }
+
+    #[test]
+    fn stationary_grounded_capsule_does_not_creep_upward() {
+        let mut phys = PhysicsWorld::default();
+        phys.add_body(
+            engine_core::world::EntityId::from_u128(9991),
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::IDENTITY,
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [20.0, 0.5, 20.0],
+                },
+                ..Default::default()
+            },
+        );
+        // Start at CONTROLLER_OFFSET_M (0.02) resting clearance above the y=0 floor,
+        // settle over 2 frames, then verify 120 stationary frames stay grounded with zero upward creep.
+        let mut pos = Vec3::new(0.0, 0.02, 0.0);
+        let grav_step = Vec3::new(0.0, -0.004, 0.0);
+        for _ in 0..2 {
+            let settle = phys.move_character_capsule_stateful(
+                pos,
+                grav_step,
+                0.36,
+                1.78,
+                0.40,
+                46.0,
+                true,
+                1.0 / 60.0,
+                None,
+            );
+            assert!(settle.grounded, "settle not grounded: {settle:?}");
+            pos = settle.position;
+        }
+        let settled_y = pos.y;
+        for iter in 0..120 {
+            let step = phys.move_character_capsule_stateful(
+                pos,
+                grav_step,
+                0.36,
+                1.78,
+                0.40,
+                46.0,
+                true,
+                1.0 / 60.0,
+                None,
+            );
+            assert!(
+                step.grounded,
+                "not grounded at iter {iter}, pos={pos:?}, step={step:?}"
+            );
+            pos = step.position;
+        }
+        assert!(
+            (pos.y - settled_y).abs() < 1e-4,
+            "Idle capsule crept vertically: settled={settled_y:.5}, after_120_frames={:.5}",
+            pos.y
+        );
+
+        // Also check a 3-degree sloped floor (simulating Palermo LiDAR triangles)
+        let mut slope_phys = PhysicsWorld::default();
+        slope_phys.add_body(
+            engine_core::world::EntityId::from_u128(9992),
+            Vec3::new(0.0, -0.5, 0.0),
+            Quat::from_rotation_x(3.0_f32.to_radians()),
+            &RigidBodyDesc {
+                kind: BodyKind::Static,
+                shape: ColliderShapeDesc::Box {
+                    half_extents: [20.0, 0.5, 20.0],
+                },
+                ..Default::default()
+            },
+        );
+        let mut spos = Vec3::new(0.0, 0.05, 0.0);
+        let mut s_grounded = false;
+        for _ in 0..15 {
+            let s = slope_phys.move_character_capsule_stateful(
+                spos,
+                grav_step,
+                0.36,
+                1.78,
+                0.40,
+                46.0,
+                s_grounded,
+                1.0 / 60.0,
+                None,
+            );
+            spos = s.position;
+            s_grounded = s.grounded;
+        }
+        assert!(s_grounded, "slope failed to settle onto ground");
+        let slope_settled_y = spos.y;
+        for iter in 0..120 {
+            let s = slope_phys.move_character_capsule_stateful(
+                spos,
+                grav_step,
+                0.36,
+                1.78,
+                0.40,
+                46.0,
+                true,
+                1.0 / 60.0,
+                None,
+            );
+            assert!(s.grounded, "slope not grounded at iter {iter}: {s:?}");
+            spos = s.position;
+        }
+        assert!(
+            (spos.y - slope_settled_y).abs() < 1e-4,
+            "Sloped idle capsule crept vertically: settled={slope_settled_y:.5}, after_120_frames={:.5}",
+            spos.y
+        );
     }
 }

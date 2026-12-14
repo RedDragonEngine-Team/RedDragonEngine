@@ -231,6 +231,13 @@ pub fn package_project_world(
     // so Standalone is 100% isolated from engine source directories (P0-06)!
     let mut required_clips: BTreeSet<PathBuf> = BTreeSet::new();
     if content_src.join("Data/player_clips.json").is_file() {
+        // Preserve the editor's FastRun fallback when the catalog Run is a jog.
+        let fast = std::iter::once(PathBuf::from("assets/characters/remy/FastRun.glb")).chain(project_dir.ancestors().map(|a| a.join("assets/characters/remy/FastRun.glb"))).find(|p| p.is_file());
+        let dst = out_dir.join("Content/Animations/FastRun.glb");
+        if !content_src.join("Animations/FastRun.glb").is_file() { let fast = fast.ok_or_else(|| anyhow::anyhow!("Required FastRun.glb animation fallback not found under assets/characters/remy/FastRun.glb"))?;
+            std::fs::create_dir_all(out_dir.join("Content/Animations"))?;
+            std::fs::copy(fast, dst)?;
+        }
         for rel in player_clips::selected(&content_src)
             .map_err(|e| anyhow::anyhow!(e))?
             .into_values()

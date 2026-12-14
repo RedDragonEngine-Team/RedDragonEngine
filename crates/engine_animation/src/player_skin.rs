@@ -19,12 +19,47 @@ pub fn preserve_limb_lengths(skeleton: &Skeleton, pose: &mut [BoneTransform]) {
 /// Diffuse influences along welded triangle edges. Coincident UV copies share
 /// a neighbourhood. Disconnected surfaces that merely pass nearby do not.
 pub fn smooth_weights(mesh: &mut MeshData, passes: u8) {
+    smooth_weights_internal(mesh, None, passes);
+}
+
+/// Smooths body/garment skin weights along welded mesh edges while protecting
+/// finger phalanx and twist-bone vertices from cross-finger weight bleeding.
+pub fn smooth_weights_preserving_fingers(mesh: &mut MeshData, skeleton: &Skeleton, passes: u8) {
+    smooth_weights_internal(mesh, Some(skeleton), passes);
+}
+
+fn smooth_weights_internal(mesh: &mut MeshData, skeleton: Option<&Skeleton>, passes: u8) {
     if passes == 0
         || mesh.skin_weights.len() != mesh.vertices.len()
         || !mesh.secondary_skin_weights.is_empty()
     {
         return;
     }
+    let protected_bones: Vec<bool> = skeleton
+        .map(|skel| {
+            skel.bones
+                .iter()
+                .map(|b| {
+                    let nl = b.name.to_ascii_lowercase();
+                    ["thumb", "index", "middle", "ring", "pinky", "finger", "twist", "roll"]
+                        .iter()
+                        .any(|k| nl.contains(k))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let is_protected_vertex = |w: &SkinWeight| -> bool {
+        if protected_bones.is_empty() {
+            return false;
+        }
+        let mut prot = 0.0_f32;
+        for (&j, &wt) in w.joints.iter().zip(&w.weights) {
+            if wt > 0.0 && protected_bones.get(j as usize).copied().unwrap_or(false) {
+                prot += wt;
+            }
+        }
+        prot > 0.05
+    };
     let mut ids = BTreeMap::new();
     let mut points = Vec::new();
     let mut weights = Vec::new();
@@ -55,7 +90,7 @@ pub fn smooth_weights(mesh: &mut MeshData, passes: u8) {
     for _ in 0..passes.min(6) {
         let mut next = weights.clone();
         for (i, adj) in graph.iter().enumerate() {
-            if adj.is_empty() {
+            if adj.is_empty() || is_protected_vertex(&weights[i]) {
                 continue;
             }
             let gain = |j: usize| points[i].distance(points[j]).max(1e-6).recip();
@@ -223,6 +258,15 @@ pub fn separate_hands_from_legs(mesh: &mut MeshData, skeleton: &Skeleton) -> usi
             if let Some(i) = skeleton.find_socket_bone(&format!("{side}{part}")) {
                 groups[i] = group;
             }
+        }
+    }
+    for (i, b) in skeleton.bones.iter().enumerate() {
+        let nl = b.name.to_ascii_lowercase();
+        if ["thumb", "index", "middle", "ring", "pinky", "finger", "forearmtwist"]
+            .iter()
+            .any(|k| nl.contains(k))
+        {
+            groups[i] = 1;
         }
     }
     let group = |id: u16| groups.get(id as usize).copied().unwrap_or_default();

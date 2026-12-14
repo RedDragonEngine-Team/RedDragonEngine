@@ -996,6 +996,16 @@ impl EditorApp {
                 .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
             self.instrument_grip = rig_config.as_ref()
                 .and_then(|cfg| serde_json::from_value(cfg.get("instrument_grip")?.clone()).ok());
+            self.pie_attack_segments_s = rig_config
+                .as_ref()
+                .and_then(|cfg| {
+                    serde_json::from_value(cfg.get("attack_segments_s")?.clone()).ok()
+                })
+                .unwrap_or_default();
+            self.pie_stride_speeds.clear();
+            self.pie_prev_player_pose = None;
+            self.pie_smoothed_foot_ik_weight = 0.0;
+            self.pie_landing_elapsed_s = 10.0;
             let limit_strain = rig_config.as_ref()
                 .and_then(|cfg| cfg.get("limit_skin_strain")?.as_bool())
                 .unwrap_or(false);
@@ -1153,6 +1163,29 @@ impl EditorApp {
             }
             if let Some(r) = self.renderer.as_mut() {
                 Self::load_remy_gpu_textures(&self.ctx, r);
+                self.mannequin_sm.current_state = "Idle".into();
+                self.mannequin_sm.current_time = 0.0;
+                self.mannequin_sm.blend_from_state = None;
+                self.mannequin_sm.blend_elapsed = 0.0;
+                self.mannequin_sm.set_param("Speed", 0.0);
+                let mut init_poses = self.mannequin_sm.update(
+                    0.0,
+                    &self.mannequin_clips,
+                    &self.mannequin_skel,
+                    None,
+                );
+                engine_animation::player_skin::preserve_limb_lengths(
+                    &self.mannequin_skel,
+                    &mut init_poses,
+                );
+                engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                    &self.mannequin_skel,
+                    &mut init_poses,
+                );
+                let init_mats = self.mannequin_skel.compute_skin_matrices(&init_poses);
+                for (mesh_key, base_mesh, _) in &self.player_rig_parts {
+                    r.queue_skin_pose(mesh_key, base_mesh, &init_mats);
+                }
             }
             // If `Remy_Player` was created from a data-driven spec without child Mixamo parts,
             // attach all 7 real 67-bone Mixamo mesh parts directly onto `Remy_Player`!

@@ -242,9 +242,15 @@ impl CharacterDebugState {
     }
 
     pub fn rebind_skeleton(&mut self, skel: &Skeleton) {
+        self.rebind_skeleton_with_mesh_bounds(skel, None);
+    }
+
+    pub fn rebind_skeleton_with_mesh_bounds(&mut self, skel: &Skeleton, mesh_min_y: Option<f32>) {
         self.preview_morph_weights.clear();
         self.anim_graph.bind_skeleton(skel);
-        self.foot_ik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+        self.foot_ik = FootPlacementIkSolver::rebind_for_rig(skel, mesh_min_y);
+        self.last_landing_impact_speed = 0.0;
+        self.smoothed_foot_align_y = 0.0;
     }
 
     /// Synchronizes `self.profile` parameters directly onto `PlayerController`.
@@ -367,7 +373,15 @@ impl CharacterDebugState {
         self.slide_timer_s = 0.0;
         self.current_capsule_height_m = self.profile.standing_height_m;
         self.motor = UniversalCharacterMotor::new(self.profile.clone(), spawn_pos, 0.0);
+        self.motor.grounded = true;
+        self.motor.velocity = Vec3::ZERO;
+        self.motor.last_landing_impact_speed_m_s = 0.0;
+        self.last_landing_impact_speed = 0.0;
+        self.last_ground_normal = Vec3::Y;
+        self.last_slope_deg = 0.0;
+        self.last_hit_ceiling = false;
         self.smoothed_foot_align_y = 0.0;
+        self.foot_ik.reset_runtime_state();
         self.platform_tracker = MovingPlatformTracker::default();
         self.pending_root_motion_delta = RootMotionDelta::default();
         self.pending_root_motion_mode = RootMotionMode::InPlace;

@@ -9,6 +9,7 @@
 
 use crate::ik_blend::blend_poses_additive;
 use crate::lod_scheduler::AnimLodTier;
+use crate::procedural_ik::{FootIkProfile, StrideWarpConfig};
 use crate::root_motion::{
     extract_clip_root_motion, lock_root_bone_in_place, MotionWarper, RootMotionDelta,
     RootMotionMode, SyncGroup,
@@ -119,6 +120,41 @@ pub struct AnimGraphDebugSnapshot {
     pub lod_tier: Option<AnimLodTier>,
 }
 
+/// Configurable, game-agnostic locomotion blending & warping profile per character archetype.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocomotionBlendProfile {
+    pub idle_speed_threshold_m_s: f32,
+    pub walk_speed_m_s: f32,
+    pub run_speed_m_s: f32,
+    pub sprint_speed_m_s: f32,
+    pub hysteresis_m_s: f32,
+    pub idle_to_move_blend_s: f32,
+    pub move_to_idle_blend_s: f32,
+    pub gait_blend_s: f32,
+    pub direction_change_blend_s: f32,
+    pub stride_warp: StrideWarpConfig,
+    pub foot_ik: FootIkProfile,
+}
+
+impl Default for LocomotionBlendProfile {
+    fn default() -> Self {
+        Self {
+            idle_speed_threshold_m_s: 0.15,
+            walk_speed_m_s: 1.65,
+            run_speed_m_s: 4.30,
+            sprint_speed_m_s: 6.60,
+            hysteresis_m_s: 0.18,
+            idle_to_move_blend_s: 0.16,
+            move_to_idle_blend_s: 0.20,
+            gait_blend_s: 0.18,
+            direction_change_blend_s: 0.16,
+            stride_warp: StrideWarpConfig::default(),
+            foot_ik: FootIkProfile::default(),
+        }
+    }
+}
+
 /// Single authoritative character animation evaluator uniting State Machine, Sync-Grouped Blend Space,
 /// Montages, Additive Layers, Curves, Events, Root Motion, and Motion Warping (§4).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,6 +170,8 @@ pub struct UnifiedAnimGraph {
     pub lock_hips_vertical_in_air: bool,
     pub use_2d_locomotion_blend: bool,
     pub locomotion_2d_samples: Vec<(String, Vec2)>,
+    #[serde(default)]
+    pub locomotion_profile: LocomotionBlendProfile,
     pub debug: AnimGraphDebugSnapshot,
 }
 
@@ -151,6 +189,7 @@ impl Default for UnifiedAnimGraph {
             lock_hips_vertical_in_air: true,
             use_2d_locomotion_blend: true,
             locomotion_2d_samples: Vec::new(),
+            locomotion_profile: LocomotionBlendProfile::default(),
             debug: AnimGraphDebugSnapshot::default(),
         }
     }
@@ -269,22 +308,42 @@ impl UnifiedAnimGraph {
                 .get("Run")
                 .cloned()
                 .unwrap_or_else(|| walk_key.clone());
+            let sprint_key = sm
+                .state_clips
+                .get("Sprint")
+                .cloned()
+                .unwrap_or_else(|| run_key.clone());
 
-            let (w_idle, w_walk, w_run) = if speed <= 0.15 {
-                (1.0_f32, 0.0_f32, 0.0_f32)
-            } else if speed < 2.65 {
-                let u = ((speed - 0.15) / 2.50).clamp(0.0, 1.0);
-                (1.0 - u, u, 0.0)
+            let p = self.locomotion_profile;
+            let idle_t = p.idle_speed_threshold_m_s.max(0.05);
+            let walk_t = p.walk_speed_m_s.max(idle_t + 0.25);
+            let run_t = p.run_speed_m_s.max(walk_t + 0.5);
+            let sprint_t = p.sprint_speed_m_s.max(run_t + 0.5);
+
+            let (w_idle, w_walk, w_run, w_sprint) = if speed <= idle_t {
+                (1.0_f32, 0.0_f32, 0.0_f32, 0.0_f32)
+            } else if speed < walk_t {
+                let u = ((speed - idle_t) / (walk_t - idle_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (1.0 - s, s, 0.0, 0.0)
+            } else if speed < run_t {
+                let u = ((speed - walk_t) / (run_t - walk_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (0.0, 1.0 - s, s, 0.0)
             } else {
-                let u = ((speed - 2.65) / 2.15).clamp(0.0, 1.0);
-                (0.0, 1.0 - u, u)
+                let u = ((speed - run_t) / (sprint_t - run_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (0.0, 0.0, 1.0 - s, s)
             };
 
             let d_walk = clips.get(&walk_key).map(|c| c.duration).unwrap_or(1.0);
             let d_run = clips.get(&run_key).map(|c| c.duration).unwrap_or(0.7);
-            let phase = self
-                .sync_group
-                .advance(&[(d_walk, w_walk), (d_run, w_run)], 1.0, dt);
+            let d_sprint = clips.get(&sprint_key).map(|c| c.duration).unwrap_or(0.6);
+            let phase = self.sync_group.advance(
+                &[(d_walk, w_walk), (d_run, w_run), (d_sprint, w_sprint)],
+                1.0,
+                dt,
+            );
 
             let mut acc = vec![
                 BoneTransform {
@@ -300,6 +359,7 @@ impl UnifiedAnimGraph {
                 (idle_key.as_str(), w_idle, false),
                 (walk_key.as_str(), w_walk, true),
                 (run_key.as_str(), w_run, true),
+                (sprint_key.as_str(), w_sprint, true),
             ] {
                 if weight <= 0.005 {
                     continue;
@@ -459,6 +519,256 @@ impl UnifiedAnimGraph {
         (poses, rm_delta)
     }
 }
+
+// ============================================================================
+// JUMP, FALL & LANDING STATE RESOLUTION (MARCO-A02)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LandingTier {
+    Light,
+    Normal,
+    Hard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JumpAnimPhase {
+    Grounded,
+    Anticipation,
+    Takeoff,
+    Ascending,
+    Apex,
+    Descending,
+    Landing(LandingTier),
+    Recovery(LandingTier),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JumpLandingProfile {
+    pub apex_vel_threshold_m_s: f32,
+    pub takeoff_vel_threshold_m_s: f32,
+    pub light_landing_max_speed_m_s: f32,
+    pub hard_landing_min_speed_m_s: f32,
+    pub light_recovery_s: f32,
+    pub normal_recovery_s: f32,
+    pub hard_recovery_s: f32,
+    pub takeoff_blend_s: f32,
+    pub apex_blend_s: f32,
+    pub descending_blend_s: f32,
+    pub landing_blend_s: f32,
+    pub return_to_loco_blend_s: f32,
+    pub landing_knee_compress_max_m: f32,
+}
+
+impl Default for JumpLandingProfile {
+    fn default() -> Self {
+        Self {
+            apex_vel_threshold_m_s: 1.15,
+            takeoff_vel_threshold_m_s: 4.5,
+            light_landing_max_speed_m_s: 4.5,
+            hard_landing_min_speed_m_s: 9.5,
+            light_recovery_s: 0.12,
+            normal_recovery_s: 0.22,
+            hard_recovery_s: 0.36,
+            // Allow the uphill/downhill pelvis correction to unwind during takeoff.
+            takeoff_blend_s: 0.10,
+            apex_blend_s: 0.12,
+            descending_blend_s: 0.11,
+            landing_blend_s: 0.07,
+            return_to_loco_blend_s: 0.16,
+            landing_knee_compress_max_m: 0.11,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JumpAnimDecision {
+    pub phase: JumpAnimPhase,
+    pub clip_tag: &'static str,
+    pub blend_duration_s: f32,
+    pub is_airborne: bool,
+    pub knee_compress_m: f32,
+}
+
+/// Resolves the exact physics-driven jump/fall/landing animation state from vertical velocity,
+/// impact speed, and available clips without relying on fixed timers in flight.
+pub fn resolve_jump_landing_state<C: crate::ClipDurationLookup>(
+    grounded: bool,
+    velocity_y: f32,
+    impact_speed_m_s: f32,
+    landing_elapsed_s: f32,
+    move_speed_m_s: f32,
+    clips: &C,
+    profile: JumpLandingProfile,
+) -> Option<JumpAnimDecision> {
+    let pick_clip = |candidates: &[&'static str]| -> Option<&'static str> {
+        candidates
+            .iter()
+            .copied()
+            .find(|tag| clips.clip_duration_s(tag).is_some())
+    };
+
+    if !grounded {
+        if velocity_y > profile.apex_vel_threshold_m_s {
+            let phase = if velocity_y >= profile.takeoff_vel_threshold_m_s {
+                JumpAnimPhase::Takeoff
+            } else {
+                JumpAnimPhase::Ascending
+            };
+            let tag = pick_clip(&["Jump", "Jumping", "JumpDown"])?;
+            return Some(JumpAnimDecision {
+                phase,
+                clip_tag: tag,
+                blend_duration_s: profile.takeoff_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        } else if velocity_y >= -profile.apex_vel_threshold_m_s {
+            let tag = pick_clip(&["JumpApex", "JumpDown", "Jump", "Jumping"])?;
+            return Some(JumpAnimDecision {
+                phase: JumpAnimPhase::Apex,
+                clip_tag: tag,
+                blend_duration_s: profile.apex_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        } else {
+            let tag = pick_clip(&["JumpDown", "FallingToLanding", "Jump", "Jumping"])?;
+            return Some(JumpAnimDecision {
+                phase: JumpAnimPhase::Descending,
+                clip_tag: tag,
+                blend_duration_s: profile.descending_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        }
+    }
+
+    // Grounded: check active landing / recovery window driven by real impact speed
+    let impact = impact_speed_m_s.abs();
+    if impact < 1.5 {
+        return None;
+    }
+    let (tier, total_rec_s, candidates): (LandingTier, f32, &[&'static str]) =
+        if impact >= profile.hard_landing_min_speed_m_s {
+            (
+                LandingTier::Hard,
+                profile.hard_recovery_s,
+                &["HardLanding", "Landing", "FallingToLanding", "LandSoft"],
+            )
+        } else if impact >= profile.light_landing_max_speed_m_s {
+            (
+                LandingTier::Normal,
+                profile.normal_recovery_s,
+                &["Landing", "FallingToLanding", "LandSoft"],
+            )
+        } else {
+            (
+                LandingTier::Light,
+                profile.light_recovery_s,
+                &["LandSoft", "Landing", "FallingToLanding"],
+            )
+        };
+
+    // When moving fast on landing, shorten recovery tail for responsive return to locomotion.
+    let move_factor = if move_speed_m_s > 0.5 && tier != LandingTier::Hard {
+        0.72
+    } else {
+        1.0
+    };
+    let effective_rec_s = (total_rec_s * move_factor).max(0.05);
+    if landing_elapsed_s >= effective_rec_s {
+        return None;
+    }
+
+    let tag = pick_clip(candidates)?;
+    let phase = if landing_elapsed_s < effective_rec_s * 0.55 {
+        JumpAnimPhase::Landing(tier)
+    } else {
+        JumpAnimPhase::Recovery(tier)
+    };
+    let compress = ((impact / profile.hard_landing_min_speed_m_s.max(4.0)).clamp(0.2, 1.0))
+        * profile.landing_knee_compress_max_m;
+    let blend = if phase == JumpAnimPhase::Recovery(tier) && move_speed_m_s > 0.35 {
+        profile.return_to_loco_blend_s
+    } else {
+        profile.landing_blend_s
+    };
+    Some(JumpAnimDecision {
+        phase,
+        clip_tag: tag,
+        blend_duration_s: blend,
+        is_airborne: false,
+        knee_compress_m: compress,
+    })
+}
+
+// ============================================================================
+// DIRECTIONAL & TURN-IN-PLACE RESOLUTION (MARCO-A02)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirectionalTurnProfile {
+    pub turn_45_threshold_deg: f32,
+    pub turn_90_threshold_deg: f32,
+    pub turn_180_threshold_deg: f32,
+    pub stationary_speed_max_m_s: f32,
+    pub turn_blend_s: f32,
+    pub pivot_blend_s: f32,
+    pub max_angular_speed_deg_s: f32,
+}
+
+impl Default for DirectionalTurnProfile {
+    fn default() -> Self {
+        Self {
+            turn_45_threshold_deg: 42.0,
+            turn_90_threshold_deg: 75.0,
+            turn_180_threshold_deg: 145.0,
+            stationary_speed_max_m_s: 0.18,
+            turn_blend_s: 0.14,
+            pivot_blend_s: 0.12,
+            max_angular_speed_deg_s: 540.0,
+        }
+    }
+}
+
+/// Resolves an optional turn-in-place or high-angle pivot clip when available without blocking
+/// responsive movement transitions.
+pub fn resolve_directional_turn_clip<C: crate::ClipDurationLookup>(
+    speed_m_s: f32,
+    yaw_delta_deg: f32,
+    clips: &C,
+    profile: DirectionalTurnProfile,
+) -> Option<(&'static str, f32)> {
+    let abs_yaw = yaw_delta_deg.abs();
+    let pick = |candidates: &[&'static str]| -> Option<&'static str> {
+        candidates
+            .iter()
+            .copied()
+            .find(|tag| clips.clip_duration_s(tag).is_some())
+    };
+    if speed_m_s <= profile.stationary_speed_max_m_s {
+        if abs_yaw >= profile.turn_180_threshold_deg {
+            return pick(&["Turn180", "TurnLeft", "TurnRight"]).map(|t| (t, profile.turn_blend_s));
+        }
+        if abs_yaw >= profile.turn_90_threshold_deg {
+            let order: &[&'static str] = if yaw_delta_deg >= 0.0 {
+                &["TurnLeft", "TurnRight", "Turn180"]
+            } else {
+                &["TurnRight", "TurnLeft", "Turn180"]
+            };
+            return pick(order).map(|t| (t, profile.turn_blend_s));
+        }
+        return None;
+    }
+    if abs_yaw >= profile.turn_90_threshold_deg {
+        return pick(&["ChangeDirection"]).map(|t| (t, profile.pivot_blend_s));
+    }
+    None
+}
+
 
 #[cfg(test)]
 mod tests {

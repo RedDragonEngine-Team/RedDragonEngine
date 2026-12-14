@@ -118,7 +118,8 @@ pub fn compute_clip_natural_stride_speed(
     let foot_r = skeleton.find_socket_bone("RightFoot")?;
     let hips = find_pelvis_or_root_bone(skeleton)?;
 
-    let samples = 24usize;
+    // Sample at >= 60 Hz across the clip duration so multi-cycle clips (e.g. 6s takes) never alias!
+    let samples = ((clip.duration * 60.0).ceil() as usize).clamp(48, 600);
     let dt = clip.duration / samples as f32;
     let mut pose = Vec::with_capacity(skeleton.bones.len());
     let mut l_pos = Vec::with_capacity(samples);
@@ -134,27 +135,42 @@ pub fn compute_clip_natural_stride_speed(
         h_pos.push(globals[hips].w_axis.truncate() * rig_scale);
     }
 
+    // 1. If the clip carries authored horizontal root motion, use its direct horizontal speed.
+    if let (Some(h0), Some(h1)) = (h_pos.first(), h_pos.last()) {
+        let root_xz = Vec3::new(h1.x - h0.x, 0.0, h1.z - h0.z).length();
+        let root_speed = root_xz / clip.duration.max(0.1);
+        if root_speed > 0.35 && root_speed < 12.0 {
+            return Some(root_speed);
+        }
+    }
+
+    // 2. Otherwise (in-place clip), measure stance-phase ankle horizontal velocity relative to Hips.
+    //    Use the 75th percentile of stance speeds so heel-strike / toe-off deceleration frames do not
+    //    under-estimate the true stride speed (especially on short-stance Run/Sprint cycles).
     let min_ly = l_pos.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
     let min_ry = r_pos.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
-    let mut speed_sum = 0.0f32;
-    let mut count = 0u32;
+    let mut speeds = Vec::with_capacity(samples * 2);
 
     for (pos_seq, min_y) in [(&l_pos, min_ly), (&r_pos, min_ry)] {
         for i in 0..samples {
             let j = (i + 1) % samples;
             let p0 = pos_seq[i] - h_pos[i];
             let p1 = pos_seq[j] - h_pos[j];
-            if (pos_seq[i].y - min_y) < 0.045 && (pos_seq[j].y - min_y) < 0.045 {
+            if (pos_seq[i].y - min_y) < 0.065 && (pos_seq[j].y - min_y) < 0.065 {
                 let d_xz = Vec3::new(p1.x - p0.x, 0.0, p1.z - p0.z).length();
                 let v = d_xz / dt;
-                if v > 0.35 && v < 12.0 {
-                    speed_sum += v;
-                    count += 1;
+                if v > 0.25 && v < 12.0 {
+                    speeds.push(v);
                 }
             }
         }
     }
-    (count >= 3).then(|| speed_sum / count as f32)
+    if speeds.len() < 4 {
+        return None;
+    }
+    speeds.sort_by(|a, b| a.total_cmp(b));
+    let p75_idx = ((speeds.len() as f32) * 0.75) as usize;
+    Some(speeds[p75_idx.min(speeds.len() - 1)])
 }
 
 /// Locks the root/Hips bone translation in model space to prevent visual drift or downward jumping drop
@@ -165,7 +181,19 @@ pub fn lock_root_bone_in_place(
     lock_horizontal_xz: bool,
     lock_vertical_y: bool,
 ) {
-    if !lock_horizontal_xz && !lock_vertical_y {
+    lock_root_bone_with_vertical_limit(skeleton, poses, lock_horizontal_xz, lock_vertical_y, None);
+}
+
+/// Locks root/Hips horizontal XZ and/or vertical Y in model space, optionally clamping
+/// grounded vertical Hips excursion around bind height to prevent FBX root-Y teleports on landing.
+pub fn lock_root_bone_with_vertical_limit(
+    skeleton: &Skeleton,
+    poses: &mut [BoneTransform],
+    lock_horizontal_xz: bool,
+    lock_vertical_y: bool,
+    max_vertical_offset_m: Option<f32>,
+) {
+    if !lock_horizontal_xz && !lock_vertical_y && max_vertical_offset_m.is_none() {
         return;
     }
     let Some(root_idx) = find_pelvis_or_root_bone(skeleton) else {
@@ -189,17 +217,21 @@ pub fn lock_root_bone_in_place(
     }
     let bind_model = parent_mat.transform_point3(bind.translation);
     let cur_model = parent_mat.transform_point3(poses[root_idx].translation);
+    let clamped_y = if lock_vertical_y {
+        bind_model.y
+    } else if let Some(max_off) = max_vertical_offset_m {
+        let off = max_off.abs();
+        cur_model.y.clamp(bind_model.y - off, bind_model.y + off)
+    } else {
+        cur_model.y
+    };
     let locked_model = Vec3::new(
         if lock_horizontal_xz {
             bind_model.x
         } else {
             cur_model.x
         },
-        if lock_vertical_y {
-            bind_model.y
-        } else {
-            cur_model.y
-        },
+        clamped_y,
         if lock_horizontal_xz {
             bind_model.z
         } else {
@@ -211,6 +243,67 @@ pub fn lock_root_bone_in_place(
 }
 
 // ============================================================================
+/// Blend in controller-relative space. Capture the last evaluated pose before IK
+/// so an interrupted jump never imports ballistic Y or reapplies pelvis compression.
+/// Returns the outgoing sample time and weight of the destination for morph tracks.
+pub fn blend_locomotion_pose(
+    skeleton: &Skeleton,
+    pose: &mut [BoneTransform],
+    sm: &mut crate::AnimStateMachine,
+    outgoing: Option<&AnimationClip>,
+    previous_pre_ik: Option<&[BoneTransform]>,
+    strict_y: bool,
+    dt: f32,
+) -> Option<(f32, f32)> {
+    lock_root_bone_with_vertical_limit(skeleton, pose, true, strict_y, Some(0.18));
+    if sm.blend_from_state.is_none() && sm.blend_from_pose.is_none() {
+        return None;
+    }
+    let from_jump = matches!(
+        sm.blend_from_state.as_deref(),
+        Some(
+            "Jump"
+                | "Jumping"
+                | "JumpApex"
+                | "JumpDown"
+                | "FallingToLanding"
+                | "Landing"
+                | "LandSoft"
+                | "HardLanding"
+        )
+    );
+    if sm.blend_elapsed == 0.0 && (strict_y || from_jump) && sm.blend_from_pose.is_none() {
+        sm.blend_from_pose = previous_pre_ik.map(<[_]>::to_vec);
+    }
+    sm.blend_elapsed += dt;
+    let alpha = sm.blend_alpha();
+    if alpha >= 1.0 {
+        sm.blend_from_state = None;
+        sm.blend_from_pose = None;
+        return None;
+    }
+    let time = outgoing.map(|clip| {
+        let t = sm.blend_from_time + sm.blend_elapsed;
+        if clip.looping && clip.duration > 0.0 {
+            t % clip.duration
+        } else {
+            t.min(clip.duration)
+        }
+    });
+    let mut sampled = Vec::new();
+    let source = if let Some(snapshot) = &sm.blend_from_pose {
+        snapshot
+    } else {
+        outgoing?.sample_pose_cyclic_into(time?, skeleton, &mut sampled, 0.08);
+        lock_root_bone_with_vertical_limit(skeleton, &mut sampled, true, from_jump, Some(0.18));
+        &sampled
+    };
+    for (dst, src) in pose.iter_mut().zip(source) {
+        *dst = src.lerp(*dst, alpha);
+    }
+    time.map(|t| (t, alpha))
+}
+
 // MOTION WARPING (MELEE LUNGES, PARKOUR VAULTS/MANTLES, CONTEXTUAL ALIGNMENT)
 // ============================================================================
 

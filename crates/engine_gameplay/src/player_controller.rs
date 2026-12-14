@@ -92,6 +92,8 @@ pub struct PlayerController {
     #[serde(default)]
     pub landing_recovery_timer_s: f32,
     #[serde(default)]
+    pub last_landing_impact_speed: f32,
+    #[serde(default)]
     pub last_fall_damage: f32,
     #[serde(default)]
     prev_jump_held: bool,
@@ -213,6 +215,7 @@ impl Default for PlayerController {
             max_jumps: 1,
             jumps_used: 0,
             landing_recovery_timer_s: 0.0,
+            last_landing_impact_speed: 0.0,
             last_fall_damage: 0.0,
             prev_jump_held: false,
             airborne_vel_xz: Vec3::ZERO,
@@ -230,6 +233,7 @@ impl Default for PlayerController {
 impl PlayerController {
     fn record_landing(&mut self, impact_speed: f32) {
         self.grounded = true;
+        self.last_landing_impact_speed = impact_speed.abs();
         if impact_speed >= 15.5 {
             self.jump_state = JumpLifecycleState::HardLanding;
             self.landing_recovery_timer_s = 0.28;

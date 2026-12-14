@@ -351,6 +351,9 @@ impl SkeletalNpcFleet {
             }
         }
 
+        for (tag, clip) in &mut clips {
+            engine_animation::wrist::prepare_locomotion(&skeleton, tag, clip);
+        }
         ctx.logger.info(
             "SkeletalNpcFleet",
             format!(

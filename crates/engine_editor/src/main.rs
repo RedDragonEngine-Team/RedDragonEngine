@@ -373,6 +373,13 @@ pub(crate) struct EditorApp {
     upper_body_layer: Option<String>,
     upper_body_weight: f32,
     mannequin_speed: f32,
+    // MARCO-A02-RECOVERY: Runtime-parity locomotion state for Editor PIE (A01/A02/A02-BIS)
+    pie_prev_player_pose: Option<Vec<engine_animation::BoneTransform>>,
+    pie_prev_player_yaw: f32,
+    pie_stride_speeds: std::collections::HashMap<String, f32>,
+    pie_smoothed_foot_ik_weight: f32,
+    pie_landing_elapsed_s: f32,
+    pie_attack_segments_s: std::collections::BTreeMap<String, [f32; 2]>,
     // Play-In-Editor (PIE) Player Controller + NavMesh NPC + Chunk Streamer
     pie_active: bool,
     pie_mouse_captured: bool,
@@ -1270,7 +1277,13 @@ impl EditorApp {
         let egui_ctx = egui::Context::default();
         theme::apply_ue5_theme(&egui_ctx);
 
-        let character_debug = character_debug::CharacterDebugState::new(&mannequin_skel);
+        let mut character_debug = character_debug::CharacterDebugState::new(&mannequin_skel);
+        let init_mesh_min_y = player_rig_parts
+            .iter()
+            .map(|(_, mesh, _)| mesh.aabb().min.y)
+            .filter(|y| y.is_finite())
+            .reduce(f32::min);
+        character_debug.rebind_skeleton_with_mesh_bounds(&mannequin_skel, init_mesh_min_y);
         let mut app = Self {
             window: None,
             renderer: None,
@@ -1351,6 +1364,12 @@ impl EditorApp {
             upper_body_layer: None,
             upper_body_weight: 0.85,
             mannequin_speed: 0.8,
+            pie_prev_player_pose: None,
+            pie_prev_player_yaw: 0.0,
+            pie_stride_speeds: std::collections::HashMap::new(),
+            pie_smoothed_foot_ik_weight: 0.0,
+            pie_landing_elapsed_s: 10.0,
+            pie_attack_segments_s: std::collections::BTreeMap::new(),
             pie_active: false,
             pie_mouse_captured: false,
             pie_snapshot: None,

@@ -376,34 +376,66 @@ impl EditorApp {
             != engine_gameplay::player_controller::ControlScheme::FirstPerson;
         self.set_player_visible_in_world(show_third_person_body);
 
-        if let Some((mut pos, rot)) = start_tf {
-            let floor_y = if self.physics.metrics().total_colliders > 0 {
-                self.physics
-                    .probe_ground_surface(Vec3::new(pos.x, pos.y + 0.9, pos.z), 0.12, 2.2, None)
-                    .map(|hit| hit.point.y)
-                    .unwrap_or(pos.y)
-            } else {
-                self.sample_scene_floor_y(pos.x, pos.z)
-            };
-            if (pos.y - floor_y).abs() < 0.45 {
-                pos.y = floor_y;
+        let (mut pos, rot, from_player_start) = if let Some((p, r)) = start_tf {
+            (p, r, true)
+        } else {
+            let fallback = {
+                let w = self.ctx.world.read();
+                w.find_by_name("Remy_Player")
+                    .map(|e| (e.transform.position, e.transform.rotation))
             }
-            let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
-            self.player_ctrl.ground_y = floor_y;
-            self.player_ctrl.position = pos;
-            self.player_ctrl.velocity_y = 0.0;
-            self.player_ctrl.velocity_xz = Vec3::ZERO;
-            self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.05;
-            self.player_ctrl.yaw = yaw;
-            self.character_debug.reset_runtime_for_pie(pos);
-            self.character_debug.motor.yaw_rad = yaw;
-            self.character_debug.motor.grounded = self.player_ctrl.grounded;
-            if self.player_ctrl.scheme
-                == engine_gameplay::player_controller::ControlScheme::FirstPerson
-            {
-                self.player_ctrl.cam_yaw = yaw;
-                self.player_ctrl.cam_pitch = 0.0;
+            .unwrap_or((self.player_ctrl.position, self.player_ctrl.rotation()));
+            (fallback.0, fallback.1, false)
+        };
+        let floor_y = if self.physics.metrics().total_colliders > 0 {
+            self.physics
+                .probe_ground_surface(Vec3::new(pos.x, pos.y + 0.9, pos.z), 0.12, 2.2, None)
+                .map(|hit| hit.point.y)
+                .unwrap_or(pos.y)
+        } else {
+            self.sample_scene_floor_y(pos.x, pos.z)
+        };
+        if !from_player_start || (pos.y - floor_y).abs() < 0.45 {
+            pos.y = floor_y;
+        }
+        let (yaw, _, _) = rot.to_euler(glam::EulerRot::YXZ);
+        self.player_ctrl.ground_y = floor_y;
+        self.player_ctrl.position = pos;
+        self.player_ctrl.velocity_y = 0.0;
+        self.player_ctrl.velocity_xz = Vec3::ZERO;
+        self.player_ctrl.external_velocity = Vec3::ZERO;
+        self.player_ctrl.last_landing_impact_speed = 0.0;
+        self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.05;
+        self.player_ctrl.yaw = yaw;
+        self.character_debug.reset_runtime_for_pie(pos);
+        self.pie_prev_player_pose = None;
+        self.pie_prev_player_yaw = yaw;
+        self.pie_smoothed_foot_ik_weight = 0.92;
+        self.pie_landing_elapsed_s = 10.0;
+        self.character_debug.motor.yaw_rad = yaw;
+        self.character_debug.motor.grounded = self.player_ctrl.grounded;
+        if self.player_ctrl.scheme
+            == engine_gameplay::player_controller::ControlScheme::FirstPerson
+        {
+            self.player_ctrl.cam_yaw = yaw;
+            self.player_ctrl.cam_pitch = 0.0;
+        }
+        self.mannequin_speed = 0.0;
+        self.mannequin_sm.current_state = "Idle".into();
+        self.mannequin_sm.current_time = 0.0;
+        self.mannequin_sm.blend_from_state = None;
+        self.mannequin_sm.blend_elapsed = 0.0;
+        self.mannequin_sm.set_param("Speed", 0.0);
+        let init_poses =
+            self.mannequin_sm
+                .update(0.0, &self.mannequin_clips, &self.mannequin_skel, None);
+        let init_mats = self.mannequin_skel.compute_skin_matrices(&init_poses);
+        if let Some(r) = self.renderer.as_mut() {
+            for (mesh_key, base_mesh, _) in &self.player_rig_parts {
+                r.queue_skin_pose(mesh_key, base_mesh, &init_mats);
             }
+        }
+        {
             let mut w = self.ctx.world.write();
             if let Some(pid) = w.find_by_name("Remy_Player").map(|e| e.id) {
                 if let Some(pe) = w.get_mut(pid) {
@@ -411,6 +443,8 @@ impl EditorApp {
                     pe.transform.rotation = self.player_ctrl.rotation();
                 }
             }
+        }
+        if from_player_start {
             self.ctx.logger.info(
                 "PlayerStart",
                 format!(
@@ -418,11 +452,6 @@ impl EditorApp {
                     pos.x, pos.y, pos.z
                 ),
             );
-        } else {
-            self.character_debug
-                .reset_runtime_for_pie(self.player_ctrl.position);
-            self.character_debug.motor.yaw_rad = self.player_ctrl.yaw;
-            self.character_debug.motor.grounded = self.player_ctrl.grounded;
         }
 
         // UE5 Level-Driven Main Menu & UMG Lifecycle:
