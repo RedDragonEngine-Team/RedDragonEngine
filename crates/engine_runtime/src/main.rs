@@ -3819,36 +3819,14 @@ impl ApplicationHandler for StandaloneGame {
                                     }
                                 }
                                 if let Some(session) = self.m50_session.as_mut() {
-                                    session.rendered_strike = None;
-                                    if let Some((tag, _)) = session.attack_animation.as_ref()
-                                        .filter(|(tag, _)| tag == &sm.current_state)
-                                    {
-                                        session.rendered_strike = if let Some(radius) = session.radial_strike_radius {
-                                            let center = player_pos_now + Vec3::Y;
-                                            Some((center, center, radius))
-                                        } else if tag.starts_with("Guitar") || tag.starts_with("anim.combat.guitar_") {
-                                            session.last_weapon_base_tip.map(|(a, b)| (a, b, 0.16))
-                                        } else {
-                                            let actor = glam::Mat4::from_scale_rotation_translation(
-                                                Vec3::splat(rig_scl), player_rot_now, player_pos_now,
-                                            );
-                                            let mats = engine_animation::procedural_ik::compute_world_bone_matrices(
-                                                skel, &pose, actor,
-                                            );
-                                            let joint = |name| skel.find_socket_bone(name)
-                                                .and_then(|i| mats.get(i)).map(|m| m.w_axis.truncate());
-                                            let (base, end, radius) = match tag.as_str() {
-                                                "KickRoundhouse" | "KickFlying" => ("LeftFoot", "LeftToeBase", 0.13),
-                                                "KickFront" | "KickSide" => ("RightFoot", "RightToeBase", 0.13),
-                                                "PunchJabLeft" | "anim.combat.light_1" => ("LeftForeArm", "LeftHand", 0.12),
-                                                _ => ("RightForeArm", "RightHand", 0.12),
-                                            };
-                                            joint(base).zip(joint(end)).map(|(a, b)| {
-                                                let tip = b + (b - a).normalize_or_zero() * 0.07;
-                                                (a.lerp(b, 0.65), tip, radius)
-                                            })
-                                        };
-                                    }
+                                    session.update_rendered_strike_from_pose(
+                                        skel,
+                                        &pose,
+                                        player_pos_now,
+                                        player_rot_now,
+                                        rig_scl,
+                                        &sm.current_state,
+                                    );
                                 }
                                 player_pose = Some(pose);
                             }

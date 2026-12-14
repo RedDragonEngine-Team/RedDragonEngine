@@ -3823,6 +3823,16 @@ impl EditorApp {
                 )
             };
             self.character_debug.last_root_motion_delta = rm_delta.world_translation;
+            if let Some(session) = self.m50_session.as_mut() {
+                session.update_rendered_strike_from_pose(
+                    &self.mannequin_skel,
+                    &poses,
+                    self.player_ctrl.position,
+                    actor_rot,
+                    self.player_rig_scale,
+                    &self.mannequin_sm.current_state,
+                );
+            }
             self.character_debug.pending_root_motion_mode = evaluated_root_motion_mode;
             self.character_debug.pending_root_motion_delta =
                 if evaluated_root_motion_mode == RootMotionMode::InPlace {

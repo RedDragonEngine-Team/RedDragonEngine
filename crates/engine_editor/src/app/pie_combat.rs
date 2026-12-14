@@ -536,6 +536,15 @@ impl EditorApp {
                         }
                     }
                     self.m50_hot_reload.prime_from_project(proj_root);
+                    if let Ok(declared) = engine_assets::player_clips::declared(&content_dir) {
+                        let mut loaded = std::collections::HashSet::new();
+                        for (tag, rel) in declared {
+                            if engine_assets::player_clips::resolve_clip_source(&content_dir, &rel).is_ok() {
+                                loaded.insert(tag);
+                            }
+                        }
+                        sess.loaded_player_clips = Some(loaded);
+                    }
                     self.m50_session = Some(sess);
                 }
             }

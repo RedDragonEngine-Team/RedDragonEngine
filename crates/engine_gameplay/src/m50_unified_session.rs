@@ -4155,6 +4155,56 @@ impl UnifiedGameplaySession {
         Some(current + angle.clamp(-step, step))
     }
 
+    /// Shared pose-driven strike segment evaluation used identically by Standalone Runtime, PIE, and Headless.
+    pub fn update_rendered_strike_from_pose(
+        &mut self,
+        skel: &engine_animation::Skeleton,
+        pose: &[engine_animation::BoneTransform],
+        actor_pos: Vec3,
+        actor_rot: Quat,
+        rig_scale: f32,
+        current_state: &str,
+    ) {
+        self.rendered_strike = None;
+        let Some((tag, _)) = self
+            .attack_animation
+            .as_ref()
+            .filter(|(tag, _)| tag == current_state)
+        else {
+            return;
+        };
+        self.rendered_strike = if let Some(radius) = self.radial_strike_radius {
+            let center = actor_pos + Vec3::Y;
+            Some((center, center, radius))
+        } else if tag.starts_with("Guitar") || tag.starts_with("anim.combat.guitar_") {
+            self.last_weapon_base_tip.map(|(a, b)| (a, b, 0.16))
+        } else {
+            let actor = glam::Mat4::from_scale_rotation_translation(
+                Vec3::splat(rig_scale),
+                actor_rot,
+                actor_pos,
+            );
+            let mats = engine_animation::procedural_ik::compute_world_bone_matrices(
+                skel, pose, actor,
+            );
+            let joint = |name: &str| {
+                skel.find_socket_bone(name)
+                    .and_then(|i| mats.get(i))
+                    .map(|m| m.w_axis.truncate())
+            };
+            let (base, end, radius) = match tag.as_str() {
+                "KickRoundhouse" | "KickFlying" | "KickRoll" => ("LeftFoot", "LeftToeBase", 0.13),
+                "KickFront" | "KickSide" => ("RightFoot", "RightToeBase", 0.13),
+                "PunchJabLeft" | "anim.combat.light_1" => ("LeftForeArm", "LeftHand", 0.12),
+                _ => ("RightForeArm", "RightHand", 0.12),
+            };
+            joint(base).zip(joint(end)).map(|(a, b)| {
+                let tip = b + (b - a).normalize_or_zero() * 0.07;
+                (a.lerp(b, 0.65), tip, radius)
+            })
+        };
+    }
+
     pub fn compute_soft_align_yaw(&self, player_pos: Vec3, max_dist_m: f32) -> Option<f32> {
         let tgt = self
             .targeting
