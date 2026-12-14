@@ -224,6 +224,8 @@ pub(crate) struct RuntimeZombie {
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 struct ProtagonistRigConfig {
     sprint_clip: Option<String>,
+    #[serde(default)]
+    attack_segments_s: BTreeMap<String, [f32; 2]>,
     instrument_grip: Option<engine_animation::instrument_grip::InstrumentGrip>,
     character_model: Option<String>,
     character_scale: Option<f32>,
@@ -393,6 +395,7 @@ pub(crate) struct StandaloneGame {
     movement_profile: Option<engine_gameplay::character_locomotion::CharacterMovementProfile>,
     stride_speeds: BTreeMap<String, f32>,
     pub(crate) player_crouched: bool,
+    attack_segments_s: BTreeMap<String, [f32; 2]>,
     pub(crate) player_foot_ik: Option<engine_animation::procedural_ik::FootPlacementIkSolver>,
     pub(crate) player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
     weapon_socket: Option<WeaponSocketConfig>,
@@ -443,6 +446,7 @@ fn scripted_key(k: &str) -> Option<KeyCode> {
         "M" => Some(KeyCode::KeyM),
         "Q" => Some(KeyCode::KeyQ),
         "F" => Some(KeyCode::KeyF),
+        "B" => Some(KeyCode::KeyB),
         "Esc" => Some(KeyCode::Escape),
         "Up" => Some(KeyCode::ArrowUp),
         "Down" => Some(KeyCode::ArrowDown),
@@ -1705,6 +1709,7 @@ impl StandaloneGame {
             remy_clips,
             remy_morph_tracks,
             instrument_grip: protagonist_rig_cfg.instrument_grip,
+            attack_segments_s: protagonist_rig_cfg.attack_segments_s,
             player_limiters: remy_parts.iter()
                 .filter(|_| using_custom_rig && protagonist_rig_cfg.limit_skin_strain)
                 .map(|(key, mesh)| (key.clone(), engine_animation::player_skin::StrainLimiter::new(mesh)))
@@ -2929,6 +2934,7 @@ impl ApplicationHandler for StandaloneGame {
                             {
                                 "JumpDown"
                             } else if !self.player_ctrl.grounded
+                                && self.player_ctrl.velocity_y.abs() > 0.8
                                 && self.remy_clips.contains_key("Jump")
                             {
                                 "Jump"
@@ -3054,10 +3060,12 @@ impl ApplicationHandler for StandaloneGame {
                                     1.0
                                 };
                                 sm.current_time += dt * loco_rate;
-                                if let Some((_, progress)) = attack {
-                                    // Map swing [0..1] to the active full-body kinetic window [0.06..0.88]
-                                    let mapped = (0.06 + progress * 0.82).clamp(0.0, 0.96);
-                                    sm.current_time = mapped * clip.duration;
+                                if let Some((tag, progress)) = attack {
+                                    // Trim the lead-in and hold independently for each source take.
+                                    let [start, end] = self.attack_segments_s.get(tag).copied()
+                                        .filter(|[a, b]| *a >= 0.0 && *a < *b && *b <= clip.duration)
+                                        .unwrap_or([0.06 * clip.duration, 0.88 * clip.duration]);
+                                    sm.current_time = start + (end - start) * progress;
                                 } else if let Some((_, prog)) = weapon_anim_override {
                                     if prog >= 0.0 {
                                         sm.current_time = prog * clip.duration;
@@ -3198,7 +3206,8 @@ impl ApplicationHandler for StandaloneGame {
                                             let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
                                             let ray_orig = Vec3::new(f_world.x, player_pos_now.y + 0.85, f_world.z);
                                             let (gy, gn) = if let Some(hit) =
-                                                self.physics.raycast(ray_orig, Vec3::NEG_Y, 1.45)
+                                                self.physics.raycast_multi(ray_orig, Vec3::NEG_Y, 1.45, None)
+                                                    .into_iter().find(|h| h.normal.y >= 0.6 && (h.point.y - player_pos_now.y).abs() <= 0.32)
                                             {
                                                 (hit.point.y, hit.normal)
                                             } else {
@@ -3617,6 +3626,38 @@ impl ApplicationHandler for StandaloneGame {
                                         capture.morph_animated_parts = morph_animated_parts;
                                     }
                                 }
+                                if let Some(session) = self.m50_session.as_mut() {
+                                    session.rendered_strike = None;
+                                    if let Some((tag, _)) = session.attack_animation.as_ref()
+                                        .filter(|(tag, _)| tag == &sm.current_state)
+                                    {
+                                        session.rendered_strike = if let Some(radius) = session.radial_strike_radius {
+                                            let center = player_pos_now + Vec3::Y;
+                                            Some((center, center, radius))
+                                        } else if tag.starts_with("Guitar") || tag.starts_with("anim.combat.guitar_") {
+                                            session.last_weapon_base_tip.map(|(a, b)| (a, b, 0.16))
+                                        } else {
+                                            let actor = glam::Mat4::from_scale_rotation_translation(
+                                                Vec3::splat(rig_scl), player_rot_now, player_pos_now,
+                                            );
+                                            let mats = engine_animation::procedural_ik::compute_world_bone_matrices(
+                                                skel, &pose, actor,
+                                            );
+                                            let joint = |name| skel.find_socket_bone(name)
+                                                .and_then(|i| mats.get(i)).map(|m| m.w_axis.truncate());
+                                            let (base, end, radius) = match tag.as_str() {
+                                                "KickRoundhouse" | "KickFlying" => ("LeftFoot", "LeftToeBase", 0.13),
+                                                "KickFront" | "KickSide" => ("RightFoot", "RightToeBase", 0.13),
+                                                "PunchJabLeft" | "anim.combat.light_1" => ("LeftForeArm", "LeftHand", 0.12),
+                                                _ => ("RightForeArm", "RightHand", 0.12),
+                                            };
+                                            joint(base).zip(joint(end)).map(|(a, b)| {
+                                                let tip = b + (b - a).normalize_or_zero() * 0.07;
+                                                (a.lerp(b, 0.65), tip, radius)
+                                            })
+                                        };
+                                    }
+                                }
                                 player_pose = Some(pose);
                             }
                         }
@@ -3825,6 +3866,43 @@ impl ApplicationHandler for StandaloneGame {
                 let mut m50_post_teleport: Option<(Vec3, f32)> = None;
                 let mut m50_post_quit = false;
                 let mut m50_post_ui_blocks: Option<bool> = None;
+                // Project the HUD through the very same camera used for the scene.
+                if let Some(capture) = self.capture.as_ref() {
+                    let follow_cam = std::env::var_os("RDE_CAPTURE_FOLLOW_CAM")
+                        .is_some_and(|v| v == "1");
+                    let in_dialogue = self
+                        .m50_session
+                        .as_ref()
+                        .is_some_and(|s| s.dialogues.blocks_player_locomotion());
+                    if follow_cam {
+                        if !in_dialogue {
+                            let cy = self.player_ctrl.cam_yaw;
+                            let back = Vec3::new(-cy.sin(), 0.0, -cy.cos());
+                            let right_v = Vec3::new(cy.cos(), 0.0, -cy.sin());
+                            let shoulder = right_v * 0.28;
+                            self.camera.target =
+                                self.player_ctrl.position + shoulder + Vec3::new(0.0, 1.22, 0.0);
+                            let mut cam_pos =
+                                self.player_ctrl.position + shoulder + back * 3.25 + Vec3::new(0.0, 1.68, 0.0);
+                            let arm_vec = cam_pos - self.camera.target;
+                            let arm_len = arm_vec.length();
+                            if arm_len > 0.25 {
+                                let arm_dir = arm_vec / arm_len;
+                                if let Some(hit) = self.physics.raycast(self.camera.target, arm_dir, arm_len) {
+                                    if hit.distance > 0.35 && hit.distance < arm_len {
+                                        cam_pos = self.camera.target + arm_dir * (hit.distance - 0.22).max(0.45);
+                                    }
+                                }
+                            }
+                            self.camera.position = cam_pos;
+                        }
+                        self.camera.fov_degrees = capture.view.fov;
+                    } else {
+                        self.camera.position = capture.view.position;
+                        self.camera.target = capture.view.target;
+                        self.camera.fov_degrees = capture.view.fov;
+                    }
+                }
                 let (prims, ppp, tex_delta) = if let Some(win) = &self.window {
                     let show_splash = self.config.enable_splash_screen
                         && self.elapsed < self.config.splash_duration_secs;
@@ -3977,6 +4055,7 @@ impl ApplicationHandler for StandaloneGame {
                                     for (kc, act) in [
                                         (KeyCode::KeyE, "Interact"),
                                         (KeyCode::KeyF, "Examine"),
+                                        (KeyCode::KeyB, "BandFollow"),
                                         (KeyCode::KeyR, "DrawSheatheWeapon"),
                                         (KeyCode::KeyG, "PlayInstrument"),
                                         (KeyCode::KeyX, "DropWeapon"),
@@ -4446,42 +4525,6 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
 
-                if let Some(capture) = self.capture.as_ref() {
-                    let follow_cam = std::env::var_os("RDE_CAPTURE_FOLLOW_CAM")
-                        .is_some_and(|v| v == "1");
-                    let in_dialogue = self
-                        .m50_session
-                        .as_ref()
-                        .is_some_and(|s| s.dialogues.blocks_player_locomotion());
-                    if follow_cam {
-                        if !in_dialogue {
-                            let cy = self.player_ctrl.cam_yaw;
-                            let back = Vec3::new(-cy.sin(), 0.0, -cy.cos());
-                            let right_v = Vec3::new(cy.cos(), 0.0, -cy.sin());
-                            let shoulder = right_v * 0.28;
-                            self.camera.target =
-                                self.player_ctrl.position + shoulder + Vec3::new(0.0, 1.22, 0.0);
-                            let mut cam_pos =
-                                self.player_ctrl.position + shoulder + back * 3.25 + Vec3::new(0.0, 1.68, 0.0);
-                            let arm_vec = cam_pos - self.camera.target;
-                            let arm_len = arm_vec.length();
-                            if arm_len > 0.25 {
-                                let arm_dir = arm_vec / arm_len;
-                                if let Some(hit) = self.physics.raycast(self.camera.target, arm_dir, arm_len) {
-                                    if hit.distance > 0.35 && hit.distance < arm_len {
-                                        cam_pos = self.camera.target + arm_dir * (hit.distance - 0.22).max(0.45);
-                                    }
-                                }
-                            }
-                            self.camera.position = cam_pos;
-                        }
-                        self.camera.fov_degrees = capture.view.fov;
-                    } else {
-                        self.camera.position = capture.view.position;
-                        self.camera.target = capture.view.target;
-                        self.camera.fov_degrees = capture.view.fov;
-                    }
-                }
                 let forward = (self.camera.target - self.camera.position).normalize_or_zero();
                 let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
                 let cam_up = cam_right.cross(forward).normalize_or_zero();
@@ -4494,6 +4537,7 @@ impl ApplicationHandler for StandaloneGame {
                         self.trace_motion(cap.frames - 8, actor, pose);
                         if let Some(session) = &self.m50_session {
                             for rig in session.skeletal_npcs.rigs.values() {
+                                let npc = session.npcs.active_npcs.get(&rig.npc_id);
                                 // Fingerprint the actual palette sent to the renderer, not the controller clock.
                                 let mut hash = 0xcbf29ce484222325u64;
                                 let mut finite = true;
@@ -4507,6 +4551,13 @@ impl ApplicationHandler for StandaloneGame {
                                     "frame": cap.frames - 8, "id": rig.npc_id, "model": rig.template_key,
                                     "state": rig.current_state, "time": rig.anim_time, "finite": finite,
                                     "bones": rig.skin_mats.len(), "palette": hash,
+                                    "position": npc.map(|n| n.position.to_array()),
+                                    "hp": npc.map(|n| n.current_hp),
+                                    "player_hp": session.player_hp,
+                                    "strike_active": npc.map(|n| n.strike_active()),
+                                    "strike_spent": npc.map(|n| n.attack_contact_spent),
+                                    "behavior": npc.map(|n| format!("{:?}", n.behavior)),
+                                    "follow": session.npcs.companion_follow_enabled,
                                     "meshes": rig.parts.iter().map(|p| &p.0).collect::<Vec<_>>(),
                                 }));
                             }

@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone)]
 pub enum ProjectedWorldUiItem {
     EnemyNameplate {
+        entity_id: u64,
         screen_pos: [f32; 2],
         body_center_pos: [f32; 2],
         body_half_size: [f32; 2],
@@ -73,6 +74,7 @@ pub struct DragonUiEguiBackend {
     pub project_root: Option<PathBuf>,
     textures: HashMap<String, Option<TextureHandle>>,
     drag_press_origin: Option<(WidgetId, Pos2)>,
+    plate_offsets: HashMap<u64, PlateOffset>,
 }
 
 impl DragonUiEguiBackend {
@@ -81,6 +83,7 @@ impl DragonUiEguiBackend {
             project_root,
             textures: HashMap::new(),
             drag_press_origin: None,
+            plate_offsets: HashMap::new(),
         }
     }
 
@@ -88,6 +91,7 @@ impl DragonUiEguiBackend {
         if self.project_root != root {
             self.project_root = root;
             self.textures.clear();
+            self.plate_offsets.clear();
         }
     }
 
@@ -390,7 +394,7 @@ impl DragonUiEguiBackend {
     /// - Yellow 4-corner Lock-On Bracket Reticle (`[ ]`) + Gold Chevron above locked target
     /// - Offscreen threat arrows, Quest objective pins, Ambient NPC bubbles, and Damage Numbers.
     pub fn paint_world_space_projections(
-        &self,
+        &mut self,
         painter: &Painter,
         vp_rect: Rect,
         items: &[ProjectedWorldUiItem],
@@ -398,14 +402,17 @@ impl DragonUiEguiBackend {
     ) {
         let clipped = painter.with_clip_rect(vp_rect);
         let mut occupied = Vec::new();
-        // Keep the locked target at its projected position. Resolve other labels
-        // in stable draw order without moving their character reticles.
-        let locked = |item: &&ProjectedWorldUiItem| {
-            matches!(item, ProjectedWorldUiItem::EnemyNameplate { locked_on: true, .. })
-        };
-        for item in items.iter().filter(locked).chain(items.iter().filter(|i| !locked(i))) {
+        self.plate_offsets.retain(|_, state| (0.0..0.5).contains(&(clock_s - state.updated)));
+        let mut ordered: Vec<_> = items.iter().collect();
+        ordered.sort_by_key(|item| match item {
+            ProjectedWorldUiItem::EnemyNameplate { entity_id, locked_on, is_boss, .. } =>
+                (!*locked_on, !*is_boss, *entity_id),
+            _ => (true, true, u64::MAX),
+        });
+        for item in ordered {
             match item {
                 ProjectedWorldUiItem::EnemyNameplate {
+                    entity_id,
                     screen_pos,
                     body_center_pos,
                     body_half_size,
@@ -426,18 +433,20 @@ impl DragonUiEguiBackend {
                     if !vp_rect.contains(pos) || *hp <= 0.0 {
                         continue;
                     }
-                    let Some(pos) = place_nameplate(pos, vp_rect, s, *is_boss, *locked_on, &mut occupied) else {
+                    let Some(lane) = place_nameplate(pos, vp_rect, s, *is_boss, *locked_on, &mut occupied) else {
                         continue;
                     };
+                    let shift = self.plate_offsets.entry(*entity_id).or_default()
+                        .update(pos.y - lane.y, clock_s, *locked_on);
+                    let pos = Pos2::new(lane.x, (pos.y - shift).round());
                     // Yellow 4-corner Lock-On Bracket Reticle around body + Gold Chevron (`WS70`, matches ref_05.jpg!)
                     if *locked_on {
                         let bc = Pos2::new(
                             vp_rect.left() + body_center_pos[0],
                             vp_rect.top() + body_center_pos[1],
                         );
-                        let pulse = 1.0 + 0.05 * (clock_s * 7.5).sin();
-                        let hw = (body_half_size[0] * pulse).clamp(24.0, 140.0);
-                        let hh = (body_half_size[1] * pulse).clamp(34.0, 190.0);
+                        let hw = body_half_size[0].clamp(24.0, 140.0);
+                        let hh = body_half_size[1].clamp(34.0, 190.0);
                         let arm = (hw.min(hh) * 0.34).clamp(9.0, 22.0);
                         let gold = Color32::from_rgb(255, 215, 64);
                         let st = Stroke::new(2.6 * s, gold);
@@ -2885,6 +2894,46 @@ fn fitted_canvas_preserves_design_and_reaches_viewport_edges() {
         assert!((p.logical_width() * scale - size.x).abs() <= scale * 0.51);
         assert!((p.logical_height() * scale - size.y).abs() <= scale * 0.51);
     }
+}
+
+// Smooth only the displacement due to nearby labels. Filtering absolute
+// screen coordinates would make the HUD lag behind a turning camera.
+#[derive(Default)]
+struct PlateOffset {
+    updated: f32,
+    hold_until: f32,
+    offset: f32,
+    desired: f32,
+    initialized: bool,
+}
+
+impl PlateOffset {
+    fn update(&mut self, wanted: f32, now: f32, locked: bool) -> f32 {
+        if locked || !self.initialized || wanted < 0.0 {
+            self.offset = wanted;
+            self.desired = wanted;
+            self.initialized = true;
+            self.hold_until = now;
+        }
+        if wanted >= self.desired || now >= self.hold_until {
+            self.desired = wanted;
+            self.hold_until = now + 0.18;
+        }
+        let dt = (now - self.updated).clamp(0.0, 0.05);
+        self.offset += (self.desired - self.offset).clamp(-300.0 * dt, 300.0 * dt);
+        self.updated = now;
+        self.offset
+    }
+}
+
+#[test]
+fn label_collision_hysteresis_keeps_lock_on_its_anchor() {
+    let mut s = PlateOffset::default();
+    assert_eq!(s.update(0.0, 1.0, false), 0.0);
+    let shifted = s.update(42.0, 1.016, false);
+    assert!((0.0..6.0).contains(&shifted));
+    assert!(s.update(0.0, 1.032, false) >= shifted);
+    assert_eq!(s.update(0.0, 1.048, true), 0.0);
 }
 
 fn place_nameplate(

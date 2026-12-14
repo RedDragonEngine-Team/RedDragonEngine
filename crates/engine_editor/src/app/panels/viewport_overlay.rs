@@ -1084,6 +1084,7 @@ impl EditorApp {
                                         (egui::Key::Tab, "LockOn"),
                                         (egui::Key::Q, "SwitchTarget"),
                                         (egui::Key::F5, "QuickSave"),
+                                        (egui::Key::B, "BandFollow"),
                                         (egui::Key::F9, "QuickLoad"),
                                         (egui::Key::ArrowUp, "ChoiceUp"),
                                         (egui::Key::ArrowDown, "ChoiceDown"),

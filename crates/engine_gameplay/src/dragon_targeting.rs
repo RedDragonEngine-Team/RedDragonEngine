@@ -373,12 +373,14 @@ impl SweptAttackWindow {
             }
 
             let hurt_center = t.position + Vec3::new(0.0, t.hurtbox_height_m * 0.5, 0.0);
-            let combined_r = self.weapon_radius_m + t.hurtbox_radius_m.max(0.35);
+            let body_radius = t.hurtbox_radius_m.max(0.0);
+            let combined_r = self.weapon_radius_m + body_radius;
+            let half_axis = (t.hurtbox_height_m * 0.5 - body_radius).max(0.0);
+            let distance = |a, b| vertical_axis_distance(hurt_center, half_axis, a, b);
 
             // Check distance to current blade segment AND swept tip motion segment
-            let d_blade = point_to_segment_dist(hurt_center, socket_start, socket_tip);
-            let d_sweep = point_to_segment_dist(hurt_center, prev_tip, socket_tip)
-                .min(point_to_segment_dist(hurt_center, prev_base, socket_start));
+            let d_blade = distance(socket_start, socket_tip);
+            let d_sweep = distance(prev_tip, socket_tip).min(distance(prev_base, socket_start));
 
             if d_blade.min(d_sweep) <= combined_r {
                 self.hit_timestamps.insert(t.id, self.elapsed_s);
@@ -413,6 +415,28 @@ impl SweptAttackWindow {
         self.prev_socket_tip = Some(socket_tip);
         out
     }
+}
+
+// A vertical capsule's closest point is either inside its axis (horizontal
+// projection) or at one of the two caps. Include degenerate strike segments.
+fn vertical_axis_distance(center: Vec3, half: f32, a: Vec3, b: Vec3) -> f32 {
+    let flat = Vec3::new(1.0, 0.0, 1.0);
+    let v = (b - a) * flat;
+    let t = ((center - a).dot(v) / v.length_squared().max(1e-12)).clamp(0.0, 1.0);
+    let p = a.lerp(b, t);
+    if (p.y - center.y).abs() <= half {
+        return ((p - center) * flat).length();
+    }
+    point_to_segment_dist(center + Vec3::Y * half, a, b)
+        .min(point_to_segment_dist(center - Vec3::Y * half, a, b))
+}
+
+#[test]
+fn swept_strike_checks_full_capsule_and_misses_above_it() {
+    let distance = |a, b| vertical_axis_distance(Vec3::Y, 0.6, a, b);
+    assert!(distance(Vec3::new(-1., 1.5, 0.), Vec3::new(1., 1.5, 0.)) < 1e-5);
+    assert!(distance(Vec3::Y * 2.2, Vec3::Y * 2.2) > 0.5);
+    assert!((distance(Vec3::X, Vec3::X + Vec3::Y * 2.) - 1.).abs() < 1e-5);
 }
 
 fn point_to_segment_dist(p: Vec3, a: Vec3, b: Vec3) -> f32 {

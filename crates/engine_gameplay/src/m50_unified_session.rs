@@ -277,6 +277,9 @@ pub struct UnifiedGameplaySession {
     /// Actual world-space `(base, tip)` of the equipped melee weapon from the skeleton/grip evaluation,
     /// used for real swept weapon trajectory hit detection (never fake forward rays when armed).
     pub last_weapon_base_tip: Option<(Vec3, Vec3)>,
+    /// One final-pose sample, consumed once by the gameplay tick.
+    pub rendered_strike: Option<(Vec3, Vec3, f32)>,
+    pub radial_strike_radius: Option<f32>,
     pub boss_phase: u8,
     pub boss_stagger_rem_s: f32,
     pub boss_intro_triggered: bool,
@@ -1335,6 +1338,8 @@ impl UnifiedGameplaySession {
             dodge_clip_tag: "Dodge".into(),
             ability_invuln_rem_s: 0.0,
             last_weapon_base_tip: None,
+            rendered_strike: None,
+            radial_strike_radius: None,
             boss_phase: 1,
             boss_stagger_rem_s: 0.0,
             boss_intro_triggered: false,
@@ -2300,7 +2305,7 @@ impl UnifiedGameplaySession {
         let mut win = SweptAttackWindow::new_single_hit(
             self.player_actor_id,
             &ab.attack_id,
-            ab.startup_s.min(0.02),
+            if self.loaded_player_clips.is_some() { ab.startup_s.max(0.0) } else { ab.startup_s.min(0.02) },
             ab.active_s.max(0.18),
             ab.recovery_s.max(0.1),
             reach_m * 0.55,
@@ -2320,6 +2325,12 @@ impl UnifiedGameplaySession {
         let base_pt = player_pos + Vec3::Y * 1.05;
         win.prev_socket_start = Some(base_pt);
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
+        self.rendered_strike = None;
+        self.radial_strike_radius = match &ab.hitbox {
+            crate::action_combat::HitboxShape::RadialShockwave { max_radius_mm } =>
+                Some(*max_radius_mm as f32 * 0.001),
+            _ => None,
+        };
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = (ab.startup_s + ab.active_s + ab.recovery_s).max(0.45);
         self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.8)
@@ -2386,6 +2397,8 @@ impl UnifiedGameplaySession {
         win.prev_socket_tip = Some(base_pt + fwd * reach_m);
         self.pending_align_yaw = self.compute_soft_align_yaw(player_pos, 3.6)
             .map(|yaw| (yaw, win.startup_s));
+        self.rendered_strike = None;
+        self.radial_strike_radius = None;
         self.active_swept_window = Some(win);
         self.active_attack_remaining_s = duration_s.max(0.28);
         self.attack_animation = Some((clip_tag.to_string(), self.active_attack_remaining_s));
@@ -2468,6 +2481,19 @@ impl UnifiedGameplaySession {
             )
         };
 
+        if !gameplay_blocked && !self.ui.blocks_gameplay_input()
+            && !self.dialogues.blocks_player_locomotion()
+            && ctx.dragon_input.read().is_pressed(InputContextKind::Gameplay, "BandFollow")
+            && self.npcs.active_npcs.values().any(|n| n.alive && n.def.role == NpcRole::Companion)
+        {
+            self.npcs.companion_follow_enabled = !self.npcs.companion_follow_enabled;
+            let label = if self.npcs.companion_follow_enabled {
+                "BAND · SEGUITEMI"
+            } else {
+                "BAND · ASPETTATE"
+            };
+            self.active_ability_banner = Some((label.into(), "[B]".into(), 1.3));
+        }
         if pause_pressed && !self.ui.is_layer_open("MainMenu") {
             if self.ui.is_layer_open("Inventory") {
                 self.ui.pop_layer("Inventory");
@@ -2788,12 +2814,13 @@ impl UnifiedGameplaySession {
         if let Some(phys) = physics.as_deref_mut() {
             if phys.metrics().total_colliders > 0 {
                 for inst in self.npcs.active_npcs.values_mut() {
-                    if inst.alive && inst.velocity.length_squared() > 0.01 {
-                        let origin = Vec3::new(inst.position.x, inst.position.y + 1.4, inst.position.z);
-                        if let Some(hit) = phys.raycast(origin, Vec3::NEG_Y, 2.8) {
-                            if (hit.point.y - inst.position.y).abs() <= 1.25 {
-                                inst.position.y = hit.point.y;
-                            }
+                    if inst.alive {
+                        let origin = inst.position + Vec3::Y * 0.48;
+                        if let Some(hit) = phys.raycast_multi(origin, Vec3::NEG_Y, 0.96, inst.physics_entity)
+                            .into_iter().find(|h| h.normal.y >= 0.6)
+                        {
+                            let limit = 2.8 * dt;
+                            inst.position.y += (hit.point.y - inst.position.y).clamp(-limit, limit);
                         }
                     }
                 }
@@ -2823,9 +2850,6 @@ impl UnifiedGameplaySession {
         if needs_spawn {
             self.ensure_world_entities_spawned(ctx, physics.as_deref_mut(), false);
         }
-        self.skeletal_npcs
-            .step_and_sync(&self.npcs, ctx, camera.position, dt);
-
         // Civilian combat flee (`WS47`) + Nicolò 3-Phase Boss progression (`WS51`) + Possessed NPC sync (`WS65`)
         if self.boss_stagger_rem_s > 0.0 {
             self.boss_stagger_rem_s = (self.boss_stagger_rem_s - dt).max(0.0);
@@ -2850,12 +2874,8 @@ impl UnifiedGameplaySession {
                     && inst.behavior != CanonicalNpcBehavior::Talk
                     && inst.position.distance(threat_pos) < 9.5
                 {
-                    let away = (inst.position - threat_pos).with_y(0.0).normalize_or_zero();
-                    let away = if away.length_squared() > 0.01 { away } else { Vec3::X };
                     inst.behavior = CanonicalNpcBehavior::Flee;
-                    inst.velocity = away * 3.4;
-                    inst.position += inst.velocity * dt;
-                    inst.yaw_deg = away.x.atan2(away.z).to_degrees();
+                    inst.behavior_timer_s = 1.0;
                 }
             }
         }
@@ -2931,50 +2951,11 @@ impl UnifiedGameplaySession {
             );
         }
 
-        if run_internal_combat && !self.ui.blocks_gameplay_input() {
-            for inst in self.npcs.active_npcs.values_mut() {
-                if inst.alive
-                    && matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
-                    && inst.behavior == CanonicalNpcBehavior::Attack
-                    && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.45
-                    && inst.attack_cooldown_rem_s <= 0.02
-                {
-                    if self.dodge_remaining_s > 0.16 || self.ability_invuln_rem_s > 0.0 {
-                        inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.0);
-                        self.floating_damage.push(FloatingDamageEntry {
-                            world_pos: player_pos + Vec3::Y * 1.9,
-                            velocity: Vec3::new(0.0, 0.9, 0.0),
-                            amount: 0,
-                            is_critical: false,
-                            age_s: 0.0,
-                            duration_s: 0.65,
-                        });
-                        out.audio_cues.push("locomotion.dodge".into());
-                    } else {
-                        let raw_dmg = (inst.def.stats.base_damage - self.player_defense * 0.3).max(2.0);
-                        let net_dmg = if self.blocking_active && self.player_energy >= 8.0 {
-                            self.player_energy = (self.player_energy - 10.0).max(0.0);
-                            out.audio_cues.push("combat.parry".into());
-                            (raw_dmg * 0.20).max(1.0)
-                        } else {
-                            raw_dmg
-                        };
-                        self.player_hp = (self.player_hp - net_dmg).max(0.0);
-                        out.player_damage_taken += net_dmg;
-                        inst.attack_cooldown_rem_s = inst.def.stats.attack_cooldown_s.max(1.05);
-                        if inst.def.role == NpcRole::Boss && self.boss_phase == 3 {
-                            // Phase 3 heavy slam opens clear 1.5s counterattack recovery (`WS51`)
-                            self.boss_stagger_rem_s = 1.50;
-                        }
-                    }
-                }
-            }
-        }
-
         // Mandato 53 Fase 1.4: Character-vs-character melee separation (prevents NPCs from
         // clipping into the player or stacking on top of each other during combat!).
         if run_internal_combat && !self.ui.blocks_gameplay_input() {
-            let npc_ids: Vec<u64> = self.npcs.active_npcs.keys().copied().collect();
+            let mut npc_ids: Vec<u64> = self.npcs.active_npcs.keys().copied().collect();
+            npc_ids.sort_unstable();
             for &nid in &npc_ids {
                 if let Some(inst) = self.npcs.active_npcs.get_mut(&nid) {
                     if !inst.alive {
@@ -2985,8 +2966,8 @@ impl UnifiedGameplaySession {
                     let min_sep = if inst.def.role == NpcRole::Boss { 0.76 } else { 0.66 };
                     let delta = Vec3::new(inst.position.x - player_pos.x, 0.0, inst.position.z - player_pos.z);
                     let dist = delta.length();
-                    if dist > 1e-4 && dist < min_sep {
-                        let push = (delta / dist) * (min_sep - dist) * (dt * 12.0).clamp(0.25, 1.0);
+                    if dist < min_sep && (inst.position.y - player_pos.y).abs() < 1.65 {
+                        let push = delta.try_normalize().unwrap_or(Vec3::X) * (min_sep - dist);
                         inst.position.x += push.x;
                         inst.position.z += push.z;
                     }
@@ -3007,8 +2988,8 @@ impl UnifiedGameplaySession {
                         } else {
                             0.62
                         };
-                        if dist > 1e-4 && dist < min_pair {
-                            let half_push = (d / dist) * (min_pair - dist) * 0.5;
+                        if dist < min_pair && (a.position.y - b.position.y).abs() < 1.65 {
+                            let half_push = d.try_normalize().unwrap_or(Vec3::Z) * (min_pair - dist) * 0.5;
                             if let Some(am) = self.npcs.active_npcs.get_mut(&a_id) {
                                 am.position.x -= half_push.x;
                                 am.position.z -= half_push.z;
@@ -3017,6 +2998,48 @@ impl UnifiedGameplaySession {
                                 bm.position.x += half_push.x;
                                 bm.position.z += half_push.z;
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        self.skeletal_npcs
+            .step_and_sync(&self.npcs, ctx, camera.position, dt);
+
+        if run_internal_combat && !self.ui.blocks_gameplay_input() {
+            for (&rid, inst) in &mut self.npcs.active_npcs {
+                if inst.strike_active()
+                    && matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
+                    && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.15
+                    && (self.loaded_player_clips.is_none()
+                        || self.skeletal_npcs.strike_touches(rid, inst, player_pos))
+                {
+                    inst.attack_contact_spent = true;
+                    if self.dodge_remaining_s > 0.16 || self.ability_invuln_rem_s > 0.0 {
+                        self.floating_damage.push(FloatingDamageEntry {
+                            world_pos: player_pos + Vec3::Y * 1.9,
+                            velocity: Vec3::new(0.0, 0.9, 0.0),
+                            amount: 0,
+                            is_critical: false,
+                            age_s: 0.0,
+                            duration_s: 0.65,
+                        });
+                        out.audio_cues.push("locomotion.dodge".into());
+                    } else {
+                        let raw_dmg = (inst.def.stats.base_damage - self.player_defense * 0.3).max(2.0);
+                        let net_dmg = if self.blocking_active && self.player_energy >= 8.0 {
+                            self.player_energy = (self.player_energy - 10.0).max(0.0);
+                            out.audio_cues.push("combat.parry".into());
+                            (raw_dmg * 0.20).max(1.0)
+                        } else {
+                            raw_dmg
+                        };
+                        self.player_hp = (self.player_hp - net_dmg).max(0.0);
+                        out.player_damage_taken += net_dmg;
+                        if inst.def.role == NpcRole::Boss && self.boss_phase == 3 {
+                            // Phase 3 heavy slam opens clear 1.5s counterattack recovery (`WS51`)
+                            self.boss_stagger_rem_s = 1.50;
                         }
                     }
                 }
@@ -3233,8 +3256,11 @@ impl UnifiedGameplaySession {
                 .get(self.active_weapon_idx)
                 .is_some_and(|w| w.state.is_in_hand());
 
-            // Buffer attacks clicked during the late portion of an active swing (`WS32`)
-            if self.active_attack_remaining_s > 0.02 {
+            // Preserve a late input through the last 120 ms of a dodge. Do not
+            // drain the buffer until both the swing and dodge have released.
+            if self.active_attack_remaining_s > 0.02
+                || (self.dodge_remaining_s > 0.0 && self.dodge_remaining_s <= 0.12)
+            {
                 if attack_pressed {
                     self.buffered_attack_kind = Some(0);
                 } else if kick_pressed {
@@ -3243,12 +3269,12 @@ impl UnifiedGameplaySession {
                     self.buffered_attack_kind = Some(2);
                 }
             }
-            let buffered = if self.active_attack_remaining_s <= 0.02 {
+            let ready = self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
+            let buffered = if ready {
                 self.buffered_attack_kind.take()
             } else {
                 None
             };
-            let ready = self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
             let fire_light = ready && (attack_pressed || buffered == Some(0));
             let fire_kick = ready && (kick_pressed || buffered == Some(1));
             let fire_heavy = ready && (heavy_pressed || buffered == Some(2));
@@ -3393,7 +3419,18 @@ impl UnifiedGameplaySession {
                     .weapons
                     .get(self.active_weapon_idx)
                     .is_some_and(|w| w.state.is_in_hand());
-                let (base_pt, tip_pt) = if weapon_in_hand {
+                let mut can_hit = true;
+                let (base_pt, tip_pt) = if self.loaded_player_clips.is_some() {
+                    if let Some((base, tip, radius)) = self.rendered_strike.take() {
+                        win.weapon_radius_m = radius;
+                        (base, tip)
+                    } else {
+                        // The input can arrive after this frame's pose has been evaluated.
+                        // Never sweep from the synthetic headless reach to a rendered hand.
+                        can_hit = false;
+                        (player_pos, player_pos)
+                    }
+                } else if weapon_in_hand {
                     if let Some((wb, wt)) = self.last_weapon_base_tip {
                         (wb, wt)
                     } else {
@@ -3410,8 +3447,12 @@ impl UnifiedGameplaySession {
                     tip_pt,
                     fwd,
                     &mut self.combo_hits,
-                    &candidates,
+                    if can_hit { &candidates } else { &[] },
                 );
+                if !can_hit {
+                    win.prev_socket_start = None;
+                    win.prev_socket_tip = None;
+                }
                 let mut kills = Vec::new();
                 for h in hits {
                     self.combo_decay_rem_s = 4.2;
@@ -4540,6 +4581,7 @@ impl UnifiedGameplaySession {
                 let scale = (1.15 - dist / 55.0).clamp(0.72, 1.2);
                 out.projected_world_ui
                     .push(ProjectedWorldUiItem::EnemyNameplate {
+                        entity_id: c.id,
                         screen_pos: [head_sp[0], head_sp[1] - 10.0],
                         body_center_pos: body_sp,
                         body_half_size: [h_px * 0.46, h_px * 0.85],
@@ -5274,6 +5316,11 @@ mod tests {
                 assert_eq!(sess.active_attack_remaining_s, timer);
                 sess.loaded_player_clips = Some(HashSet::from([sess.abilities[0].animation_tag.clone()]));
                 assert!(sess.trigger_combat_attack(0, Vec3::ZERO, 0.0).is_some());
+                // This fixture has a hostile at z=-1.6. Supply the final pose
+                // contact explicitly, as a bound runtime no longer invents one.
+                sess.rendered_strike = Some((
+                    Vec3::new(0.0, 1.05, -1.05), Vec3::new(0.0, 1.05, -1.35), 0.12,
+                ));
                 sess.tick(
                     0.05,
                     Vec3::ZERO,

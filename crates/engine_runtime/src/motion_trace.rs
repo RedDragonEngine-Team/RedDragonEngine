@@ -69,6 +69,8 @@ impl StandaloneGame {
             json!({"frame":frame,"state":state.current_state,"time":t,
             "duration":clip.duration,"root":root.to_array(),"joints":joints,"feet":legs,
             "grounded":self.player_ctrl.grounded,"events":events,"hurt":hurt,"swing":swing,
+            "combo":self.m50_session.as_ref().map(|s| s.combo_hits),
+            "weapon":self.m50_session.as_ref().and_then(|s| s.weapons.get(s.active_weapon_idx)).map(|w| format!("{:?}",w.state)),
             "body":standing(root,PLAYER_HEIGHT,PLAYER_RADIUS),"origin":project(root)})
         );
     }

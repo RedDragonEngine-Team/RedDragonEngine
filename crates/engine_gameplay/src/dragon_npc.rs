@@ -353,6 +353,7 @@ pub struct NpcRuntimeInstance {
     pub alive: bool,
     pub behavior: CanonicalNpcBehavior,
     pub behavior_timer_s: f32,
+    pub attack_contact_spent: bool,
     pub attack_cooldown_rem_s: f32,
     pub dodge_cooldown_rem_s: f32,
     pub lod: NpcSimulationLod,
@@ -629,6 +630,7 @@ impl DragonNpcRuntime {
                 alive,
                 behavior: initial_behavior,
                 behavior_timer_s: 0.0,
+                attack_contact_spent: true,
                 attack_cooldown_rem_s: 0.0,
                 dodge_cooldown_rem_s: 0.0,
                 lod: NpcSimulationLod::L0FullCombat60Hz,
@@ -903,7 +905,7 @@ impl DragonNpcRuntime {
                 continue;
             }
 
-            let dist_to_player = self_pos.distance(player_pos);
+            let dist_to_player = (self_pos - player_pos).with_y(0.0).length();
             let (lod, anim_lod) = if self_target.is_some() || dist_to_player <= 32.0 {
                 (
                     NpcSimulationLod::L0FullCombat60Hz,
@@ -1016,6 +1018,13 @@ impl DragonNpcRuntime {
             npc.dodge_cooldown_rem_s = (npc.dodge_cooldown_rem_s - step_dt).max(0.0);
             npc.replan_cooldown_s = (npc.replan_cooldown_s - step_dt).max(0.0);
 
+            if npc.behavior == CanonicalNpcBehavior::Attack {
+                npc.behavior_timer_s -= step_dt;
+                npc.velocity = Vec3::ZERO;
+                if npc.behavior_timer_s > 0.0 {
+                    continue;
+                }
+            }
             // Handle timed interrupt states (`HitReaction`, `Stagger`, `Knockdown`, `Talk`)
             if matches!(
                 npc.behavior,
@@ -1108,7 +1117,11 @@ impl DragonNpcRuntime {
                         && (npc.def.role == NpcRole::Boss || active_attackers < 2)
                     {
                         npc.behavior = CanonicalNpcBehavior::Attack;
-                        npc.attack_cooldown_rem_s = npc.def.stats.attack_cooldown_s;
+                        npc.attack_cooldown_rem_s = npc.def.stats.attack_cooldown_s.max(0.85);
+                        npc.behavior_timer_s = NPC_STRIKE_DURATION;
+                        npc.attack_contact_spent = false;
+                        let target = player_pos - npc.position;
+                        npc.yaw_deg = target.x.atan2(target.z).to_degrees();
                         active_attackers += 1;
                         None
                     } else {
@@ -1124,7 +1137,7 @@ impl DragonNpcRuntime {
                 } else {
                     npc.behavior = CanonicalNpcBehavior::Chase;
                     let base_tgt = npc.last_known_target_pos.unwrap_or(player_pos);
-                    let ring_r = (npc.def.stats.attack_range_m * 0.80).clamp(1.1, 2.2);
+                    let ring_r = (npc.def.stats.attack_range_m * 0.80).clamp(0.65, 2.2);
                     Some((
                         base_tgt + flank_dir * ring_r,
                         npc.def.stats.run_speed_m_s,
@@ -1580,5 +1593,43 @@ mod tests {
             };
             assert_eq!(rt.active_npcs[id].behavior, expected);
         }
+    }
+}
+
+
+pub const NPC_STRIKE_DURATION: f32 = 0.68;
+
+impl NpcRuntimeInstance {
+    pub fn strike_active(&self) -> bool {
+        self.alive && !self.attack_contact_spent
+            && self.behavior == CanonicalNpcBehavior::Attack
+            && (0.18..=0.46).contains(&(NPC_STRIKE_DURATION - self.behavior_timer_s))
+    }
+}
+
+#[test]
+fn hostile_strike_survives_cooldown_and_connects_once() {
+    for hz in [30, 60, 120] {
+        let mut rt = DragonNpcRuntime::new();
+        rt.social.registry.set_relation("Enemy", "Player", FactionAttitude::Hostile, true);
+        rt.register_definition(NpcDefinition {
+            persistent_id: "enemy.test".into(),
+            faction_id: "Enemy".into(),
+            role: NpcRole::Hostile,
+            ..Default::default()
+        });
+        let id = rt.spawn_from_definition("enemy.test", None, None).unwrap();
+        let player = rt.active_npcs[&id].position + Vec3::Z * 0.8;
+        let mut hits = 0;
+        for _ in 0..hz * 3 / 4 {
+            rt.tick(1.0 / hz as f32, 1, "Player", player, None, None);
+            let npc = rt.active_npcs.get_mut(&id).unwrap();
+            if npc.strike_active() {
+                assert!(npc.attack_cooldown_rem_s > 0.0);
+                npc.attack_contact_spent = true;
+                hits += 1;
+            }
+        }
+        assert_eq!(hits, 1);
     }
 }

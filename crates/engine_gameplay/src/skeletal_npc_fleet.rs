@@ -613,6 +613,16 @@ impl SkeletalNpcFleet {
             let Some(clip) = tpl.clips.get(&rig.current_state).or_else(|| tpl.clips.values().next()) else {
                 continue;
             };
+            if is_attacking {
+                let phase = 1.0 - inst.behavior_timer_s / crate::dragon_npc::NPC_STRIKE_DURATION;
+                let (start, end) = match rig.current_state.as_str() {
+                    "KickFront" => (0.67, 1.76),
+                    "PunchJabLeft" => (0.12, 0.91),
+                    "PunchHookRight" => (0.04, 0.88),
+                    _ => (0.0, clip.duration),
+                };
+                rig.anim_time = (start + (end - start) * phase).min(clip.duration);
+            }
             let sample_t = if clip.looping && clip.duration > 0.0 {
                 rig.anim_time % clip.duration
             } else {
@@ -684,6 +694,28 @@ impl SkeletalNpcFleet {
         for rid in stale_rids {
             self.rigs.remove(&rid);
         }
+    }
+
+    pub fn strike_touches(&self, id: u64, inst: &NpcRuntimeInstance, player: Vec3) -> bool {
+        let Some(rig) = self.rigs.get(&id) else { return false };
+        let Some(tpl) = self.templates.get(&rig.template_key) else { return false };
+        let joints: &[&str] = match rig.current_state.as_str() {
+            "KickFront" => &["rightfoot", "leftfoot"],
+            "HeavyAttack" => &["rightforearm", "leftforearm"],
+            "PunchHookRight" => &["righthand"],
+            "PunchJabLeft" => &["lefthand"],
+            _ => return false,
+        };
+        let globals = tpl.skeleton.compute_global_bone_matrices(&rig.pose_buf);
+        let rotation = Quat::from_rotation_y(inst.yaw_deg.to_radians());
+        tpl.skeleton.bones.iter().enumerate().any(|(i, b)| {
+            if !joints.iter().any(|j| b.name.to_ascii_lowercase().ends_with(j)) {
+                return false;
+            }
+            let local = globals[i].w_axis.truncate() - Vec3::Y * tpl.ground_min_y;
+            let p = inst.position + rotation * (local * rig.rig_scale) - player;
+            (p - Vec3::Y * p.y.clamp(0.34, 1.52)).length() <= 0.49
+        })
     }
 
     pub fn skin_queue_items(&self) -> impl Iterator<Item = (&str, &Arc<MeshData>, &[Mat4])> {
