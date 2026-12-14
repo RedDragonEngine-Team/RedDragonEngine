@@ -1085,7 +1085,8 @@ impl DragonNpcRuntime {
                 if self.companion_follow_enabled {
                     let offset = Vec3::from_array(npc.def.formation_offset);
                     let form_goal = player_pos + offset;
-                    if npc.position.distance(form_goal) > 2.6 {
+                    let arrival = if npc.behavior == CanonicalNpcBehavior::Follow { 0.65 } else { 2.6 };
+                    if ((form_goal - npc.position) * Vec3::new(1.0, 0.0, 1.0)).length() > arrival {
                         npc.behavior = CanonicalNpcBehavior::Follow;
                         Some((form_goal, npc.def.stats.run_speed_m_s))
                     } else {
@@ -1138,7 +1139,11 @@ impl DragonNpcRuntime {
             } else if !npc.def.patrol_route.is_empty() {
                 npc.behavior = CanonicalNpcBehavior::Patrol;
                 let wp = Vec3::from_array(npc.def.patrol_route[npc.patrol_idx]);
-                if npc.position.distance(wp) <= 0.85 {
+                // Patrol points are authored on the map plane. Vertical placement
+                // belongs to the terrain solver, and can exceed the arrival radius.
+                if ((npc.position - wp) * Vec3::new(1.0, 0.0, 1.0)).length() <= 0.85 {
+                    npc.current_path.clear();
+                    npc.replan_cooldown_s = 0.0;
                     if npc.def.patrol_loop {
                         npc.patrol_idx = (npc.patrol_idx + 1) % npc.def.patrol_route.len();
                     } else if npc.patrol_forward_dir {
@@ -1213,26 +1218,29 @@ impl DragonNpcRuntime {
                     .get(npc.path_waypoint_idx)
                     .copied()
                     .unwrap_or(goal);
-                let flat_dir = Vec3::new(
+                let flat_delta = Vec3::new(
                     steer_target.x - npc.position.x,
                     0.0,
                     steer_target.z - npc.position.z,
-                )
-                .normalize_or_zero();
+                );
+                let flat_dir = flat_delta.normalize_or_zero();
                 let combined_dir = (flat_dir + separation * 0.65).normalize_or_zero();
-                npc.velocity = combined_dir * speed;
+                let remaining = flat_delta.length();
+                let step_speed = speed.min(remaining / step_dt.max(1e-5));
+                npc.velocity = combined_dir * step_speed;
                 npc.position += npc.velocity * step_dt;
-                if combined_dir.length_squared() > 1e-4 {
-                    npc.yaw_deg = combined_dir.x.atan2(combined_dir.z).to_degrees();
+                if npc.velocity.length_squared() > 0.01 {
+                    let goal_yaw = combined_dir.x.atan2(combined_dir.z).to_degrees();
+                    let turn = (goal_yaw - npc.yaw_deg + 180.0).rem_euclid(360.0) - 180.0;
+                    let limit = 540.0 * step_dt;
+                    npc.yaw_deg = (npc.yaw_deg + turn.clamp(-limit, limit)).rem_euclid(360.0);
                 }
 
                 // Stuck recovery (`WS39`)
                 npc.stuck_elapsed_s += step_dt;
                 if npc.stuck_elapsed_s >= 1.25 {
-                    if npc.position.distance(npc.last_progress_anchor) < 0.25 {
-                        // Lateral nudge + immediate replan
-                        let perp = Vec3::new(-flat_dir.z, 0.0, flat_dir.x);
-                        npc.position += perp * 0.65;
+                    if remaining > 0.25 && npc.position.distance(npc.last_progress_anchor) < 0.25 {
+                        // Replan without teleporting the visible actor sideways.
                         npc.current_path.clear();
                         npc.replan_cooldown_s = 0.0;
                         npc.stuck_recoveries += 1;
@@ -1487,6 +1495,33 @@ mod tests {
     /// Spawn 9 independent NPCs (3 Companions + 6 Friendly), move protagonist for 30s,
     /// verify every NPC preserves independent Idle state without copying protagonist movements,
     /// and verify Companions only Follow when `companion_follow_enabled` is explicitly enabled.
+    #[test]
+    fn patrol_advances_above_authored_ground_without_reversing_every_tick() {
+        for fps in [30, 60, 120] {
+            let mut rt = DragonNpcRuntime::new();
+            rt.register_definition(NpcDefinition {
+                persistent_id: "raised".into(),
+                role: NpcRole::Friendly,
+                faction_id: "Ally".into(),
+                patrol_route: vec![[5.2, 0.0, 1.8], [7.4, 0.0, 0.4], [5.2, 0.0, -1.2]],
+                patrol_loop: true,
+                spawn: NpcSpawnConfig {
+                    spawn_position: [5.2, 0.9, 1.8],
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            let id = rt.spawn_from_definition("raised", None, None).unwrap();
+            for _ in 0..fps / 2 {
+                rt.tick(1.0 / fps as f32, 1, "Ally", Vec3::ZERO, None, None);
+                let npc = &rt.active_npcs[&id];
+                assert!(npc.velocity.x >= 0.0);
+                assert_eq!(npc.patrol_idx, 1);
+            }
+            assert!(rt.active_npcs[&id].position.x > 5.5);
+        }
+    }
+
     #[test]
     fn m59bis_nine_npcs_idle_preservation_and_companion_isolation() {
         let mut rt = DragonNpcRuntime::new();

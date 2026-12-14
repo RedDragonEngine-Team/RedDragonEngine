@@ -16,6 +16,37 @@ use engine_core::EngineContext;
 use engine_ui::paint::UiPaintCompiler;
 use glam::Mat4;
 
+// Meshless actor roots own the visibility of their skinned children.
+// Check the same hierarchy for both incremental and full scene updates.
+fn raster_visible(world: &engine_core::world::World, entity: &engine_core::world::Entity) -> bool {
+    let mut node = entity;
+    for _ in 0..=world.entities.len() {
+        if !node.active {
+            return false;
+        }
+        let Some(parent) = node.parent.and_then(|id| world.get(id)) else {
+            return true;
+        };
+        node = parent;
+    }
+    false // Malformed parent cycle.
+}
+
+#[test]
+fn streamed_out_skeletal_children_leave_the_raster_scene() {
+    use engine_core::world::{Entity, World};
+    let mut world = World::new("Streaming");
+    let actor = world.spawn(Entity::new("NPC"));
+    let mut part = Entity::new("SkeletalNpc_1_Part_0").with_mesh("body", "cloth");
+    part.parent = Some(actor);
+    let child = world.spawn(part);
+    assert!(raster_visible(&world, world.get(child).unwrap()));
+    world.get_mut(actor).unwrap().active = false;
+    assert!(!raster_visible(&world, world.get(child).unwrap()));
+    world.get_mut(actor).unwrap().active = true;
+    assert!(raster_visible(&world, world.get(child).unwrap()));
+}
+
 enum UiFrame<'a> {
     Egui(&'a [egui::ClippedPrimitive]),
     Retained {
@@ -175,7 +206,7 @@ impl VulkanRenderer {
                         break;
                     }
                     let Some(&d_slot) = self.scene_cache.entity_to_draw_slot.get(&eid) else {
-                        if ent.active && ent.mesh.is_some() {
+                        if ent.mesh.is_some() && raster_visible(&world, ent) {
                             structural_change = true;
                             break;
                         }
@@ -183,7 +214,7 @@ impl VulkanRenderer {
                     };
                     let item = &mut self.scene_cache.cached_draw_items[d_slot];
                     let cur_mat = ent.material.as_deref().unwrap_or("default");
-                    if !ent.active
+                    if !raster_visible(&world, ent)
                         || ent.mesh.as_deref() != Some(item.mesh_name.as_str())
                         || cur_mat != item.mat_name.as_str()
                     {
@@ -259,7 +290,7 @@ impl VulkanRenderer {
                                 lights.has_any_skylight = true;
                             }
                         }
-                        if !ent.active {
+                        if !raster_visible(&world, ent) {
                             continue;
                         }
                         if let Some(ref lc) = ent.light {
