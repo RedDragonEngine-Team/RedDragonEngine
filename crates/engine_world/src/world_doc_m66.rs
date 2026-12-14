@@ -20,7 +20,7 @@ use crate::road_urban_m65::{
 use engine_core::mesh::{MeshData, Vertex};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // ============================================================================
 // 1. CONTINUOUS TERRAIN SURFACE & ALIGNMENT AUDITOR (WS046–WS061 & §16)
@@ -346,7 +346,7 @@ pub struct WorldSearchHit {
 }
 
 /// Canonical 4-Layer Editable Production World Document (M66 §8).
-/// Saved in `projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json`
+/// Saved in `<project>/Content/Data/<world>.rde_world.json`
 /// and loaded identically by `engine_runtime` (`New Game` & Standalone), `engine_editor`, and `mcp-server`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EditableWorldDocument {
@@ -480,7 +480,7 @@ impl EditableWorldDocument {
         }
 
         // Read canonical Piazza Noce origin from Content/Data/urban_lidar_config.json (M67-A root-cause fix!)
-        // so M66 buildings & roads align 1:1 with MetallariVsTruzzi New Game spawn `(0, 0)`!
+        // so M66 buildings & roads align 1:1 with the project New Game spawn `(0, 0)`!
         let mut origin_xz = [-2458.0f64, -688.0f64];
         let mut base_elev = 46.5f32;
         let cfg_path = data_dir.join("urban_lidar_config.json");
@@ -1270,14 +1270,64 @@ impl EditableWorldDocument {
         Ok(doc)
     }
 
+    /// Discovers any canonical `Content/Data/*.rde_world.json` inside `base_dir` (generic, zero hardcoded city names).
+    pub fn find_project_world_path(base_dir: &Path) -> Option<PathBuf> {
+        let data_dir = base_dir.join("Content").join("Data");
+        let rd = std::fs::read_dir(&data_dir).ok()?;
+        let mut candidates: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with(".rde_world.json"))
+            })
+            .collect();
+        candidates.sort();
+        candidates.into_iter().next()
+    }
+
+    /// Diagnostic loader for runtime/editor/packaging (WS02): never silently swallows parse/schema errors.
+    pub fn try_load_from_project_result(base_dir: &Path) -> anyhow::Result<Option<Self>> {
+        let Some(p) = Self::find_project_world_path(base_dir) else {
+            return Ok(None);
+        };
+        let doc = Self::load_from_disk(&p).map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to load production world document {}: {e}",
+                p.display()
+            )
+        })?;
+        Ok(Some(doc))
+    }
+
     /// Lightweight summary loader for runtime startup / status checks.
     pub fn try_load_from_project(base_dir: &Path) -> Option<Self> {
-        let p = base_dir.join("Content").join("Data").join("palermo_production_world.rde_world.json");
-        if p.is_file() {
-            Self::load_from_disk(&p).ok()
-        } else {
-            None
+        Self::try_load_from_project_result(base_dir).ok().flatten()
+    }
+
+    /// Operational ensure-up-to-date helper (WS03): verifies an existing `Content/Data/*.rde_world.json`
+    /// is loadable and matches `schema_version >= 66`, or rebuilds it automatically from source tiles.
+    pub fn ensure_project_world_up_to_date(
+        project_dir: &Path,
+        force_rebuild: bool,
+    ) -> anyhow::Result<(PathBuf, bool, usize, usize)> {
+        let data_dir = project_dir.join("Content").join("Data");
+        if !force_rebuild {
+            if let Some(existing) = Self::find_project_world_path(project_dir) {
+                if let Ok(doc) = Self::load_from_disk(&existing) {
+                    if doc.schema_version >= 66 && !doc.buildings.is_empty() {
+                        return Ok((existing, false, doc.buildings.len(), doc.roads.len()));
+                    }
+                }
+            }
         }
+        let doc = Self::build_palermo_production_world(&data_dir)?;
+        let out_path = Self::find_project_world_path(project_dir)
+            .unwrap_or_else(|| data_dir.join("production_world.rde_world.json"));
+        doc.save_to_disk(&out_path)?;
+        Ok((out_path, true, doc.buildings.len(), doc.roads.len()))
     }
 
     /// Spatial materialization around `center_xz` (e.g., Piazza Noce `[0, 0]` or player position)

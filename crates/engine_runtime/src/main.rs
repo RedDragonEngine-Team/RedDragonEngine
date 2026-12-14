@@ -1831,9 +1831,28 @@ impl StandaloneGame {
             );
         }
         let mut building_picking_index = Vec::new();
-        // Mandato 67-A: Register M65/M66 PBR architectural materials & materialize dense Piazza Noce /
-        // Via Lancia di Brolo buildings, roads & colliders around Lorenzo's spawn `[0, 0]`!
-        if let Some(m66_doc) = engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(&base_dir) {
+        // Mandato 68-BIS (WS02): Authoritative EditableWorldDocument loader with explicit diagnostics
+        // (never silently falls back on parse/schema failure, and deduplicates legacy CityHydration buildings).
+        match engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project_result(&base_dir) {
+            Err(err) => {
+                ctx.logger.error(
+                    "M67AProductionWorld",
+                    format!(
+                        "AUTHORITATIVE PRODUCTION WORLD FAILED TO LOAD (base_dir={}): {err}",
+                        base_dir.display()
+                    ),
+                );
+            }
+            Ok(None) => {
+                ctx.logger.warn(
+                    "M67AProductionWorld",
+                    format!(
+                        "No canonical *.rde_world.json found under {}/Content/Data — running legacy scene/CityHydration only",
+                        base_dir.display()
+                    ),
+                );
+            }
+            Ok(Some(m66_doc)) => {
             {
                 let mut mats = ctx.materials.write();
                 for p in engine_world::geometry_m65::GlbPbrMaterial::default_palette() {
@@ -1893,6 +1912,36 @@ impl StandaloneGame {
                 spawned_cols += 1;
             }
             building_picking_index = batched.picking_index;
+            // Mandato 68-BIS (WS02): Deduplicate legacy CityHydration building meshes & colliders
+            // when authoritative EditableWorldDocument buildings are materialized (zero double-buildings / double-overdraw!).
+            if batched.building_count > 0 {
+                let mut dedup_ids = Vec::new();
+                {
+                    let mut w = ctx.world.write();
+                    for ent in w.entities.values_mut() {
+                        let is_legacy_bldg = ent.name.starts_with("Edifici_Noce_")
+                            || ent.mesh.as_deref().is_some_and(|m| {
+                                m.starts_with("urban_buildings_") || m == "urban_building_roofs"
+                            });
+                        if is_legacy_bldg {
+                            ent.active = false;
+                            dedup_ids.push(ent.id);
+                        }
+                    }
+                }
+                for eid in &dedup_ids {
+                    physics.remove_body(*eid);
+                }
+                if !dedup_ids.is_empty() {
+                    ctx.logger.info(
+                        "M67AProductionWorld",
+                        format!(
+                            "Deduplicated {} legacy CityHydration building entity/collider group(s) in favor of authoritative EditableWorldDocument",
+                            dedup_ids.len()
+                        ),
+                    );
+                }
+            }
             // Note: Streets/sidewalks at Piazza Noce are already rendered cleanly at y=0.0 by CityHydration;
             // M67-A roads provide editable spline metadata & traffic graph without floating overlaps.
             ctx.logger.info(
@@ -1913,6 +1962,7 @@ impl StandaloneGame {
                     align.floating_buildings
                 ),
             );
+            }
         }
         let action_rpg = None;
         let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()

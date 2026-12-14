@@ -1046,7 +1046,17 @@ pub fn run_m64_geo(out_dir: &Path) -> Result<()> {
     // =========================================================================
     // P0.3: REAL PALERMO HIERARCHY INTEGRATION (8 MANDATORY OPS + SEPARATE TIMINGS)
     // =========================================================================
-    let project_dir = Path::new("projects/MetallariVsTruzzi");
+    let project_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::fs::read_dir("projects")
+                .ok()?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.join("Content/Data").is_dir())
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("projects"));
+    let project_dir = project_dir_buf.as_path();
     let palermo_ctx = EngineContext::new();
     register_pbr_materials(&palermo_ctx);
     let scene_path = project_dir.join("Saved/main.scene.json");

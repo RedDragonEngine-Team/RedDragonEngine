@@ -148,13 +148,20 @@ pub fn scan_palermo_dataset(data_dir: &Path) -> anyhow::Result<PalermoDatasetInv
     }
 
     let mut osm_sources = Vec::new();
-    let osm_dir = data_dir.join("gis_sources").join("osm_palermo_2026");
-    if osm_dir.exists() {
-        for entry in std::fs::read_dir(&osm_dir)? {
-            let p = entry?.path();
-            if p.extension().and_then(|e| e.to_str()) == Some("json") {
-                if let Some(n) = p.file_name().and_then(|x| x.to_str()) {
-                    osm_sources.push(n.to_string());
+    let gis_root = data_dir.join("gis_sources");
+    if gis_root.exists() {
+        for sub in std::fs::read_dir(&gis_root)?.flatten() {
+            let sp = sub.path();
+            if sp.is_dir() {
+                if let Ok(rd) = std::fs::read_dir(&sp) {
+                    for entry in rd.flatten() {
+                        let p = entry.path();
+                        if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                            if let Some(n) = p.file_name().and_then(|x| x.to_str()) {
+                                osm_sources.push(n.to_string());
+                            }
+                        }
+                    }
                 }
             }
         }

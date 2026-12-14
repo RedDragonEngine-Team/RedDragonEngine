@@ -1,7 +1,7 @@
 //! Mandato 66 — DragonCity Palermo Production World & Fully Editable Open World
 //! Certification Suite (`engine-cli certify-m66`).
 //!
-//! Builds `projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json`,
+//! Builds `<project>/Content/Data/<world>.rde_world.json`,
 //! migrates ALL 8 Noce tiles (4,079 buildings & 553 roads), reconciles ALL 1,000 Palermo tiles
 //! (81,486 buildings & 24,257 roads), delivers all 270 preset JSONs, exports GLB 2.0 with embedded
 //! PNG textures, runs 15 real MCP stdio workflows (AI01–AI15), WORLD01–WORLD20, 260+ 1080p/1440p/4K
@@ -986,7 +986,17 @@ mod m67b_tests {
 
     #[test]
     fn test_m67b_real_palermo_mesh_vs_physics_world() {
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
@@ -997,7 +1007,7 @@ mod m67b_tests {
         assert_eq!(audit.grid_resolution, [128, 128]);
         assert!(audit.tile_seam_max_delta_m < 0.05, "seam_delta={}", audit.tile_seam_max_delta_m);
 
-        // Save updated M67-B production world directly to MetallariVsTruzzi
+        // Save updated M67-B production world directly to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         // Build real terrain mesh & register trimesh collider in Rapier PhysicsWorld
@@ -1091,12 +1101,22 @@ mod m67b_tests {
         }
 
         // 3. Independent edit of 1 window + 1 balcony on real Noce EditableWorldDocument, save & reload!
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
         let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
-        // Save fresh M67-D production world to MetallariVsTruzzi
+        // Save fresh M67-D production world to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         let b0_idx = doc.buildings.iter().position(|b| {
@@ -1174,12 +1194,22 @@ mod m67b_tests {
         use engine_world::building_m65::{BuildingArchetypeM65, InteriorAccessibility, UrbanLodLevel};
         use std::collections::BTreeMap;
 
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
         let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
-        // Save updated M67-E production world to MetallariVsTruzzi
+        // Save updated M67-E production world to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         // 1. Audit Noce archetype distribution, shared walls, and progressive LOD distribution
@@ -1319,12 +1349,22 @@ mod m67b_tests {
         use engine_world::road_urban_m65::{build_intersection_m65, RoadJunctionKind};
         use std::collections::BTreeMap;
 
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
         let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
-        // Save updated M67-F production world to MetallariVsTruzzi
+        // Save updated M67-F production world to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         // 1. Audit all 553 Noce roads, junctions, and graph connectivity
@@ -1446,7 +1486,17 @@ mod m67b_tests {
         use engine_world::world_doc_m66::CitywideWorldIndexM67H;
         use std::collections::HashSet;
 
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }

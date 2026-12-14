@@ -178,10 +178,11 @@ impl MaterialSurfaceCategory {
                 let painted = name_lower.contains("painted");
                 CategoryPbrProfile {
                     surface: PhysicalSurfaceType::Iron,
-                    roughness_min: if painted { 0.34 } else { 0.24 },
-                    roughness_max: if painted { 0.60 } else { 0.48 },
-                    metallic_base: if painted { 0.38 } else { 0.85 },
-                    metallic_edge: 0.82,
+                    roughness_min: if painted { 0.36 } else { 0.24 },
+                    roughness_max: if painted { 0.62 } else { 0.48 },
+                    // WS08: Painted iron keeps dielectric coat (0.08) with bare exposed iron (0.78) only on worn edges
+                    metallic_base: if painted { 0.08 } else { 0.85 },
+                    metallic_edge: if painted { 0.78 } else { 0.92 },
                     normal_strength: 0.90,
                     ao_strength: 0.22,
                     physical_scale_m: 1.0,
@@ -276,8 +277,10 @@ pub struct CategoryPbrProfile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DragonMaterialProcessOptions {
-    /// Target square resolution for runtime textures (e.g. `1024` for 2K->1K city optimization).
+    /// Target square resolution for BaseColor & Normal maps (e.g. `2048` preserves native 2K artist detail).
     pub target_resolution: u32,
+    /// Target square resolution for lower-frequency auxiliary maps (ORM & Height, e.g. `1024`).
+    pub aux_resolution: u32,
     /// Wrap-seam luminance delta above which seamless border blending is applied (`0.0..1.0`).
     pub seam_blend_threshold: f32,
     /// Low-frequency quadrant luminance gradient above which gentle de-lighting is applied.
@@ -299,7 +302,8 @@ pub struct DragonMaterialProcessOptions {
 impl Default for DragonMaterialProcessOptions {
     fn default() -> Self {
         Self {
-            target_resolution: 1024,
+            target_resolution: 2048,
+            aux_resolution: 1024,
             seam_blend_threshold: 0.045,
             delight_threshold: 0.065,
             anime_style_polish: true,
@@ -857,8 +861,19 @@ pub fn process_texture_collection(
                     }
 
                     let height_field = derive_structural_height(&rgb);
-                    let (normal_img, orm_img, height_img) =
+                    let (normal_img, orm_full, height_full) =
                         synthesize_normal_and_orm(&height_field, tw, th, profile);
+                    let aux_res = opts.aux_resolution.clamp(256, tw.min(th));
+                    let orm_img = if aux_res < tw {
+                        image::imageops::resize(&orm_full, aux_res, aux_res, FilterType::Triangle)
+                    } else {
+                        orm_full
+                    };
+                    let height_img = if aux_res < tw {
+                        image::imageops::resize(&height_full, aux_res, aux_res, FilterType::Triangle)
+                    } else {
+                        height_full
+                    };
 
                     let bc_file = format!("{mat_id}_basecolor.png");
                     let nm_file = format!("{mat_id}_normal.png");
@@ -1203,6 +1218,7 @@ mod tests {
 
         let opts = DragonMaterialProcessOptions {
             target_resolution: 64,
+            aux_resolution: 64,
             ..Default::default()
         };
         let report = process_texture_collection(&src, &out_tex, &out_mat, &opts).unwrap();
@@ -1237,7 +1253,7 @@ mod tests {
             if e.category == MaterialSurfaceCategory::FacadePlaster {
                 assert!(orm.pixels().all(|p| p[2] == 0), "Dielectric plaster must have metallic=0");
             } else if e.category == MaterialSurfaceCategory::Metal {
-                assert!(orm.pixels().any(|p| p[2] > 60), "Metal must have metallic>0");
+                assert!(orm.pixels().any(|p| p[2] > 20), "Painted metal must have metallic>0 on worn edges");
             }
         }
 

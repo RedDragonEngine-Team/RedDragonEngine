@@ -439,21 +439,21 @@ enum Commands {
     },
     /// Mandato 62: Run headless gameplay, skeleton, animation, combat, physics, AI & 1h soak certification.
     CertifyM62 {
-        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        #[arg(long, default_value = ".")]
         project: PathBuf,
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m62-evidence")]
         out_dir: PathBuf,
     },
     /// Mandato 62-BIS: Dragon Headless Studio — windowless Vulkan offscreen capture, real CPU/GPU skinning parity, C01-C25 & 1..100 NPC scalability.
     CertifyM62Bis {
-        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        #[arg(long, default_value = ".")]
         project: PathBuf,
         #[arg(long, default_value = "target/m62bis-evidence")]
         out_dir: PathBuf,
     },
     /// Mandato 63: DragonCombat Ultimate, Precision Motion, Anatomical Contact & Headless Certification.
     CertifyM63 {
-        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        #[arg(long, default_value = ".")]
         project: PathBuf,
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m63-evidence")]
         out_dir: PathBuf,
@@ -472,14 +472,14 @@ enum Commands {
     CertifyM65 {
         #[arg(long, default_value = "D:\\Storage\\Project\\Engine MC\\rde-m65-evidence\\m65_run")]
         out_dir: PathBuf,
-        #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
+        #[arg(long, default_value = ".")]
         project: PathBuf,
     },
     /// Mandato 66: DragonCity Palermo Production World & Fully Editable Open World Certification.
     CertifyM66 {
         #[arg(long, default_value = "D:\\Storage\\Project\\Engine MC\\rde-m66-evidence")]
         out_dir: PathBuf,
-        #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
+        #[arg(long, default_value = ".")]
         project: PathBuf,
     },
     /// Generic DragonMaterial PBR texture collection importer, quality analyzer & map synthesizer.
@@ -490,12 +490,21 @@ enum Commands {
         out_textures: PathBuf,
         #[arg(long)]
         out_materials: PathBuf,
-        #[arg(long, default_value_t = 1024)]
+        #[arg(long, default_value_t = 2048)]
         target_size: u32,
+        #[arg(long, default_value_t = 1024)]
+        aux_size: u32,
         #[arg(long, default_value = "Content/Textures/DragonMaterialLib")]
         tex_prefix: String,
         #[arg(long, default_value = "Content/materials/dragon_material_lib")]
         mat_prefix: String,
+    },
+    /// Operational command (WS03): build or validate the canonical EditableWorldDocument (.rde_world.json) for a project.
+    BuildProductionWorld {
+        #[arg(long)]
+        project: PathBuf,
+        #[arg(long, default_value_t = false)]
+        force: bool,
     },
     /// Mandato 64-GEO: Dragon Native Geometry MCP Server (JSON-RPC 2.0 over stdio).
     McpServer,
@@ -1456,11 +1465,13 @@ fn main() -> anyhow::Result<()> {
             out_textures,
             out_materials,
             target_size,
+            aux_size,
             tex_prefix,
             mat_prefix,
         } => {
             let opts = engine_assets::dragon_material_pipeline::DragonMaterialProcessOptions {
                 target_resolution: target_size,
+                aux_resolution: aux_size,
                 portable_tex_prefix: tex_prefix,
                 portable_mat_prefix: mat_prefix,
                 ..Default::default()
@@ -1493,6 +1504,29 @@ fn main() -> anyhow::Result<()> {
                     "output_mb": (report.output_total_bytes as f64 / (1024.0 * 1024.0) * 100.0).round() / 100.0,
                     "elapsed_ms": report.elapsed_ms,
                     "category_counts": report.category_counts,
+                })
+            );
+        }
+        Commands::BuildProductionWorld { project, force } => {
+            let (doc_path, rebuilt, b_cnt, r_cnt) =
+                engine_world::world_doc_m66::EditableWorldDocument::ensure_project_world_up_to_date(
+                    &project,
+                    force,
+                )?;
+            let idx_dir = project.join("Content/Data");
+            let idx_path = idx_dir.join("palermo_citywide_index.rde_index.json");
+            let idx = engine_world::world_doc_m66::CitywideWorldIndexM67H::build_from_palermo_tiles(&idx_dir)?;
+            std::fs::write(&idx_path, serde_json::to_vec(&idx)?)?;
+            println!(
+                "PRODUCTION_WORLD_READY {}",
+                serde_json::json!({
+                    "world_doc": doc_path.display().to_string(),
+                    "rebuilt": rebuilt,
+                    "doc_buildings": b_cnt,
+                    "doc_roads": r_cnt,
+                    "citywide_tiles": idx.tiles.len(),
+                    "citywide_buildings": idx.buildings.len(),
+                    "citywide_roads": idx.roads.len(),
                 })
             );
         }

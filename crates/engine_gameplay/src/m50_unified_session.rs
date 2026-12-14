@@ -5189,7 +5189,10 @@ impl UnifiedGameplaySession {
                 let cy = vh * 0.5 - rel_angle.cos() * (vh * 0.40);
                 out.projected_world_ui
                     .push(ProjectedWorldUiItem::OffscreenIndicator {
-                        edge_pos: [cx.clamp(24.0, vw - 24.0), cy.clamp(24.0, vh - 24.0)],
+                        edge_pos: [
+                            cx.clamp(24.0, (vw - 24.0).max(24.0)),
+                            cy.clamp(24.0, (vh - 24.0).max(24.0)),
+                        ],
                         angle_rad: rel_angle - std::f32::consts::FRAC_PI_2,
                         is_boss: c.kind == TargetEntityKind::Boss,
                     });

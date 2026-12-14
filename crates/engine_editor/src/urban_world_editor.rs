@@ -904,7 +904,17 @@ mod m67g_tests {
 
     #[test]
     fn test_m67g_editor_picking_edits_undo_reload_and_stream_persistence() {
-        let proj_dir = Path::new("../../projects/MetallariVsTruzzi");
+        let proj_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path())
+                    .find(|p| p.join("Content/Data").is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let proj_dir = proj_dir_buf.as_path();
         let Some(mut doc) = EditableWorldDocument::try_load_from_project(proj_dir) else {
             return;
         };
