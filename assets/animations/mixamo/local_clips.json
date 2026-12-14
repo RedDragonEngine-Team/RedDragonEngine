@@ -48,7 +48,8 @@
       "fbx_version": 7700,
       "roles": [
         "PunchHookRight",
-        "anim.combat.light_3"
+        "anim.combat.light_3",
+        "anim.combat.heavy_punch"
       ],
       "distribution": "local_only"
     },
@@ -501,8 +502,7 @@
       "sha256": "4b713faaaf3ce7e0b41c9f17e571d5da02938d607fee2862d3bdb1c16ae762ca",
       "fbx_version": 7400,
       "roles": [
-        "PunchUppercut",
-        "anim.combat.heavy_punch"
+        "PunchUppercut"
       ],
       "distribution": "local_only"
     },
