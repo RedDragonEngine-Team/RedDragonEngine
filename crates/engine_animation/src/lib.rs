@@ -286,7 +286,8 @@ pub struct AnimTransition {
     pub blend_duration: f32,
 }
 
-/// Unreal-style Animation State Machine with smooth cross-fading and parameter triggers.
+/// Unreal-style Animation State Machine with smooth cross-fading, interruptible pose snapshots,
+/// phase matching across cyclic locomotion states, and parameter triggers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnimStateMachine {
     pub current_state: String,
@@ -299,8 +300,41 @@ pub struct AnimStateMachine {
     pub blend_from_time: f32,
     pub blend_elapsed: f32,
     pub blend_duration: f32,
+    /// Optional frozen pose snapshot captured when interrupting an active crossfade (eliminates pop).
+    #[serde(skip)]
+    pub blend_from_pose: Option<Vec<BoneTransform>>,
+    /// When `true` (default), uses C1-continuous cubic smoothstep (`3t^2 - 2t^3`) for crossfades.
+    #[serde(default = "default_smoothstep_true")]
+    pub use_smoothstep_blend: bool,
     #[serde(skip)]
     pub last_fired_events: Vec<String>,
+}
+
+fn default_smoothstep_true() -> bool {
+    true
+}
+
+/// Map-agnostic lookup for clip duration (supports both `HashMap` and `BTreeMap` clip stores).
+pub trait ClipDurationLookup {
+    fn clip_duration_s(&self, key: &str) -> Option<f32>;
+}
+
+impl ClipDurationLookup for HashMap<String, AnimationClip> {
+    fn clip_duration_s(&self, key: &str) -> Option<f32> {
+        self.get(key).map(|c| c.duration)
+    }
+}
+
+impl ClipDurationLookup for std::collections::BTreeMap<String, AnimationClip> {
+    fn clip_duration_s(&self, key: &str) -> Option<f32> {
+        self.get(key).map(|c| c.duration)
+    }
+}
+
+/// Returns true if a state name represents a cyclic locomotion gait eligible for normalized phase matching.
+pub fn is_cyclic_locomotion_state(state: &str) -> bool {
+    let s = state.to_ascii_lowercase();
+    s.contains("walk") || s.contains("run") || s.contains("sprint") || s.contains("strafe") || s.contains("jog")
 }
 
 impl AnimStateMachine {
@@ -315,12 +349,24 @@ impl AnimStateMachine {
             blend_from_time: 0.0,
             blend_elapsed: 0.0,
             blend_duration: 0.0,
+            blend_from_pose: None,
+            use_smoothstep_blend: true,
             last_fired_events: Vec::new(),
         }
     }
 
     pub fn set_param(&mut self, name: impl Into<String>, value: f32) {
         self.float_params.insert(name.into(), value);
+    }
+
+    /// Evaluates the current crossfade blend alpha in `[0.0, 1.0]` (cubic smoothstep when enabled).
+    pub fn blend_alpha(&self) -> f32 {
+        let raw = (self.blend_elapsed / self.blend_duration.max(0.01)).clamp(0.0, 1.0);
+        if self.use_smoothstep_blend {
+            raw * raw * (3.0 - 2.0 * raw)
+        } else {
+            raw
+        }
     }
 
     /// Smoothly transitions to `target_state` over `blend_duration_s` while preserving `blend_from_time`.
@@ -334,6 +380,7 @@ impl AnimStateMachine {
         if self.current_state == tgt {
             return;
         }
+        self.blend_from_pose = None;
         self.blend_from_state = Some(self.current_state.clone());
         self.blend_from_time = self.current_time;
         self.current_state = tgt;
@@ -342,9 +389,63 @@ impl AnimStateMachine {
         self.current_time = start_time_s;
     }
 
+    /// Interruptible, phase-matched transition:
+    /// - Preserves normalized foot-cycle phase across all cyclic locomotion states (`Walk`, `Run`, `Sprint`,
+    ///   `WalkBack`, `RunBack`, `WalkStrafeL/R`, `RunStrafeL/R`, `CrouchWalk`).
+    /// - When interrupting an in-progress crossfade (or when `last_pose` is supplied), snapshots the current
+    ///   blended pose so rapid state reversals (`Idle -> Walk -> Idle`, `Walk -> Run -> Walk`) never pop!
+    pub fn transition_to_phase_matched<C: ClipDurationLookup>(
+        &mut self,
+        target_state: impl Into<String>,
+        blend_duration_s: f32,
+        clips: &C,
+        last_pose: Option<&[BoneTransform]>,
+    ) {
+        let tgt = target_state.into();
+        if self.current_state == tgt {
+            return;
+        }
+        let start_time = if is_cyclic_locomotion_state(&self.current_state)
+            && is_cyclic_locomotion_state(&tgt)
+        {
+            let cur_key = self
+                .state_clips
+                .get(&self.current_state)
+                .map(String::as_str)
+                .unwrap_or(self.current_state.as_str());
+            let tgt_key = self
+                .state_clips
+                .get(&tgt)
+                .map(String::as_str)
+                .unwrap_or(tgt.as_str());
+            match (clips.clip_duration_s(cur_key), clips.clip_duration_s(tgt_key)) {
+                (Some(cur_dur), Some(tgt_dur)) if cur_dur > 1e-4 && tgt_dur > 1e-4 => {
+                    let norm_phase = (self.current_time / cur_dur).rem_euclid(1.0);
+                    norm_phase * tgt_dur
+                }
+                _ => 0.0,
+            }
+        } else {
+            0.0
+        };
+        let interrupting = self.blend_from_state.is_some() || self.blend_from_pose.is_some();
+        self.blend_from_state = Some(self.current_state.clone());
+        self.blend_from_time = self.current_time;
+        self.blend_from_pose = if interrupting {
+            last_pose.map(|p| p.to_vec())
+        } else {
+            None
+        };
+        self.current_state = tgt;
+        self.blend_elapsed = 0.0;
+        self.blend_duration = blend_duration_s.max(0.01);
+        self.current_time = start_time;
+    }
+
     /// Transitions to `target_state` even if already active (used when re-triggering hit reactions).
     pub fn restart_state(&mut self, target_state: impl Into<String>, blend_duration_s: f32) {
         let tgt = target_state.into();
+        self.blend_from_pose = None;
         self.blend_from_state = Some(self.current_state.clone());
         self.blend_from_time = self.current_time;
         self.current_state = tgt;
@@ -444,28 +545,37 @@ impl AnimStateMachine {
             })
             .collect();
 
-        // Cross-fade blend if transitioning, advancing `blend_from_time` smoothly!
-        if let Some(from_state) = &self.blend_from_state {
+        // Cross-fade blend if transitioning, advancing `blend_from_time` smoothly (or blending from
+        // an interrupted snapshot pose) with C1 smoothstep alpha!
+        if self.blend_from_state.is_some() || self.blend_from_pose.is_some() {
             self.blend_elapsed += dt;
             self.blend_from_time += dt;
-            let alpha = (self.blend_elapsed / self.blend_duration.max(0.01)).clamp(0.0, 1.0);
-            if let Some(from_clip) = self.state_clips.get(from_state).and_then(|c| clips.get(c)) {
-                let ft = if from_clip.duration > 0.0 {
-                    if from_clip.looping {
-                        self.blend_from_time % from_clip.duration
-                    } else {
-                        self.blend_from_time.min(from_clip.duration)
-                    }
-                } else {
-                    0.0
-                };
-                for (i, pose) in poses.iter_mut().enumerate() {
-                    let from_pose = from_clip.sample_bone(i, ft, skeleton.bones[i].local_bind_pose);
+            let raw_alpha = (self.blend_elapsed / self.blend_duration.max(0.01)).clamp(0.0, 1.0);
+            let alpha = self.blend_alpha();
+            if let Some(ref snap) = self.blend_from_pose {
+                for (pose, from_pose) in poses.iter_mut().zip(snap.iter()) {
                     *pose = from_pose.lerp(*pose, alpha);
                 }
+            } else if let Some(ref from_state) = self.blend_from_state {
+                if let Some(from_clip) = self.state_clips.get(from_state).and_then(|c| clips.get(c)) {
+                    let ft = if from_clip.duration > 0.0 {
+                        if from_clip.looping {
+                            self.blend_from_time % from_clip.duration
+                        } else {
+                            self.blend_from_time.min(from_clip.duration)
+                        }
+                    } else {
+                        0.0
+                    };
+                    for (i, pose) in poses.iter_mut().enumerate() {
+                        let from_pose = from_clip.sample_bone(i, ft, skeleton.bones[i].local_bind_pose);
+                        *pose = from_pose.lerp(*pose, alpha);
+                    }
+                }
             }
-            if alpha >= 1.0 {
+            if raw_alpha >= 1.0 {
                 self.blend_from_state = None;
+                self.blend_from_pose = None;
             }
         }
 

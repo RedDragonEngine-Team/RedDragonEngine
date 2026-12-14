@@ -3216,20 +3216,12 @@ impl ApplicationHandler for StandaloneGame {
                                 if seq_changed && is_reaction_target {
                                     sm.restart_state(&resolved_owned, 0.06);
                                 } else {
-                                    let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
-                                        && matches!(resolved_owned.as_str(), "Run" | "Sprint")
-                                    {
-                                        self.remy_clips
-                                            .get(&sm.current_state)
-                                            .filter(|c| c.duration > 0.0)
-                                            .map_or(0.0, |c| {
-                                                (sm.current_time / c.duration).fract()
-                                                    * self.remy_clips[&resolved_owned].duration
-                                            })
-                                    } else {
-                                        0.0
-                                    };
-                                    sm.transition_to(&resolved_owned, xfade, start);
+                                    sm.transition_to_phase_matched(
+                                        &resolved_owned,
+                                        xfade,
+                                        &self.remy_clips,
+                                        None,
+                                    );
                                 }
                             } else if sm.current_state != target_state {
                                 self.ctx.logger.warn("AnimationContract", format!(
@@ -3248,21 +3240,26 @@ impl ApplicationHandler for StandaloneGame {
                                 };
                                 let rig_scl_now = self.player_rig_scale.max(0.01);
                                 let sl = sm.current_state.to_ascii_lowercase();
-                                let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
-                                    let nat = *self.stride_speeds.entry(sm.current_state.clone()).or_insert_with(|| engine_animation::root_motion::compute_clip_natural_stride_speed(
-                                        skel, clip, rig_scl_now,
-                                    )
-                                    .unwrap_or(if sl.contains("sprint") {
-                                        6.40
-                                    } else if sl.contains("run") {
-                                        4.35
+                                let (loco_rate, computed_stride_scale) =
+                                    if sl.contains("walk") || sl.contains("run") || sl.contains("sprint") || sl.contains("strafe") {
+                                        let nat = *self.stride_speeds.entry(sm.current_state.clone()).or_insert_with(|| engine_animation::root_motion::compute_clip_natural_stride_speed(
+                                            skel, clip, rig_scl_now,
+                                        )
+                                        .unwrap_or(if sl.contains("sprint") {
+                                            6.40
+                                        } else if sl.contains("run") {
+                                            4.35
+                                        } else {
+                                            1.52
+                                        }));
+                                        engine_animation::procedural_ik::compute_stride_and_play_rate(
+                                            speed,
+                                            nat,
+                                            engine_animation::procedural_ik::StrideWarpConfig::default(),
+                                        )
                                     } else {
-                                        1.52
-                                    }));
-                                    (speed / nat.max(0.5)).clamp(0.45, 1.75)
-                                } else {
-                                    1.0
-                                };
+                                        (1.0, 1.0)
+                                    };
                                 sm.current_time += dt * loco_rate;
                                 if let Some((tag, progress)) = attack {
                                     // Trim the lead-in and hold independently for each source take.
@@ -3324,9 +3321,10 @@ impl ApplicationHandler for StandaloneGame {
                                 let mut morph_blend = None;
                                 if let Some(ref prev_st) = sm.blend_from_state {
                                     sm.blend_elapsed += dt;
-                                    let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01))
+                                    let raw_alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01))
                                         .clamp(0.0, 1.0);
-                                    if alpha < 1.0 {
+                                    let alpha = sm.blend_alpha();
+                                    if raw_alpha < 1.0 {
                                         if let Some(pclip) = self.remy_clips.get(prev_st) {
                                             let pt = if pclip.looping && pclip.duration > 0.0 {
                                                 (sm.blend_from_time + sm.blend_elapsed)
@@ -3348,6 +3346,7 @@ impl ApplicationHandler for StandaloneGame {
                                         }
                                     } else {
                                         sm.blend_from_state = None;
+                                        sm.blend_from_pose = None;
                                     }
                                 }
                                 engine_animation::root_motion::lock_root_bone_in_place(
@@ -3390,18 +3389,16 @@ impl ApplicationHandler for StandaloneGame {
                                     let move_r = self.keys.contains(&KeyCode::KeyD);
                                     let move_f = self.keys.contains(&KeyCode::KeyW);
                                     let move_b = self.keys.contains(&KeyCode::KeyS);
-                                    if st_l.contains("walk") || st_l.contains("run") || st_l.contains("sprint") {
-                                        let stride_scale = if st_l.contains("sprint") {
-                                            1.12
-                                        } else if st_l.contains("walk") && self.keys.contains(&KeyCode::AltLeft) {
-                                            0.88
-                                        } else {
-                                            1.0
-                                        };
-                                        engine_animation::procedural_ik::apply_stride_warping(
+                                    if st_l.contains("walk") || st_l.contains("run") || st_l.contains("sprint") || st_l.contains("strafe") {
+                                        let local_travel = (player_rot_now.inverse()
+                                            * Vec3::new(delta.x, 0.0, delta.z))
+                                            .try_normalize()
+                                            .unwrap_or(Vec3::Z);
+                                        engine_animation::procedural_ik::apply_stride_warping_directional(
                                             skel,
                                             &mut pose,
-                                            stride_scale,
+                                            computed_stride_scale,
+                                            local_travel,
                                         );
                                         if strafe_locked {
                                             let diag_yaw = match (move_f, move_b, move_l, move_r) {
@@ -3454,11 +3451,11 @@ impl ApplicationHandler for StandaloneGame {
                                             &pose,
                                             actor_world,
                                         );
-                                        let mut raw_contacts: Vec<(f32, Vec3, f32)> = Vec::with_capacity(fik.legs.len());
-                                        let mut min_clearance = f32::INFINITY;
-                                        for leg in &fik.legs {
+                                        let mut ground_samples: Vec<(f32, Vec3)> = Vec::with_capacity(fik.legs.len());
+                                        for (li, leg) in fik.legs.iter().enumerate() {
                                             let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
-                                            let ray_orig = Vec3::new(f_world.x, player_pos_now.y + 0.85, f_world.z);
+                                            let [qx, qz] = fik.ground_query_xz(li, f_world);
+                                            let ray_orig = Vec3::new(qx, player_pos_now.y + 0.85, qz);
                                             let (gy, gn) = if let Some(hit) =
                                                 self.physics.raycast_multi(ray_orig, Vec3::NEG_Y, 1.45, None)
                                                     .into_iter().find(|h| h.normal.y >= 0.6 && (h.point.y - player_pos_now.y).abs() <= 0.32)
@@ -3467,62 +3464,18 @@ impl ApplicationHandler for StandaloneGame {
                                             } else {
                                                 (player_pos_now.y, Vec3::Y)
                                             };
-                                            let sole_h = leg.bind_ankle_height_m * rig_scl;
-                                            let clearance = f_world.y - (gy + sole_h);
-                                            if clearance.is_finite() {
-                                                min_clearance = min_clearance.min(clearance);
-                                            }
-                                            raw_contacts.push((gy, gn, clearance));
+                                            ground_samples.push((gy, gn));
                                         }
-                                        // Only compensate hover during Idle/Walk (< 2.8 m/s) with smooth taper
-                                        // above 8 cm so Run/Sprint flight phases are never pinned down.
-                                        let hover_base = if speed < 2.8
-                                            && min_clearance.is_finite()
-                                            && min_clearance > 0.0
-                                            && min_clearance < 0.14
-                                        {
-                                            let taper = (1.0 - ((min_clearance - 0.08).max(0.0) / 0.06)).clamp(0.0, 1.0);
-                                            min_clearance * taper
-                                        } else {
-                                            0.0
-                                        };
-                                        let mut contacts = Vec::with_capacity(fik.legs.len());
-                                        for (leg, (gy, gn, clearance)) in fik.legs.iter_mut().zip(raw_contacts) {
-                                            leg.release_speed_m_s = Some((speed * 2.4).max(3.9));
-                                            // Mandato 53 Fase 1.1: Normalize against hover_base so the lowest foot
-                                            // is always locked into stance phase (eliminates mid-air floating & sliding!).
-                                            let rel_clearance = clearance - hover_base;
-                                            let mut stance = rel_clearance < if leg.locked_world_xz.is_some() {
-                                                0.055
-                                            } else {
-                                                0.038
-                                            };
-                                            // A low toe can still be in push-off. Once a planted ankle
-                                            // trails beyond leg extension, let it swing rather than dragging
-                                            // a fully extended limb along the ground. Use actual motion
-                                            // so the test works for reverse travel and strafing too.
-                                            if stance && speed > 0.3 {
-                                                let hip = wm[leg.chain.root_idx].w_axis.truncate();
-                                                let knee = wm[leg.chain.mid_idx].w_axis.truncate();
-                                                let ankle = wm[leg.chain.end_idx].w_axis.truncate();
-                                                let reach = hip.distance(knee) + knee.distance(ankle);
-                                                let anchor = leg.locked_world_xz.unwrap_or([ankle.x, ankle.z]);
-                                                let target = Vec3::new(anchor[0], gy + leg.bind_ankle_height_m * rig_scl, anchor[1]);
-                                                let offset = target - (hip + Vec3::Y * fik.pelvis_offset_y);
-                                                let travel = Vec3::new(delta.x, 0.0, delta.z).normalize_or_zero();
-                                                if offset.dot(travel) < -0.08 {
-                                                    stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
-                                                }
-                                                // A low foot moving forward relative to its anchor is already in swing.
-                                                let drift = (target - ankle).with_y(0.0);
-                                                stance &= drift.length() <= 0.19 && leg.release_remaining_s <= 0.0;
-                                            }
-                                            contacts.push(engine_animation::procedural_ik::FootGroundContact {
-                                                ground_y: gy,
-                                                ground_normal: gn,
-                                                stance_phase: stance,
-                                            });
-                                        }
+                                        let contacts = fik.detect_stance_contacts(
+                                            skel,
+                                            &pose,
+                                            player_pos_now,
+                                            player_rot_now,
+                                            rig_scl,
+                                            speed,
+                                            Vec3::new(delta.x, 0.0, delta.z),
+                                            &ground_samples,
+                                        );
                                         let fik_w = self.smoothed_foot_ik_weight;
                                         fik.solve_onto_poses(
                                             skel,

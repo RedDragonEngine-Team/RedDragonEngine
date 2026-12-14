@@ -203,6 +203,49 @@ pub struct FootGroundContact {
     pub stance_phase: bool,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct FootIkProfile {
+    pub stance_enter_clearance_m: f32,
+    pub stance_exit_clearance_m: f32,
+    pub max_lock_drift_m: f32,
+    pub release_duration_s: f32,
+    pub pelvis_smooth_rate: f32,
+    pub ankle_smooth_rate: f32,
+    pub max_ankle_slope_deg: f32,
+    pub step_smoothing_enabled: bool,
+    pub max_step_absorb_m: f32,
+}
+
+impl Default for FootIkProfile {
+    fn default() -> Self {
+        Self {
+            stance_enter_clearance_m: 0.038,
+            stance_exit_clearance_m: 0.055,
+            max_lock_drift_m: 0.42,
+            release_duration_s: 0.105,
+            pelvis_smooth_rate: 18.0,
+            ankle_smooth_rate: 18.0,
+            max_ankle_slope_deg: 32.0,
+            step_smoothing_enabled: true,
+            max_step_absorb_m: 0.45,
+        }
+    }
+}
+
+#[inline]
+fn exp_smooth_alpha(rate: f32, dt: f32) -> f32 {
+    if dt <= 0.0 {
+        return 0.0;
+    }
+    (1.0 - (-rate.max(0.01) * dt.clamp(0.0, 0.1)).exp()).clamp(0.0, 1.0)
+}
+
+#[inline]
+fn smoothstep01(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LimbIkState {
     pub label: String,
@@ -219,7 +262,11 @@ pub struct LimbIkState {
     #[serde(skip)]
     pub release_remaining_s: f32,
     #[serde(skip)]
+    pub release_total_s: f32,
+    #[serde(skip)]
     pub release_speed_m_s: Option<f32>,
+    #[serde(skip)]
+    pub smoothed_slope_tilt: Quat,
 }
 
 fn default_bind_ankle_h() -> f32 {
@@ -235,8 +282,12 @@ pub struct FootPlacementIkSolver {
     pub max_step_lift_m: f32,
     pub foot_sole_height_m: f32,
     pub enabled: bool,
+    #[serde(default)]
+    pub profile: FootIkProfile,
     #[serde(skip)]
     pub slip_samples: Vec<f32>,
+    #[serde(skip)]
+    pub last_actor_y: Option<f32>,
 }
 
 impl FootPlacementIkSolver {
@@ -295,7 +346,9 @@ impl FootPlacementIkSolver {
                     last_pole_world: Vec3::ZERO,
                     prev_solved_stance_xz: None,
                     release_remaining_s: 0.0,
+                    release_total_s: 0.0,
                     release_speed_m_s: None,
+                    smoothed_slope_tilt: Quat::IDENTITY,
                 });
             }
         }
@@ -312,8 +365,148 @@ impl FootPlacementIkSolver {
             max_step_lift_m: 0.45,
             foot_sole_height_m,
             enabled: true,
+            profile: FootIkProfile::default(),
             slip_samples: Vec::with_capacity(256),
+            last_actor_y: None,
         }
+    }
+
+    /// Calibrates per-leg `bind_ankle_height_m` using the character mesh's actual bind-pose lowest Y
+    /// so characters with different proportions or non-zero mesh origins never float or sink.
+    pub fn calibrate_sole_heights_from_mesh_min_y(&mut self, skeleton: &Skeleton, mesh_min_y: f32) {
+        if !mesh_min_y.is_finite() {
+            return;
+        }
+        let bind_pose: Vec<BoneTransform> =
+            skeleton.bones.iter().map(|b| b.local_bind_pose).collect();
+        let bind_globals = skeleton.compute_global_bone_matrices(&bind_pose);
+        let mut avg = 0.0f32;
+        for leg in &mut self.legs {
+            if let Some(m) = bind_globals.get(leg.chain.end_idx) {
+                let h = (m.w_axis.y - mesh_min_y).clamp(0.04, 0.28);
+                leg.bind_ankle_height_m = h;
+                avg += h;
+            }
+        }
+        if !self.legs.is_empty() {
+            self.foot_sole_height_m = avg / self.legs.len() as f32;
+        }
+    }
+
+    /// Returns the world XZ coordinate where ground height should be raycast for `leg_idx`:
+    /// uses the locked stance anchor when planted so slopes/steps sample true ground under the planted foot.
+    #[inline]
+    pub fn ground_query_xz(&self, leg_idx: usize, anim_foot_world: Vec3) -> [f32; 2] {
+        self.legs
+            .get(leg_idx)
+            .and_then(|l| l.locked_world_xz)
+            .unwrap_or([anim_foot_world.x, anim_foot_world.z])
+    }
+
+    /// Shifts all active world-space foot anchors by a moving platform's horizontal frame displacement
+    /// so locked feet stay planted relative to the platform surface (zero platform dragging).
+    pub fn advance_platform_anchors(&mut self, platform_delta_xz: glam::Vec2) {
+        if !platform_delta_xz.is_finite() || platform_delta_xz.length_squared() <= 1e-10 {
+            return;
+        }
+        for leg in &mut self.legs {
+            if let Some(ref mut anchor) = leg.locked_world_xz {
+                anchor[0] += platform_delta_xz.x;
+                anchor[1] += platform_delta_xz.y;
+            }
+            if let Some(ref mut prev) = leg.prev_solved_stance_xz {
+                prev[0] += platform_delta_xz.x;
+                prev[1] += platform_delta_xz.y;
+            }
+            leg.last_target_world.x += platform_delta_xz.x;
+            leg.last_target_world.z += platform_delta_xz.y;
+        }
+    }
+
+    /// Reusable stance-phase contact detector using clearance hysteresis, hover normalization,
+    /// and trailing-leg reach gating. `ground_samples` provides `(ground_y, ground_normal)` per leg.
+    #[allow(clippy::too_many_arguments)]
+    pub fn detect_stance_contacts(
+        &mut self,
+        skeleton: &Skeleton,
+        poses: &[BoneTransform],
+        actor_pos: Vec3,
+        actor_rot: Quat,
+        rig_scale: f32,
+        horizontal_speed_m_s: f32,
+        travel_dir_xz: Vec3,
+        ground_samples: &[(f32, Vec3)],
+    ) -> Vec<FootGroundContact> {
+        let actor_world =
+            Mat4::from_scale_rotation_translation(Vec3::splat(rig_scale), actor_rot, actor_pos);
+        let wm = compute_world_bone_matrices(skeleton, poses, actor_world);
+        let mut raw_clearances = Vec::with_capacity(self.legs.len());
+        let mut min_clearance = f32::INFINITY;
+        for (li, leg) in self.legs.iter().enumerate() {
+            let (gy, gn) = ground_samples
+                .get(li)
+                .copied()
+                .unwrap_or((actor_pos.y, Vec3::Y));
+            let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+            let sole_h = leg.bind_ankle_height_m * rig_scale;
+            let clearance = f_world.y - (gy + sole_h);
+            if clearance.is_finite() {
+                min_clearance = min_clearance.min(clearance);
+            }
+            raw_clearances.push((gy, gn, clearance));
+        }
+
+        let hover_base = if horizontal_speed_m_s < 2.8
+            && min_clearance.is_finite()
+            && min_clearance > 0.0
+            && min_clearance < 0.14
+        {
+            let taper = (1.0 - ((min_clearance - 0.08).max(0.0) / 0.06)).clamp(0.0, 1.0);
+            min_clearance * taper
+        } else {
+            0.0
+        };
+
+        let enter_c = self.profile.stance_enter_clearance_m;
+        let exit_c = self.profile.stance_exit_clearance_m;
+        let travel = Vec3::new(travel_dir_xz.x, 0.0, travel_dir_xz.z).normalize_or_zero();
+        let pelvis_off = self.pelvis_offset_y;
+
+        let mut contacts = Vec::with_capacity(self.legs.len());
+        for (leg, (gy, gn, clearance)) in self.legs.iter_mut().zip(raw_clearances) {
+            leg.release_speed_m_s = Some((horizontal_speed_m_s * 2.4).max(3.9));
+            let rel_clearance = clearance - hover_base;
+            let mut stance = rel_clearance
+                < if leg.locked_world_xz.is_some() {
+                    exit_c
+                } else {
+                    enter_c
+                };
+            if stance && horizontal_speed_m_s > 0.3 {
+                let hip = wm[leg.chain.root_idx].w_axis.truncate();
+                let knee = wm[leg.chain.mid_idx].w_axis.truncate();
+                let ankle = wm[leg.chain.end_idx].w_axis.truncate();
+                let reach = (hip.distance(knee) + knee.distance(ankle)) * 0.985;
+                let anchor = leg.locked_world_xz.unwrap_or([ankle.x, ankle.z]);
+                let target = Vec3::new(
+                    anchor[0],
+                    gy + leg.bind_ankle_height_m * rig_scale,
+                    anchor[1],
+                );
+                let offset = target - (hip + Vec3::Y * pelvis_off);
+                if travel.length_squared() > 0.25 && offset.dot(travel) < -0.08 {
+                    stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
+                }
+                let drift = (target - ankle).with_y(0.0);
+                stance &= drift.length() <= 0.20 && leg.release_remaining_s <= 0.0;
+            }
+            contacts.push(FootGroundContact {
+                ground_y: gy,
+                ground_normal: gn,
+                stance_phase: stance,
+            });
+        }
+        contacts
     }
 
     /// Returns the live P95 stance-phase foot slip (in meters) across recent frames.
@@ -356,8 +549,10 @@ impl FootPlacementIkSolver {
         ik_weight: f32,
         dt: f32,
     ) {
+        let decay_alpha = exp_smooth_alpha(12.0, dt);
         if !grounded || !self.enabled || ik_weight <= 1e-3 || !ik_weight.is_finite() {
-            self.pelvis_offset_y += (0.0 - self.pelvis_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
+            self.last_actor_y = None;
+            self.pelvis_offset_y += (0.0 - self.pelvis_offset_y) * decay_alpha;
             if self.pelvis_offset_y.abs() > 1e-4 {
                 if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
                     let actor_world = Mat4::from_scale_rotation_translation(
@@ -375,24 +570,43 @@ impl FootPlacementIkSolver {
                 }
             }
             for leg in &mut self.legs {
-                leg.smoothed_offset_y +=
-                    (0.0 - leg.smoothed_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
+                leg.smoothed_offset_y += (0.0 - leg.smoothed_offset_y) * decay_alpha;
                 leg.locked_world_xz = None;
                 leg.prev_solved_stance_xz = None;
                 leg.release_remaining_s = 0.0;
+                leg.release_total_s = 0.0;
+                leg.smoothed_slope_tilt = leg
+                    .smoothed_slope_tilt
+                    .slerp(Quat::IDENTITY, decay_alpha)
+                    .normalize();
             }
             return;
         }
+
+        // Step-up / step-down pelvis continuity: absorb instantaneous actor Y step jumps
+        // into `pelvis_offset_y` so world pelvis height eases smoothly instead of popping.
+        if self.profile.step_smoothing_enabled {
+            if let Some(prev_y) = self.last_actor_y {
+                let dy = actor_pos.y - prev_y;
+                if dy.is_finite() && dy.abs() > 0.025 && dy.abs() <= self.profile.max_step_absorb_m {
+                    self.pelvis_offset_y = (self.pelvis_offset_y - dy)
+                        .clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
+                }
+            }
+        }
+        self.last_actor_y = Some(actor_pos.y);
 
         let actor_world =
             Mat4::from_scale_rotation_translation(Vec3::splat(rig_scale), actor_rot, actor_pos);
         let world_mats = compute_world_bone_matrices(skeleton, poses, actor_world);
 
         // 1. Measure per-foot vertical delta against real ground height and compute lowest pelvis drop
-        //    (Mandato 53 Fase 1.1: also eliminate animation-induced floating when BOTH feet hover above ground!)
+        //    plus reach-guaranteed pelvis drop for slopes/steps so planted legs never over-extend.
         let mut lowest_delta = 0.0_f32;
+        let mut reach_drop_needed = 0.0_f32;
         let mut min_foot_float = f32::INFINITY;
         let mut anim_foot_positions = Vec::with_capacity(self.legs.len());
+        let leg_smooth_alpha = exp_smooth_alpha(18.0, dt);
         for (li, leg) in self.legs.iter_mut().enumerate() {
             let anim_foot = world_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
             anim_foot_positions.push(anim_foot);
@@ -400,6 +614,7 @@ impl FootPlacementIkSolver {
                 leg.locked_world_xz = None;
                 leg.prev_solved_stance_xz = None;
                 leg.release_remaining_s = 0.0;
+                leg.release_total_s = 0.0;
                 leg.smoothed_offset_y = 0.0;
                 continue;
             };
@@ -410,31 +625,56 @@ impl FootPlacementIkSolver {
             }
             let delta_y =
                 (c.ground_y - actor_pos.y).clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
-            let interp = (dt * 18.0).clamp(0.0, 1.0);
-            leg.smoothed_offset_y += (delta_y - leg.smoothed_offset_y) * interp;
+            leg.smoothed_offset_y += (delta_y - leg.smoothed_offset_y) * leg_smooth_alpha;
             lowest_delta = lowest_delta.min(leg.smoothed_offset_y);
+
+            // Reach check for planted feet (slopes/steps/wide strides): only drop pelvis when
+            // the target truly exceeds safe 2-bone leg reach.
+            if c.stance_phase {
+                let p_hip = world_mats[leg.chain.root_idx].transform_point3(Vec3::ZERO);
+                let p_mid = world_mats[leg.chain.mid_idx].transform_point3(Vec3::ZERO);
+                let l1 = p_hip.distance(p_mid);
+                let l2 = p_mid.distance(anim_foot);
+                let safe_reach = (l1 + l2) * 0.992;
+                let anchor_xz = leg
+                    .locked_world_xz
+                    .unwrap_or([anim_foot.x, anim_foot.z]);
+                let target_pt = Vec3::new(anchor_xz[0], c.ground_y + leg_sole_h, anchor_xz[1]);
+                if p_hip.distance(target_pt) > safe_reach {
+                    let horiz_sq = (target_pt.x - p_hip.x).powi(2) + (target_pt.z - p_hip.z).powi(2);
+                    let max_vert = (safe_reach * safe_reach - horiz_sq).max(0.0).sqrt();
+                    let cur_vert = p_hip.y - target_pt.y;
+                    if cur_vert > max_vert {
+                        reach_drop_needed = reach_drop_needed.min(-(cur_vert - max_vert));
+                    }
+                }
+            }
         }
 
-        // 2. Smoothly adjust pelvis in world Y:
-        //    - Only drop for animation hover when at least one foot is in stance (prevents pulling
-        //      airborne Run/Sprint flight frames down to the floor) and ramp smoothly at threshold.
+        // 2. Smoothly adjust pelvis in world Y (frame-rate independent exponential smoothing):
         let any_stance = contacts.iter().any(|c| c.stance_phase);
         let anim_hover_drop = if any_stance
             && min_foot_float.is_finite()
-            && min_foot_float > 0.004
-            && min_foot_float < 0.20
+            && min_foot_float > 0.002
+            && min_foot_float < 0.22
         {
-            let ramp = (1.0 - ((min_foot_float - 0.12).max(0.0) / 0.08)).clamp(0.0, 1.0);
+            let ramp = (1.0 - ((min_foot_float - 0.14).max(0.0) / 0.08)).clamp(0.0, 1.0);
             -min_foot_float * ramp
         } else if min_foot_float.is_finite() && min_foot_float < -0.015 && min_foot_float > -0.18 {
             (-min_foot_float - 0.015).min(0.06)
         } else {
             0.0
         };
+        let combined_drop = (lowest_delta + anim_hover_drop).min(reach_drop_needed);
         let target_pelvis =
-            (lowest_delta + anim_hover_drop).clamp(-self.max_pelvis_drop_m, 0.06) * ik_weight;
-        self.pelvis_offset_y +=
-            (target_pelvis - self.pelvis_offset_y) * (dt * 14.0).clamp(0.0, 1.0);
+            combined_drop.clamp(-self.max_pelvis_drop_m, 0.06) * ik_weight;
+        let pelvis_alpha = exp_smooth_alpha(self.profile.pelvis_smooth_rate, dt);
+        self.pelvis_offset_y += (target_pelvis - self.pelvis_offset_y) * pelvis_alpha;
+        // Immediate safety floor: if a planted foot still cannot reach with smoothed pelvis, drop just enough to avoid sliding
+        if reach_drop_needed < self.pelvis_offset_y - 0.005 {
+            let clamped = reach_drop_needed.clamp(-self.max_pelvis_drop_m, 0.06);
+            self.pelvis_offset_y += (clamped - self.pelvis_offset_y) * 0.75;
+        }
         if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
             if self.pelvis_offset_y.abs() > 1e-4 {
                 apply_world_translation_offset_to_bone(
@@ -447,7 +687,7 @@ impl FootPlacementIkSolver {
             }
         }
 
-        // 3. Solve each leg's Two-Bone IK + Stance Lock + Ground Normal Ankle Alignment
+        // 3. Solve each leg's Two-Bone IK + Stance Lock + Progressive Release + Smooth Ground Normal Ankle Alignment
         let refreshed_mats = compute_world_bone_matrices(skeleton, poses, actor_world);
         let pelvis_fwd_xz = self
             .pelvis_idx
@@ -461,6 +701,10 @@ impl FootPlacementIkSolver {
                 let f = actor_rot * Vec3::Z;
                 Vec3::new(f.x, 0.0, f.z).normalize_or_zero()
             });
+        let ankle_alpha = exp_smooth_alpha(self.profile.ankle_smooth_rate, dt);
+        let max_slope_rad = self.profile.max_ankle_slope_deg.clamp(5.0, 55.0).to_radians();
+        let max_drift = self.profile.max_lock_drift_m.clamp(0.18, 0.65);
+        let release_dur = self.profile.release_duration_s.clamp(0.04, 0.30);
         for (li, leg) in self.legs.iter_mut().enumerate() {
             let Some(c) = contacts.get(li) else { continue };
             let anim_foot = refreshed_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
@@ -475,23 +719,28 @@ impl FootPlacementIkSolver {
                 if error > 1.8 {
                     leg.prev_solved_stance_xz = None;
                     leg.locked_world_xz = None;
-                } else if !c.stance_phase || error > 0.42 {
-                    leg.release_remaining_s = 0.105;
+                    leg.release_remaining_s = 0.0;
+                    leg.release_total_s = 0.0;
+                } else if !c.stance_phase || error > max_drift {
+                    leg.release_remaining_s = release_dur;
+                    leg.release_total_s = release_dur;
                     leg.locked_world_xz = None;
                 }
             }
             let releasing = leg.release_remaining_s > 0.0;
             let planted = c.stance_phase && !releasing;
+            let mut release_blend_w = 1.0_f32;
             let horizontal = if releasing {
                 let last = glam::Vec2::new(leg.last_target_world.x, leg.last_target_world.z);
-                let alpha = (dt / leg.release_remaining_s).clamp(0.0, 1.0);
+                let alpha = (dt / leg.release_remaining_s.max(1e-4)).clamp(0.0, 1.0);
                 leg.release_remaining_s = (leg.release_remaining_s - dt).max(0.0);
+                let rem_ratio = (leg.release_remaining_s / leg.release_total_s.max(1e-4)).clamp(0.0, 1.0);
+                release_blend_w = smoothstep01(rem_ratio);
                 let requested = last.lerp(animated, alpha);
                 if let Some(speed) = leg.release_speed_m_s {
                     let step = (speed * dt).max(0.0);
                     let delta = requested - last;
                     if delta.length() > step && delta.length() < 1.8 {
-                        leg.release_remaining_s = leg.release_remaining_s.max(dt);
                         last + delta.normalize_or_zero() * step
                     } else {
                         requested
@@ -507,12 +756,18 @@ impl FootPlacementIkSolver {
             let (tx, tz) = (horizontal.x, horizontal.y);
 
             // Preserve natural animated foot lift during swing phase relative to this leg's bind ankle height,
-            // clamping floor penetration without adding artificial upward swing bumps.
+            // strictly preventing any floor penetration during both stance and swing.
             let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
             let signed_clearance =
                 anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h;
             let raw_clearance = signed_clearance.max(0.0);
-            let anim_clearance = if planted { 0.0 } else { raw_clearance };
+            let anim_clearance = if planted {
+                0.0
+            } else if releasing {
+                raw_clearance * (1.0 - release_blend_w)
+            } else {
+                raw_clearance
+            };
             let target_y = c.ground_y + leg_sole_h + anim_clearance;
             let target_world = Vec3::new(tx, target_y, tz);
             let actor_pole = (actor_rot * leg.pole_local_dir).normalize_or_zero();
@@ -520,26 +775,48 @@ impl FootPlacementIkSolver {
             let blended_pole = actor_pole.lerp(pelvis_pole, 0.55).normalize_or_zero();
             let pole_world = anim_hip.lerp(target_world, 0.5) + blended_pole * 0.65;
 
-            // A planted sole must not inherit the knee correction on level ground, and
-            // releasing feet must preserve smooth orientation until IK weight fades out.
+            // Smooth, anatomically clamped ground-normal ankle alignment (zero snap on stance entry/exit).
             let gn = c.ground_normal.normalize_or_zero();
-            let target_foot_rot = if planted || releasing {
-                let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
-                let slope_tilt = if planted && gn.y > 0.0 && gn.y < 0.998 {
-                    Quat::from_rotation_arc(Vec3::Y, gn)
+            let desired_slope_tilt = if planted && gn.y > 0.1 && gn.y < 0.9995 {
+                let raw_tilt = Quat::from_rotation_arc(Vec3::Y, gn);
+                let (axis, angle) = shortest_axis_angle(raw_tilt);
+                if axis.is_finite() && angle.is_finite() && angle > 1e-4 {
+                    Quat::from_axis_angle(axis, angle.min(max_slope_rad)).normalize()
                 } else {
                     Quat::IDENTITY
-                };
-                Some((slope_tilt * cur_foot_rot).normalize())
+                }
+            } else {
+                Quat::IDENTITY
+            };
+            if !leg.smoothed_slope_tilt.is_finite() || leg.smoothed_slope_tilt.length_squared() < 1e-6 {
+                leg.smoothed_slope_tilt = Quat::IDENTITY;
+            }
+            leg.smoothed_slope_tilt = leg
+                .smoothed_slope_tilt
+                .slerp(desired_slope_tilt, ankle_alpha)
+                .normalize();
+
+            let target_foot_rot = if planted || releasing {
+                let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
+                Some((leg.smoothed_slope_tilt * cur_foot_rot).normalize())
             } else {
                 None
             };
 
-            // Only invoke 2-bone IK during swing if the foot would sink into geometry.
-            let leg_weight = if planted || releasing {
-                (ik_weight * 1.25).clamp(0.0, 1.0)
-            } else if signed_clearance < -0.005 {
-                (ik_weight * 0.85).clamp(0.0, 1.0)
+            // Full IK during stance, smooth progressive weight decay during release (zero pop!),
+            // and strict anti-penetration floor clamp during swing whenever clearance < 0.
+            let full_w = (ik_weight * 1.25).clamp(0.0, 1.0);
+            let leg_weight = if planted {
+                full_w
+            } else if releasing {
+                let base_rel = full_w * release_blend_w;
+                if signed_clearance < 0.0 {
+                    base_rel.max(full_w)
+                } else {
+                    base_rel
+                }
+            } else if signed_clearance < 0.0 {
+                full_w
             } else {
                 0.0
             };
@@ -656,25 +933,129 @@ fn joint_limits_are_invariant_to_quaternion_sign() {
     }
 }
 
-/// Real-time Stride Warping (`WS33`): adapts leg swing amplitude around bind pose to match
-/// actual controller speed vs clip natural speed within safe biomechanical bounds `[0.65, 1.35]`.
-pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], stride_scale: f32) {
-    let s = stride_scale.clamp(0.65, 1.35);
-    if (s - 1.0).abs() < 0.015 {
+/// Configurable biomechanical bounds for coupled Playback-Rate + Stride-Warping speed sync.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct StrideWarpConfig {
+    pub min_stride_scale: f32,
+    pub max_stride_scale: f32,
+    pub min_play_rate: f32,
+    pub max_play_rate: f32,
+    /// Fraction of speed ratio absorbed by stride length (`0.0..=1.0`); remainder is absorbed by playback rate.
+    pub stride_share: f32,
+}
+
+impl Default for StrideWarpConfig {
+    fn default() -> Self {
+        Self {
+            min_stride_scale: 0.58,
+            max_stride_scale: 1.38,
+            min_play_rate: 0.50,
+            max_play_rate: 1.90,
+            stride_share: 0.55,
+        }
+    }
+}
+
+/// Computes coupled `(play_rate, stride_scale)` so `natural_clip_speed * play_rate * stride_scale ≈ actual_speed`
+/// within safe anatomical bounds without dumping excessive speed ratios purely into playback rate.
+pub fn compute_stride_and_play_rate(
+    actual_speed_m_s: f32,
+    natural_clip_speed_m_s: f32,
+    cfg: StrideWarpConfig,
+) -> (f32, f32) {
+    if !actual_speed_m_s.is_finite()
+        || !natural_clip_speed_m_s.is_finite()
+        || actual_speed_m_s <= 0.05
+        || natural_clip_speed_m_s <= 0.05
+    {
+        return (1.0, 1.0);
+    }
+    let ratio = (actual_speed_m_s / natural_clip_speed_m_s).clamp(0.15, 4.0);
+    let share = cfg.stride_share.clamp(0.0, 1.0);
+    let min_s = cfg.min_stride_scale.clamp(0.35, 1.0);
+    let max_s = cfg.max_stride_scale.clamp(1.0, 1.85);
+    let min_r = cfg.min_play_rate.clamp(0.25, 1.0);
+    let max_r = cfg.max_play_rate.clamp(1.0, 2.5);
+
+    let ideal_stride = ratio.powf(share).clamp(min_s, max_s);
+    let play_rate = (ratio / ideal_stride).clamp(min_r, max_r);
+    let stride_scale = (ratio / play_rate).clamp(min_s, max_s);
+    (play_rate, stride_scale)
+}
+
+/// Real-time Geometric Stride Warping along an arbitrary character-local horizontal travel direction:
+/// scales each foot's horizontal stride displacement relative to the pelvis along `local_travel_dir_xz`
+/// while preserving vertical foot clearance and solving exact Two-Bone Leg IK.
+pub fn apply_stride_warping_directional(
+    skeleton: &Skeleton,
+    poses: &mut [BoneTransform],
+    stride_scale: f32,
+    local_travel_dir_xz: Vec3,
+) {
+    let s = stride_scale.clamp(0.55, 1.45);
+    if !s.is_finite() || (s - 1.0).abs() < 0.015 {
         return;
     }
+    let dir = Vec3::new(local_travel_dir_xz.x, 0.0, local_travel_dir_xz.z)
+        .try_normalize()
+        .unwrap_or(Vec3::Z);
     let n = skeleton.bones.len().min(poses.len());
-    for name in ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"] {
-        if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
-            let bind = skeleton.bones[i].local_bind_pose.rotation;
-            let delta = (bind.inverse() * poses[i].rotation).normalize();
-            let (axis, angle) = shortest_axis_angle(delta);
-            if axis.is_finite() && angle.is_finite() && angle > 1e-4 {
-                let warped_angle = (angle * s).clamp(0.0, 2.45);
-                poses[i].rotation = (bind * Quat::from_axis_angle(axis, warped_angle)).normalize();
+    let pelvis_idx = crate::root_motion::find_pelvis_or_root_bone(skeleton).filter(|&i| i < n);
+    let model_mats = skeleton.compute_global_bone_matrices(poses);
+    let pelvis_pos = pelvis_idx
+        .map(|pi| model_mats[pi].transform_point3(Vec3::ZERO))
+        .unwrap_or(Vec3::ZERO);
+
+    let mut chains = Vec::with_capacity(2);
+    for (up, mid, foot, alt_up, alt_mid, alt_foot) in [
+        ("LeftUpLeg", "LeftLeg", "LeftFoot", "thigh_l", "calf_l", "foot_l"),
+        ("RightUpLeg", "RightLeg", "RightFoot", "thigh_r", "calf_r", "foot_r"),
+    ] {
+        let r = skeleton.find_socket_bone(up).or_else(|| skeleton.find_socket_bone(alt_up));
+        let m = skeleton.find_socket_bone(mid).or_else(|| skeleton.find_socket_bone(alt_mid));
+        let e = skeleton.find_socket_bone(foot).or_else(|| skeleton.find_socket_bone(alt_foot));
+        if let (Some(ri), Some(mi), Some(ei)) = (r, m, e) {
+            if ri < n && mi < n && ei < n {
+                let p_hip = model_mats[ri].transform_point3(Vec3::ZERO);
+                let p_knee = model_mats[mi].transform_point3(Vec3::ZERO);
+                let p_foot = model_mats[ei].transform_point3(Vec3::ZERO);
+                let rel = p_foot - pelvis_pos;
+                let along = Vec3::new(rel.x, 0.0, rel.z).dot(dir);
+                let warped_foot = p_foot + dir * (along * (s - 1.0));
+                let orig_foot_rot = extract_world_quat(model_mats[ei]);
+                let knee_pole = p_knee + Vec3::new(0.0, 0.08, 0.35);
+                let reach = (p_hip.distance(p_knee) + p_knee.distance(p_foot)) * 0.97;
+                chains.push((ri, mi, ei, p_hip, warped_foot, knee_pole, orig_foot_rot, reach));
             }
         }
     }
+
+    for (ri, mi, ei, _, warped_foot, knee_pole, orig_foot_rot, _) in chains {
+        solve_two_bone_ik_chain(
+            skeleton,
+            poses,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            1.0,
+            TwoBoneChain {
+                root_idx: ri,
+                mid_idx: mi,
+                end_idx: ei,
+                min_bend_rad: 0.06,
+                max_bend_rad: 2.55,
+            },
+            warped_foot,
+            knee_pole,
+            Some(orig_foot_rot),
+            1.0,
+        );
+    }
+}
+
+/// Real-time Stride Warping (`WS33`): adapts forward leg stride length to match
+/// actual controller speed vs clip natural speed within safe biomechanical bounds.
+pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], stride_scale: f32) {
+    apply_stride_warping_directional(skeleton, poses, stride_scale, Vec3::Z);
 }
 
 /// Real-time Orientation Warping (`WS34`): smoothly distributes movement-vs-facing yaw delta
@@ -1058,7 +1439,9 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
             last_pole_world: Vec3::ZERO,
             prev_solved_stance_xz: None,
             release_remaining_s: 0.0,
+            release_total_s: 0.0,
             release_speed_m_s: None,
+            smoothed_slope_tilt: Quat::IDENTITY,
         });
     }
 
@@ -1080,7 +1463,9 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
         max_step_lift_m: 0.35,
         foot_sole_height_m: 0.04,
         enabled: true,
+        profile: FootIkProfile::default(),
         slip_samples: Vec::with_capacity(256),
+        last_actor_y: None,
     };
     (skel, solver)
 }

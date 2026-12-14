@@ -1,0 +1,941 @@
+//! Headless Locomotion Quality & Regression Suite (MANDATO MARCO-A01).
+//! Measures final solved FK foot pose metrics (sliding, ground penetration, foot-surface distance,
+//! speed synchronization error, pose continuity, pelvis stability, joint stability, CPU cost)
+//! across controlled surfaces (flat, slope, step, moving platform) at 30, 60, and 120 Hz.
+
+use engine_animation::procedural_ik::{
+    apply_orientation_warping, apply_stride_warping, apply_stride_warping_directional,
+    compute_stride_and_play_rate, compute_world_bone_matrices, FootGroundContact,
+    FootPlacementIkSolver, StrideWarpConfig,
+};
+use engine_animation::root_motion::{compute_clip_natural_stride_speed, lock_root_bone_in_place};
+use engine_animation::skinning::{apply_dual_quaternion_skinning_vertices, validate_skeleton};
+use engine_animation::{
+    apply_cpu_skinning_sequential, AnimStateMachine, AnimationClip, BoneTransform, Skeleton,
+};
+use glam::{Mat4, Quat, Vec2, Vec3};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+fn workspace_root() -> PathBuf {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("workspace root")
+        .to_path_buf()
+}
+
+struct LoadedRig {
+    name: String,
+    skeleton: Skeleton,
+    rig_scale: f32,
+    bind_min_y: f32,
+    clips: HashMap<String, AnimationClip>,
+    first_mesh: Option<engine_core::mesh::MeshData>,
+}
+
+fn load_rig_and_locomotion_clips(name: &str, rel_glb: &str) -> Option<LoadedRig> {
+    let root = workspace_root();
+    let glb_path = root.join(rel_glb);
+    if !glb_path.exists() {
+        return None;
+    }
+    let bundle = engine_assets::import_gltf(&glb_path).ok()?;
+    let skeleton = bundle.skeletons.first()?.clone();
+    validate_skeleton(&skeleton).ok()?;
+
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for m in &bundle.meshes {
+        let aabb = m.aabb();
+        min_y = min_y.min(aabb.min.y);
+        max_y = max_y.max(aabb.max.y);
+    }
+    let raw_h = (max_y - min_y).max(0.25);
+    let rig_scale = (1.78 / raw_h).clamp(0.45, 2.25);
+
+    let mut clips: HashMap<String, AnimationClip> = HashMap::new();
+    let anim_root = root.join("assets/animations/mixamo");
+    let proj_salvo = root.join("projects/MetallariVsTruzzi/Content/Animations/Salvo");
+    let proj_m56 = root.join("projects/MetallariVsTruzzi/Content/Animations/MixamoM56");
+
+    let candidates: &[(&str, &[PathBuf])] = &[
+        ("Idle", &[anim_root.join("Idle.fbx"), anim_root.join("Idle2.fbx")]),
+        (
+            "Walk",
+            &[
+                anim_root.join("Standard Walk.fbx"),
+                proj_m56.join("Strut Walking.fbx"),
+            ],
+        ),
+        (
+            "Sprint",
+            &[
+                proj_salvo.join("run_sprint.fbx"),
+                anim_root.join("Local_Salvo_run_sprint.fbx"),
+            ],
+        ),
+        (
+            "WalkBack",
+            &[
+                proj_salvo.join("walk_backward.fbx"),
+                anim_root.join("Walking Backwards.fbx"),
+            ],
+        ),
+        (
+            "RunBack",
+            &[
+                proj_salvo.join("run_backward.fbx"),
+                anim_root.join("Slow Jog Backwards.fbx"),
+            ],
+        ),
+        (
+            "WalkStrafeL",
+            &[
+                proj_salvo.join("walk_strafe_left.fbx"),
+                anim_root.join("Local_Salvo_walk_strafe_left.fbx"),
+            ],
+        ),
+        (
+            "WalkStrafeR",
+            &[
+                proj_salvo.join("walk_strafe_right.fbx"),
+                anim_root.join("Local_Salvo_walk_strafe_right.fbx"),
+            ],
+        ),
+        (
+            "RunStrafeL",
+            &[
+                proj_salvo.join("run_strafe_left.fbx"),
+                anim_root.join("Local_Salvo_run_strafe_left.fbx"),
+            ],
+        ),
+        (
+            "RunStrafeR",
+            &[
+                proj_salvo.join("run_strafe_right.fbx"),
+                anim_root.join("Local_Salvo_run_strafe_right.fbx"),
+            ],
+        ),
+        (
+            "TurnLeft",
+            &[
+                proj_salvo.join("turn_left_90.fbx"),
+                anim_root.join("Local_Salvo_turn_left_90.fbx"),
+            ],
+        ),
+    ];
+
+    for (tag, paths) in candidates {
+        for p in *paths {
+            if p.exists() {
+                if let Ok((_, mut clip, rep)) =
+                    engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                        p,
+                        Some(tag),
+                        Some(&skeleton),
+                    )
+                {
+                    if rep.retargeted_tracks > 0 && clip.duration > 0.05 {
+                        clip.name = (*tag).to_string();
+                        clip.looping = true;
+                        clips.insert((*tag).to_string(), clip);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Load Run from Remy FastRun.glb retargeted onto target skeleton (matching engine_runtime)
+    let remy_run = root.join("assets/characters/remy/FastRun.glb");
+    if remy_run.exists() {
+        if let Ok(mut v) = engine_assets::import_gltf_animations_for_skeleton(&remy_run, &skeleton)
+        {
+            if let Some(mut c) = v.pop() {
+                c.name = "Run".to_string();
+                c.looping = true;
+                let mut sprint_alias = c.clone();
+                sprint_alias.name = "Sprint".to_string();
+                clips.insert("Run".to_string(), c);
+                // Runtime binds protagonist Sprint to FastRun (nat ~4.87 m/s) rather than slow Salvo jog (~1.99 m/s).
+                clips.insert("Sprint".to_string(), sprint_alias);
+            }
+        }
+    }
+
+    Some(LoadedRig {
+        name: name.to_string(),
+        skeleton,
+        rig_scale,
+        bind_min_y: if min_y.is_finite() { min_y } else { 0.0 },
+        clips,
+        first_mesh: bundle.meshes.into_iter().next(),
+    })
+}
+
+#[derive(Clone, Copy)]
+enum SurfaceKind {
+    Flat,
+    Slope { grade: f32 },
+    Step { step_z: f32, step_h: f32 },
+    MovingPlatform { vel_xz: Vec2 },
+}
+
+fn sample_surface(kind: SurfaceKind, _x: f32, z: f32) -> (f32, Vec3) {
+    match kind {
+        SurfaceKind::Flat | SurfaceKind::MovingPlatform { .. } => (0.0, Vec3::Y),
+        SurfaceKind::Slope { grade } => {
+            let y = z * grade;
+            let n = Vec3::new(0.0, 1.0, -grade).normalize();
+            (y, n)
+        }
+        SurfaceKind::Step { step_z, step_h } => {
+            let y = if z >= step_z { step_h } else { 0.0 };
+            (y, Vec3::Y)
+        }
+    }
+}
+
+#[derive(Default, Debug)]
+struct ScenarioMetrics {
+    name: String,
+    slip_samples_mm: Vec<f32>,
+    penetration_samples_mm: Vec<f32>,
+    stance_dist_samples_mm: Vec<f32>,
+    speed_errors_pct: Vec<f32>,
+    max_pelvis_step_mm: f32,
+    max_bone_jump_deg: f32,
+    nan_count: usize,
+    avg_cpu_us: f64,
+}
+
+fn percentile(vals: &[f32], p: f32) -> f32 {
+    if vals.is_empty() {
+        return 0.0;
+    }
+    let mut s = vals.to_vec();
+    s.sort_by(|a, b| a.total_cmp(b));
+    let idx = ((s.len() as f32 * p) as usize).min(s.len() - 1);
+    s[idx]
+}
+
+impl ScenarioMetrics {
+    fn summary_line(&self) -> String {
+        format!(
+            "{:<24} | slipP95={:6.2}mm | penP95={:5.2}mm | distP95={:5.2}mm | spdErr={:5.1}% | pelvMax={:5.1}mm | boneJmp={:5.1}deg | NaN={} | cpu={:6.1}us",
+            self.name,
+            percentile(&self.slip_samples_mm, 0.95),
+            percentile(&self.penetration_samples_mm, 0.95),
+            percentile(&self.stance_dist_samples_mm, 0.95),
+            percentile(&self.speed_errors_pct, 0.50),
+            self.max_pelvis_step_mm,
+            self.max_bone_jump_deg,
+            self.nan_count,
+            self.avg_cpu_us,
+        )
+    }
+}
+
+/// Runs the CURRENT (baseline) runtime locomotion pipeline to measure exact "before" metrics.
+fn run_baseline_scenario(
+    rig: &LoadedRig,
+    scenario_name: &str,
+    hz: f32,
+    duration_s: f32,
+    surface: SurfaceKind,
+    motion_fn: impl Fn(f32) -> (Vec3, f32, &'static str, bool), // returns (vel_xz, yaw, state, strafe_locked)
+) -> ScenarioMetrics {
+    let dt = 1.0 / hz;
+    let steps = (duration_s * hz).round() as usize;
+    let skel = &rig.skeleton;
+    let mut sm = AnimStateMachine::new("Idle");
+    for k in rig.clips.keys() {
+        sm.state_clips.insert(k.clone(), k.clone());
+    }
+    let mut fik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+    let mut stride_speeds: HashMap<String, f32> = HashMap::new();
+    let mut pos = Vec3::ZERO;
+    let mut platform_offset = Vec2::ZERO;
+    let mut prev_foot_world: Vec<Option<Vec3>> = vec![None; fik.legs.len()];
+    let mut prev_pelvis_y: Option<f32> = None;
+    let mut prev_pose: Option<Vec<BoneTransform>> = None;
+    let mut metrics = ScenarioMetrics {
+        name: format!("{}@{}Hz", scenario_name, hz as u32),
+        ..Default::default()
+    };
+
+    let t_start = Instant::now();
+    for step in 0..steps {
+        let t = step as f32 * dt;
+        let (vel_world, yaw, target_state, strafe_locked) = motion_fn(t);
+        let plat_vel = match surface {
+            SurfaceKind::MovingPlatform { vel_xz } => vel_xz,
+            _ => Vec2::ZERO,
+        };
+        let plat_delta = plat_vel * dt;
+        platform_offset += plat_delta;
+        let delta = Vec3::new(vel_world.x * dt + plat_delta.x, 0.0, vel_world.z * dt + plat_delta.y);
+        pos += delta;
+        let (gy_center, _) = sample_surface(surface, pos.x, pos.z);
+        pos.y = gy_center;
+        let speed = Vec2::new(vel_world.x, vel_world.z).length();
+        let actor_rot = Quat::from_rotation_y(yaw);
+
+        // Baseline state machine transition (matching engine_runtime/src/main.rs)
+        if rig.clips.contains_key(target_state) && sm.current_state != target_state {
+            let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
+                && matches!(target_state, "Run" | "Sprint")
+            {
+                rig.clips
+                    .get(&sm.current_state)
+                    .filter(|c| c.duration > 0.0)
+                    .map_or(0.0, |c| {
+                        (sm.current_time / c.duration).fract() * rig.clips[target_state].duration
+                    })
+            } else {
+                0.0
+            };
+            sm.transition_to(target_state, 0.16, start);
+        }
+
+        let clip = rig
+            .clips
+            .get(&sm.current_state)
+            .or_else(|| rig.clips.get("Idle"))
+            .unwrap();
+        let sl = sm.current_state.to_ascii_lowercase();
+        let nat = *stride_speeds
+            .entry(sm.current_state.clone())
+            .or_insert_with(|| {
+                compute_clip_natural_stride_speed(skel, clip, rig.rig_scale).unwrap_or(
+                    if sl.contains("sprint") {
+                        6.40
+                    } else if sl.contains("run") {
+                        4.35
+                    } else {
+                        1.52
+                    },
+                )
+            });
+        let loco_rate = if sl.contains("walk") || sl.contains("run") || sl == "sprint" {
+            (speed / nat.max(0.5)).clamp(0.45, 1.75)
+        } else {
+            1.0
+        };
+        sm.current_time += dt * loco_rate;
+        let sample_t = if clip.looping && clip.duration > 0.0 {
+            sm.current_time % clip.duration
+        } else {
+            sm.current_time.min(clip.duration)
+        };
+        let mut pose = Vec::with_capacity(skel.bones.len());
+        clip.sample_pose_cyclic_into(sample_t, skel, &mut pose, 0.08);
+        if let Some(ref prev_st) = sm.blend_from_state {
+            sm.blend_elapsed += dt;
+            let alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01)).clamp(0.0, 1.0);
+            if alpha < 1.0 {
+                if let Some(pclip) = rig.clips.get(prev_st) {
+                    let pt = (sm.blend_from_time + sm.blend_elapsed) % pclip.duration.max(0.01);
+                    let mut p_from = Vec::with_capacity(skel.bones.len());
+                    pclip.sample_pose_cyclic_into(pt, skel, &mut p_from, 0.08);
+                    for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
+                        *dst = src.lerp(*dst, alpha);
+                    }
+                }
+            } else {
+                sm.blend_from_state = None;
+            }
+        }
+        lock_root_bone_in_place(skel, &mut pose, true, false);
+
+        // Baseline hardcoded stride warping
+        let stride_scale = if sl.contains("sprint") {
+            1.12
+        } else {
+            1.0
+        };
+        if sl.contains("walk") || sl.contains("run") || sl.contains("sprint") {
+            apply_stride_warping(skel, &mut pose, stride_scale);
+            if strafe_locked {
+                apply_orientation_warping(skel, &mut pose, 0.30);
+            }
+        }
+
+        // Measure speed error in steady locomotion (after initial 0.4s)
+        if t > 0.4 && speed > 0.3 && (sl.contains("walk") || sl.contains("run") || sl.contains("sprint")) {
+            let eff_anim_speed = nat * loco_rate * stride_scale;
+            let err_pct = ((eff_anim_speed - speed).abs() / speed) * 100.0;
+            metrics.speed_errors_pct.push(err_pct);
+        }
+
+        // Baseline Foot IK contact detection (matching engine_runtime/src/main.rs)
+        let actor_world =
+            Mat4::from_scale_rotation_translation(Vec3::splat(rig.rig_scale), actor_rot, pos);
+        let wm = compute_world_bone_matrices(skel, &pose, actor_world);
+        let mut raw_contacts = Vec::with_capacity(fik.legs.len());
+        let mut min_clearance = f32::INFINITY;
+        for leg in &fik.legs {
+            let f_world = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+            let (gy, gn) = sample_surface(surface, f_world.x, f_world.z);
+            let sole_h = leg.bind_ankle_height_m * rig.rig_scale;
+            let clearance = f_world.y - (gy + sole_h);
+            min_clearance = min_clearance.min(clearance);
+            raw_contacts.push((gy, gn, clearance));
+        }
+        let hover_base = if speed < 2.8 && min_clearance > 0.0 && min_clearance < 0.14 {
+            let taper = (1.0 - ((min_clearance - 0.08).max(0.0) / 0.06)).clamp(0.0, 1.0);
+            min_clearance * taper
+        } else {
+            0.0
+        };
+        let mut contacts = Vec::with_capacity(fik.legs.len());
+        for (leg, (gy, gn, clearance)) in fik.legs.iter_mut().zip(raw_contacts) {
+            leg.release_speed_m_s = Some((speed * 2.4).max(3.9));
+            let rel_clearance = clearance - hover_base;
+            let mut stance = rel_clearance < if leg.locked_world_xz.is_some() { 0.055 } else { 0.038 };
+            if stance && speed > 0.3 {
+                let hip = wm[leg.chain.root_idx].w_axis.truncate();
+                let knee = wm[leg.chain.mid_idx].w_axis.truncate();
+                let ankle = wm[leg.chain.end_idx].w_axis.truncate();
+                let reach = hip.distance(knee) + knee.distance(ankle);
+                let anchor = leg.locked_world_xz.unwrap_or([ankle.x, ankle.z]);
+                let target = Vec3::new(anchor[0], gy + leg.bind_ankle_height_m * rig.rig_scale, anchor[1]);
+                let offset = target - (hip + Vec3::Y * fik.pelvis_offset_y);
+                let travel = Vec3::new(delta.x, 0.0, delta.z).normalize_or_zero();
+                if offset.dot(travel) < -0.08 {
+                    stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
+                }
+                let drift = (target - ankle).with_y(0.0);
+                stance &= drift.length() <= 0.19 && leg.release_remaining_s <= 0.0;
+            }
+            contacts.push(FootGroundContact {
+                ground_y: gy,
+                ground_normal: gn,
+                stance_phase: stance,
+            });
+        }
+
+        fik.solve_onto_poses(skel, &mut pose, pos, actor_rot, rig.rig_scale, true, &contacts, 0.92, dt);
+
+        // MEASURE FINAL FK POSE (not internal IK target!)
+        let final_wm = compute_world_bone_matrices(skel, &pose, actor_world);
+        for b in &pose {
+            if !b.translation.is_finite() || !b.rotation.is_finite() || !b.scale.is_finite() {
+                metrics.nan_count += 1;
+            }
+        }
+        if let Some(p_idx) = fik.pelvis_idx {
+            let py = final_wm[p_idx].w_axis.y;
+            if let Some(prev_py) = prev_pelvis_y {
+                metrics.max_pelvis_step_mm = metrics.max_pelvis_step_mm.max((py - prev_py).abs() * 1000.0);
+            }
+            prev_pelvis_y = Some(py);
+        }
+        if let Some(ref pp) = prev_pose {
+            for (a, b) in pp.iter().zip(pose.iter()) {
+                let d = a.rotation.angle_between(b.rotation).to_degrees();
+                if d.is_finite() {
+                    metrics.max_bone_jump_deg = metrics.max_bone_jump_deg.max(d);
+                }
+            }
+        }
+        prev_pose = Some(pose.clone());
+
+        for (li, leg) in fik.legs.iter().enumerate() {
+            let foot_w = final_wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+            let (gy, _) = sample_surface(surface, foot_w.x, foot_w.z);
+            let sole_h = leg.bind_ankle_height_m * rig.rig_scale;
+            let signed_dist = foot_w.y - (gy + sole_h);
+            if contacts[li].stance_phase {
+                metrics.stance_dist_samples_mm.push(signed_dist.abs() * 1000.0);
+                metrics.penetration_samples_mm.push((-signed_dist).max(0.0) * 1000.0);
+                if let Some(prev_fw) = prev_foot_world[li] {
+                    // Relative to platform!
+                    let rel_move = Vec2::new(foot_w.x - prev_fw.x - plat_delta.x, foot_w.z - prev_fw.z - plat_delta.y);
+                    metrics.slip_samples_mm.push(rel_move.length() * 1000.0);
+                }
+                prev_foot_world[li] = Some(foot_w);
+            } else {
+                prev_foot_world[li] = None;
+            }
+        }
+    }
+    let elapsed = t_start.elapsed().as_secs_f64() * 1e6;
+    metrics.avg_cpu_us = elapsed / steps.max(1) as f64;
+    metrics
+}
+
+#[test]
+fn baseline_locomotion_metrics_lorenzo() {
+    let rig = load_rig_and_locomotion_clips(
+        "Lorenzo",
+        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+    )
+    .expect("Lorenzo_Meshy75.glb must be present");
+    println!(
+        "\n=== BASELINE METRICS: {} (bones={}, scale={:.3}, clips={}) ===",
+        rig.name,
+        rig.skeleton.bones.len(),
+        rig.rig_scale,
+        rig.clips.len()
+    );
+
+    let scenarios: Vec<(&str, SurfaceKind, Box<dyn Fn(f32) -> (Vec3, f32, &'static str, bool)>)> = vec![
+        ("1_Walk_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false))),
+        ("2_Run_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 4.2), 0.0, "Run", false))),
+        ("3_Sprint_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 6.8), 0.0, "Sprint", false))),
+        ("4_WalkBack", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, -1.3), 0.0, "WalkBack", true))),
+        ("5_Strafe_L", SurfaceKind::Flat, Box::new(|_| (Vec3::new(-1.5, 0.0, 0.0), 0.0, "WalkStrafeL", true))),
+        ("6_Diagonal", SurfaceKind::Flat, Box::new(|_| (Vec3::new(1.1, 0.0, 1.1), 0.0, "Walk", true))),
+        ("7_Accel_0_to_6", SurfaceKind::Flat, Box::new(|t| {
+            let v = (t / 2.0).clamp(0.0, 1.0) * 6.0;
+            let st = if v < 0.2 { "Idle" } else if v < 2.8 { "Walk" } else if v < 5.0 { "Run" } else { "Sprint" };
+            (Vec3::new(0.0, 0.0, v), 0.0, st, false)
+        })),
+        ("8_Stop_Run_Idle", SurfaceKind::Flat, Box::new(|t| {
+            let v = if t < 1.0 { 4.2 } else { (4.2 * (1.0 - (t - 1.0) / 0.6)).max(0.0) };
+            let st = if v > 2.5 { "Run" } else if v > 0.2 { "Walk" } else { "Idle" };
+            (Vec3::new(0.0, 0.0, v), 0.0, st, false)
+        })),
+        ("9_Direction_Change", SurfaceKind::Flat, Box::new(|t| {
+            if t < 1.2 { (Vec3::new(0.0, 0.0, 3.8), 0.0, "Run", false) }
+            else { (Vec3::new(0.0, 0.0, -3.8), std::f32::consts::PI, "Run", false) }
+        })),
+        ("10_Slope_Up", SurfaceKind::Slope { grade: 0.22 }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.8), 0.0, "Walk", false))),
+        ("11_Step_Up", SurfaceKind::Step { step_z: 1.5, step_h: 0.22 }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false))),
+        ("12_Idle_Walk_Run_Xfade", SurfaceKind::Flat, Box::new(|t| {
+            let phase = (t as usize) % 3;
+            match phase {
+                0 => (Vec3::ZERO, 0.0, "Idle", false),
+                1 => (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false),
+                _ => (Vec3::new(0.0, 0.0, 4.2), 0.0, "Run", false),
+            }
+        })),
+        ("13_Moving_Platform", SurfaceKind::MovingPlatform { vel_xz: Vec2::new(2.0, 0.0) }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.5), 0.0, "Walk", false))),
+    ];
+
+    for (name, surf, f) in &scenarios {
+        let m = run_baseline_scenario(&rig, name, 60.0, 2.5, *surf, |t| f(t));
+        println!("{}", m.summary_line());
+    }
+    // Also check 30 Hz and 120 Hz on Walk_Flat
+    for hz in [30.0, 120.0] {
+        let m = run_baseline_scenario(&rig, "1_Walk_Flat", hz, 2.5, SurfaceKind::Flat, |_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false));
+        println!("{}", m.summary_line());
+    }
+}
+
+/// Runs the REFINED (MANDATO MARCO-A01) locomotion pipeline with:
+/// - `transition_to_phase_matched` + interruptible pose snapshot + C1 smoothstep crossfade
+/// - `compute_stride_and_play_rate` + geometric `apply_stride_warping_directional`
+/// - `FootPlacementIkSolver` with moving-platform anchor carry, step pelvis continuity,
+///   reach-guaranteed pelvis lowering, smooth progressive lock release, and zero-penetration clamp.
+fn run_refined_scenario(
+    rig: &LoadedRig,
+    scenario_name: &str,
+    hz: f32,
+    duration_s: f32,
+    surface: SurfaceKind,
+    motion_fn: impl Fn(f32) -> (Vec3, f32, &'static str, bool, bool), // (vel_world, yaw, state, strafe_locked, grounded)
+) -> ScenarioMetrics {
+    let dt = 1.0 / hz;
+    let steps = (duration_s * hz).round() as usize;
+    let skel = &rig.skeleton;
+    let mut sm = AnimStateMachine::new("Idle");
+    for k in rig.clips.keys() {
+        sm.state_clips.insert(k.clone(), k.clone());
+    }
+    let mut fik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+    fik.calibrate_sole_heights_from_mesh_min_y(skel, rig.bind_min_y);
+    let mut stride_speeds: HashMap<String, f32> = HashMap::new();
+    let mut pos = Vec3::ZERO;
+    let mut prev_foot_world: Vec<Option<Vec3>> = vec![None; fik.legs.len()];
+    let mut prev_pelvis_y: Option<f32> = None;
+    let mut prev_pose: Option<Vec<BoneTransform>> = None;
+    let mut metrics = ScenarioMetrics {
+        name: format!("{}@{}Hz", scenario_name, hz as u32),
+        ..Default::default()
+    };
+
+    let t_start = Instant::now();
+    for step in 0..steps {
+        let t = step as f32 * dt;
+        let (vel_world, yaw, target_state, strafe_locked, grounded) = motion_fn(t);
+        let plat_vel = match surface {
+            SurfaceKind::MovingPlatform { vel_xz } => vel_xz,
+            _ => Vec2::ZERO,
+        };
+        let plat_delta = plat_vel * dt;
+        if plat_delta.length_squared() > 1e-10 {
+            fik.advance_platform_anchors(plat_delta);
+        }
+        let delta = Vec3::new(
+            vel_world.x * dt + plat_delta.x,
+            0.0,
+            vel_world.z * dt + plat_delta.y,
+        );
+        pos += delta;
+        let (gy_center, _) = sample_surface(surface, pos.x, pos.z);
+        pos.y = if grounded { gy_center } else { gy_center + 0.65 };
+        let speed = Vec2::new(vel_world.x, vel_world.z).length();
+        let actor_rot = Quat::from_rotation_y(yaw);
+
+        // Refined phase-matched, interruptible transition
+        if rig.clips.contains_key(target_state) && sm.current_state != target_state {
+            sm.transition_to_phase_matched(target_state, 0.16, &rig.clips, prev_pose.as_deref());
+        }
+
+        let clip = rig
+            .clips
+            .get(&sm.current_state)
+            .or_else(|| rig.clips.get("Idle"))
+            .unwrap();
+        let sl = sm.current_state.to_ascii_lowercase();
+        let nat = *stride_speeds
+            .entry(sm.current_state.clone())
+            .or_insert_with(|| {
+                compute_clip_natural_stride_speed(skel, clip, rig.rig_scale).unwrap_or(
+                    if sl.contains("sprint") {
+                        6.40
+                    } else if sl.contains("run") {
+                        4.35
+                    } else {
+                        1.52
+                    },
+                )
+            });
+        let (loco_rate, stride_scale) =
+            if sl.contains("walk") || sl.contains("run") || sl.contains("sprint") || sl.contains("strafe") {
+                compute_stride_and_play_rate(speed, nat, StrideWarpConfig::default())
+            } else {
+                (1.0, 1.0)
+            };
+        sm.current_time += dt * loco_rate;
+        let sample_t = if clip.looping && clip.duration > 0.0 {
+            sm.current_time % clip.duration
+        } else {
+            sm.current_time.min(clip.duration)
+        };
+        let mut pose = Vec::with_capacity(skel.bones.len());
+        clip.sample_pose_cyclic_into(sample_t, skel, &mut pose, 0.08);
+        if sm.blend_from_state.is_some() || sm.blend_from_pose.is_some() {
+            sm.blend_elapsed += dt;
+            let raw_alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01)).clamp(0.0, 1.0);
+            let alpha = sm.blend_alpha();
+            if raw_alpha < 1.0 {
+                if let Some(ref snap) = sm.blend_from_pose {
+                    for (dst, src) in pose.iter_mut().zip(snap.iter()) {
+                        *dst = src.lerp(*dst, alpha);
+                    }
+                } else if let Some(ref prev_st) = sm.blend_from_state {
+                    if let Some(pclip) = rig.clips.get(prev_st) {
+                        let pt = (sm.blend_from_time + sm.blend_elapsed) % pclip.duration.max(0.01);
+                        let mut p_from = Vec::with_capacity(skel.bones.len());
+                        pclip.sample_pose_cyclic_into(pt, skel, &mut p_from, 0.08);
+                        for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
+                            *dst = src.lerp(*dst, alpha);
+                        }
+                    }
+                }
+            } else {
+                sm.blend_from_state = None;
+                sm.blend_from_pose = None;
+            }
+        }
+        lock_root_bone_in_place(skel, &mut pose, true, !grounded);
+
+        // Refined geometric directional Stride Warping + Orientation Warping
+        if grounded && (sl.contains("walk") || sl.contains("run") || sl.contains("sprint") || sl.contains("strafe")) {
+            let local_travel = (actor_rot.inverse() * Vec3::new(vel_world.x, 0.0, vel_world.z))
+                .try_normalize()
+                .unwrap_or(Vec3::Z);
+            apply_stride_warping_directional(skel, &mut pose, stride_scale, local_travel);
+            if strafe_locked {
+                let yaw_delta = local_travel.x.atan2(local_travel.z);
+                if yaw_delta.abs() > 0.05 && yaw_delta.abs() < 1.2 {
+                    apply_orientation_warping(skel, &mut pose, yaw_delta * 0.55);
+                }
+            }
+        }
+
+        // Measure speed error in steady locomotion (after initial 0.4s)
+        if grounded
+            && t > 0.4
+            && speed > 0.3
+            && (sl.contains("walk") || sl.contains("run") || sl.contains("sprint") || sl.contains("strafe"))
+        {
+            let eff_anim_speed = nat * loco_rate * stride_scale;
+            let err_pct = ((eff_anim_speed - speed).abs() / speed) * 100.0;
+            metrics.speed_errors_pct.push(err_pct);
+        }
+
+        // Refined Foot IK contact detection & solve
+        let actor_world =
+            Mat4::from_scale_rotation_translation(Vec3::splat(rig.rig_scale), actor_rot, pos);
+        let wm = compute_world_bone_matrices(skel, &pose, actor_world);
+        let ground_samples: Vec<(f32, Vec3)> = fik
+            .legs
+            .iter()
+            .enumerate()
+            .map(|(li, leg)| {
+                let fw = wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+                let [qx, qz] = fik.ground_query_xz(li, fw);
+                sample_surface(surface, qx, qz)
+            })
+            .collect();
+        let contacts = if grounded {
+            fik.detect_stance_contacts(
+                skel,
+                &pose,
+                pos,
+                actor_rot,
+                rig.rig_scale,
+                speed,
+                Vec3::new(vel_world.x, 0.0, vel_world.z),
+                &ground_samples,
+            )
+        } else {
+            Vec::new()
+        };
+
+        fik.solve_onto_poses(
+            skel,
+            &mut pose,
+            pos,
+            actor_rot,
+            rig.rig_scale,
+            grounded,
+            &contacts,
+            if grounded { 0.95 } else { 0.0 },
+            dt,
+        );
+
+        // MEASURE FINAL FK POSE (never internal IK targets!)
+        let final_wm = compute_world_bone_matrices(skel, &pose, actor_world);
+        for b in &pose {
+            if !b.translation.is_finite() || !b.rotation.is_finite() || !b.scale.is_finite() {
+                metrics.nan_count += 1;
+            }
+        }
+        if let Some(p_idx) = fik.pelvis_idx {
+            let py = final_wm[p_idx].w_axis.y;
+            if let Some(prev_py) = prev_pelvis_y {
+                metrics.max_pelvis_step_mm =
+                    metrics.max_pelvis_step_mm.max((py - prev_py).abs() * 1000.0);
+            }
+            prev_pelvis_y = Some(py);
+        }
+        if let Some(ref pp) = prev_pose {
+            for (a, b) in pp.iter().zip(pose.iter()) {
+                let d = a.rotation.angle_between(b.rotation).to_degrees();
+                if d.is_finite() {
+                    metrics.max_bone_jump_deg = metrics.max_bone_jump_deg.max(d);
+                }
+            }
+        }
+        prev_pose = Some(pose.clone());
+
+        if grounded {
+            for (li, leg) in fik.legs.iter().enumerate() {
+                let foot_w = final_wm[leg.chain.end_idx].transform_point3(Vec3::ZERO);
+                let (gy, _) = sample_surface(surface, foot_w.x, foot_w.z);
+                let sole_h = leg.bind_ankle_height_m * rig.rig_scale;
+                let signed_dist = foot_w.y - (gy + sole_h);
+                if contacts[li].stance_phase {
+                    metrics.stance_dist_samples_mm.push(signed_dist.abs() * 1000.0);
+                    metrics
+                        .penetration_samples_mm
+                        .push((-signed_dist).max(0.0) * 1000.0);
+                    if let Some(prev_fw) = prev_foot_world[li] {
+                        let rel_move = Vec2::new(
+                            foot_w.x - prev_fw.x - plat_delta.x,
+                            foot_w.z - prev_fw.z - plat_delta.y,
+                        );
+                        metrics.slip_samples_mm.push(rel_move.length() * 1000.0);
+                    }
+                    prev_foot_world[li] = Some(foot_w);
+                } else {
+                    prev_foot_world[li] = None;
+                }
+            }
+        } else {
+            // Verify Foot Lock is NEVER held while airborne!
+            assert!(
+                fik.legs.iter().all(|l| l.locked_world_xz.is_none()),
+                "Foot lock must be released during airborne phase!"
+            );
+            for slot in &mut prev_foot_world {
+                *slot = None;
+            }
+        }
+    }
+    let elapsed = t_start.elapsed().as_secs_f64() * 1e6;
+    metrics.avg_cpu_us = elapsed / steps.max(1) as f64;
+    metrics
+}
+
+#[test]
+fn refined_locomotion_suite_lorenzo_all_scenarios_and_tick_rates() {
+    let rig = load_rig_and_locomotion_clips(
+        "Lorenzo",
+        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+    )
+    .expect("Lorenzo_Meshy75.glb must be present");
+    println!(
+        "\n=== REFINED METRICS (AFTER): {} (bones={}, scale={:.3}, clips={}) ===",
+        rig.name,
+        rig.skeleton.bones.len(),
+        rig.rig_scale,
+        rig.clips.len()
+    );
+
+    let scenarios: Vec<(
+        &str,
+        SurfaceKind,
+        Box<dyn Fn(f32) -> (Vec3, f32, &'static str, bool, bool)>,
+    )> = vec![
+        ("1_Walk_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false, true))),
+        ("2_Run_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 4.2), 0.0, "Run", false, true))),
+        ("3_Sprint_Flat", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, 6.8), 0.0, "Sprint", false, true))),
+        ("4_WalkBack", SurfaceKind::Flat, Box::new(|_| (Vec3::new(0.0, 0.0, -1.3), 0.0, "WalkBack", true, true))),
+        ("5_Strafe_L", SurfaceKind::Flat, Box::new(|_| (Vec3::new(-1.5, 0.0, 0.0), 0.0, "WalkStrafeL", true, true))),
+        ("6_Diagonal", SurfaceKind::Flat, Box::new(|_| (Vec3::new(1.1, 0.0, 1.1), 0.0, "Walk", true, true))),
+        ("7_Accel_0_to_6", SurfaceKind::Flat, Box::new(|t| {
+            let v = (t / 2.0).clamp(0.0, 1.0) * 6.0;
+            let st = if v < 0.2 { "Idle" } else if v < 2.8 { "Walk" } else if v < 5.0 { "Run" } else { "Sprint" };
+            (Vec3::new(0.0, 0.0, v), 0.0, st, false, true)
+        })),
+        ("8_Stop_Run_Idle", SurfaceKind::Flat, Box::new(|t| {
+            let v = if t < 1.0 { 4.2 } else { (4.2 * (1.0 - (t - 1.0) / 0.6)).max(0.0) };
+            let st = if v > 2.5 { "Run" } else if v > 0.2 { "Walk" } else { "Idle" };
+            (Vec3::new(0.0, 0.0, v), 0.0, st, false, true)
+        })),
+        ("9_Direction_Change", SurfaceKind::Flat, Box::new(|t| {
+            if t < 1.2 { (Vec3::new(0.0, 0.0, 3.8), 0.0, "Run", false, true) }
+            else { (Vec3::new(0.0, 0.0, -3.8), std::f32::consts::PI, "Run", false, true) }
+        })),
+        ("10_Slope_Up", SurfaceKind::Slope { grade: 0.22 }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.8), 0.0, "Walk", false, true))),
+        ("11_Step_Up", SurfaceKind::Step { step_z: 1.5, step_h: 0.22 }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false, true))),
+        ("12_Idle_Walk_Run_Xfade", SurfaceKind::Flat, Box::new(|t| {
+            let phase = (t as usize) % 3;
+            match phase {
+                0 => (Vec3::ZERO, 0.0, "Idle", false, true),
+                1 => (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false, true),
+                _ => (Vec3::new(0.0, 0.0, 4.2), 0.0, "Run", false, true),
+            }
+        })),
+        ("13_Moving_Platform", SurfaceKind::MovingPlatform { vel_xz: Vec2::new(2.0, 0.0) }, Box::new(|_| (Vec3::new(0.0, 0.0, 1.5), 0.0, "Walk", false, true))),
+        ("14_Airborne_Release", SurfaceKind::Flat, Box::new(|t| {
+            let grounded = t < 0.8 || t > 1.4;
+            (Vec3::new(0.0, 0.0, 2.5), 0.0, "Run", false, grounded)
+        })),
+    ];
+
+    let mut failures = Vec::new();
+    for (name, surf, f) in &scenarios {
+        let m = run_refined_scenario(&rig, name, 60.0, 2.5, *surf, |t| f(t));
+        println!("{}", m.summary_line());
+        if m.nan_count != 0 {
+            failures.push(format!("{} had {} NaN transforms", m.name, m.nan_count));
+        }
+        let slip_p95 = percentile(&m.slip_samples_mm, 0.95);
+        let pen_p95 = percentile(&m.penetration_samples_mm, 0.95);
+        if slip_p95 >= 5.0 {
+            failures.push(format!("{} slip P95 {:.2}mm >= 5.0mm", m.name, slip_p95));
+        }
+        if pen_p95 >= 3.0 {
+            failures.push(format!("{} penetration P95 {:.2}mm >= 3.0mm", m.name, pen_p95));
+        }
+        if !matches!(*name, "7_Accel_0_to_6" | "8_Stop_Run_Idle" | "12_Idle_Walk_Run_Xfade" | "14_Airborne_Release") {
+            let spd_err = percentile(&m.speed_errors_pct, 0.50);
+            if spd_err >= 3.0 {
+                failures.push(format!("{} speed error {:.2}% >= 3.0%", m.name, spd_err));
+            }
+        }
+    }
+    for (k, c) in &rig.clips {
+        let nat = compute_clip_natural_stride_speed(&rig.skeleton, c, rig.rig_scale);
+        println!("  clip {:<14} dur={:.3}s nat={:?}", k, c.duration, nat);
+    }
+    assert!(failures.is_empty(), "Scenario target failures:\n{}", failures.join("\n"));
+
+    // Verify 30 Hz and 120 Hz tick-rate invariance on Walk_Flat & Moving_Platform
+    for hz in [30.0, 120.0] {
+        let m = run_refined_scenario(&rig, "1_Walk_Flat", hz, 2.5, SurfaceKind::Flat, |_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false, true));
+        println!("{}", m.summary_line());
+        assert_eq!(m.nan_count, 0);
+        assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0);
+        assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0);
+
+        let mp = run_refined_scenario(&rig, "13_Moving_Platform", hz, 2.5, SurfaceKind::MovingPlatform { vel_xz: Vec2::new(2.0, 0.0) }, |_| (Vec3::new(0.0, 0.0, 1.5), 0.0, "Walk", false, true));
+        println!("{}", mp.summary_line());
+        assert_eq!(mp.nan_count, 0);
+        assert!(percentile(&mp.slip_samples_mm, 0.95) < 5.0);
+    }
+
+    // Verify LBS & DQS CPU skinning produce zero NaNs on Lorenzo's real mesh
+    if let Some(ref mesh) = rig.first_mesh {
+        let bind_pose: Vec<BoneTransform> = rig.skeleton.bones.iter().map(|b| b.local_bind_pose).collect();
+        let skin_mats = rig.skeleton.compute_skin_matrices(&bind_pose);
+        let mut lbs_out = Vec::with_capacity(mesh.vertices.len());
+        apply_cpu_skinning_sequential(mesh, &skin_mats, &mut lbs_out);
+        assert!(lbs_out.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+        let dqs_out = apply_dual_quaternion_skinning_vertices(mesh, &skin_mats);
+        assert!(dqs_out.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+    }
+}
+
+#[test]
+fn refined_locomotion_multi_rig_validation() {
+    let rigs = [
+        ("Lorenzo", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
+        ("Band_Bassista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Bassista.glb"),
+        ("Band_Batterista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Batterista.glb"),
+        ("Band_Chitarrista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Chitarrista.glb"),
+        ("Salvo_Ironclad", "projects/MetallariVsTruzzi/Content/Characters/Salvo/Salvo_Ironclad.glb"),
+        ("Salvo_Meshy75", "projects/MetallariVsTruzzi/Content/Characters/Salvo_M75/Salvo_Meshy75.glb"),
+        ("Nicolo_Boss", "projects/MetallariVsTruzzi/Content/Characters/Nicolo/Nicolo_Boss.glb"),
+        ("Persona_Civilian", "projects/MetallariVsTruzzi/Content/Characters/Civilians/Persona_Civilian.glb"),
+        ("Metalhead_Friend", "projects/MetallariVsTruzzi/Content/Characters/Metalheads/Metalhead_Friend.glb"),
+        ("Truzzo_01", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_01.glb"),
+        ("Truzzo_02", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_02.glb"),
+    ];
+
+    println!("\n=== MULTI-RIG VALIDATION (Walk + Slope + Moving Platform + DQS/LBS Skinning) ===");
+    let mut validated = 0usize;
+    for (name, path) in rigs {
+        let Some(rig) = load_rig_and_locomotion_clips(name, path) else {
+            println!("SKIP {} (not found at {})", name, path);
+            continue;
+        };
+        let m_walk = run_refined_scenario(&rig, &format!("{name}:Walk"), 60.0, 2.0, SurfaceKind::Flat, |_| (Vec3::new(0.0, 0.0, 1.6), 0.0, "Walk", false, true));
+        let m_slope = run_refined_scenario(&rig, &format!("{name}:Slope"), 60.0, 2.0, SurfaceKind::Slope { grade: 0.20 }, |_| (Vec3::new(0.0, 0.0, 1.8), 0.0, "Walk", false, true));
+        let m_plat = run_refined_scenario(&rig, &format!("{name}:Platform"), 60.0, 2.0, SurfaceKind::MovingPlatform { vel_xz: Vec2::new(2.0, 0.0) }, |_| (Vec3::new(0.0, 0.0, 1.5), 0.0, "Walk", false, true));
+        println!("{} | bones={} scale={:.3}", m_walk.summary_line(), rig.skeleton.bones.len(), rig.rig_scale);
+        println!("{} | bones={} scale={:.3}", m_slope.summary_line(), rig.skeleton.bones.len(), rig.rig_scale);
+        println!("{} | bones={} scale={:.3}", m_plat.summary_line(), rig.skeleton.bones.len(), rig.rig_scale);
+
+        for m in [&m_walk, &m_slope, &m_plat] {
+            assert_eq!(m.nan_count, 0, "{} had NaNs", m.name);
+            assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0, "{} slip P95 >= 5mm", m.name);
+            assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0, "{} pen P95 >= 3mm", m.name);
+            assert!(percentile(&m.speed_errors_pct, 0.50) < 3.0, "{} speed error >= 3%", m.name);
+        }
+
+        // Verify LBS & DQS skinning preserve finite geometry on every rig
+        if let Some(ref mesh) = rig.first_mesh {
+            let bind_pose: Vec<BoneTransform> = rig.skeleton.bones.iter().map(|b| b.local_bind_pose).collect();
+            let skin_mats = rig.skeleton.compute_skin_matrices(&bind_pose);
+            let mut lbs_out = Vec::with_capacity(mesh.vertices.len());
+            apply_cpu_skinning_sequential(mesh, &skin_mats, &mut lbs_out);
+            assert!(lbs_out.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+            let dqs_out = apply_dual_quaternion_skinning_vertices(mesh, &skin_mats);
+            assert!(dqs_out.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+        }
+        validated += 1;
+    }
+    assert!(validated >= 8, "Expected at least 8 character rigs validated, got {validated}");
+}

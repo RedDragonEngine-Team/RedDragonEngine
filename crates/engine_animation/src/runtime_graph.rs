@@ -9,6 +9,7 @@
 
 use crate::ik_blend::blend_poses_additive;
 use crate::lod_scheduler::AnimLodTier;
+use crate::procedural_ik::{FootIkProfile, StrideWarpConfig};
 use crate::root_motion::{
     extract_clip_root_motion, lock_root_bone_in_place, MotionWarper, RootMotionDelta,
     RootMotionMode, SyncGroup,
@@ -119,6 +120,41 @@ pub struct AnimGraphDebugSnapshot {
     pub lod_tier: Option<AnimLodTier>,
 }
 
+/// Configurable, game-agnostic locomotion blending & warping profile per character archetype.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocomotionBlendProfile {
+    pub idle_speed_threshold_m_s: f32,
+    pub walk_speed_m_s: f32,
+    pub run_speed_m_s: f32,
+    pub sprint_speed_m_s: f32,
+    pub hysteresis_m_s: f32,
+    pub idle_to_move_blend_s: f32,
+    pub move_to_idle_blend_s: f32,
+    pub gait_blend_s: f32,
+    pub direction_change_blend_s: f32,
+    pub stride_warp: StrideWarpConfig,
+    pub foot_ik: FootIkProfile,
+}
+
+impl Default for LocomotionBlendProfile {
+    fn default() -> Self {
+        Self {
+            idle_speed_threshold_m_s: 0.15,
+            walk_speed_m_s: 1.65,
+            run_speed_m_s: 4.30,
+            sprint_speed_m_s: 6.60,
+            hysteresis_m_s: 0.18,
+            idle_to_move_blend_s: 0.16,
+            move_to_idle_blend_s: 0.20,
+            gait_blend_s: 0.18,
+            direction_change_blend_s: 0.16,
+            stride_warp: StrideWarpConfig::default(),
+            foot_ik: FootIkProfile::default(),
+        }
+    }
+}
+
 /// Single authoritative character animation evaluator uniting State Machine, Sync-Grouped Blend Space,
 /// Montages, Additive Layers, Curves, Events, Root Motion, and Motion Warping (§4).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,6 +170,8 @@ pub struct UnifiedAnimGraph {
     pub lock_hips_vertical_in_air: bool,
     pub use_2d_locomotion_blend: bool,
     pub locomotion_2d_samples: Vec<(String, Vec2)>,
+    #[serde(default)]
+    pub locomotion_profile: LocomotionBlendProfile,
     pub debug: AnimGraphDebugSnapshot,
 }
 
@@ -151,6 +189,7 @@ impl Default for UnifiedAnimGraph {
             lock_hips_vertical_in_air: true,
             use_2d_locomotion_blend: true,
             locomotion_2d_samples: Vec::new(),
+            locomotion_profile: LocomotionBlendProfile::default(),
             debug: AnimGraphDebugSnapshot::default(),
         }
     }
@@ -269,22 +308,42 @@ impl UnifiedAnimGraph {
                 .get("Run")
                 .cloned()
                 .unwrap_or_else(|| walk_key.clone());
+            let sprint_key = sm
+                .state_clips
+                .get("Sprint")
+                .cloned()
+                .unwrap_or_else(|| run_key.clone());
 
-            let (w_idle, w_walk, w_run) = if speed <= 0.15 {
-                (1.0_f32, 0.0_f32, 0.0_f32)
-            } else if speed < 2.65 {
-                let u = ((speed - 0.15) / 2.50).clamp(0.0, 1.0);
-                (1.0 - u, u, 0.0)
+            let p = self.locomotion_profile;
+            let idle_t = p.idle_speed_threshold_m_s.max(0.05);
+            let walk_t = p.walk_speed_m_s.max(idle_t + 0.25);
+            let run_t = p.run_speed_m_s.max(walk_t + 0.5);
+            let sprint_t = p.sprint_speed_m_s.max(run_t + 0.5);
+
+            let (w_idle, w_walk, w_run, w_sprint) = if speed <= idle_t {
+                (1.0_f32, 0.0_f32, 0.0_f32, 0.0_f32)
+            } else if speed < walk_t {
+                let u = ((speed - idle_t) / (walk_t - idle_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (1.0 - s, s, 0.0, 0.0)
+            } else if speed < run_t {
+                let u = ((speed - walk_t) / (run_t - walk_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (0.0, 1.0 - s, s, 0.0)
             } else {
-                let u = ((speed - 2.65) / 2.15).clamp(0.0, 1.0);
-                (0.0, 1.0 - u, u)
+                let u = ((speed - run_t) / (sprint_t - run_t)).clamp(0.0, 1.0);
+                let s = u * u * (3.0 - 2.0 * u);
+                (0.0, 0.0, 1.0 - s, s)
             };
 
             let d_walk = clips.get(&walk_key).map(|c| c.duration).unwrap_or(1.0);
             let d_run = clips.get(&run_key).map(|c| c.duration).unwrap_or(0.7);
-            let phase = self
-                .sync_group
-                .advance(&[(d_walk, w_walk), (d_run, w_run)], 1.0, dt);
+            let d_sprint = clips.get(&sprint_key).map(|c| c.duration).unwrap_or(0.6);
+            let phase = self.sync_group.advance(
+                &[(d_walk, w_walk), (d_run, w_run), (d_sprint, w_sprint)],
+                1.0,
+                dt,
+            );
 
             let mut acc = vec![
                 BoneTransform {
@@ -300,6 +359,7 @@ impl UnifiedAnimGraph {
                 (idle_key.as_str(), w_idle, false),
                 (walk_key.as_str(), w_walk, true),
                 (run_key.as_str(), w_run, true),
+                (sprint_key.as_str(), w_sprint, true),
             ] {
                 if weight <= 0.005 {
                     continue;
