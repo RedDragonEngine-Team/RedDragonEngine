@@ -301,6 +301,10 @@ pub(crate) unsafe fn create_swapchain(
             height: height.clamp(caps.min_image_extent.height, caps.max_image_extent.height),
         }
     };
+    anyhow::ensure!(
+        extent.width > 0 && extent.height > 0,
+        "Vulkan surface extent is 0x0 (window minimized); skip swapchain creation until restored"
+    );
 
     let preferred_image_count = caps.min_image_count.saturating_add(1);
     let image_count = preferred_image_count.min(if caps.max_image_count > 0 {
@@ -946,7 +950,7 @@ pub(crate) unsafe fn create_depth_prepass_and_early_z_pipelines(
     desc_layout: vk::DescriptorSetLayout,
     gpu_inst_desc_layout: Option<vk::DescriptorSetLayout>,
     pipeline_cache: vk::PipelineCache,
-) -> Result<(vk::Pipeline, vk::Pipeline)> {
+) -> Result<(vk::PipelineLayout, vk::Pipeline, vk::Pipeline)> {
     let source = SCENE_WGSL
         .replace("const HDR_TARGET: bool = false;", "const HDR_TARGET: bool = true;")
         .replace("/*EARLY_Z_DISCARD*/ discard;", "{}");
@@ -1071,12 +1075,24 @@ pub(crate) unsafe fn create_depth_prepass_and_early_z_pipelines(
         .render_pass(render_pass);
 
     let res = device.create_graphics_pipelines(pipeline_cache, &[info_pre, info_ez], None);
-    device.destroy_pipeline_layout(pipeline_layout, None);
     device.destroy_shader_module(vs_mod, None);
     device.destroy_shader_module(fs_mod, None);
-    let pipelines =
-        res.map_err(|(_, e)| anyhow::anyhow!("Early-Z / Depth prepass pipeline creation failed: {:?}", e))?;
-    Ok((pipelines[0], pipelines[1]))
+    let pipelines = match res {
+        Ok(pipelines) => pipelines,
+        Err((partial, e)) => {
+            for handle in partial {
+                if handle != vk::Pipeline::null() {
+                    device.destroy_pipeline(handle, None);
+                }
+            }
+            device.destroy_pipeline_layout(pipeline_layout, None);
+            return Err(anyhow::anyhow!(
+                "Early-Z / Depth prepass pipeline creation failed: {:?}",
+                e
+            ));
+        }
+    };
+    Ok((pipeline_layout, pipelines[0], pipelines[1]))
 }
 
 pub(crate) unsafe fn create_sky_pipeline(

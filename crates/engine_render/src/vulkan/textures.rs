@@ -881,6 +881,14 @@ impl VulkanRenderer {
 
             // 4. Bind maps, or reset an existing material set to defaults when no
             // assigned map resolved/uploaded. Count only materials with real maps.
+            // Vulkan VUID-vkUpdateDescriptorSets-None-03047: never mutate an existing
+            // descriptor set while it may still be bound in an in-flight command buffer.
+            let mutates_existing_ds = items
+                .iter()
+                .any(|(mat_name, ..)| self.material_textures.contains_key(mat_name));
+            if mutates_existing_ds {
+                self.wait_in_flight_graphics_fences()?;
+            }
             let mut bound_count = 0usize;
             for (mat_name, alb, norm, mr, em, cutoff, srgb, samplers) in items {
                 let color_slot = if *srgb { 3 } else { 0 };

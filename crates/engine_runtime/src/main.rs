@@ -5444,16 +5444,18 @@ impl ApplicationHandler for StandaloneGame {
                         if finished {
                             event_loop.exit();
                         }
-                    } else {
-                        let _ = r.render_frame(
-                            &self.ctx,
-                            &self.camera,
-                            None,
-                            Some(&vfx_alpha_mesh),
-                            &prims,
-                            ppp,
-                            raw_dt,
-                        );
+                    } else if let Err(error) = r.render_frame(
+                        &self.ctx,
+                        &self.camera,
+                        None,
+                        Some(&vfx_alpha_mesh),
+                        &prims,
+                        ppp,
+                        raw_dt,
+                    ) {
+                        self.ctx
+                            .logger
+                            .warn("VulkanRuntime", format!("render_frame failed: {error:#}"));
                     }
                 }
                 let effective_cap = self

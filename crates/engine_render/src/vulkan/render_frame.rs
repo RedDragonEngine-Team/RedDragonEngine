@@ -139,8 +139,43 @@ impl VulkanRenderer {
         pixels_per_point: f32,
         dt: f32,
     ) -> Result<()> {
+        // Guard against Windows minimized 0x0 swapchain (prevents VK_ERROR_OUT_OF_DATE_KHR -> 0x0 UB)
+        if self.surface_minimized {
+            if let Some(ref sl) = self.surface_loader {
+                let caps = unsafe {
+                    sl.get_physical_device_surface_capabilities(
+                        self.physical_device,
+                        self.surface,
+                    )
+                };
+                if let Ok(caps) = caps {
+                    let w = if caps.current_extent.width != u32::MAX {
+                        caps.current_extent.width
+                    } else {
+                        self.last_requested_extent.0
+                    };
+                    let h = if caps.current_extent.height != u32::MAX {
+                        caps.current_extent.height
+                    } else {
+                        self.last_requested_extent.1
+                    };
+                    if w > 0 && h > 0 {
+                        self.resize(w, h)?;
+                    }
+                }
+            }
+            if self.surface_minimized {
+                return Ok(());
+            }
+        }
+        if self.swapchain_loader.is_some() && self.swapchain == vk::SwapchainKHR::null() {
+            let (rw, rh) = self.last_requested_extent;
+            self.resize(rw.max(1), rh.max(1))?;
+            if self.surface_minimized || self.swapchain == vk::SwapchainKHR::null() {
+                return Ok(());
+            }
+        }
         anyhow::ensure!(!self.frame_recovery_required, "A previous Vulkan frame failed after acquiring a swapchain image. Recreate the renderer.");
-        // Guard against Windows minimized 0x0 swapchain (prevents VK_ERROR_OUT_OF_DATE_KHR)
         if self.extent.width == 0 || self.extent.height == 0 {
             return Ok(());
         }
@@ -907,11 +942,11 @@ impl VulkanRenderer {
                 }
             }
             self.frame_counter = self.frame_counter.wrapping_add(1);
+            self.staging_ring.poll_completed(&self.device);
             self.mem_mgr.drain_deferred(&self.device, completed_frame);
             self.retired_compute_skins
                 .retain(|(retire, _)| completed_frame < *retire);
             self.upload_scheduler.poll_completions(self.frame_counter);
-            self.staging_ring.poll_completed(&self.device);
             ctx.profiler
                 .add_upload_wait_ms(self.staging_ring.last_wait_ms);
             // A signaled graphics fence proves completion of earlier work on the same queue.
