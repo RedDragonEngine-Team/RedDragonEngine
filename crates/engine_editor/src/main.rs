@@ -512,6 +512,7 @@ pub(crate) struct EditorApp {
     pub(crate) profiler_panel: profiler_panel::ProfilerPanelState,
     pub(crate) city_stream_worker: Option<engine_world::urban_stream_worker::UrbanStreamWorker>,
     pub(crate) city_streamer: engine_world::urban_tile_importer::CityStreamingManager,
+    pub(crate) m66_world: Option<engine_world::world_doc_m66::EditableWorldDocument>,
     pub(crate) universal_undo: app::universal_undo::UniversalUndoManager,
     app_start: Instant,
     last_frame: Instant,
@@ -1502,6 +1503,9 @@ impl EditorApp {
             profiler_panel: profiler_panel::ProfilerPanelState::default(),
             city_stream_worker: None,
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
+            m66_world: engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(
+                std::path::Path::new("projects/MetallariVsTruzzi"),
+            ),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             app_start: Instant::now(),
             last_frame: Instant::now(),

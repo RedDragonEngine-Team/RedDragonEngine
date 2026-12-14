@@ -50,4 +50,5 @@ pub mod visual_fidelity_presets;
 pub mod visual_labs;
 pub mod volumes;
 pub mod water;
+pub mod world_doc_m66;
 pub mod world_generators;

@@ -2451,6 +2451,17 @@ impl VulkanRenderer {
         Ok(())
     }
 
+    /// Renders one frame headlessly through the production Vulkan render graph WITHOUT CPU readback
+    /// or PNG encoding, for pure GPU frame-time benchmarking (Mandato 66 §29).
+    pub fn render_headless_pure_gpu(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+    ) -> Result<()> {
+        self.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        Ok(())
+    }
+
     /// Executes REAL end-to-end Vulkan 1.3 GPU Particle Compute + Alive Compaction + `vkCmdDrawIndirect`
     /// Additive HDR Billboard Graphics Pass with separate hardware GPU timestamps (Mandato 15B P0 §4 & §56).
     /// Returns `(avg_compute_ms, avg_graphics_ms, workgroups, vram_bytes, per_frame_upload_bytes)`.

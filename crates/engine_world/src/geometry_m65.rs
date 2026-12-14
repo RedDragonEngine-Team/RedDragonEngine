@@ -1062,11 +1062,71 @@ pub struct GeometryPrecisionRecord {
     pub status: String,
 }
 
+/// Welded topological analysis (M66 WS033–WS034): welds vertices within `weld_eps`
+/// so UV/normal-split graphical seams are distinguished from genuine topological holes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WeldedTopologyReport {
+    pub raw_vertices: usize,
+    pub welded_vertices: usize,
+    pub triangles: usize,
+    pub boundary_edges: usize,
+    pub non_manifold_edges: usize,
+    pub degenerate_triangles: usize,
+    pub is_topologically_watertight: bool,
+}
+
+pub fn analyze_welded_topology(mesh: &MeshData, weld_eps: f32) -> WeldedTopologyReport {
+    let inv = 1.0 / weld_eps.max(1e-6);
+    let mut grid: HashMap<(i64, i64, i64), usize> = HashMap::new();
+    let mut remap: Vec<usize> = Vec::with_capacity(mesh.vertices.len());
+    let mut welded_count = 0usize;
+    for v in &mesh.vertices {
+        let key = (
+            (v.position[0] * inv).round() as i64,
+            (v.position[1] * inv).round() as i64,
+            (v.position[2] * inv).round() as i64,
+        );
+        let id = *grid.entry(key).or_insert_with(|| {
+            let cur = welded_count;
+            welded_count += 1;
+            cur
+        });
+        remap.push(id);
+    }
+    let mut edge_counts: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut deg = 0usize;
+    for tri in mesh.indices.chunks_exact(3) {
+        let a = remap[tri[0] as usize];
+        let b = remap[tri[1] as usize];
+        let c = remap[tri[2] as usize];
+        if a == b || b == c || c == a {
+            deg += 1;
+            continue;
+        }
+        for &(u, v) in &[(a, b), (b, c), (c, a)] {
+            let k = if u < v { (u, v) } else { (v, u) };
+            *edge_counts.entry(k).or_insert(0) += 1;
+        }
+    }
+    let boundary_edges = edge_counts.values().filter(|&&c| c == 1).count();
+    let non_manifold_edges = edge_counts.values().filter(|&&c| c > 2).count();
+    WeldedTopologyReport {
+        raw_vertices: mesh.vertices.len(),
+        welded_vertices: welded_count,
+        triangles: mesh.indices.len() / 3,
+        boundary_edges,
+        non_manifold_edges,
+        degenerate_triangles: deg,
+        is_topologically_watertight: boundary_edges == 0 && non_manifold_edges == 0 && !mesh.indices.is_empty(),
+    }
+}
+
 pub fn run_geometry_precision_certification() -> Vec<GeometryPrecisionRecord> {
     let mut records = Vec::new();
     let mut push_case = |id: &str, op: &str, input: &str, mesh: &MeshData, expected_vol: f64, tol: f64, elapsed_us: u128| {
         let actual_vol = signed_volume_m3(mesh);
         let q = inspect_mesh_quality(mesh);
+        let topo = analyze_welded_topology(mesh, 1e-4);
         let abs_err = (actual_vol - expected_vol).abs();
         let mem = mesh.vertices.len() * std::mem::size_of::<Vertex>() + mesh.indices.len() * 4;
         let pass = abs_err <= tol && q.non_finite_vertices == 0 && mesh.indices.len() >= 12;
@@ -1080,9 +1140,9 @@ pub fn run_geometry_precision_certification() -> Vec<GeometryPrecisionRecord> {
             actual_volume_m3: actual_vol,
             abs_error_m3: abs_err,
             tolerance_m3: tol,
-            degenerate_triangles: q.degenerate_triangles,
+            degenerate_triangles: topo.degenerate_triangles,
             nan_vertices: q.non_finite_vertices,
-            is_watertight: q.outward_winding_ratio >= 0.85,
+            is_watertight: topo.is_topologically_watertight,
             elapsed_us,
             est_memory_bytes: mem,
             status: if pass { "GEOMETRY_CERTIFIED".into() } else { "TARGET_NOT_MET".into() },
@@ -1307,11 +1367,82 @@ pub struct GlbRoundTripReport {
     pub mesh_count: usize,
     pub primitive_count: usize,
     pub material_count: usize,
+    pub texture_count: usize,
     pub hierarchy_preserved: bool,
     pub materials_preserved: bool,
+    pub textures_preserved: bool,
     pub transforms_preserved: bool,
     pub extras_preserved: bool,
     pub status: String,
+}
+
+/// Generates a minimal valid uncompressed 16x16 RGB PNG in memory (zero external crates)
+/// with subtle architectural surface grain for embedded glTF 2.0 `baseColorTexture` (M66 WS163).
+fn encode_procedural_pbr_png_16x16(base_rgba: [f32; 4], seed: u32) -> Vec<u8> {
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in data {
+            c ^= b as u32;
+            for _ in 0..8 {
+                c = if (c & 1) != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+            }
+        }
+        !c
+    }
+    fn adler32(data: &[u8]) -> u32 {
+        let (mut a, mut b) = (1u32, 0u32);
+        for &byte in data {
+            a = (a + byte as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        (b << 16) | a
+    }
+    fn push_chunk(out: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]) {
+        out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        let start = out.len();
+        out.extend_from_slice(tag);
+        out.extend_from_slice(payload);
+        let crc = crc32(&out[start..]);
+        out.extend_from_slice(&crc.to_be_bytes());
+    }
+
+    let w = 16usize;
+    let h = 16usize;
+    let mut raw = Vec::with_capacity(h * (1 + w * 3));
+    for y in 0..h {
+        raw.push(0); // filter type None
+        for x in 0..w {
+            let hval = ((x as u32).wrapping_mul(73856093) ^ (y as u32).wrapping_mul(19349663) ^ seed.wrapping_mul(83492791)) & 0xFF;
+            let grain = ((hval as f32 / 255.0) - 0.5) * 0.08;
+            let r = ((base_rgba[0] + grain).clamp(0.0, 1.0) * 255.0) as u8;
+            let g = ((base_rgba[1] + grain).clamp(0.0, 1.0) * 255.0) as u8;
+            let b = ((base_rgba[2] + grain).clamp(0.0, 1.0) * 255.0) as u8;
+            raw.push(r);
+            raw.push(g);
+            raw.push(b);
+        }
+    }
+    // Stored (uncompressed) zlib stream
+    let mut zlib = Vec::with_capacity(raw.len() + 11);
+    zlib.push(0x78);
+    zlib.push(0x01);
+    zlib.push(0x01); // final stored block
+    let len = raw.len() as u16;
+    zlib.extend_from_slice(&len.to_le_bytes());
+    zlib.extend_from_slice(&(!len).to_le_bytes());
+    zlib.extend_from_slice(&raw);
+    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
+
+    let mut png = Vec::with_capacity(zlib.len() + 64);
+    png.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]); // 8-bit RGB
+    push_chunk(&mut png, b"IHDR", &ihdr);
+    push_chunk(&mut png, b"IDAT", &zlib);
+    push_chunk(&mut png, b"IEND", &[]);
+    png
 }
 
 /// Exports a full hierarchical `GlbSceneNode` tree to binary glTF 2.0 (`.glb`),
@@ -1330,23 +1461,41 @@ pub fn export_scene_to_glb(
     let mut nodes_json: Vec<serde_json::Value> = Vec::new();
     let mut mat_map: HashMap<String, usize> = HashMap::new();
     let mut mats_json: Vec<serde_json::Value> = Vec::new();
+    let mut images_json: Vec<serde_json::Value> = Vec::new();
+    let mut textures_json: Vec<serde_json::Value> = Vec::new();
 
     let mut palette_lookup: HashMap<String, &GlbPbrMaterial> = HashMap::new();
     for m in palette {
         palette_lookup.insert(m.name.clone(), m);
     }
 
-    let mut get_or_add_material = |mat_name: &str| -> usize {
+    let mut get_or_add_material = |mat_name: &str, bin: &mut Vec<u8>, bvs: &mut Vec<serde_json::Value>| -> usize {
         if let Some(&idx) = mat_map.get(mat_name) {
             return idx;
         }
         let idx = mats_json.len();
         let m = palette_lookup.get(mat_name).copied();
+        let base_col = m.map(|p| p.base_color).unwrap_or([0.75, 0.75, 0.75, 1.0]);
+        // Embed procedural 16x16 PNG PBR baseColorTexture into GLB binary buffer (M66 WS163)
+        while bin.len() % 4 != 0 { bin.push(0); }
+        let img_off = bin.len();
+        let png_bytes = encode_procedural_pbr_png_16x16(base_col, idx as u32 + 17);
+        bin.extend_from_slice(&png_bytes);
+        let img_len = png_bytes.len();
+        while bin.len() % 4 != 0 { bin.push(0); }
+        let bv_img = bvs.len();
+        bvs.push(serde_json::json!({ "buffer": 0, "byteOffset": img_off, "byteLength": img_len }));
+        let img_idx = images_json.len();
+        images_json.push(serde_json::json!({ "bufferView": bv_img, "mimeType": "image/png", "name": format!("{mat_name}_albedo") }));
+        let tex_idx = textures_json.len();
+        textures_json.push(serde_json::json!({ "sampler": 0, "source": img_idx }));
+
         let mat_val = if let Some(pbr) = m {
             serde_json::json!({
                 "name": pbr.name,
                 "pbrMetallicRoughness": {
                     "baseColorFactor": pbr.base_color,
+                    "baseColorTexture": { "index": tex_idx },
                     "metallicFactor": pbr.metallic,
                     "roughnessFactor": pbr.roughness
                 },
@@ -1359,6 +1508,7 @@ pub fn export_scene_to_glb(
                 "name": mat_name,
                 "pbrMetallicRoughness": {
                     "baseColorFactor": [0.75, 0.75, 0.75, 1.0],
+                    "baseColorTexture": { "index": tex_idx },
                     "metallicFactor": 0.0,
                     "roughnessFactor": 0.75
                 }
@@ -1428,7 +1578,7 @@ pub fn export_scene_to_glb(
         let acc_idx = accs.len();
         accs.push(serde_json::json!({ "bufferView": bv_idx, "componentType": 5125, "count": mesh.indices.len(), "type": "SCALAR" }));
 
-        let mat_idx = get_or_add_material(mat_name);
+        let mat_idx = get_or_add_material(mat_name, bin, bvs);
         total_vertices += mesh.vertices.len();
         total_triangles += mesh.indices.len() / 3;
         primitive_count += 1;
@@ -1546,12 +1696,15 @@ pub fn export_scene_to_glb(
     }
 
     let gltf_json = serde_json::json!({
-        "asset": { "version": "2.0", "generator": "RedDragonEngine M65 Native Multi-Node GLB Exporter" },
+        "asset": { "version": "2.0", "generator": "RedDragonEngine M66 Native Multi-Node GLB Exporter (PBR + Embedded PNG Textures)" },
         "scene": 0,
         "scenes": [{ "nodes": [0] }],
         "nodes": nodes_json,
         "meshes": meshes_json,
         "materials": mats_json,
+        "textures": textures_json,
+        "images": images_json,
+        "samplers": [{ "magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497 }],
         "buffers": [{ "byteLength": bin.len() }],
         "bufferViews": buffer_views,
         "accessors": accessors
@@ -1608,15 +1761,17 @@ pub fn inspect_glb_roundtrip(path: &Path) -> anyhow::Result<GlbRoundTripReport> 
     let nodes = json["nodes"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
     let meshes = json["meshes"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
     let materials = json["materials"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+    let textures = json["textures"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
     let primitive_count: usize = meshes
         .iter()
         .map(|m| m["primitives"].as_array().map(|a| a.len()).unwrap_or(0))
         .sum();
     let hierarchy_preserved = nodes.len() > 1 && nodes.iter().any(|n| n.get("children").is_some());
     let materials_preserved = !materials.is_empty();
+    let textures_preserved = !textures.is_empty();
     let transforms_preserved = nodes.iter().any(|n| n.get("translation").is_some() || n.get("rotation").is_some() || n.get("scale").is_some());
     let extras_preserved = nodes.iter().any(|n| n.get("extras").is_some());
-    let ok = valid_header && hierarchy_preserved && materials_preserved;
+    let ok = valid_header && hierarchy_preserved && materials_preserved && textures_preserved;
 
     Ok(GlbRoundTripReport {
         path: path.display().to_string(),
@@ -1625,8 +1780,10 @@ pub fn inspect_glb_roundtrip(path: &Path) -> anyhow::Result<GlbRoundTripReport> 
         mesh_count: meshes.len(),
         primitive_count,
         material_count: materials.len(),
+        texture_count: textures.len(),
         hierarchy_preserved,
         materials_preserved,
+        textures_preserved,
         transforms_preserved,
         extras_preserved,
         status: if ok { "GEOMETRY_CERTIFIED".into() } else { "PARTIAL_COMPLETE".into() },

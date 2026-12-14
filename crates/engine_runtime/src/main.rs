@@ -1582,6 +1582,37 @@ impl StandaloneGame {
                 ),
             );
         }
+        // Mandato 66 (WS062/WS088/WS177): Hydrate canonical EditableWorldDocument (`palermo_production_world.rde_world.json`)
+        // directly into the production runtime & New Game world!
+        if let Some(m66_doc) = engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(&base_dir) {
+            let align = m66_doc.audit_terrain_alignment();
+            let active_b = m66_doc.active_building_count();
+            let mut hydrated_hero = 0usize;
+            for b in m66_doc.buildings.iter().filter(|b| !m66_doc.overrides.deleted_buildings.contains(&b.building_id)).take(12) {
+                let built = b.build();
+                for (pi, (mat, mesh)) in built.material_parts.iter().enumerate() {
+                    let mid = format!("m66_prod_{}_{}_{}", b.building_id, pi, mat);
+                    ctx.insert_mesh(&mid, mesh.clone());
+                    let mut ent = Entity::new(&mid).with_mesh(&mid, mat);
+                    ent.transform.position = Vec3::from_array(b.local_translation);
+                    ctx.world.write().spawn(ent);
+                }
+                hydrated_hero += 1;
+            }
+            ctx.logger.info(
+                "M66ProductionWorld",
+                format!(
+                    "Loaded {} (rev={}): {} active Noce buildings ({} Hero hydrated), {} editable roads, {} Palermo tiles indexed, floating={}",
+                    m66_doc.world_name,
+                    m66_doc.revision,
+                    active_b,
+                    hydrated_hero,
+                    m66_doc.roads.len(),
+                    m66_doc.source_inventory.palermo_tiles_count,
+                    align.floating_buildings
+                ),
+            );
+        }
         let action_rpg = None;
         let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()
             && (std::env::var_os("RDE_RUNTIME_CAPTURE").is_none()
