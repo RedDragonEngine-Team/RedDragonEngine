@@ -1582,33 +1582,75 @@ impl StandaloneGame {
                 ),
             );
         }
-        // Mandato 66 (WS062/WS088/WS177): Hydrate canonical EditableWorldDocument (`palermo_production_world.rde_world.json`)
-        // directly into the production runtime & New Game world!
+        // Mandato 67-A: Register M65/M66 PBR architectural materials & materialize dense Piazza Noce /
+        // Via Lancia di Brolo buildings, roads & colliders around Lorenzo's spawn `[0, 0]`!
         if let Some(m66_doc) = engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(&base_dir) {
+            {
+                let mut mats = ctx.materials.write();
+                for p in engine_world::geometry_m65::GlbPbrMaterial::default_palette() {
+                    if mats.get(&p.name).is_none() {
+                        let surf = if p.name.contains("glass") {
+                            engine_core::material::PhysicalSurfaceType::Glass
+                        } else if p.name.contains("iron") || p.name.contains("metal") {
+                            engine_core::material::PhysicalSurfaceType::Metal
+                        } else if p.name.contains("wood") {
+                            engine_core::material::PhysicalSurfaceType::Wood
+                        } else {
+                            engine_core::material::PhysicalSurfaceType::Concrete
+                        };
+                        let mut m = engine_core::material::Material::preset(&p.name, surf);
+                        m.base_color = p.base_color;
+                        m.metallic = p.metallic;
+                        m.roughness = p.roughness;
+                        mats.insert(m);
+                    }
+                }
+            }
             let align = m66_doc.audit_terrain_alignment();
             let active_b = m66_doc.active_building_count();
-            let mut hydrated_hero = 0usize;
-            for b in m66_doc.buildings.iter().filter(|b| !m66_doc.overrides.deleted_buildings.contains(&b.building_id)).take(12) {
-                let built = b.build();
-                for (pi, (mat, mesh)) in built.material_parts.iter().enumerate() {
-                    let mid = format!("m66_prod_{}_{}_{}", b.building_id, pi, mat);
+            let mat_dist = m66_doc.materialize_around([0.0, 0.0], 320.0, 180, 65);
+            let mut spawned_cols = 0usize;
+            for mb in &mat_dist.buildings {
+                let pos = Vec3::new(mb.local_translation[0], 0.0, mb.local_translation[2]);
+                // Keep Piazza Noce monument & player spawn clearing (r < 20m) unobstructed
+                if (pos.x * pos.x + pos.z * pos.z).sqrt() < 20.0 {
+                    continue;
+                }
+                for (pi, (mat, mesh)) in mb.parts.iter().enumerate() {
+                    let mid = format!("Building_{}_p{}_{}", mb.building_id, pi, mat);
                     ctx.insert_mesh(&mid, mesh.clone());
                     let mut ent = Entity::new(&mid).with_mesh(&mid, mat);
-                    ent.transform.position = Vec3::from_array(b.local_translation);
+                    ent.transform.position = pos;
                     ctx.world.write().spawn(ent);
                 }
-                hydrated_hero += 1;
+                for col in &mb.colliders {
+                    let eid = ctx.world.write().spawn(Entity::new(&format!("col_{}_{}", mb.building_id, col.label)));
+                    let he = Vec3::from_array(col.half_extents).max(Vec3::splat(0.05));
+                    physics.add_mesh_aabb_collider(
+                        eid,
+                        pos + Vec3::from_array(col.center),
+                        Quat::IDENTITY,
+                        Vec3::ONE,
+                        engine_core::mesh::Aabb { min: -he, max: he },
+                        BodyKind::Static,
+                    );
+                    spawned_cols += 1;
+                }
             }
+            // Note: Streets/sidewalks at Piazza Noce are already rendered cleanly at y=0.0 by CityHydration;
+            // M67-A roads provide editable spline metadata & traffic graph without floating overlaps.
             ctx.logger.info(
-                "M66ProductionWorld",
+                "M67AProductionWorld",
                 format!(
-                    "Loaded {} (rev={}): {} active Noce buildings ({} Hero hydrated), {} editable roads, {} Palermo tiles indexed, floating={}",
+                    "Materialized {} around Piazza Noce [0,0] (r=320m): {}/{} buildings, {}/{} roads, {} components, {} tris, {} colliders, floating={}",
                     m66_doc.world_name,
-                    m66_doc.revision,
+                    mat_dist.buildings.len(),
                     active_b,
-                    hydrated_hero,
+                    mat_dist.roads.len(),
                     m66_doc.roads.len(),
-                    m66_doc.source_inventory.palermo_tiles_count,
+                    mat_dist.total_components,
+                    mat_dist.total_triangles,
+                    spawned_cols,
                     align.floating_buildings
                 ),
             );

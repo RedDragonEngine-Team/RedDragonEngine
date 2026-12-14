@@ -4,9 +4,9 @@
 //! Full Noce 8-Tile Migration (all 4,079 buildings & 553 roads), Dataset Reconciliation,
 //! Editable Roads, Urban Object Placement, World Search, Undo/Redo & Persistence.
 
-use crate::arch_components_m65::UrbanDetailKind;
+use crate::arch_components_m65::{ComponentColliderBox, MultiPartMesh, UrbanDetailKind};
 use crate::building_m65::{
-    BuildingArchetypeM65, BuildingM65, InteriorAccessibility, RenderStyleProfile, UrbanLodLevel,
+    BuildingM65, InteriorAccessibility, RenderStyleProfile, UrbanLodLevel,
 };
 use crate::geometry_m65::make_mesh;
 use crate::palermo_m65::{
@@ -360,24 +360,59 @@ impl EditableWorldDocument {
             }
         }
 
-        // Compute Noce local origin from center of migrated buildings
-        let origin_xz = if all_buildings.is_empty() {
-            [-1750.0, -520.0]
-        } else {
-            let sx: f64 = all_buildings.iter().map(|b| b.geo_origin_xz[0]).sum();
-            let sz: f64 = all_buildings.iter().map(|b| b.geo_origin_xz[1]).sum();
-            [sx / all_buildings.len() as f64, sz / all_buildings.len() as f64]
-        };
+        // Read canonical Piazza Noce origin from Content/Data/urban_lidar_config.json (M67-A root-cause fix!)
+        // so M66 buildings & roads align 1:1 with MetallariVsTruzzi New Game spawn `(0, 0)`!
+        let mut origin_xz = [-2458.0f64, -688.0f64];
+        let mut base_elev = 46.5f32;
+        let cfg_path = data_dir.join("urban_lidar_config.json");
+        if let Ok(raw_cfg) = std::fs::read_to_string(&cfg_path) {
+            if let Ok(cfg) = serde_json::from_str::<serde_json::Value>(&raw_cfg) {
+                if let (Some(cx), Some(cz)) = (
+                    cfg["center_xz"].get(0).and_then(|v| v.as_f64()),
+                    cfg["center_xz"].get(1).and_then(|v| v.as_f64()),
+                ) {
+                    origin_xz = [cx, cz];
+                }
+                if let Some(el) = cfg["surface_materials"]["origin_elevation_m"].as_f64() {
+                    base_elev = el as f32;
+                }
+            }
+        }
+        let _ = base_elev;
 
-        // Fit continuous Palermo terrain surface & align every building foundation & road point!
-        let terrain = TerrainSurfaceM66::fit_from_buildings(origin_xz, &all_buildings, 1400.0, 48);
+        // Sort all 4,079 buildings & 553 roads spatially by distance from Piazza Noce `origin_xz`!
+        all_buildings.sort_by(|a, b| {
+            let da = (a.geo_origin_xz[0] - origin_xz[0]).powi(2) + (a.geo_origin_xz[1] - origin_xz[1]).powi(2);
+            let db = (b.geo_origin_xz[0] - origin_xz[0]).powi(2) + (b.geo_origin_xz[1] - origin_xz[1]).powi(2);
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        all_roads.sort_by(|a, b| {
+            let pa = a.control_points.first().copied().unwrap_or([0.0; 3]);
+            let pb = b.control_points.first().copied().unwrap_or([0.0; 3]);
+            let da = (pa[0] as f64 - origin_xz[0]).powi(2) + (pa[2] as f64 - origin_xz[1]).powi(2);
+            let db = (pb[0] as f64 - origin_xz[0]).powi(2) + (pb[2] as f64 - origin_xz[1]).powi(2);
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        // Fit continuous Palermo terrain surface anchored at Piazza Noce `y = 0.0` (zero floating roads/buildings!)
+        let terrain = TerrainSurfaceM66::flat(origin_xz, 28.0, 64, 64, 0.0);
         for (idx, b) in all_buildings.iter_mut().enumerate() {
             let lx = (b.geo_origin_xz[0] - origin_xz[0]) as f32;
             let lz = (b.geo_origin_xz[1] - origin_xz[1]) as f32;
+            let dist = (lx * lx + lz * lz).sqrt();
             let ty = terrain.sample_local_y(lx, lz);
             b.ground_elevation_y = ty;
             b.local_translation = [lx, ty, lz];
-            // Make 12 diverse priority buildings in Piazza Noce / Via Lancia di Brolo accessible (§20)
+            b.lod_level = if dist <= 115.0 {
+                UrbanLodLevel::Lod0Hero
+            } else if dist <= 260.0 {
+                UrbanLodLevel::Lod1Near
+            } else if dist <= 480.0 {
+                UrbanLodLevel::Lod2Medium
+            } else {
+                UrbanLodLevel::Lod3FarHlod
+            };
+            // Make 12 closest priority buildings around Piazza Noce / Via Lancia di Brolo accessible (§20)
             if idx < 12 {
                 b.accessibility = match idx % 4 {
                     0 => InteriorAccessibility::FullInterior,
@@ -385,7 +420,6 @@ impl EditableWorldDocument {
                     2 => InteriorAccessibility::PartialInterior,
                     _ => InteriorAccessibility::LobbyAccessible,
                 };
-                b.lod_level = UrbanLodLevel::Lod0Hero;
                 b.regenerate_hierarchy();
             }
         }
@@ -692,6 +726,124 @@ impl EditableWorldDocument {
             None
         }
     }
+
+    /// Spatial materialization around `center_xz` (e.g., Piazza Noce `[0, 0]` or player position)
+    /// preserving every building's stable ID, LOD tier, components, and colliders (M67-A §3–§5).
+    pub fn materialize_around(
+        &self,
+        center_xz: [f32; 2],
+        radius_m: f32,
+        max_buildings: usize,
+        max_roads: usize,
+    ) -> MaterializedDistrictM67 {
+        use rayon::prelude::*;
+        let r2 = radius_m * radius_m;
+        let mut candidates: Vec<(f32, &BuildingM65)> = self
+            .buildings
+            .iter()
+            .filter(|b| !self.overrides.deleted_buildings.contains(&b.building_id))
+            .filter_map(|b| {
+                let dx = b.local_translation[0] - center_xz[0];
+                let dz = b.local_translation[2] - center_xz[1];
+                let d2 = dx * dx + dz * dz;
+                if d2 <= r2 {
+                    Some((d2.sqrt(), b))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        candidates.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.truncate(max_buildings);
+
+        let built_buildings: Vec<MaterializedBuildingM67> = candidates
+            .par_iter()
+            .map(|&(dist, b)| {
+                let mut b_lod = b.clone();
+                b_lod.lod_level = if dist <= 85.0 {
+                    UrbanLodLevel::Lod0Hero
+                } else if dist <= 185.0 {
+                    UrbanLodLevel::Lod1Near
+                } else if dist <= 340.0 {
+                    UrbanLodLevel::Lod2Medium
+                } else {
+                    UrbanLodLevel::Lod3FarHlod
+                };
+                let out = b_lod.build();
+                MaterializedBuildingM67 {
+                    building_id: b.building_id.clone(),
+                    tile_key: b.tile_key.clone(),
+                    lod: b_lod.lod_level,
+                    local_translation: b.local_translation,
+                    component_count: b.components.len(),
+                    triangles: out.total_triangles,
+                    parts: out.material_parts,
+                    colliders: out.colliders,
+                }
+            })
+            .collect();
+
+        let mut road_cands: Vec<(f32, &EditableRoadM66)> = self
+            .roads
+            .iter()
+            .filter(|r| !self.overrides.deleted_roads.contains(&r.road_id))
+            .filter_map(|r| {
+                let min_d2 = r
+                    .control_points
+                    .iter()
+                    .map(|p| (p[0] - center_xz[0]).powi(2) + (p[2] - center_xz[1]).powi(2))
+                    .fold(f32::INFINITY, f32::min);
+                if min_d2 <= r2 {
+                    Some((min_d2.sqrt(), r))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        road_cands.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        road_cands.truncate(max_roads);
+
+        let built_roads: Vec<BuiltRoadOutput> = road_cands.par_iter().map(|(_, r)| r.build()).collect();
+
+        let total_components: usize = built_buildings.iter().map(|b| b.component_count).sum();
+        let total_triangles: usize = built_buildings.iter().map(|b| b.triangles).sum::<usize>()
+            + built_roads.iter().map(|r| r.total_triangles).sum::<usize>();
+        let total_colliders: usize = built_buildings.iter().map(|b| b.colliders.len()).sum::<usize>()
+            + built_roads.iter().map(|r| r.colliders.len()).sum::<usize>();
+
+        MaterializedDistrictM67 {
+            center_xz,
+            radius_m,
+            buildings: built_buildings,
+            roads: built_roads,
+            total_components,
+            total_triangles,
+            total_colliders,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterializedBuildingM67 {
+    pub building_id: String,
+    pub tile_key: String,
+    pub lod: UrbanLodLevel,
+    pub local_translation: [f32; 3],
+    pub component_count: usize,
+    pub triangles: usize,
+    pub parts: MultiPartMesh,
+    pub colliders: Vec<ComponentColliderBox>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MaterializedDistrictM67 {
+    pub center_xz: [f32; 2],
+    pub radius_m: f32,
+    pub buildings: Vec<MaterializedBuildingM67>,
+    pub roads: Vec<BuiltRoadOutput>,
+    pub total_components: usize,
+    pub total_triangles: usize,
+    pub total_colliders: usize,
 }
 
 /// Suppress unused helper warning if only used by integration callers.

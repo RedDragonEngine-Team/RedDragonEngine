@@ -1292,7 +1292,7 @@ impl EditorApp {
             ),
             viewport_bar_rect: egui::Rect::NOTHING,
             pointer_in_3d_viewport: false,
-            ctx,
+            ctx: ctx.clone(),
             audio_mixer,
             plugins,
             physics,
@@ -1504,9 +1504,45 @@ impl EditorApp {
             city_stream_worker: None,
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
             m66_world: std::env::var_os("RDE_PROJECT_DIR").and_then(|p| {
-                engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(
+                let doc = engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(
                     std::path::Path::new(&p),
-                )
+                )?;
+                {
+                    let mut mats = ctx.materials.write();
+                    for pm in engine_world::geometry_m65::GlbPbrMaterial::default_palette() {
+                        if mats.get(&pm.name).is_none() {
+                            let mut m = engine_core::material::Material::preset(
+                                &pm.name,
+                                engine_core::material::PhysicalSurfaceType::Concrete,
+                            );
+                            m.base_color = pm.base_color;
+                            m.metallic = pm.metallic;
+                            m.roughness = pm.roughness;
+                            mats.insert(m);
+                        }
+                    }
+                }
+                let dist = doc.materialize_around([0.0, 0.0], 220.0, 80, 35);
+                for mb in &dist.buildings {
+                    let pos = glam::Vec3::from_array(mb.local_translation);
+                    for (pi, (mat, mesh)) in mb.parts.iter().enumerate() {
+                        let mid = format!("Building_{}_p{}", mb.building_id, pi);
+                        ctx.insert_mesh(&mid, mesh.clone());
+                        let mut ent = engine_core::world::Entity::new(&mid).with_mesh(&mid, mat);
+                        ent.transform.position = pos;
+                        ctx.world.write().spawn(ent);
+                    }
+                }
+                ctx.logger.info(
+                    "M67AEditorWorld",
+                    format!(
+                        "Loaded {} in Editor: materialized {}/{} buildings around Piazza Noce [0,0]",
+                        doc.world_name,
+                        dist.buildings.len(),
+                        doc.active_building_count()
+                    ),
+                );
+                Some(doc)
             }),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             app_start: Instant::now(),
