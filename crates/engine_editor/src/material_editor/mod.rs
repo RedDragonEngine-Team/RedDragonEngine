@@ -67,6 +67,7 @@ pub struct MaterialEditorState {
     pub snap_to_grid: bool,
     pub menu_search: String,
     pub palette_search: String,
+    pub material_search: String,
 }
 
 impl Default for MaterialEditorState {
@@ -84,6 +85,7 @@ impl Default for MaterialEditorState {
             snap_to_grid: true,
             menu_search: String::new(),
             palette_search: String::new(),
+            material_search: String::new(),
         }
     }
 }
@@ -422,9 +424,18 @@ pub fn draw_material_editor(
                     .collect();
                 egui::ComboBox::from_id_salt("ue5_mat_active_selector")
                     .selected_text(format!("🎨 {}", state.active_material))
-                    .width(135.0)
+                    .width(185.0)
                     .show_ui(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.material_search)
+                                .hint_text("Filter materials (fac, stn, rds, pav, wod, mtl, rof)..."),
+                        );
+                        ui.separator();
+                        let q = state.material_search.trim().to_ascii_lowercase();
                         for (mname, is_inst) in &all_mats {
+                            if !q.is_empty() && !mname.to_ascii_lowercase().contains(&q) {
+                                continue;
+                            }
                             let lbl = if *is_inst {
                                 format!("◆ {}", mname)
                             } else {

@@ -91,6 +91,10 @@ pub fn package_project_world(
 
     // 3. Hydrate procedural urban buildings, roads, roofs, sidewalks, Saved/materials & 3D static models
     let hydrated = hydrate_procedural_urban_district(&ctx, project_dir);
+    let _dm_pkg = engine_assets::dragon_material_pipeline::apply_project_material_libraries(
+        &ctx,
+        project_dir,
+    );
 
     let content_src = project_dir.join("Content");
     if content_src.is_dir() {

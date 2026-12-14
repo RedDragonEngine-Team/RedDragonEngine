@@ -834,6 +834,12 @@ impl EditorApp {
                     }
                 }
             }
+            let _dm_ed = engine_assets::dragon_material_pipeline::apply_project_material_libraries(
+                &self.ctx,
+                &proj_dir,
+            );
+            {
+            }
             let dist = doc.materialize_around([0.0, 0.0], 220.0, 80, 35);
             for mb in &dist.buildings {
                 let pos = glam::Vec3::from_array(mb.local_translation);

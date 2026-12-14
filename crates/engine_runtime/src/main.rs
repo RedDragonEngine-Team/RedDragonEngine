@@ -2219,6 +2219,24 @@ impl ApplicationHandler for StandaloneGame {
                     }
                 }
             }
+            // Mandato 68: Generic DragonMaterial library loader & semantic binding (`Content/materials/**`)
+            let dm_report = engine_assets::dragon_material_pipeline::apply_project_material_libraries(
+                &self.ctx,
+                &self.base_dir,
+            );
+            if dm_report.library_materials_registered > 0 {
+                self.ctx.logger.info(
+                    "DragonMaterial",
+                    format!(
+                        "Loaded {} material librar(ies): {} materials registered, {} scene slots bound ({} unique library materials applied, missing_refs={})",
+                        dm_report.libraries_loaded,
+                        dm_report.library_materials_registered,
+                        dm_report.scene_materials_bound,
+                        dm_report.unique_library_materials_applied,
+                        dm_report.missing_texture_refs
+                    ),
+                );
+            }
             // Live Urban Texture Binding (WS089 / WS098): generic scan of `Content/Textures/*` for seamless urban PBR sets
             let tex_root = self.base_dir.join("Content/Textures");
             let urban_tex_dir = std::fs::read_dir(&tex_root)

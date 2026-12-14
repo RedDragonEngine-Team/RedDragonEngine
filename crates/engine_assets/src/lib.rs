@@ -12,6 +12,7 @@ pub mod cooked;
 pub mod ddc;
 pub mod dependency_validator;
 pub mod dragon_geometry;
+pub mod dragon_material_pipeline;
 pub mod dragonvault;
 pub mod dragonvault_materials;
 mod gltf_images;

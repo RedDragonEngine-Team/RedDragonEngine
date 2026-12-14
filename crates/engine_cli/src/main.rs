@@ -482,6 +482,21 @@ enum Commands {
         #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
         project: PathBuf,
     },
+    /// Generic DragonMaterial PBR texture collection importer, quality analyzer & map synthesizer.
+    ImportMaterialCollection {
+        #[arg(long)]
+        source: PathBuf,
+        #[arg(long)]
+        out_textures: PathBuf,
+        #[arg(long)]
+        out_materials: PathBuf,
+        #[arg(long, default_value_t = 1024)]
+        target_size: u32,
+        #[arg(long, default_value = "Content/Textures/DragonMaterialLib")]
+        tex_prefix: String,
+        #[arg(long, default_value = "Content/materials/dragon_material_lib")]
+        mat_prefix: String,
+    },
     /// Mandato 64-GEO: Dragon Native Geometry MCP Server (JSON-RPC 2.0 over stdio).
     McpServer,
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
@@ -1435,6 +1450,51 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM66 { out_dir, project } => {
             m66_studio::run_m66_certification(&out_dir, &project)?;
+        }
+        Commands::ImportMaterialCollection {
+            source,
+            out_textures,
+            out_materials,
+            target_size,
+            tex_prefix,
+            mat_prefix,
+        } => {
+            let opts = engine_assets::dragon_material_pipeline::DragonMaterialProcessOptions {
+                target_resolution: target_size,
+                portable_tex_prefix: tex_prefix,
+                portable_mat_prefix: mat_prefix,
+                ..Default::default()
+            };
+            let report = engine_assets::dragon_material_pipeline::process_texture_collection(
+                &source,
+                &out_textures,
+                &out_materials,
+                &opts,
+            )?;
+            println!(
+                "DRAGON_MATERIAL_IMPORT {}",
+                serde_json::json!({
+                    "total_originals_analyzed": report.total_originals_analyzed,
+                    "exact_duplicates": report.exact_duplicates,
+                    "visually_similar_pairs": report.visually_similar_pairs,
+                    "corrupt_images": report.corrupt_images,
+                    "materials_identified": report.materials_identified,
+                    "textures_corrected": report.textures_corrected,
+                    "textures_discarded": report.textures_discarded,
+                    "discarded": report.discarded,
+                    "normal_maps_generated": report.normal_maps_generated,
+                    "roughness_maps_generated": report.roughness_maps_generated,
+                    "ao_maps_generated": report.ao_maps_generated,
+                    "metallic_maps_generated": report.metallic_maps_generated,
+                    "orm_packed_maps_generated": report.orm_packed_maps_generated,
+                    "height_maps_generated": report.height_maps_generated,
+                    "final_materials_usable": report.final_materials_usable,
+                    "source_mb": (report.source_total_bytes as f64 / (1024.0 * 1024.0) * 100.0).round() / 100.0,
+                    "output_mb": (report.output_total_bytes as f64 / (1024.0 * 1024.0) * 100.0).round() / 100.0,
+                    "elapsed_ms": report.elapsed_ms,
+                    "category_counts": report.category_counts,
+                })
+            );
         }
         Commands::McpServer => {
             m64_geo_studio::run_mcp_stdio_server()?;
