@@ -77,6 +77,7 @@ impl VulkanRenderer {
         project_root: Option<&std::path::Path>,
     ) {
         self.scene_cache.pending_material_maps.clear();
+        self.scene_cache.resolved_missing_material_maps.clear();
         for item in items {
             if item.1.is_some()
                 || item.2.is_some()
@@ -678,6 +679,15 @@ impl VulkanRenderer {
         let uploaded_materials = self.load_resolved_material_pbr_maps_batch(&resolved_items)?;
         for item in items {
             self.scene_cache.pending_material_maps.remove(&item.0);
+            if self.material_textures.contains_key(&item.0) {
+                self.scene_cache
+                    .resolved_missing_material_maps
+                    .remove(&item.0);
+            } else {
+                self.scene_cache
+                    .resolved_missing_material_maps
+                    .insert(item.0.clone());
+            }
         }
         let report = PbrTextureBatchReport {
             uploaded_materials,

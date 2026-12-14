@@ -172,6 +172,7 @@ pub struct PersistentGpuBatch {
 #[derive(Debug, Default)]
 pub struct RenderSceneCache {
     pub(super) pending_material_maps: HashMap<String, super::MaterialPbrBatchItem>,
+    pub(super) resolved_missing_material_maps: std::collections::HashSet<String>,
     pub(super) material_project_root: Option<std::path::PathBuf>,
     mesh_to_id: HashMap<String, MeshId>,
     id_to_mesh: Vec<String>,

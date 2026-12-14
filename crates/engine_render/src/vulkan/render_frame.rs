@@ -566,7 +566,14 @@ impl VulkanRenderer {
                                     || m.normal_texture.is_some()
                                     || m.metallic_roughness_texture.is_some()
                                     || m.emissive_texture.is_some();
-                                if has_any_tex && !self.material_textures.contains_key(mat_name) {
+                                if has_any_tex
+                                    && !self.material_textures.contains_key(mat_name)
+                                    && !self
+                                        .scene_cache
+                                        .resolved_missing_material_maps
+                                        .contains(mat_name)
+                                    && !material_uploads.iter().any(|u| u.0 == mat_name)
+                                {
                                     material_uploads.extend(
                                         crate::vulkan_renderer::material_pbr_batch(
                                             std::iter::once(m),
