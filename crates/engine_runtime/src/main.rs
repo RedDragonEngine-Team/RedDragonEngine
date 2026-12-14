@@ -400,6 +400,11 @@ pub(crate) struct StandaloneGame {
     attack_segments_s: BTreeMap<String, [f32; 2]>,
     pub(crate) player_foot_ik: Option<engine_animation::procedural_ik::FootPlacementIkSolver>,
     pub(crate) smoothed_foot_ik_weight: f32,
+    pub(crate) last_support_platform: Option<(EntityId, Vec3)>,
+    pub(crate) player_landing_elapsed_s: f32,
+    pub(crate) prev_player_grounded: bool,
+    pub(crate) prev_player_pose: Option<Vec<engine_animation::BoneTransform>>,
+    pub(crate) prev_player_yaw: f32,
     pub(crate) player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver,
     weapon_socket: Option<WeaponSocketConfig>,
     weapon_socket_logged: bool,
@@ -1808,6 +1813,11 @@ impl StandaloneGame {
             player_crouched: false,
             player_foot_ik,
             smoothed_foot_ik_weight: 0.92,
+            last_support_platform: None,
+            player_landing_elapsed_s: 10.0,
+            prev_player_grounded: true,
+            prev_player_pose: None,
+            prev_player_yaw: 0.0,
             player_secondary_motion: engine_animation::secondary_motion::SecondaryMotionSolver::default(),
             weapon_socket,
             weapon_socket_logged: false,
@@ -2765,6 +2775,7 @@ impl ApplicationHandler for StandaloneGame {
                     self.player_ctrl.use_flat_ground_clamp = !has_rapier;
                     self.player_ctrl.update(inp, dt, &mut self.camera);
                     // Resolve 3D capsule wall sliding & stair step-up via stateful Rapier sweep (or AABB fallback)
+                    let mut platform_delta_xz = glam::Vec2::ZERO;
                     if has_rapier {
                         let res = self.physics.move_character_capsule_stateful(
                             prev_pos,
@@ -2782,7 +2793,32 @@ impl ApplicationHandler for StandaloneGame {
                         }
                         self.player_ctrl
                             .apply_collision_result(res.position, res.grounded);
+                        if let Some(sup_id) = res.support_entity.filter(|_| res.grounded) {
+                            let cur_sup_pos = self
+                                .ctx
+                                .world
+                                .read()
+                                .entities
+                                .get(&sup_id)
+                                .map(|e| e.transform.position);
+                            if let Some(cur_p) = cur_sup_pos {
+                                if let Some((prev_id, prev_sup_p)) = self.last_support_platform {
+                                    if prev_id == sup_id {
+                                        let dp = cur_p - prev_sup_p;
+                                        if dp.is_finite() {
+                                            platform_delta_xz = glam::Vec2::new(dp.x, dp.z);
+                                        }
+                                    }
+                                }
+                                self.last_support_platform = Some((sup_id, cur_p));
+                            } else {
+                                self.last_support_platform = None;
+                            }
+                        } else {
+                            self.last_support_platform = None;
+                        }
                     } else {
+                        self.last_support_platform = None;
                         let obstacles =
                             engine_gameplay::collision::CharacterCollider::gather_world_obstacles(
                                 &self.ctx.world.read(),
@@ -2793,9 +2829,34 @@ impl ApplicationHandler for StandaloneGame {
                         self.player_ctrl
                             .apply_collision_result(col.position, col.grounded);
                     }
-                    // The clip follows the resolved displacement, including wall sliding.
+                    // Track grounded/landing transition & platform anchor carry
+                    if !self.prev_player_grounded && self.player_ctrl.grounded {
+                        self.player_landing_elapsed_s = 0.0;
+                        if let Some(ref mut fik) = self.player_foot_ik {
+                            fik.trigger_landing_compression(
+                                self.player_ctrl.last_landing_impact_speed,
+                                0.11,
+                            );
+                        }
+                    } else if self.player_ctrl.grounded {
+                        self.player_landing_elapsed_s = (self.player_landing_elapsed_s + dt).min(10.0);
+                    } else {
+                        self.player_landing_elapsed_s = 0.0;
+                    }
+                    self.prev_player_grounded = self.player_ctrl.grounded;
+                    if platform_delta_xz.length_squared() > 1e-10 {
+                        if let Some(ref mut fik) = self.player_foot_ik {
+                            fik.advance_platform_anchors(platform_delta_xz);
+                        }
+                    }
+                    // The clip follows the resolved displacement (excluding moving platform carry).
                     let delta = self.player_ctrl.position - prev_pos;
-                    let speed = Vec3::new(delta.x, 0.0, delta.z).length() / dt.max(1e-5);
+                    let rel_move_xz = Vec3::new(
+                        delta.x - platform_delta_xz.x,
+                        0.0,
+                        delta.z - platform_delta_xz.y,
+                    );
+                    let speed = rel_move_xz.length() / dt.max(1e-5);
                     let run_threshold = self.movement_profile.as_ref()
                         .map_or(5.2, |p| (p.walk_speed_m_s + p.run_speed_m_s) * 0.5);
                     let sprint_threshold = self.movement_profile.as_ref()
@@ -3075,6 +3136,15 @@ impl ApplicationHandler for StandaloneGame {
                                 })
                             };
                             let flinch = react_clip.is_some() && !dialogue_active;
+                            let jump_decision = engine_animation::runtime_graph::resolve_jump_landing_state(
+                                self.player_ctrl.grounded,
+                                self.player_ctrl.velocity_y,
+                                self.player_ctrl.last_landing_impact_speed,
+                                self.player_landing_elapsed_s,
+                                speed,
+                                &self.remy_clips,
+                                engine_animation::runtime_graph::JumpLandingProfile::default(),
+                            );
                             let target_state = if let Some(ref st) = capture_state {
                                 if self.remy_clips.contains_key(st) {
                                     st.as_str()
@@ -3112,13 +3182,14 @@ impl ApplicationHandler for StandaloneGame {
                                 && self.remy_clips.contains_key("Shooting")
                             {
                                 "Shooting"
+                            } else if let Some(jd) = jump_decision.filter(|_| self.remy_clips.contains_key(jump_decision.map_or("", |d| d.clip_tag))) {
+                                jd.clip_tag
                             } else if !self.player_ctrl.grounded
                                 && self.player_ctrl.velocity_y < -2.2
                                 && self.remy_clips.contains_key("JumpDown")
                             {
                                 "JumpDown"
                             } else if !self.player_ctrl.grounded
-                                && self.player_ctrl.velocity_y.abs() > 0.8
                                 && self.remy_clips.contains_key("Jump")
                             {
                                 "Jump"
@@ -3200,6 +3271,8 @@ impl ApplicationHandler for StandaloneGame {
                                     0.12
                                 } else if react_clip.is_some() {
                                     0.06
+                                } else if let Some(jd) = jump_decision {
+                                    jd.blend_duration_s
                                 } else {
                                     0.16
                                 };
@@ -3220,7 +3293,7 @@ impl ApplicationHandler for StandaloneGame {
                                         &resolved_owned,
                                         xfade,
                                         &self.remy_clips,
-                                        None,
+                                        self.prev_player_pose.as_deref(),
                                     );
                                 }
                             } else if sm.current_state != target_state {
@@ -3349,11 +3422,13 @@ impl ApplicationHandler for StandaloneGame {
                                         sm.blend_from_pose = None;
                                     }
                                 }
-                                engine_animation::root_motion::lock_root_bone_in_place(
+                                let lock_y_strict = !self.player_ctrl.grounded || jump_decision.is_some();
+                                engine_animation::root_motion::lock_root_bone_with_vertical_limit(
                                     skel,
                                     &mut pose,
                                     true,
-                                    !self.player_ctrl.grounded,
+                                    lock_y_strict,
+                                    Some(0.18),
                                 );
 
                                 engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
@@ -3382,7 +3457,15 @@ impl ApplicationHandler for StandaloneGame {
                                 let player_rot_now = Quat::from_rotation_y(self.player_ctrl.yaw);
                                 let rig_scl = self.player_rig_scale.max(0.01);
 
-                                // M56 WS34–WS35: Live Stride Warping & Orientation Warping in the canonical Pose Pipeline
+                                // M56 WS34–WS35 + MARCO-A02: Live Stride Warping & Directional Turn Warping
+                                let mut yaw_delta_frame = self.player_ctrl.yaw - self.prev_player_yaw;
+                                while yaw_delta_frame > std::f32::consts::PI {
+                                    yaw_delta_frame -= std::f32::consts::TAU;
+                                }
+                                while yaw_delta_frame < -std::f32::consts::PI {
+                                    yaw_delta_frame += std::f32::consts::TAU;
+                                }
+                                self.prev_player_yaw = self.player_ctrl.yaw;
                                 if self.player_ctrl.grounded && attack.is_none() {
                                     let st_l = sm.current_state.to_ascii_lowercase();
                                     let move_l = self.keys.contains(&KeyCode::KeyA);
@@ -3391,7 +3474,7 @@ impl ApplicationHandler for StandaloneGame {
                                     let move_b = self.keys.contains(&KeyCode::KeyS);
                                     if st_l.contains("walk") || st_l.contains("run") || st_l.contains("sprint") || st_l.contains("strafe") {
                                         let local_travel = (player_rot_now.inverse()
-                                            * Vec3::new(delta.x, 0.0, delta.z))
+                                            * rel_move_xz)
                                             .try_normalize()
                                             .unwrap_or(Vec3::Z);
                                         engine_animation::procedural_ik::apply_stride_warping_directional(
@@ -3415,6 +3498,14 @@ impl ApplicationHandler for StandaloneGame {
                                                     diag_yaw,
                                                 );
                                             }
+                                        } else if yaw_delta_frame.abs() > 0.015 {
+                                            let lead_yaw = (yaw_delta_frame * 2.5).clamp(-0.55, 0.55);
+                                            engine_animation::procedural_ik::apply_directional_turn_warping(
+                                                skel,
+                                                &mut pose,
+                                                lead_yaw,
+                                                engine_animation::procedural_ik::DirectionalTurnWarpConfig::default(),
+                                            );
                                         }
                                     }
                                 }
@@ -3607,6 +3698,7 @@ impl ApplicationHandler for StandaloneGame {
                                     skel,
                                     &mut pose,
                                 );
+                                self.prev_player_pose = Some(pose.clone());
                                 if used_m50_weapons {
                                     let globals = skel.compute_global_bone_matrices(&pose);
                                     let player_mat = glam::Mat4::from_scale_rotation_translation(

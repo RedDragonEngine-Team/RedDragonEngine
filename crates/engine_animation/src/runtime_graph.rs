@@ -520,6 +520,255 @@ impl UnifiedAnimGraph {
     }
 }
 
+// ============================================================================
+// JUMP, FALL & LANDING STATE RESOLUTION (MARCO-A02)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LandingTier {
+    Light,
+    Normal,
+    Hard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JumpAnimPhase {
+    Grounded,
+    Anticipation,
+    Takeoff,
+    Ascending,
+    Apex,
+    Descending,
+    Landing(LandingTier),
+    Recovery(LandingTier),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct JumpLandingProfile {
+    pub apex_vel_threshold_m_s: f32,
+    pub takeoff_vel_threshold_m_s: f32,
+    pub light_landing_max_speed_m_s: f32,
+    pub hard_landing_min_speed_m_s: f32,
+    pub light_recovery_s: f32,
+    pub normal_recovery_s: f32,
+    pub hard_recovery_s: f32,
+    pub takeoff_blend_s: f32,
+    pub apex_blend_s: f32,
+    pub descending_blend_s: f32,
+    pub landing_blend_s: f32,
+    pub return_to_loco_blend_s: f32,
+    pub landing_knee_compress_max_m: f32,
+}
+
+impl Default for JumpLandingProfile {
+    fn default() -> Self {
+        Self {
+            apex_vel_threshold_m_s: 1.15,
+            takeoff_vel_threshold_m_s: 4.5,
+            light_landing_max_speed_m_s: 4.5,
+            hard_landing_min_speed_m_s: 9.5,
+            light_recovery_s: 0.12,
+            normal_recovery_s: 0.22,
+            hard_recovery_s: 0.36,
+            takeoff_blend_s: 0.07,
+            apex_blend_s: 0.12,
+            descending_blend_s: 0.11,
+            landing_blend_s: 0.07,
+            return_to_loco_blend_s: 0.16,
+            landing_knee_compress_max_m: 0.11,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JumpAnimDecision {
+    pub phase: JumpAnimPhase,
+    pub clip_tag: &'static str,
+    pub blend_duration_s: f32,
+    pub is_airborne: bool,
+    pub knee_compress_m: f32,
+}
+
+/// Resolves the exact physics-driven jump/fall/landing animation state from vertical velocity,
+/// impact speed, and available clips without relying on fixed timers in flight.
+pub fn resolve_jump_landing_state<C: crate::ClipDurationLookup>(
+    grounded: bool,
+    velocity_y: f32,
+    impact_speed_m_s: f32,
+    landing_elapsed_s: f32,
+    move_speed_m_s: f32,
+    clips: &C,
+    profile: JumpLandingProfile,
+) -> Option<JumpAnimDecision> {
+    let pick_clip = |candidates: &[&'static str]| -> Option<&'static str> {
+        candidates
+            .iter()
+            .copied()
+            .find(|tag| clips.clip_duration_s(tag).is_some())
+    };
+
+    if !grounded {
+        if velocity_y > profile.apex_vel_threshold_m_s {
+            let phase = if velocity_y >= profile.takeoff_vel_threshold_m_s {
+                JumpAnimPhase::Takeoff
+            } else {
+                JumpAnimPhase::Ascending
+            };
+            let tag = pick_clip(&["Jump", "Jumping", "JumpDown"])?;
+            return Some(JumpAnimDecision {
+                phase,
+                clip_tag: tag,
+                blend_duration_s: profile.takeoff_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        } else if velocity_y >= -profile.apex_vel_threshold_m_s {
+            let tag = pick_clip(&["JumpApex", "JumpDown", "Jump", "Jumping"])?;
+            return Some(JumpAnimDecision {
+                phase: JumpAnimPhase::Apex,
+                clip_tag: tag,
+                blend_duration_s: profile.apex_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        } else {
+            let tag = pick_clip(&["JumpDown", "FallingToLanding", "Jump", "Jumping"])?;
+            return Some(JumpAnimDecision {
+                phase: JumpAnimPhase::Descending,
+                clip_tag: tag,
+                blend_duration_s: profile.descending_blend_s,
+                is_airborne: true,
+                knee_compress_m: 0.0,
+            });
+        }
+    }
+
+    // Grounded: check active landing / recovery window driven by real impact speed
+    let impact = impact_speed_m_s.abs();
+    if impact < 1.5 {
+        return None;
+    }
+    let (tier, total_rec_s, candidates): (LandingTier, f32, &[&'static str]) =
+        if impact >= profile.hard_landing_min_speed_m_s {
+            (
+                LandingTier::Hard,
+                profile.hard_recovery_s,
+                &["HardLanding", "Landing", "FallingToLanding", "LandSoft"],
+            )
+        } else if impact >= profile.light_landing_max_speed_m_s {
+            (
+                LandingTier::Normal,
+                profile.normal_recovery_s,
+                &["Landing", "FallingToLanding", "LandSoft"],
+            )
+        } else {
+            (
+                LandingTier::Light,
+                profile.light_recovery_s,
+                &["LandSoft", "Landing", "FallingToLanding"],
+            )
+        };
+
+    // When moving fast on landing, shorten recovery tail for responsive return to locomotion.
+    let move_factor = if move_speed_m_s > 0.5 && tier != LandingTier::Hard {
+        0.72
+    } else {
+        1.0
+    };
+    let effective_rec_s = (total_rec_s * move_factor).max(0.05);
+    if landing_elapsed_s >= effective_rec_s {
+        return None;
+    }
+
+    let tag = pick_clip(candidates)?;
+    let phase = if landing_elapsed_s < effective_rec_s * 0.55 {
+        JumpAnimPhase::Landing(tier)
+    } else {
+        JumpAnimPhase::Recovery(tier)
+    };
+    let compress = ((impact / profile.hard_landing_min_speed_m_s.max(4.0)).clamp(0.2, 1.0))
+        * profile.landing_knee_compress_max_m;
+    let blend = if phase == JumpAnimPhase::Recovery(tier) && move_speed_m_s > 0.35 {
+        profile.return_to_loco_blend_s
+    } else {
+        profile.landing_blend_s
+    };
+    Some(JumpAnimDecision {
+        phase,
+        clip_tag: tag,
+        blend_duration_s: blend,
+        is_airborne: false,
+        knee_compress_m: compress,
+    })
+}
+
+// ============================================================================
+// DIRECTIONAL & TURN-IN-PLACE RESOLUTION (MARCO-A02)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirectionalTurnProfile {
+    pub turn_45_threshold_deg: f32,
+    pub turn_90_threshold_deg: f32,
+    pub turn_180_threshold_deg: f32,
+    pub stationary_speed_max_m_s: f32,
+    pub turn_blend_s: f32,
+    pub pivot_blend_s: f32,
+    pub max_angular_speed_deg_s: f32,
+}
+
+impl Default for DirectionalTurnProfile {
+    fn default() -> Self {
+        Self {
+            turn_45_threshold_deg: 42.0,
+            turn_90_threshold_deg: 75.0,
+            turn_180_threshold_deg: 145.0,
+            stationary_speed_max_m_s: 0.18,
+            turn_blend_s: 0.14,
+            pivot_blend_s: 0.12,
+            max_angular_speed_deg_s: 540.0,
+        }
+    }
+}
+
+/// Resolves an optional turn-in-place or high-angle pivot clip when available without blocking
+/// responsive movement transitions.
+pub fn resolve_directional_turn_clip<C: crate::ClipDurationLookup>(
+    speed_m_s: f32,
+    yaw_delta_deg: f32,
+    clips: &C,
+    profile: DirectionalTurnProfile,
+) -> Option<(&'static str, f32)> {
+    let abs_yaw = yaw_delta_deg.abs();
+    let pick = |candidates: &[&'static str]| -> Option<&'static str> {
+        candidates
+            .iter()
+            .copied()
+            .find(|tag| clips.clip_duration_s(tag).is_some())
+    };
+    if speed_m_s <= profile.stationary_speed_max_m_s {
+        if abs_yaw >= profile.turn_180_threshold_deg {
+            return pick(&["Turn180", "TurnLeft", "TurnRight"]).map(|t| (t, profile.turn_blend_s));
+        }
+        if abs_yaw >= profile.turn_90_threshold_deg {
+            let order: &[&'static str] = if yaw_delta_deg >= 0.0 {
+                &["TurnLeft", "TurnRight", "Turn180"]
+            } else {
+                &["TurnRight", "TurnLeft", "Turn180"]
+            };
+            return pick(order).map(|t| (t, profile.turn_blend_s));
+        }
+        return None;
+    }
+    if abs_yaw >= profile.turn_90_threshold_deg {
+        return pick(&["ChangeDirection"]).map(|t| (t, profile.pivot_blend_s));
+    }
+    None
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

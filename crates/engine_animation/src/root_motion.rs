@@ -181,7 +181,19 @@ pub fn lock_root_bone_in_place(
     lock_horizontal_xz: bool,
     lock_vertical_y: bool,
 ) {
-    if !lock_horizontal_xz && !lock_vertical_y {
+    lock_root_bone_with_vertical_limit(skeleton, poses, lock_horizontal_xz, lock_vertical_y, None);
+}
+
+/// Locks root/Hips horizontal XZ and/or vertical Y in model space, optionally clamping
+/// grounded vertical Hips excursion around bind height to prevent FBX root-Y teleports on landing.
+pub fn lock_root_bone_with_vertical_limit(
+    skeleton: &Skeleton,
+    poses: &mut [BoneTransform],
+    lock_horizontal_xz: bool,
+    lock_vertical_y: bool,
+    max_vertical_offset_m: Option<f32>,
+) {
+    if !lock_horizontal_xz && !lock_vertical_y && max_vertical_offset_m.is_none() {
         return;
     }
     let Some(root_idx) = find_pelvis_or_root_bone(skeleton) else {
@@ -205,17 +217,21 @@ pub fn lock_root_bone_in_place(
     }
     let bind_model = parent_mat.transform_point3(bind.translation);
     let cur_model = parent_mat.transform_point3(poses[root_idx].translation);
+    let clamped_y = if lock_vertical_y {
+        bind_model.y
+    } else if let Some(max_off) = max_vertical_offset_m {
+        let off = max_off.abs();
+        cur_model.y.clamp(bind_model.y - off, bind_model.y + off)
+    } else {
+        cur_model.y
+    };
     let locked_model = Vec3::new(
         if lock_horizontal_xz {
             bind_model.x
         } else {
             cur_model.x
         },
-        if lock_vertical_y {
-            bind_model.y
-        } else {
-            cur_model.y
-        },
+        clamped_y,
         if lock_horizontal_xz {
             bind_model.z
         } else {

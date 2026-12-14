@@ -204,12 +204,18 @@ pub struct FootGroundContact {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
 pub struct FootIkProfile {
     pub stance_enter_clearance_m: f32,
     pub stance_exit_clearance_m: f32,
     pub max_lock_drift_m: f32,
+    pub max_lock_yaw_deg: f32,
     pub release_duration_s: f32,
     pub pelvis_smooth_rate: f32,
+    pub pelvis_max_speed_m_s: f32,
+    pub pelvis_step_max_speed_m_s: f32,
+    pub pelvis_max_accel_m_s2: f32,
+    pub pelvis_hover_blend_rate: f32,
     pub ankle_smooth_rate: f32,
     pub max_ankle_slope_deg: f32,
     pub step_smoothing_enabled: bool,
@@ -222,8 +228,13 @@ impl Default for FootIkProfile {
             stance_enter_clearance_m: 0.038,
             stance_exit_clearance_m: 0.055,
             max_lock_drift_m: 0.42,
+            max_lock_yaw_deg: 55.0,
             release_duration_s: 0.105,
             pelvis_smooth_rate: 18.0,
+            pelvis_max_speed_m_s: 0.84,
+            pelvis_step_max_speed_m_s: 1.35,
+            pelvis_max_accel_m_s2: 18.0,
+            pelvis_hover_blend_rate: 18.0,
             ankle_smooth_rate: 18.0,
             max_ankle_slope_deg: 32.0,
             step_smoothing_enabled: true,
@@ -267,6 +278,8 @@ pub struct LimbIkState {
     pub release_speed_m_s: Option<f32>,
     #[serde(skip)]
     pub smoothed_slope_tilt: Quat,
+    #[serde(skip)]
+    pub locked_actor_yaw_rad: Option<f32>,
 }
 
 fn default_bind_ankle_h() -> f32 {
@@ -288,6 +301,12 @@ pub struct FootPlacementIkSolver {
     pub slip_samples: Vec<f32>,
     #[serde(skip)]
     pub last_actor_y: Option<f32>,
+    #[serde(skip)]
+    pub pelvis_velocity_y: f32,
+    #[serde(skip)]
+    pub smoothed_hover_drop_y: f32,
+    #[serde(skip)]
+    pub step_absorb_timer_s: f32,
 }
 
 impl FootPlacementIkSolver {
@@ -349,6 +368,7 @@ impl FootPlacementIkSolver {
                     release_total_s: 0.0,
                     release_speed_m_s: None,
                     smoothed_slope_tilt: Quat::IDENTITY,
+                    locked_actor_yaw_rad: None,
                 });
             }
         }
@@ -368,6 +388,9 @@ impl FootPlacementIkSolver {
             profile: FootIkProfile::default(),
             slip_samples: Vec::with_capacity(256),
             last_actor_y: None,
+            pelvis_velocity_y: 0.0,
+            smoothed_hover_drop_y: 0.0,
+            step_absorb_timer_s: 0.0,
         }
     }
 
@@ -401,6 +424,21 @@ impl FootPlacementIkSolver {
             .get(leg_idx)
             .and_then(|l| l.locked_world_xz)
             .unwrap_or([anim_foot_world.x, anim_foot_world.z])
+    }
+
+    /// Triggers natural knee/pelvis impact absorption on physical landing without ankle teleportation.
+    pub fn trigger_landing_compression(&mut self, impact_speed_m_s: f32, max_compress_m: f32) {
+        let imp = impact_speed_m_s.abs();
+        if !imp.is_finite() || imp < 1.5 {
+            return;
+        }
+        let target_compress = ((imp / 10.0).clamp(0.15, 1.0) * max_compress_m.clamp(0.02, 0.20))
+            .min(self.max_pelvis_drop_m);
+        // Inject smooth downward velocity rather than teleporting pelvis_offset_y in 1 frame.
+        self.pelvis_velocity_y = self
+            .pelvis_velocity_y
+            .min(-(target_compress * 7.5).clamp(0.25, self.profile.pelvis_step_max_speed_m_s));
+        self.step_absorb_timer_s = self.step_absorb_timer_s.max(0.22);
     }
 
     /// Shifts all active world-space foot anchors by a moving platform's horizontal frame displacement
@@ -494,8 +532,10 @@ impl FootPlacementIkSolver {
                     anchor[1],
                 );
                 let offset = target - (hip + Vec3::Y * pelvis_off);
-                if travel.length_squared() > 0.25 && offset.dot(travel) < -0.08 {
-                    stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
+                if offset.length() > reach {
+                    stance = false;
+                } else if travel.length_squared() > 0.25 && offset.dot(travel) < -0.08 {
+                    stance = leg.locked_world_xz.is_some();
                 }
                 let drift = (target - ankle).with_y(0.0);
                 stance &= drift.length() <= 0.20 && leg.release_remaining_s <= 0.0;
@@ -549,10 +589,22 @@ impl FootPlacementIkSolver {
         ik_weight: f32,
         dt: f32,
     ) {
-        let decay_alpha = exp_smooth_alpha(12.0, dt);
+        let dt_clamped = dt.clamp(1e-4, 0.1);
+        let decay_alpha = exp_smooth_alpha(12.0, dt_clamped);
         if !grounded || !self.enabled || ik_weight <= 1e-3 || !ik_weight.is_finite() {
             self.last_actor_y = None;
-            self.pelvis_offset_y += (0.0 - self.pelvis_offset_y) * decay_alpha;
+            self.step_absorb_timer_s = 0.0;
+            self.smoothed_hover_drop_y += (0.0 - self.smoothed_hover_drop_y) * decay_alpha;
+            let max_spd = self.profile.pelvis_max_speed_m_s.max(0.15);
+            let desired_vel = ((0.0 - self.pelvis_offset_y) * self.profile.pelvis_smooth_rate)
+                .clamp(-max_spd, max_spd);
+            let max_dv = self.profile.pelvis_max_accel_m_s2.max(1.0) * dt_clamped;
+            self.pelvis_velocity_y += (desired_vel - self.pelvis_velocity_y).clamp(-max_dv, max_dv);
+            self.pelvis_offset_y += self.pelvis_velocity_y * dt_clamped;
+            if self.pelvis_offset_y.abs() <= 1e-4 && self.pelvis_velocity_y.abs() <= 1e-3 {
+                self.pelvis_offset_y = 0.0;
+                self.pelvis_velocity_y = 0.0;
+            }
             if self.pelvis_offset_y.abs() > 1e-4 {
                 if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
                     let actor_world = Mat4::from_scale_rotation_translation(
@@ -572,6 +624,7 @@ impl FootPlacementIkSolver {
             for leg in &mut self.legs {
                 leg.smoothed_offset_y += (0.0 - leg.smoothed_offset_y) * decay_alpha;
                 leg.locked_world_xz = None;
+                leg.locked_actor_yaw_rad = None;
                 leg.prev_solved_stance_xz = None;
                 leg.release_remaining_s = 0.0;
                 leg.release_total_s = 0.0;
@@ -585,12 +638,16 @@ impl FootPlacementIkSolver {
 
         // Step-up / step-down pelvis continuity: absorb instantaneous actor Y step jumps
         // into `pelvis_offset_y` so world pelvis height eases smoothly instead of popping.
+        if self.step_absorb_timer_s > 0.0 {
+            self.step_absorb_timer_s = (self.step_absorb_timer_s - dt_clamped).max(0.0);
+        }
         if self.profile.step_smoothing_enabled {
             if let Some(prev_y) = self.last_actor_y {
                 let dy = actor_pos.y - prev_y;
                 if dy.is_finite() && dy.abs() > 0.025 && dy.abs() <= self.profile.max_step_absorb_m {
                     self.pelvis_offset_y = (self.pelvis_offset_y - dy)
                         .clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
+                    self.step_absorb_timer_s = 0.35;
                 }
             }
         }
@@ -628,8 +685,8 @@ impl FootPlacementIkSolver {
             leg.smoothed_offset_y += (delta_y - leg.smoothed_offset_y) * leg_smooth_alpha;
             lowest_delta = lowest_delta.min(leg.smoothed_offset_y);
 
-            // Reach check for planted feet (slopes/steps/wide strides): only drop pelvis when
-            // the target truly exceeds safe 2-bone leg reach.
+            // Reach check for planted feet (slopes/steps/wide strides): compute pelvis drop
+            // needed so planted legs never over-extend or drag their locked anchor.
             if c.stance_phase {
                 let p_hip = world_mats[leg.chain.root_idx].transform_point3(Vec3::ZERO);
                 let p_mid = world_mats[leg.chain.mid_idx].transform_point3(Vec3::ZERO);
@@ -651,9 +708,10 @@ impl FootPlacementIkSolver {
             }
         }
 
-        // 2. Smoothly adjust pelvis in world Y (frame-rate independent exponential smoothing):
+        // 2. Smoothly adjust pelvis in world Y with continuous hover filtering and rate/accel limiting
+        //    (eliminates single-frame pops on stance/swing switches, reach clamps, and step-ups):
         let any_stance = contacts.iter().any(|c| c.stance_phase);
-        let anim_hover_drop = if any_stance
+        let raw_hover_drop = if any_stance
             && min_foot_float.is_finite()
             && min_foot_float > 0.002
             && min_foot_float < 0.22
@@ -665,16 +723,28 @@ impl FootPlacementIkSolver {
         } else {
             0.0
         };
-        let combined_drop = (lowest_delta + anim_hover_drop).min(reach_drop_needed);
+        if any_stance {
+            let hover_alpha = exp_smooth_alpha(28.0, dt_clamped);
+            self.smoothed_hover_drop_y += (raw_hover_drop - self.smoothed_hover_drop_y) * hover_alpha;
+        } else {
+            let hover_alpha = exp_smooth_alpha(8.0, dt_clamped);
+            self.smoothed_hover_drop_y += (0.0 - self.smoothed_hover_drop_y) * hover_alpha;
+        }
+
+        let combined_drop = (lowest_delta + self.smoothed_hover_drop_y).min(reach_drop_needed);
         let target_pelvis =
             combined_drop.clamp(-self.max_pelvis_drop_m, 0.06) * ik_weight;
-        let pelvis_alpha = exp_smooth_alpha(self.profile.pelvis_smooth_rate, dt);
-        self.pelvis_offset_y += (target_pelvis - self.pelvis_offset_y) * pelvis_alpha;
-        // Immediate safety floor: if a planted foot still cannot reach with smoothed pelvis, drop just enough to avoid sliding
-        if reach_drop_needed < self.pelvis_offset_y - 0.005 {
-            let clamped = reach_drop_needed.clamp(-self.max_pelvis_drop_m, 0.06);
-            self.pelvis_offset_y += (clamped - self.pelvis_offset_y) * 0.75;
-        }
+        let max_spd = if self.step_absorb_timer_s > 0.0 || reach_drop_needed < self.pelvis_offset_y - 0.004 {
+            self.profile.pelvis_step_max_speed_m_s.max(0.25)
+        } else {
+            self.profile.pelvis_max_speed_m_s.max(0.15)
+        };
+        let desired_vel = ((target_pelvis - self.pelvis_offset_y) * self.profile.pelvis_smooth_rate)
+            .clamp(-max_spd, max_spd);
+        let max_dv = self.profile.pelvis_max_accel_m_s2.max(1.0) * dt_clamped;
+        self.pelvis_velocity_y += (desired_vel - self.pelvis_velocity_y).clamp(-max_dv, max_dv);
+        self.pelvis_offset_y = (self.pelvis_offset_y + self.pelvis_velocity_y * dt_clamped)
+            .clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
         if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
             if self.pelvis_offset_y.abs() > 1e-4 {
                 apply_world_translation_offset_to_bone(
@@ -704,27 +774,40 @@ impl FootPlacementIkSolver {
         let ankle_alpha = exp_smooth_alpha(self.profile.ankle_smooth_rate, dt);
         let max_slope_rad = self.profile.max_ankle_slope_deg.clamp(5.0, 55.0).to_radians();
         let max_drift = self.profile.max_lock_drift_m.clamp(0.18, 0.65);
+        let max_yaw_rad = self.profile.max_lock_yaw_deg.clamp(15.0, 135.0).to_radians();
+        let (actor_yaw_rad, _, _) = actor_rot.to_euler(glam::EulerRot::YXZ);
         let release_dur = self.profile.release_duration_s.clamp(0.04, 0.30);
         for (li, leg) in self.legs.iter_mut().enumerate() {
             let Some(c) = contacts.get(li) else { continue };
             let anim_foot = refreshed_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
             let anim_hip = refreshed_mats[leg.chain.root_idx].transform_point3(Vec3::ZERO);
 
-            // Release before the stride exceeds reach. Never replace a planted
-            // anchor with a new one on the opposite side of the hip in one frame.
+            // Release before the stride exceeds reach or when character turns past safe hip torsion.
             let animated = glam::Vec2::new(anim_foot.x, anim_foot.z);
             let held = leg.locked_world_xz.map(glam::Vec2::from_array);
+            let yaw_exceeded = leg.locked_actor_yaw_rad.is_some_and(|lock_yaw| {
+                let mut dy = (actor_yaw_rad - lock_yaw) % std::f32::consts::TAU;
+                if dy > std::f32::consts::PI {
+                    dy -= std::f32::consts::TAU;
+                }
+                if dy < -std::f32::consts::PI {
+                    dy += std::f32::consts::TAU;
+                }
+                dy.abs() > max_yaw_rad
+            });
             if let Some(anchor) = held {
                 let error = anchor.distance(animated);
                 if error > 1.8 {
                     leg.prev_solved_stance_xz = None;
                     leg.locked_world_xz = None;
+                    leg.locked_actor_yaw_rad = None;
                     leg.release_remaining_s = 0.0;
                     leg.release_total_s = 0.0;
-                } else if !c.stance_phase || error > max_drift {
+                } else if !c.stance_phase || error > max_drift || yaw_exceeded {
                     leg.release_remaining_s = release_dur;
                     leg.release_total_s = release_dur;
                     leg.locked_world_xz = None;
+                    leg.locked_actor_yaw_rad = None;
                 }
             }
             let releasing = leg.release_remaining_s > 0.0;
@@ -749,8 +832,12 @@ impl FootPlacementIkSolver {
                     requested
                 }
             } else if planted {
+                if leg.locked_world_xz.is_none() {
+                    leg.locked_actor_yaw_rad = Some(actor_yaw_rad);
+                }
                 glam::Vec2::from_array(*leg.locked_world_xz.get_or_insert(animated.to_array()))
             } else {
+                leg.locked_actor_yaw_rad = None;
                 animated
             };
             let (tx, tz) = (horizontal.x, horizontal.y);
@@ -1058,21 +1145,52 @@ pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], st
     apply_stride_warping_directional(skeleton, poses, stride_scale, Vec3::Z);
 }
 
-/// Real-time Orientation Warping (`WS34`): smoothly distributes movement-vs-facing yaw delta
-/// (`[-45 deg, +45 deg]`) across pelvis (45%), lower spine (35%), and chest (20%) for natural
-/// diagonal, strafe, and lock-on locomotion without robotic leg twisting.
-pub fn apply_orientation_warping(
+/// Configurable upper/lower-body rotation distribution for directional movement & turn-in-place.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DirectionalTurnWarpConfig {
+    pub max_warped_yaw_rad: f32,
+    pub hips_share: f32,
+    pub spine_share: f32,
+    pub chest_share: f32,
+    pub upper_chest_share: f32,
+}
+
+impl Default for DirectionalTurnWarpConfig {
+    fn default() -> Self {
+        Self {
+            max_warped_yaw_rad: 1.05, // ~60 deg safe anatomical twist
+            hips_share: 0.48,
+            spine_share: -0.22,
+            chest_share: -0.16,
+            upper_chest_share: -0.10,
+        }
+    }
+}
+
+/// Real-time Orientation Warping (`WS34` + `MARCO-A02`): smoothly distributes movement-vs-facing
+/// or turn-anticipation yaw delta across pelvis, lower spine, chest, and upper chest.
+pub fn apply_directional_turn_warping(
     skeleton: &Skeleton,
     poses: &mut [BoneTransform],
     move_vs_facing_yaw_rad: f32,
+    cfg: DirectionalTurnWarpConfig,
 ) {
-    let clamped = move_vs_facing_yaw_rad.clamp(-0.785, 0.785);
-    if clamped.abs() < 0.015 {
+    let clamped = move_vs_facing_yaw_rad.clamp(-cfg.max_warped_yaw_rad, cfg.max_warped_yaw_rad);
+    if !clamped.is_finite() || clamped.abs() < 0.015 {
         return;
     }
     let n = skeleton.bones.len().min(poses.len());
     let model_mats = skeleton.compute_global_bone_matrices(poses);
-    for (name, share) in [("Hips", 0.45_f32), ("Spine", -0.25_f32), ("Spine1", -0.20_f32)] {
+    for (name, share) in [
+        ("Hips", cfg.hips_share),
+        ("Spine", cfg.spine_share),
+        ("Spine1", cfg.chest_share),
+        ("Spine2", cfg.upper_chest_share),
+    ] {
+        if share.abs() < 1e-4 {
+            continue;
+        }
         if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
             let parent_rot = skeleton.bones[i]
                 .parent
@@ -1086,6 +1204,28 @@ pub fn apply_orientation_warping(
             }
         }
     }
+}
+
+/// Real-time Orientation Warping (`WS34`): smoothly distributes movement-vs-facing yaw delta
+/// (`[-45 deg, +45 deg]`) across pelvis (45%), lower spine (35%), and chest (20%) for natural
+/// diagonal, strafe, and lock-on locomotion without robotic leg twisting.
+pub fn apply_orientation_warping(
+    skeleton: &Skeleton,
+    poses: &mut [BoneTransform],
+    move_vs_facing_yaw_rad: f32,
+) {
+    apply_directional_turn_warping(
+        skeleton,
+        poses,
+        move_vs_facing_yaw_rad.clamp(-0.785, 0.785),
+        DirectionalTurnWarpConfig {
+            max_warped_yaw_rad: 0.785,
+            hips_share: 0.45,
+            spine_share: -0.25,
+            chest_share: -0.20,
+            upper_chest_share: 0.0,
+        },
+    );
 }
 
 /// Sync-Group Phase Matcher (`WS35`): preserves normalized gait phase `[0.0, 1.0)` across
@@ -1442,6 +1582,7 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
             release_total_s: 0.0,
             release_speed_m_s: None,
             smoothed_slope_tilt: Quat::IDENTITY,
+            locked_actor_yaw_rad: None,
         });
     }
 
@@ -1466,6 +1607,9 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
         profile: FootIkProfile::default(),
         slip_samples: Vec::with_capacity(256),
         last_actor_y: None,
+        pelvis_velocity_y: 0.0,
+        smoothed_hover_drop_y: 0.0,
+        step_absorb_timer_s: 0.0,
     };
     (skel, solver)
 }
