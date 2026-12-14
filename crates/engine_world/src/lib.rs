@@ -6,6 +6,7 @@ pub mod blockout;
 pub mod building_arch;
 pub mod building_grammar;
 pub mod cartography;
+pub mod dragon_geo_native;
 pub mod environment;
 pub mod geo_lidar;
 pub mod geometry_core;

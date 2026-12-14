@@ -22,6 +22,7 @@ mod certify_m62;
 mod headless_studio;
 mod m63_studio;
 mod m63_ui_studio;
+mod m64_geo_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -459,6 +460,13 @@ enum Commands {
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m63-ui-evidence")]
         out_dir: PathBuf,
     },
+    /// Mandato 64-GEO: Dragon Procedural Studio & Native Geometry Kernel Certification.
+    CertifyM64Geo {
+        #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m64geo-evidence")]
+        out_dir: PathBuf,
+    },
+    /// Mandato 64-GEO: Dragon Native Geometry MCP Server (JSON-RPC 2.0 over stdio).
+    McpServer,
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
     Vault {
         #[command(subcommand)]
@@ -1401,6 +1409,12 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM63Ui { out_dir } => {
             m63_ui_studio::run_m63_ui(&out_dir)?;
+        }
+        Commands::CertifyM64Geo { out_dir } => {
+            m64_geo_studio::run_m64_geo(&out_dir)?;
+        }
+        Commands::McpServer => {
+            m64_geo_studio::run_mcp_stdio_server()?;
         }
     }
     Ok(())
