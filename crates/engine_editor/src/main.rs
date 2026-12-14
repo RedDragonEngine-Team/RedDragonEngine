@@ -1503,9 +1503,11 @@ impl EditorApp {
             profiler_panel: profiler_panel::ProfilerPanelState::default(),
             city_stream_worker: None,
             city_streamer: engine_world::urban_tile_importer::CityStreamingManager::default(),
-            m66_world: engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(
-                std::path::Path::new("projects/MetallariVsTruzzi"),
-            ),
+            m66_world: std::env::var_os("RDE_PROJECT_DIR").and_then(|p| {
+                engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(
+                    std::path::Path::new(&p),
+                )
+            }),
             universal_undo: app::universal_undo::UniversalUndoManager::default(),
             app_start: Instant::now(),
             last_frame: Instant::now(),
