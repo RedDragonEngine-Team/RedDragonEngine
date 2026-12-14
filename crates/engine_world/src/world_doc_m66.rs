@@ -325,6 +325,16 @@ pub struct PalermoReconciliationReport {
     pub reconciliation_notes: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SemanticPickTarget {
+    Building { building_id: String },
+    Component { building_id: String, component_id: String, kind: String, floor_index: i32 },
+    Road { road_id: String },
+    SplinePoint { road_id: String, point_index: usize },
+    PlacedObject { object_id: String },
+    Terrain { cell_x: i32, cell_z: i32 },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSearchHit {
     pub kind: String, // "Building" | "Road"
@@ -710,6 +720,9 @@ impl EditableWorldDocument {
 
     pub fn move_building(&mut self, building_id: &str, delta: [f32; 3]) -> bool {
         if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.moved_buildings.contains_key(building_id) {
+                self.overrides.moved_buildings.insert(building_id.to_string(), self.buildings[idx].local_translation);
+            }
             self.push_undo();
             self.buildings[idx].move_building(delta);
             let pos = self.buildings[idx].local_translation;
@@ -718,6 +731,133 @@ impl EditableWorldDocument {
         } else {
             false
         }
+    }
+
+    pub fn rotate_building(&mut self, building_id: &str, new_yaw_rad: f32) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            self.push_undo();
+            self.buildings[idx].local_yaw_rad = new_yaw_rad;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_building_accessibility(&mut self, building_id: &str, acc: InteriorAccessibility) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.accessibility_overrides.contains_key(building_id) {
+                self.overrides.accessibility_overrides.insert(building_id.to_string(), self.buildings[idx].accessibility);
+            }
+            self.push_undo();
+            self.buildings[idx].accessibility = acc;
+            self.buildings[idx].regenerate_hierarchy();
+            self.overrides.accessibility_overrides.insert(building_id.to_string(), acc);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn edit_building_component(
+        &mut self,
+        building_id: &str,
+        component_id: &str,
+        preset_id: Option<&str>,
+        size: Option<[f32; 3]>,
+        local_pos: Option<[f32; 3]>,
+        material_override: Option<&str>,
+        open_state: Option<f32>,
+    ) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if self.buildings[idx].components.iter().any(|c| c.component_id == component_id) {
+                self.push_undo();
+                self.buildings[idx].edit_component_params(
+                    component_id,
+                    preset_id,
+                    size,
+                    local_pos,
+                    material_override,
+                    open_state,
+                );
+                if let Some(mat) = material_override {
+                    self.overrides
+                        .component_material_overrides
+                        .entry(building_id.to_string())
+                        .or_default()
+                        .insert(component_id.to_string(), mat.to_string());
+                }
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Maps any batched/instanced render entity name (`Building_<id>_p<n>`, `Road_<id>_p<n>`,
+    /// `PlacedObj_<id>`, `Palermo_Terrain`) and 3D hit point back to its stable semantic ID (M67-G Activity 2).
+    pub fn resolve_render_entity_pick(
+        &self,
+        render_entity_name: &str,
+        hit_world_pos: [f32; 3],
+        pick_component: bool,
+    ) -> Option<SemanticPickTarget> {
+        if let Some(rest) = render_entity_name.strip_prefix("Building_") {
+            let bid = rest.rsplit_once("_p").map(|(id, _)| id).unwrap_or(rest);
+            let b = self.buildings.iter().find(|b| b.building_id == bid && !self.overrides.deleted_buildings.contains(&b.building_id))?;
+            if pick_component {
+                let lx = hit_world_pos[0] - b.local_translation[0];
+                let ly = hit_world_pos[1] - b.local_translation[1];
+                let lz = hit_world_pos[2] - b.local_translation[2];
+                let mut best: Option<(f32, &crate::building_m65::BuildingComponentM65)> = None;
+                for c in &b.components {
+                    if !matches!(c.kind.as_str(), "Window" | "EntranceDoor" | "Balcony" | "Storefront" | "Roof") {
+                        continue;
+                    }
+                    let d2 = (c.local_pos[0] - lx).powi(2) + (c.local_pos[1] - ly).powi(2) + (c.local_pos[2] - lz).powi(2);
+                    if d2 <= 9.0 && best.map_or(true, |(bd, _)| d2 < bd) {
+                        best = Some((d2, c));
+                    }
+                }
+                if let Some((_, c)) = best {
+                    return Some(SemanticPickTarget::Component {
+                        building_id: b.building_id.clone(),
+                        component_id: c.component_id.clone(),
+                        kind: c.kind.clone(),
+                        floor_index: c.floor_index,
+                    });
+                }
+            }
+            return Some(SemanticPickTarget::Building { building_id: b.building_id.clone() });
+        }
+        if let Some(rest) = render_entity_name.strip_prefix("Road_") {
+            let rid = rest.rsplit_once("_p").map(|(id, _)| id).unwrap_or(rest);
+            let r = self.roads.iter().find(|r| r.road_id == rid)?;
+            if pick_component {
+                let mut best: Option<(f32, usize)> = None;
+                for (pi, p) in r.control_points.iter().enumerate() {
+                    let d2 = (p[0] - hit_world_pos[0]).powi(2) + (p[2] - hit_world_pos[2]).powi(2);
+                    if d2 <= 36.0 && best.map_or(true, |(bd, _)| d2 < bd) {
+                        best = Some((d2, pi));
+                    }
+                }
+                if let Some((_, pi)) = best {
+                    return Some(SemanticPickTarget::SplinePoint { road_id: r.road_id.clone(), point_index: pi });
+                }
+            }
+            return Some(SemanticPickTarget::Road { road_id: r.road_id.clone() });
+        }
+        if let Some(oid) = render_entity_name.strip_prefix("PlacedObj_") {
+            if self.overrides.placed_objects.iter().any(|o| o.object_id == oid) {
+                return Some(SemanticPickTarget::PlacedObject { object_id: oid.to_string() });
+            }
+        }
+        if render_entity_name.contains("Terrain") || render_entity_name.contains("Ground") {
+            let cs = self.terrain.cell_size_m.max(1.0);
+            return Some(SemanticPickTarget::Terrain {
+                cell_x: (hit_world_pos[0] / cs).round() as i32,
+                cell_z: (hit_world_pos[2] / cs).round() as i32,
+            });
+        }
+        None
     }
 
     pub fn delete_building(&mut self, building_id: &str) -> bool {
@@ -764,6 +904,9 @@ impl EditableWorldDocument {
 
     pub fn add_building_floor(&mut self, building_id: &str) -> Option<usize> {
         if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.floor_overrides.contains_key(building_id) {
+                self.overrides.floor_overrides.insert(building_id.to_string(), self.buildings[idx].floors);
+            }
             self.push_undo();
             self.buildings[idx].add_floor();
             let fl = self.buildings[idx].floors;
@@ -776,6 +919,9 @@ impl EditableWorldDocument {
 
     pub fn remove_building_floor(&mut self, building_id: &str) -> Option<(usize, Vec<String>)> {
         if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.floor_overrides.contains_key(building_id) {
+                self.overrides.floor_overrides.insert(building_id.to_string(), self.buildings[idx].floors);
+            }
             self.push_undo();
             let conflicts = self.buildings[idx].remove_floor();
             let fl = self.buildings[idx].floors;

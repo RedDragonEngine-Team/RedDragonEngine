@@ -11,7 +11,13 @@ use std::path::Path;
 
 impl EditorApp {
     pub(crate) fn draw_floating_tool_windows(&mut self, ui_ctx: &egui::Context) {
-        self.urban_world_editor.draw_window(ui_ctx);
+        self.urban_world_editor.draw_window_with_world(
+            ui_ctx,
+            &mut self.m66_world,
+            &self.ctx,
+            &mut self.camera.target,
+            &mut self.camera.position,
+        );
         self.vehicle_editor.draw_window(ui_ctx);
         if self.dragon_graphics_studio.open {
             if let Some(ref renderer) = self.renderer {

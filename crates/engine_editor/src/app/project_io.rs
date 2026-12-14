@@ -814,6 +814,54 @@ impl EditorApp {
                 self.urban_world_editor.model = model;
             }
         }
+        // M67-G: Auto-load canonical EditableWorldDocument (same file as PIE & standalone runtime!)
+        let proj_dir = manifest.project_dir();
+        if let Some(doc) =
+            engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(&proj_dir)
+        {
+            {
+                let mut mats = self.ctx.materials.write();
+                for pm in engine_world::geometry_m65::GlbPbrMaterial::default_palette() {
+                    if mats.get(&pm.name).is_none() {
+                        let mut m = engine_core::material::Material::preset(
+                            &pm.name,
+                            engine_core::material::PhysicalSurfaceType::Concrete,
+                        );
+                        m.base_color = pm.base_color;
+                        m.metallic = pm.metallic;
+                        m.roughness = pm.roughness;
+                        mats.insert(m);
+                    }
+                }
+            }
+            let dist = doc.materialize_around([0.0, 0.0], 220.0, 80, 35);
+            for mb in &dist.buildings {
+                let pos = glam::Vec3::from_array(mb.local_translation);
+                for (pi, (mat, mesh)) in mb.parts.iter().enumerate() {
+                    let mid = format!("Building_{}_p{}", mb.building_id, pi);
+                    self.ctx.insert_mesh(&mid, mesh.clone());
+                    let mut ent = engine_core::world::Entity::new(&mid).with_mesh(&mid, mat);
+                    ent.transform.position = pos;
+                    self.ctx.world.write().spawn(ent);
+                }
+            }
+            for road in &dist.roads {
+                for (pi, (mat, mesh)) in road.parts.iter().enumerate() {
+                    let mid = format!("Road_{}_p{}", road.road_id, pi);
+                    self.ctx.insert_mesh(&mid, mesh.clone());
+                    let ent = engine_core::world::Entity::new(&mid).with_mesh(&mid, mat);
+                    self.ctx.world.write().spawn(ent);
+                }
+            }
+            self.urban_world_editor.m66_path = Some(
+                proj_dir
+                    .join("Content")
+                    .join("Data")
+                    .join("palermo_production_world.rde_world.json"),
+            );
+            self.urban_world_editor.unsaved_changes = false;
+            self.m66_world = Some(doc);
+        }
         // Check crash-recovery autosave timestamp vs main.scene.json (§5)
         let autosave_p = manifest
             .saved_dir()
