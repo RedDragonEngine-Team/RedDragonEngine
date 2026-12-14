@@ -212,6 +212,16 @@ pub fn resolve_clip_source(content: &Path, rel: &Path) -> Result<PathBuf, String
 /// Only explicitly selected clips may cross the editor/runtime package boundary.
 /// Supports both project-local `Content/Animations/...` clips and shared `EngineMixamo/...` library clips!
 pub fn selected(content: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    let clips = declared(content)?;
+    for path in clips.values() {
+        resolve_clip_source(content, path)?;
+    }
+    Ok(clips)
+}
+
+/// Read declarations independently of file availability. Consumers must resolve
+/// each path before opening it. Packaging still uses the strict selected() API.
+pub fn declared(content: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let manifest = content.join("Data/player_clips.json");
     if !manifest.exists() {
         return Ok(BTreeMap::new());
@@ -223,7 +233,34 @@ pub fn selected(content: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
         if tag.trim().is_empty() {
             return Err(format!("Empty animation tag for {}", path.display()));
         }
-        resolve_clip_source(content, path)?;
+        if !path.components().all(|c| matches!(c, Component::Normal(_)))
+            || !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("fbx"))
+        {
+            return Err(format!("Invalid animation path {}", path.display()));
+        }
     }
     Ok(clips)
+}
+
+#[test]
+fn missing_clip_does_not_discard_valid_peers_or_allow_incomplete_packages() {
+    let root = std::env::temp_dir().join(format!("rde-clips-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(root.join("Data")).unwrap();
+    std::fs::create_dir(root.join("Animations")).unwrap();
+    let file = root.join("Data/player_clips.json");
+    let idle = root.join("Animations/idle.fbx");
+    std::fs::write(&idle, b"fixture").unwrap();
+    std::fs::write(&file, r#"{"Idle":"idle.fbx","Emote":"missing.fbx"}"#).unwrap();
+    let clips = declared(&root).unwrap();
+    assert!(resolve_clip_source(&root, &clips["Idle"]).is_ok());
+    assert!(resolve_clip_source(&root, &clips["Emote"]).is_err());
+    assert!(selected(&root).is_err());
+    std::fs::write(&file, r#"{"Idle":"../outside.fbx"}"#).unwrap();
+    assert!(declared(&root).is_err());
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_file(idle).unwrap();
+    std::fs::remove_dir(root.join("Data")).unwrap();
+    std::fs::remove_dir(root.join("Animations")).unwrap();
+    std::fs::remove_dir(root).unwrap();
 }

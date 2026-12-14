@@ -221,6 +221,8 @@ pub struct UnifiedGameplaySession {
     pub ability_icons: HashMap<String, String>,
     pub ability_cooldowns: HashMap<String, f32>,
     pub active_swept_window: Option<SweptAttackWindow>,
+    /// Bound by the renderer after retargeting. Headless sessions have no visual library.
+    pub loaded_player_clips: Option<HashSet<String>>,
     pub active_attack_remaining_s: f32,
     pub attack_animation: Option<(String, f32)>,
     pub pending_attack_audio: Option<String>,
@@ -1285,6 +1287,7 @@ impl UnifiedGameplaySession {
             first_skill,
             ability_cooldowns: HashMap::new(),
             active_swept_window: None,
+            loaded_player_clips: None,
             active_attack_remaining_s: 0.0,
             attack_animation: None,
             pending_attack_audio: None,
@@ -2231,6 +2234,14 @@ impl UnifiedGameplaySession {
         self.project_dir.join("Saved/Saves/quicksave.sav")
     }
 
+    fn attack_clip_available(&self, tag: &str) -> bool {
+        if self.loaded_player_clips.as_ref().is_some_and(|clips| !clips.contains(tag)) {
+            eprintln!("AnimationContract: player attack blocked, missing clip '{tag}'");
+            return false;
+        }
+        true
+    }
+
     pub fn trigger_combat_attack(
         &mut self,
         ability_idx: usize,
@@ -2238,6 +2249,9 @@ impl UnifiedGameplaySession {
         player_yaw_rad: f32,
     ) -> Option<String> {
         let ab = self.abilities.get(ability_idx)?.clone();
+        if !self.attack_clip_available(&ab.animation_tag) {
+            return None;
+        }
         let cd = self
             .ability_cooldowns
             .get(&ab.attack_id)
@@ -2343,6 +2357,9 @@ impl UnifiedGameplaySession {
         player_pos: Vec3,
         player_yaw_rad: f32,
     ) {
+        if !self.attack_clip_available(clip_tag) {
+            return;
+        }
         let dmg = base_damage + self.player_strength * 0.38;
         let mut win = SweptAttackWindow::new_single_hit(
             self.player_actor_id,
@@ -5248,6 +5265,14 @@ mod tests {
                 assert!(!sess.ui.is_layer_open("NpcDialogue"));
                 assert_eq!(sess.quests.tracked_quest_id.as_deref(), Some("quest.trial"));
 
+                sess.loaded_player_clips = Some(HashSet::from(["Idle".into()]));
+                let energy = sess.player_energy;
+                let timer = sess.active_attack_remaining_s;
+                assert!(sess.trigger_combat_attack(0, Vec3::ZERO, 0.0).is_none());
+                sess.launch_direct_melee_swing("KickFront", 10., 2., 0.6, 1., 0., "", Vec3::ZERO, 0.);
+                assert_eq!(sess.player_energy, energy);
+                assert_eq!(sess.active_attack_remaining_s, timer);
+                sess.loaded_player_clips = Some(HashSet::from([sess.abilities[0].animation_tag.clone()]));
                 assert!(sess.trigger_combat_attack(0, Vec3::ZERO, 0.0).is_some());
                 sess.tick(
                     0.05,

@@ -1157,10 +1157,15 @@ impl StandaloneGame {
                             }
                         }
                         let content = base_dir.join("Content");
-                        match engine_assets::player_clips::selected(&content) {
+                        match engine_assets::player_clips::declared(&content) {
                             Ok(entries) => for (tag, rel) in entries {
-                                let path = engine_assets::player_clips::resolve_clip_source(&content, &rel)
-                                    .unwrap_or_else(|_| content.join("Animations").join(&rel));
+                                let path = match engine_assets::player_clips::resolve_clip_source(&content, &rel) {
+                                    Ok(path) => path,
+                                    Err(e) => {
+                                        ctx.logger.warn("Animation", format!("Player clip {tag} unavailable ({}): {e}", rel.display()));
+                                        continue;
+                                    }
+                                };
                                 let result = engine_assets::fbx_binary_anim::import_binary_fbx_animation(
                                     &path, Some(&tag), Some(&skel),
                                 );
@@ -1582,6 +1587,9 @@ impl StandaloneGame {
                 &ctx,
                 show_menu_initially,
             );
+            sess.loaded_player_clips = Some(remy_clips.iter()
+                .filter(|(_, c)| c.duration.is_finite() && c.duration >= 0.08 && !c.tracks.is_empty())
+                .map(|(key, _)| key.clone()).collect());
             sess.ensure_world_entities_spawned(&ctx, Some(&mut physics), zombies.is_empty());
             ctx.logger.info(
                 "UnifiedSession",
@@ -1617,22 +1625,23 @@ impl StandaloneGame {
                 ctx.logger.info(
                     "AnimationContract",
                     format!(
-                        "Protagonist animation contracts CERTIFIED: {}/{} satisfied ({} direct, {} via alias)",
+                        "Player mandatory clip checks passed: {}/{} total satisfied ({} direct, {} via alias)",
                         contract_rep.satisfied_direct + contract_rep.satisfied_via_alias,
                         contract_rep.checked_contracts,
                         contract_rep.satisfied_direct,
                         contract_rep.satisfied_via_alias
                     ),
                 );
-            } else {
-                for v in &contract_rep.violations {
+            }
+            for v in &contract_rep.violations {
                     if v.mandatory {
                         ctx.logger.error(
                             "AnimationContract",
                             format!("Mandatory contract violation [{}]: {}", v.canonical_key, v.reason),
                         );
+                    } else {
+                        ctx.logger.warn("AnimationContract", format!("Player [{}]: {}", v.canonical_key, v.reason));
                     }
-                }
             }
         }
         let game = Self {
@@ -3012,6 +3021,10 @@ impl ApplicationHandler for StandaloneGame {
                                     0.0
                                 };
                                 sm.transition_to(&resolved_owned, xfade, start);
+                            } else if sm.current_state != target_state {
+                                self.ctx.logger.warn("AnimationContract", format!(
+                                    "Player transition '{target_state}' unavailable, retaining '{}'", sm.current_state
+                                ));
                             }
                             if let Some(clip) = self
                                 .remy_clips
@@ -4462,6 +4475,25 @@ impl ApplicationHandler for StandaloneGame {
                     if city_has_collision && cap.frames >= 8 && std::env::var_os("RDE_MOTION_TRACE").is_some() {
                         let actor = self.ctx.world.read().world_matrix(id);
                         self.trace_motion(cap.frames - 8, actor, pose);
+                        if let Some(session) = &self.m50_session {
+                            for rig in session.skeletal_npcs.rigs.values() {
+                                // Fingerprint the actual palette sent to the renderer, not the controller clock.
+                                let mut hash = 0xcbf29ce484222325u64;
+                                let mut finite = true;
+                                for m in &rig.skin_mats {
+                                    for v in m.to_cols_array() {
+                                        finite &= v.is_finite();
+                                        hash = (hash ^ u64::from(v.to_bits())).wrapping_mul(0x100000001b3);
+                                    }
+                                }
+                                println!("NPC_POSE {}", serde_json::json!({
+                                    "frame": cap.frames - 8, "id": rig.npc_id, "model": rig.template_key,
+                                    "state": rig.current_state, "time": rig.anim_time, "finite": finite,
+                                    "bones": rig.skin_mats.len(), "palette": hash,
+                                    "meshes": rig.parts.iter().map(|p| &p.0).collect::<Vec<_>>(),
+                                }));
+                            }
+                        }
                     }
                 }
                 if let Some(r) = self.renderer.as_mut() {

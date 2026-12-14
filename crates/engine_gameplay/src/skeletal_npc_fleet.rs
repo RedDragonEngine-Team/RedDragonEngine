@@ -273,15 +273,12 @@ impl SkeletalNpcFleet {
             ("DialogueGesture", "Salvo/talk_animate_hands.fbx", true),
             ("GuitarPlaying", "EngineMixamo/Guitar Playing.fbx", true),
             ("PlayingDrums", "EngineMixamo/Playing Drums.fbx", true),
-            ("PunchElbow", "MixamoM55/Jab To Elbow Punch.fbx", false),
-            ("KneeStrike", "MixamoM55/Illegal Knee.fbx", false),
-            ("Headbutt", "MixamoM55/Illegal Headbutt.fbx", false),
-            ("ComboPunch", "MixamoM55/Combo Punch.fbx", false),
-            ("PunchUppercut", "MixamoM55/Uppercut Jab.fbx", false),
-            ("DrunkIdle", "MixamoM55/drunk idle.fbx", true),
-            ("DrunkWalk", "MixamoM55/drunk walk.fbx", true),
-            ("DrunkRun", "MixamoM55/drunk run forward.fbx", true),
-            ("DrunkTurn", "MixamoM55/drunk turn.fbx", false),
+            ("PunchElbow", "EngineMixamo/Illegal Elbow Punch.fbx", false),
+            ("PunchUppercut", "Salvo/uppercut_right.fbx", false),
+            ("DrunkIdle", "EngineMixamo/Idle2.fbx", true),
+            ("DrunkWalk", "EngineMixamo/Sad Walk.fbx", true),
+            ("DrunkRun", "Salvo/run_sprint.fbx", true),
+            ("DrunkTurn", "EngineMixamo/Right Turn.fbx", false),
             ("MutantPunch", "MixamoM56/Mutant Punch.fbx", false),
             ("RightHook", "MixamoM56/Right Hook.fbx", false),
             ("SideKick", "MixamoM56/Side Kick.fbx", false),
@@ -319,19 +316,16 @@ impl SkeletalNpcFleet {
                 }
             }
         }
-        // Guarantee a valid Idle fallback even if offline assets aren't present
+        // A random action or walking cycle is not a stationary pose.
         if !clips.contains_key("Idle") {
-            if let Some(base) = clips
-                .get("You_Groove")
-                .or_else(|| clips.get("Walk"))
-                .or_else(|| clips.values().next())
-                .cloned()
-            {
-                let mut idle = base;
-                idle.name = "Idle".into();
-                idle.looping = true;
-                clips.insert("Idle".into(), idle);
-            }
+            let Some(mut idle) = clips.get("IdleRelaxed").cloned() else {
+                ctx.logger.error("SkeletalNpcFleet", format!("{slug}: no usable Idle or IdleRelaxed clip"));
+                return None;
+            };
+            ctx.logger.warn("SkeletalNpcFleet", format!("{slug}: Idle unavailable, using IdleRelaxed"));
+            idle.name = "Idle".into();
+            idle.looping = true;
+            clips.insert("Idle".into(), idle);
         }
         if !clips.contains_key("Run") {
             if let Some(mut walk_copy) = clips.get("Walk").cloned() {
@@ -482,7 +476,7 @@ impl SkeletalNpcFleet {
         } else {
             tpl.clips.keys().next().cloned().unwrap_or_default()
         };
-        let init_anim_time = (inst.runtime_id as f32) * 0.41;
+        let init_anim_time = idle_phase(inst.runtime_id, &init_state, &tpl.clips);
         let mut init_pose = bind_pose.clone();
         if let Some(clip) = tpl.clips.get(&init_state).or_else(|| tpl.clips.values().next()) {
             let t = if clip.looping && clip.duration > 0.0 {
@@ -582,7 +576,7 @@ impl SkeletalNpcFleet {
                 rig.prev_state = Some(rig.current_state.clone());
                 rig.prev_time = rig.anim_time;
                 rig.current_state = desired_state.to_string();
-                rig.anim_time = 0.0;
+                rig.anim_time = idle_phase(inst.runtime_id, desired_state, &tpl.clips);
                 rig.blend_elapsed = 0.0;
                 rig.blend_duration = if is_attacking || !inst.alive { 0.10 } else { 0.18 };
             }
@@ -700,6 +694,17 @@ impl SkeletalNpcFleet {
                 .map(move |(key, md)| (key.as_str(), md, mats))
         })
     }
+}
+
+// Entering Idle after Follow or a spawn blend must not synchronize the whole crowd.
+fn idle_phase(id: u64, state: &str, clips: &HashMap<String, AnimationClip>) -> f32 {
+    if matches!(state, "Idle" | "IdleRelaxed" | "CombatIdle") {
+        if let Some(clip) = clips.get(state).filter(|c| c.looping && c.duration > 0.0) {
+            let phase = id.wrapping_mul(0x9e3779b97f4a7c15) >> 40;
+            return phase as f32 / 16777216.0 * clip.duration;
+        }
+    }
+    0.0
 }
 
 fn select_npc_clip_state<'a>(
@@ -911,6 +916,9 @@ mod tests {
             .spawn_skeletal_npc(&inst1, "test_tpl", 1.8, 0.0, &ctx)
             .expect("spawn skeletal npc");
 
+        let clips = &fleet.templates["test_tpl"].clips;
+        assert_ne!(idle_phase(rid1, "Idle", clips), idle_phase(rid1 + 1, "Idle", clips));
+        assert_eq!(idle_phase(rid1, "PunchJabLeft", clips), 0.0);
         // Frame 0 (before step_and_sync): RightArm matrix MUST already be Idle-posed, NOT Mat4::IDENTITY T-pose!
         assert_ne!(
             fleet.rigs[&rid1].skin_mats[1],

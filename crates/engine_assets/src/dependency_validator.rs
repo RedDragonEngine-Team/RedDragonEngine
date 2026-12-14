@@ -325,7 +325,7 @@ impl AssetDependencyValidator {
         let mut verified_animations_count = 0usize;
         let content_dir = root_dir.join("Content");
         if content_dir.join("Data/player_clips.json").is_file() {
-            match player_clips::selected(&content_dir) {
+            match player_clips::declared(&content_dir) {
                 Ok(map) => {
                     for (tag, rel) in map {
                         if standalone_mode {

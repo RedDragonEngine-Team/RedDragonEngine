@@ -76,8 +76,8 @@ impl AnimationContractValidator {
         vec![
             // Locomotion contracts
             mk("Idle", &["IdleRelaxed", "IdleAlert"], ContractDomain::Locomotion, Some(true), true, "Idle"),
-            mk("Walk", &["WalkStandard", "WalkStrut"], ContractDomain::Locomotion, Some(true), true, "Idle"),
-            mk("Run", &["Sprint", "WalkStandard"], ContractDomain::Locomotion, Some(true), true, "Walk"),
+            mk("Walk", &["WalkStandard", "WalkStrut"], ContractDomain::Locomotion, Some(true), true, ""),
+            mk("Run", &["Sprint"], ContractDomain::Locomotion, Some(true), true, "Walk"),
             mk("Sprint", &["Run"], ContractDomain::Locomotion, Some(true), true, "Run"),
             mk("WalkBack", &["RunBack", "Walk"], ContractDomain::Locomotion, Some(true), true, "Walk"),
             mk("WalkStrafeL", &["RunStrafeL", "Walk"], ContractDomain::Locomotion, Some(true), true, "Walk"),
@@ -91,12 +91,24 @@ impl AnimationContractValidator {
             mk("CrouchWalk", &["Walk"], ContractDomain::Locomotion, Some(true), false, "Walk"),
             // Combat contracts
             mk("CombatIdle", &["IdleAlert", "Idle"], ContractDomain::Combat, Some(true), true, "Idle"),
-            mk("PunchLeft", &["PunchJabLeft", "anim.combat.light_1"], ContractDomain::Combat, Some(false), true, "CombatIdle"),
-            mk("PunchRight", &["PunchCrossRight", "anim.combat.light_2"], ContractDomain::Combat, Some(false), true, "PunchLeft"),
-            mk("KickRight", &["KickFront", "anim.combat.kick_1"], ContractDomain::Combat, Some(false), true, "PunchLeft"),
-            mk("ComboPunch", &["anim.combat.light_3", "PunchRight"], ContractDomain::Combat, Some(false), true, "PunchRight"),
-            mk("PunchUppercut", &["anim.combat.heavy_punch", "MutantPunch"], ContractDomain::Combat, Some(false), true, "PunchRight"),
-            mk("Dodge", &["DodgeBack", "SideStep"], ContractDomain::Combat, Some(false), true, "Idle"),
+            mk("PunchLeft", &["PunchJabLeft", "anim.combat.light_1"], ContractDomain::Combat, Some(false), true, ""),
+            mk("PunchRight", &["PunchCrossRight", "anim.combat.light_2"], ContractDomain::Combat, Some(false), true, ""),
+            mk("KickRight", &["KickFront", "anim.combat.kick_1"], ContractDomain::Combat, Some(false), true, ""),
+            // The live combo chains single strikes. A dedicated combo take is optional.
+            mk("ComboPunch", &[], ContractDomain::Combat, Some(false), false, ""),
+            mk("PunchJabLeft", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("PunchCrossRight", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("PunchHookRight", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("KickFront", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("KickSide", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("KickRoundhouse", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("KickFlying", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("GuitarLightSwing", &[], ContractDomain::Weapon, Some(false), true, ""),
+            mk("GuitarHeavySlash", &[], ContractDomain::Weapon, Some(false), true, ""),
+            mk("GuitarVerticalSmash", &[], ContractDomain::Weapon, Some(false), true, ""),
+            mk("GuitarSpinAttack", &[], ContractDomain::Weapon, Some(false), true, ""),
+            mk("PunchUppercut", &[], ContractDomain::Combat, Some(false), true, ""),
+            mk("Dodge", &["DodgeBack", "SideStep"], ContractDomain::Combat, Some(false), true, ""),
             mk("BlockCenter", &["BlockRight", "BlockLeft"], ContractDomain::Combat, Some(true), true, "CombatIdle"),
             // Reaction & recovery contracts
             mk("HitBody", &["HitHeadLight", "HitStaggerBack"], ContractDomain::Reaction, Some(false), true, "CombatIdle"),
@@ -104,8 +116,8 @@ impl AnimationContractValidator {
             mk("GetUpFloor", &["CrouchRise"], ContractDomain::Reaction, Some(false), false, "Idle"),
             mk("Death", &["CombatDefeat"], ContractDomain::Reaction, Some(false), true, "Idle"),
             // Weapon contracts
-            mk("WeaponPickup", &["InteractHarvest"], ContractDomain::Weapon, Some(false), false, "Idle"),
-            mk("WeaponDraw", &["WeaponSheathe"], ContractDomain::Weapon, Some(false), false, "CombatIdle"),
+            mk("WeaponPickup", &["InteractHarvest"], ContractDomain::Weapon, Some(false), false, ""),
+            mk("WeaponDraw", &["WeaponSheathe"], ContractDomain::Weapon, Some(false), false, ""),
         ]
     }
 
@@ -228,11 +240,14 @@ impl AnimationContractValidator {
                     return Some((k.as_str(), true));
                 }
             }
-            if let Some((k, _)) = clips.get_key_value(contract.fallback_key.as_str()) {
-                return Some((k.as_str(), true));
+            if !contract.fallback_key.is_empty() {
+                if let Some((k, _)) = clips.get_key_value(contract.fallback_key.as_str()) {
+                    return Some((k.as_str(), true));
+                }
             }
+            return None;
         }
-        clips.get_key_value("Idle").map(|(k, _)| (k.as_str(), true))
+        None
     }
 }
 
@@ -285,11 +300,10 @@ mod tests {
         assert_eq!(resolved, "WalkStandard");
         assert!(used_alias);
 
-        // Missing unmapped clip falls back deterministically with explicit flag (never ignored!)
-        let (fb, used_fb) =
-            AnimationContractValidator::resolve_runtime_state("NonExistentClip", &clips, &contracts)
-                .unwrap();
-        assert_eq!(fb, "Idle");
-        assert!(used_fb);
+        for missing in ["NonExistentClip", "ComboPunch", "KickSide", "GuitarSpinAttack"] {
+            assert!(AnimationContractValidator::resolve_runtime_state(missing, &clips, &contracts).is_none());
+        }
+        clips.remove("WalkStandard");
+        assert!(AnimationContractValidator::resolve_runtime_state("Walk", &clips, &contracts).is_none());
     }
 }
