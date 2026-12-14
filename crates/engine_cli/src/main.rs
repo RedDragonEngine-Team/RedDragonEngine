@@ -23,6 +23,7 @@ mod headless_studio;
 mod m63_studio;
 mod m63_ui_studio;
 mod m64_geo_studio;
+mod m65_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -464,6 +465,13 @@ enum Commands {
     CertifyM64Geo {
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m64geo-evidence")]
         out_dir: PathBuf,
+    },
+    /// Mandato 65: DragonCity Ultimate, Advanced Native Geometry & Full Palermo Reconstruction Certification.
+    CertifyM65 {
+        #[arg(long, default_value = "D:\\Storage\\Project\\Engine MC\\rde-m65-evidence\\m65_run")]
+        out_dir: PathBuf,
+        #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
+        project: PathBuf,
     },
     /// Mandato 64-GEO: Dragon Native Geometry MCP Server (JSON-RPC 2.0 over stdio).
     McpServer,
@@ -1412,6 +1420,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM64Geo { out_dir } => {
             m64_geo_studio::run_m64_geo(&out_dir)?;
+        }
+        Commands::CertifyM65 { out_dir, project } => {
+            m65_studio::run_m65_certification(&out_dir, &project)?;
         }
         Commands::McpServer => {
             m64_geo_studio::run_mcp_stdio_server()?;

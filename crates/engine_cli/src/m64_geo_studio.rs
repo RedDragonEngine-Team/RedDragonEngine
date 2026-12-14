@@ -14,11 +14,24 @@ use engine_core::world::{Entity, World};
 use engine_core::EngineContext;
 use engine_physics::{BodyKind, PhysicsWorld};
 use engine_render::vulkan_renderer::VulkanRenderer;
+use engine_world::arch_components_m65::{
+    build_270_architectural_preset_catalog, generate_balcony_m65, generate_door_m65,
+    generate_staircase_m65, generate_window_m65, BalconySpec, DoorSpec, DoorStyle, RailingStyle,
+    StaircaseKind, StaircaseSpec, WindowSpec, WindowStyle,
+};
+use engine_world::building_m65::{BuildingArchetypeM65, BuildingM65, InteriorAccessibility};
 use engine_world::dragon_geo_native::{
     beveled_box, boolean_csg, build_curved_road_with_sidewalks, concave_l_prism,
     export_mesh_to_glb, generate_20_vertical_slice_assets_detailed, inspect_mesh_quality,
     loft_profiles, select_semantic_faces, signed_volume_m3, sweep_profile_along_curve,
     BuildingHierarchyRoot, CsgOp, RoadCrossSection, SemanticQuery,
+};
+use engine_world::geometry_m65::{
+    bevel_box_3d, export_scene_to_glb, inspect_glb_roundtrip, merge_transformed_meshes,
+    GlbPbrMaterial,
+};
+use engine_world::road_urban_m65::{
+    build_intersection_m65, build_road_ultimate_m65, RoadCrossSectionM65,
 };
 use engine_world::geometry_core::{primitive_box, primitive_cylinder, GeometryModifier};
 use engine_world::geometry_kernel::EditableMesh;
@@ -99,11 +112,17 @@ pub struct McpGeoSession {
     pub meshes: HashMap<String, MeshData>,
     pub edit_meshes: HashMap<String, EditableMesh>,
     pub buildings: HashMap<String, BuildingHierarchyRoot>,
+    pub buildings_m65: HashMap<String, BuildingM65>,
     pub groups: HashMap<String, Vec<String>>,
     pub parents: HashMap<String, String>,
     pub pivots: HashMap<String, [f32; 3]>,
     pub graphs: HashMap<String, GeometryGraph>,
-    pub undo_stack: Vec<(u64, HashMap<String, BuildingHierarchyRoot>, HashMap<String, MeshData>)>,
+    pub undo_stack: Vec<(
+        u64,
+        HashMap<String, BuildingHierarchyRoot>,
+        HashMap<String, BuildingM65>,
+        HashMap<String, MeshData>,
+    )>,
 }
 
 impl McpGeoSession {
@@ -141,7 +160,19 @@ impl McpGeoSession {
                     { "name": "building.generate", "description": "Generate hierarchical BuildingHierarchyRoot", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"}, "floors": {"type": "integer"} }, "required": ["id"] } },
                     { "name": "building.edit", "description": "Edit floor, balcony or component material incrementally", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"}, "op": {"type": "string"}, "component_id": {"type": "string"}, "material": {"type": "string"} }, "required": ["id", "op"] } },
                     { "name": "road.generate", "description": "Generate curved road with curbs, sidewalks and traffic edges", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"} }, "required": ["name"] } },
-                    { "name": "transaction.rollback", "description": "Rollback to previous geometry/building revision", "inputSchema": { "type": "object", "properties": {} } }
+                    { "name": "transaction.rollback", "description": "Rollback to previous geometry/building revision", "inputSchema": { "type": "object", "properties": {} } },
+                    { "name": "m65.building.create", "description": "Create independent M65 building (rectangular or arbitrary polygon footprint, archetype, interior accessibility)", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"}, "floors": {"type": "integer"}, "w": {"type": "number"}, "d": {"type": "number"}, "footprint": {"type": "array"}, "archetype": {"type": "string"}, "accessibility": {"type": "string"}, "seed": {"type": "integer"} }, "required": ["id"] } },
+                    { "name": "m65.building.edit_component", "description": "Edit single building component material or open state without affecting other buildings", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"}, "component_id": {"type": "string"}, "material": {"type": "string"}, "open_state": {"type": "number"} }, "required": ["id"] } },
+                    { "name": "m65.building.add_floor", "description": "Add a floor to an M65 building preserving manual overrides", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"} }, "required": ["id"] } },
+                    { "name": "m65.building.export_glb", "description": "Export M65 building as multi-node multi-material GLB 2.0 + sidecar JSON", "inputSchema": { "type": "object", "properties": { "id": {"type": "string"}, "path": {"type": "string"}, "flattened": {"type": "boolean"} }, "required": ["id", "path"] } },
+                    { "name": "m65.component.door", "description": "Generate detailed multi-material M65 door/portone", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "style": {"type": "string"}, "width": {"type": "number"}, "height": {"type": "number"} }, "required": ["name"] } },
+                    { "name": "m65.component.window", "description": "Generate detailed multi-material M65 window with shutters", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "style": {"type": "string"}, "width": {"type": "number"}, "height": {"type": "number"} }, "required": ["name"] } },
+                    { "name": "m65.component.balcony", "description": "Generate detailed M65 balcony with corbels and wrought-iron/glass railing", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "railing_style": {"type": "string"}, "width": {"type": "number"}, "depth": {"type": "number"} }, "required": ["name"] } },
+                    { "name": "m65.component.staircase", "description": "Generate M65 staircase (Straight, LShaped, UShaped, Spiral)", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "kind": {"type": "string"}, "steps": {"type": "integer"} }, "required": ["name"] } },
+                    { "name": "m65.road.create", "description": "Generate continuous DragonRoad Ultimate spline with curbs, sidewalks, parking and traffic graph", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "points": {"type": "array"}, "lanes": {"type": "integer"} }, "required": ["name"] } },
+                    { "name": "m65.road.intersection", "description": "Generate M65 4-way intersection or roundabout with crosswalks and signage", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "arm_width": {"type": "number"}, "roundabout": {"type": "boolean"} }, "required": ["name"] } },
+                    { "name": "m65.geometry.bevel3d", "description": "Generate true 3D beveled/filleted solid", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "w": {"type": "number"}, "h": {"type": "number"}, "d": {"type": "number"}, "bevel": {"type": "number"}, "segments": {"type": "integer"} }, "required": ["name"] } },
+                    { "name": "m65.presets.list", "description": "List parametric architectural and urban presets from the 270-preset catalog", "inputSchema": { "type": "object", "properties": { "category": {"type": "string"} } } }
                 ]
             })),
             "tools/call" => {
@@ -159,7 +190,12 @@ impl McpGeoSession {
     }
 
     fn snapshot_undo(&mut self) {
-        self.undo_stack.push((self.revision, self.buildings.clone(), self.meshes.clone()));
+        self.undo_stack.push((
+            self.revision,
+            self.buildings.clone(),
+            self.buildings_m65.clone(),
+            self.meshes.clone(),
+        ));
     }
 
     fn dispatch_tool(&mut self, tool: &str, args: &Value) -> Result<Value, String> {
@@ -412,13 +448,230 @@ impl McpGeoSession {
                 Ok(json!({ "revision": self.revision, "name": name, "triangles": tris, "traffic_edges": edges.len() }))
             }
             "transaction.rollback" => {
-                if let Some((prev_rev, prev_b, prev_m)) = self.undo_stack.pop() {
+                if let Some((prev_rev, prev_b, prev_b65, prev_m)) = self.undo_stack.pop() {
                     self.buildings = prev_b;
+                    self.buildings_m65 = prev_b65;
                     self.meshes = prev_m;
                     Ok(json!({ "rolled_back_to_revision": prev_rev }))
                 } else {
                     Err("Nothing to rollback".into())
                 }
+            }
+            "m65.building.create" => {
+                self.snapshot_undo();
+                let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("bld_m65");
+                let floors = args.get("floors").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+                let w = args.get("w").and_then(|v| v.as_f64()).unwrap_or(12.0) as f32;
+                let d = args.get("d").and_then(|v| v.as_f64()).unwrap_or(9.0) as f32;
+                let seed = args.get("seed").and_then(|v| v.as_u64()).unwrap_or(42);
+                let arch = match args.get("archetype").and_then(|v| v.as_str()).unwrap_or("PalermoNovecentoResidential") {
+                    "PalermoHistoricMediterranean" => BuildingArchetypeM65::PalermoHistoricMediterranean,
+                    "NoceCondominio" => BuildingArchetypeM65::NoceCondominio,
+                    "CommercialCorner" => BuildingArchetypeM65::CommercialCorner,
+                    "ModernOffice" => BuildingArchetypeM65::ModernOffice,
+                    "PublicCivic" => BuildingArchetypeM65::PublicCivic,
+                    _ => BuildingArchetypeM65::PalermoNovecentoResidential,
+                };
+                let mut b = if let Some(fp_arr) = args.get("footprint").and_then(|v| v.as_array()) {
+                    let pts: Vec<[f32; 2]> = fp_arr
+                        .iter()
+                        .filter_map(|p| Some([p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32]))
+                        .collect();
+                    if pts.len() >= 3 {
+                        BuildingM65::from_footprint(id, "mcp", [0.0, 0.0], 0.0, pts, floors, arch, seed)
+                    } else {
+                        BuildingM65::rectangular(id, w, d, floors, arch, seed)
+                    }
+                } else {
+                    BuildingM65::rectangular(id, w, d, floors, arch, seed)
+                };
+                if let Some(acc) = args.get("accessibility").and_then(|v| v.as_str()) {
+                    b.accessibility = match acc {
+                        "LobbyAccessible" => InteriorAccessibility::LobbyAccessible,
+                        "PartialInterior" => InteriorAccessibility::PartialInterior,
+                        "FullInterior" => InteriorAccessibility::FullInterior,
+                        "GameplayCriticalInterior" => InteriorAccessibility::GameplayCriticalInterior,
+                        _ => InteriorAccessibility::ExteriorOnly,
+                    };
+                    b.regenerate_hierarchy();
+                }
+                let built = b.build();
+                let first_win = b.components.iter().find(|c| c.kind == "Window").map(|c| c.component_id.clone());
+                let merged_items: Vec<(MeshData, Mat4)> = built.material_parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(id.to_string(), merge_transformed_meshes(id, &merged_items));
+                self.buildings_m65.insert(id.to_string(), b);
+                Ok(json!({
+                    "revision": self.revision,
+                    "building_id": id,
+                    "floors": floors,
+                    "node_count": built.node_count,
+                    "triangles": built.total_triangles,
+                    "colliders": built.colliders.len(),
+                    "nav_waypoints": built.nav_waypoints.len(),
+                    "sample_window_id": first_win,
+                    "constraint_violations": built.constraint_violations
+                }))
+            }
+            "m65.building.edit_component" => {
+                self.snapshot_undo();
+                let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("bld_m65");
+                let b = self.buildings_m65.get_mut(id).ok_or_else(|| format!("Missing M65 building {id}"))?;
+                let mut edited = false;
+                if let Some(cid) = args.get("component_id").and_then(|v| v.as_str()) {
+                    if let Some(mat) = args.get("material").and_then(|v| v.as_str()) {
+                        edited = b.edit_component_material(cid, mat);
+                    }
+                }
+                if let Some(os) = args.get("open_state").and_then(|v| v.as_f64()) {
+                    b.set_door_open_state(os as f32);
+                    edited = true;
+                }
+                let built = b.build();
+                Ok(json!({ "revision": self.revision, "building_id": id, "edited": edited, "triangles": built.total_triangles }))
+            }
+            "m65.building.add_floor" => {
+                self.snapshot_undo();
+                let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("bld_m65");
+                let b = self.buildings_m65.get_mut(id).ok_or_else(|| format!("Missing M65 building {id}"))?;
+                b.add_floor();
+                let built = b.build();
+                Ok(json!({ "revision": self.revision, "building_id": id, "floors": b.floors, "node_count": built.node_count, "triangles": built.total_triangles, "colliders": built.colliders.len() }))
+            }
+            "m65.building.export_glb" => {
+                let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("bld_m65");
+                let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("building_m65.glb");
+                let flattened = args.get("flattened").and_then(|v| v.as_bool()).unwrap_or(false);
+                let b = self.buildings_m65.get(id).ok_or_else(|| format!("Missing M65 building {id}"))?;
+                let built = b.build();
+                let rep = export_scene_to_glb(&built.glb_root, &GlbPbrMaterial::default_palette(), Path::new(path), flattened).map_err(|e| e.to_string())?;
+                let rt = inspect_glb_roundtrip(Path::new(path)).map_err(|e| e.to_string())?;
+                Ok(json!({ "revision": self.revision, "export": rep, "roundtrip": rt }))
+            }
+            "m65.component.door" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("door_m65");
+                let style = match args.get("style").and_then(|v| v.as_str()).unwrap_or("ArchedPortone") {
+                    "PalermoPortone" => DoorStyle::PalermoPortone,
+                    "ModernFlush" => DoorStyle::ModernFlush,
+                    "ShopEntranceGlazed" => DoorStyle::ShopEntranceGlazed,
+                    _ => DoorStyle::ArchedPortone,
+                };
+                let spec = DoorSpec {
+                    style,
+                    width: args.get("width").and_then(|v| v.as_f64()).unwrap_or(1.4) as f32,
+                    height: args.get("height").and_then(|v| v.as_f64()).unwrap_or(2.6) as f32,
+                    ..DoorSpec::default()
+                };
+                let gen = generate_door_m65(name, &spec);
+                let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "materials": gen.parts.len(), "colliders": gen.colliders.len() }))
+            }
+            "m65.component.window" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("win_m65");
+                let spec = WindowSpec {
+                    style: WindowStyle::LouveredShuttersOpen,
+                    width: args.get("width").and_then(|v| v.as_f64()).unwrap_or(1.25) as f32,
+                    height: args.get("height").and_then(|v| v.as_f64()).unwrap_or(1.75) as f32,
+                    ..WindowSpec::default()
+                };
+                let gen = generate_window_m65(name, &spec);
+                let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "materials": gen.parts.len() }))
+            }
+            "m65.component.balcony" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("bal_m65");
+                let rstyle = match args.get("railing_style").and_then(|v| v.as_str()).unwrap_or("WroughtIronScroll") {
+                    "BaroqueBellyIron" => RailingStyle::BaroqueBellyIron,
+                    "ModernGlassPanel" => RailingStyle::ModernGlassPanel,
+                    "StoneBalustrade" => RailingStyle::StoneBalustrade,
+                    _ => RailingStyle::WroughtIronScroll,
+                };
+                let spec = BalconySpec {
+                    width: args.get("width").and_then(|v| v.as_f64()).unwrap_or(2.6) as f32,
+                    depth: args.get("depth").and_then(|v| v.as_f64()).unwrap_or(1.05) as f32,
+                    railing_style: rstyle,
+                    ..BalconySpec::default()
+                };
+                let gen = generate_balcony_m65(name, &spec);
+                let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "colliders": gen.colliders.len() }))
+            }
+            "m65.component.staircase" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("stair_m65");
+                let kind = match args.get("kind").and_then(|v| v.as_str()).unwrap_or("LShaped") {
+                    "Straight" => StaircaseKind::Straight,
+                    "UShaped" => StaircaseKind::UShaped,
+                    "Spiral" => StaircaseKind::Spiral,
+                    _ => StaircaseKind::LShaped,
+                };
+                let spec = StaircaseSpec {
+                    kind,
+                    step_count: args.get("steps").and_then(|v| v.as_u64()).unwrap_or(16) as usize,
+                    ..StaircaseSpec::default()
+                };
+                let gen = generate_staircase_m65(name, &spec);
+                let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "colliders": gen.colliders.len() }))
+            }
+            "m65.road.create" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("road_m65");
+                let pts: Vec<[f32; 3]> = args
+                    .get("points")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|p| Some([p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32, p.get(2)?.as_f64()? as f32]))
+                            .collect()
+                    })
+                    .filter(|v: &Vec<[f32; 3]>| v.len() >= 2)
+                    .unwrap_or_else(|| vec![[0.0, 0.0, 0.0], [12.0, 0.2, 5.0], [26.0, 0.3, 1.0], [40.0, 0.0, 8.0]]);
+                let mut spec = RoadCrossSectionM65::default();
+                spec.road_id = name.to_string();
+                if let Some(lanes) = args.get("lanes").and_then(|v| v.as_u64()) {
+                    spec.lane_count = lanes as usize;
+                }
+                let out = build_road_ultimate_m65(&pts, &spec, 20);
+                let items: Vec<(MeshData, Mat4)> = out.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "length_m": out.total_length_m, "triangles": out.total_triangles, "traffic_edges": out.traffic_edges.len(), "seam_gaps": out.seam_gaps_detected }))
+            }
+            "m65.road.intersection" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("inter_m65");
+                let w = args.get("arm_width").and_then(|v| v.as_f64()).unwrap_or(7.0) as f32;
+                let rb = args.get("roundabout").and_then(|v| v.as_bool()).unwrap_or(false);
+                let out = build_intersection_m65(name, w, rb);
+                let items: Vec<(MeshData, Mat4)> = out.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
+                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                Ok(json!({ "revision": self.revision, "name": name, "roundabout": rb, "triangles": out.total_triangles, "traffic_edges": out.traffic_edges.len() }))
+            }
+            "m65.geometry.bevel3d" => {
+                self.snapshot_undo();
+                let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("bev3d");
+                let w = args.get("w").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
+                let h = args.get("h").and_then(|v| v.as_f64()).unwrap_or(1.2) as f32;
+                let d = args.get("d").and_then(|v| v.as_f64()).unwrap_or(1.6) as f32;
+                let b = args.get("bevel").and_then(|v| v.as_f64()).unwrap_or(0.15) as f32;
+                let seg = args.get("segments").and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+                let m = bevel_box_3d(name, [w, h, d], b, seg, "mat_stone_travertine");
+                let tris = m.indices.len() / 3;
+                let vol = signed_volume_m3(&m);
+                self.meshes.insert(name.to_string(), m);
+                Ok(json!({ "revision": self.revision, "name": name, "triangles": tris, "volume_m3": vol }))
+            }
+            "m65.presets.list" => {
+                let cat = args.get("category").and_then(|v| v.as_str());
+                let all = build_270_architectural_preset_catalog();
+                let filtered: Vec<_> = all.into_iter().filter(|p| cat.map(|c| p.category == c).unwrap_or(true)).collect();
+                Ok(json!({ "total": filtered.len(), "sample_ids": filtered.iter().take(15).map(|p| &p.id).collect::<Vec<_>>() }))
             }
             _ => Err(format!("Unknown tool: {tool}")),
         }
