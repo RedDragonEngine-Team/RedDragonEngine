@@ -1565,3 +1565,73 @@ fn a02_multi_rig_jump_landing_turn_suite() {
     }
     assert!(count >= 11, "Expected 11 rigs validated, got {count}");
 }
+
+#[test]
+fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
+    use engine_world::world_doc_m66::EditableWorldDocument;
+    let world_path = workspace_root()
+        .join("projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json");
+    assert!(
+        world_path.exists(),
+        "Production world missing at {} (no legacy fallback allowed)",
+        world_path.display()
+    );
+    let doc = EditableWorldDocument::load_from_disk(&world_path)
+        .expect("Failed to load regenerated palermo_production_world.rde_world.json");
+    assert_eq!(doc.buildings.len(), 4079, "Expected 4079 buildings");
+    assert_eq!(doc.roads.len(), 553, "Expected 553 roads");
+    assert_eq!([doc.terrain.grid_w, doc.terrain.grid_d], [128, 128], "Expected 128x128 LiDAR terrain");
+    let audit = doc.elevation_audit.as_ref().expect("Missing M67-B elevation_audit");
+    assert!(audit.observed_lidar_count >= 4000);
+
+    let mat = doc.materialize_around([0.0, 0.0], 320.0, 180, 65);
+    assert!(!mat.buildings.is_empty(), "materialize_around returned 0 buildings");
+    assert!(mat.total_components > 0 && mat.total_triangles > 0);
+    assert!(mat
+        .buildings
+        .iter()
+        .all(|b| b.local_translation.iter().all(|v| v.is_finite())));
+    let align = doc.audit_terrain_alignment();
+    assert_eq!(align.floating_buildings, 0);
+    assert_eq!(align.underground_buildings, 0);
+
+    let rig = load_rig_and_locomotion_clips(
+        "Lorenzo",
+        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+    )
+    .expect("Lorenzo_Meshy75.glb must load");
+    let gy = doc.terrain.sample_local_y(0.0, 0.0);
+    let m = run_a02_physics_scenario(
+        &rig,
+        "Palermo_Lorenzo_Smoke",
+        60.0,
+        1.5,
+        SurfaceKind::Flat,
+        Vec3::new(0.0, gy, 0.0),
+        0.0,
+        |t, c, _| {
+            c.walk_speed = 1.6;
+            (
+                PlayerInput {
+                    forward: 1.0,
+                    jump: (0.45..0.60).contains(&t),
+                    ..Default::default()
+                },
+                false,
+            )
+        },
+    );
+    println!(
+        "[Palermo Smoke] buildings={}, roads={}, mat_buildings={}, comps={}, tris={}, lorenzo={}",
+        doc.buildings.len(),
+        doc.roads.len(),
+        mat.buildings.len(),
+        mat.total_components,
+        mat.total_triangles,
+        m.summary_line()
+    );
+    assert_eq!(m.nan_count, 0);
+    assert_eq!(m.premature_locks, 0);
+    assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0);
+    assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0);
+}
