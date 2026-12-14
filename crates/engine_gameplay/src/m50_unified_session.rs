@@ -224,6 +224,7 @@ pub struct UnifiedGameplaySession {
     /// Bound by the renderer after retargeting. Headless sessions have no visual library.
     pub loaded_player_clips: Option<HashSet<String>>,
     pub active_attack_remaining_s: f32,
+    pub player_flinch_remaining_s: f32,
     pub attack_animation: Option<(String, f32)>,
     pub pending_attack_audio: Option<String>,
     pub combo_hits: u32,
@@ -1292,6 +1293,7 @@ impl UnifiedGameplaySession {
             active_swept_window: None,
             loaded_player_clips: None,
             active_attack_remaining_s: 0.0,
+            player_flinch_remaining_s: 0.0,
             attack_animation: None,
             pending_attack_audio: None,
             combo_hits: 0,
@@ -2419,6 +2421,7 @@ impl UnifiedGameplaySession {
         run_internal_combat: bool,
     ) -> UnifiedSessionFrameOutput {
         let dt = dt_s.clamp(0.0, 0.1);
+        self.player_flinch_remaining_s = (self.player_flinch_remaining_s - dt).max(0.0);
         self.playtime_s += dt as f64;
         self.last_known_player_pos = player_pos;
         self.last_known_player_yaw_deg = player_yaw_rad.to_degrees();
@@ -3013,7 +3016,7 @@ impl UnifiedGameplaySession {
 
         if run_internal_combat && !self.ui.blocks_gameplay_input() {
             for (&rid, inst) in &mut self.npcs.active_npcs {
-                if inst.strike_active()
+                if self.player_hp > 0.0 && inst.strike_active()
                     && matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
                     && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.15
                     && (self.loaded_player_clips.is_none()
@@ -3037,6 +3040,9 @@ impl UnifiedGameplaySession {
                             out.audio_cues.push("combat.parry".into());
                             (raw_dmg * 0.20).max(1.0)
                         } else {
+                            if self.active_attack_remaining_s <= 0.0 && self.dodge_remaining_s <= 0.0 {
+                                self.player_flinch_remaining_s = 0.36;
+                            }
                             raw_dmg
                         };
                         self.player_hp = (self.player_hp - net_dmg).max(0.0);
@@ -3273,7 +3279,7 @@ impl UnifiedGameplaySession {
                     self.buffered_attack_kind = Some(2);
                 }
             }
-            let ready = self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
+            let ready = self.player_hp > 0.0 && self.active_attack_remaining_s <= 0.02 && self.dodge_remaining_s <= 0.0;
             let buffered = if ready {
                 self.buffered_attack_kind.take()
             } else {

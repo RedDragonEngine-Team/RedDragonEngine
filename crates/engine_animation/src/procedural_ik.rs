@@ -209,6 +209,8 @@ pub struct LimbIkState {
     pub prev_solved_stance_xz: Option<[f32; 2]>,
     #[serde(skip)]
     pub release_remaining_s: f32,
+    #[serde(skip)]
+    pub release_speed_m_s: Option<f32>,
 }
 
 fn default_bind_ankle_h() -> f32 {
@@ -284,6 +286,7 @@ impl FootPlacementIkSolver {
                     last_pole_world: Vec3::ZERO,
                     prev_solved_stance_xz: None,
                     release_remaining_s: 0.0,
+                    release_speed_m_s: None,
                 });
             }
         }
@@ -440,7 +443,19 @@ impl FootPlacementIkSolver {
                 let last = glam::Vec2::new(leg.last_target_world.x, leg.last_target_world.z);
                 let alpha = (dt / leg.release_remaining_s).clamp(0.0, 1.0);
                 leg.release_remaining_s = (leg.release_remaining_s - dt).max(0.0);
-                last.lerp(animated, alpha)
+                let requested = last.lerp(animated, alpha);
+                if let Some(speed) = leg.release_speed_m_s {
+                    let step = (speed * dt).max(0.0);
+                    let delta = requested - last;
+                    if delta.length() > step && delta.length() < 1.0 {
+                        leg.release_remaining_s = leg.release_remaining_s.max(dt);
+                        last + delta.normalize_or_zero() * step
+                    } else {
+                        requested
+                    }
+                } else {
+                    requested
+                }
             } else if planted {
                 glam::Vec2::from_array(*leg.locked_world_xz.get_or_insert(animated.to_array()))
             } else {
@@ -968,6 +983,7 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
             last_pole_world: Vec3::ZERO,
             prev_solved_stance_xz: None,
             release_remaining_s: 0.0,
+            release_speed_m_s: None,
         });
     }
 

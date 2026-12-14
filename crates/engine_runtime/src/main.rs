@@ -2910,6 +2910,9 @@ impl ApplicationHandler for StandaloneGame {
                             });
 
                             let capture_state = std::env::var("RDE_CAPTURE_STATE").ok();
+                            let flinch = self.m50_session.as_ref().is_some_and(|s|
+                                s.player_flinch_remaining_s > 0.0 && s.player_hp > 0.0)
+                                && speed < 0.45 && self.player_ctrl.grounded && !dialogue_active;
                             let target_state = if let Some(ref st) = capture_state {
                                 if self.remy_clips.contains_key(st) {
                                     st.as_str()
@@ -2924,6 +2927,8 @@ impl ApplicationHandler for StandaloneGame {
                                 wtag
                             } else if blocking_now && self.remy_clips.contains_key("BlockCenter") {
                                 "BlockCenter"
+                            } else if flinch && self.remy_clips.contains_key("HitHeadLight") {
+                                "HitHeadLight"
                             } else if self.shoot_anim_timer > 0.0
                                 && self.remy_clips.contains_key("Shooting")
                             {
@@ -3012,7 +3017,7 @@ impl ApplicationHandler for StandaloneGame {
                                 sm.state_clips
                                     .entry(resolved_owned.clone())
                                     .or_insert_with(|| resolved_owned.clone());
-                                let xfade = if attack.is_some() { 0.08 } else { 0.16 };
+                                let xfade = if attack.is_some() || target_state == "HitHeadLight" { 0.08 } else { 0.16 };
                                 let start = if matches!(sm.current_state.as_str(), "Run" | "Sprint")
                                     && matches!(resolved_owned.as_str(), "Run" | "Sprint")
                                 {
@@ -3185,7 +3190,7 @@ impl ApplicationHandler for StandaloneGame {
 
                                 // WS32: Ground-adaptive Foot IK against real urban collision geometry (curbs, sidewalks, slopes)
                                 if let Some(ref mut fik) = self.player_foot_ik {
-                                    let is_air_or_kick = !self.player_ctrl.grounded
+                                    let is_air_or_kick = (!self.player_ctrl.grounded && self.player_ctrl.velocity_y.abs() > 0.8)
                                         || sm.current_state.to_ascii_lowercase().contains("kick")
                                         || sm.current_state.to_ascii_lowercase().contains("jump")
                                         || sm.current_state.to_ascii_lowercase().contains("dodge");
@@ -3226,7 +3231,8 @@ impl ApplicationHandler for StandaloneGame {
                                             0.0
                                         };
                                         let mut contacts = Vec::with_capacity(fik.legs.len());
-                                        for (leg, (gy, gn, clearance)) in fik.legs.iter().zip(raw_contacts) {
+                                        for (leg, (gy, gn, clearance)) in fik.legs.iter_mut().zip(raw_contacts) {
+                                            leg.release_speed_m_s = Some((speed * 2.4).max(3.9));
                                             // Mandato 53 Fase 1.1: Normalize against hover_base so the lowest foot
                                             // is always locked into stance phase (eliminates mid-air floating & sliding!).
                                             let rel_clearance = clearance - hover_base;
