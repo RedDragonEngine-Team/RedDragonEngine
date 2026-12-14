@@ -794,10 +794,16 @@ impl StandaloneGame {
     }
 
     fn new(scene_path: PathBuf) -> Self {
-        let base_dir = scene_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .to_path_buf();
+        let raw_parent = scene_path.parent().unwrap_or_else(|| Path::new("."));
+        let base_dir = if raw_parent
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("Saved"))
+            && !raw_parent.join("game.scene.json").is_file()
+        {
+            raw_parent.parent().unwrap_or(raw_parent).to_path_buf()
+        } else {
+            raw_parent.to_path_buf()
+        };
         let mut config: GameRuntimeConfig =
             std::fs::read_to_string(base_dir.join("game.config.json"))
                 .ok()

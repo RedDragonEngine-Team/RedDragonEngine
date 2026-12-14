@@ -213,10 +213,17 @@ impl AssetDependencyValidator {
             for (slot_opt, sev, label) in slots {
                 if let Some(ref tex_rel) = slot_opt {
                     let tp = Path::new(tex_rel);
-                    let resolved = if tp.is_relative() {
+                    let local = if tp.is_relative() {
                         root_dir.join(tp)
                     } else {
                         tp.to_path_buf()
+                    };
+                    let resolved = if local.is_file() {
+                        local
+                    } else if !standalone_mode {
+                        engine_core::material_packs::resolve_engine_texture(tp).unwrap_or(local)
+                    } else {
+                        local
                     };
                     if resolved.is_file() {
                         if standalone_mode {
