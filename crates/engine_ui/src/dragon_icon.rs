@@ -438,6 +438,7 @@ impl DragonIconRegistry {
             ("kenney-input-prompts:filled:ps_button_cross", "kenney-input-prompts", "ps_button_cross", "PlayStation Cross", IconCategory::Gamepad, &["playstation", "cross", "dualsense"], None),
             ("kenney-input-prompts:filled:nintendo_button_b", "kenney-input-prompts", "nintendo_button_b", "Nintendo B", IconCategory::Gamepad, &["nintendo", "switch", "joycon"], None),
             ("kenney-input-prompts:filled:keyboard_e", "kenney-input-prompts", "keyboard_e", "Key E", IconCategory::Keyboard, &["keyboard", "tastiera", "e", "interact"], None),
+            ("kenney-input-prompts:filled:keyboard_f", "kenney-input-prompts", "keyboard_f", "Key F", IconCategory::Keyboard, &["keyboard", "tastiera", "f", "interact"], None),
             ("kenney-input-prompts:filled:mouse_left", "kenney-input-prompts", "mouse_left", "Mouse Left", IconCategory::Mouse, &["mouse", "lmb", "click"], None),
             ("xelu-prompts:filled:steamdeck_a", "xelu-prompts", "steamdeck_a", "Steam Deck A", IconCategory::Gamepad, &["steamdeck", "gamepad", "a"], None),
         ];
@@ -493,6 +494,62 @@ impl DragonIconRegistry {
         None
     }
 
+    /// Scans a real installed open-source icon pack directory (`assets/icons/packs/<pack_id>`)
+    /// and registers all real `.svg` files into the registry (zero synthetic placeholders).
+    pub fn index_disk_svg_pack(&mut self, pack_id: &str, pack_dir: &std::path::Path) -> usize {
+        fn walk_svgs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.is_dir() {
+                        walk_svgs(&p, out);
+                    } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("svg")) {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        let mut svgs = Vec::new();
+        walk_svgs(pack_dir, &mut svgs);
+        svgs.sort();
+        let mut added = 0usize;
+        for p in svgs {
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("icon");
+            let id = format!("{pack_id}:svg:{stem}");
+            if self.icons.contains_key(&id) {
+                continue;
+            }
+            let raw = std::fs::read_to_string(&p).unwrap_or_default();
+            let hash = fnv1a_hex(raw.as_bytes());
+            self.icons.insert(
+                id.clone(),
+                IconEntry {
+                    icon_id: id,
+                    pack_id: pack_id.to_string(),
+                    original_name: stem.to_string(),
+                    display_name: stem.replace('-', " "),
+                    category: IconCategory::Editor,
+                    tags: vec![pack_id.to_string(), "svg".to_string()],
+                    keywords_en_it: vec![stem.to_ascii_lowercase(), stem.replace('-', " ")],
+                    semantic_aliases: Vec::new(),
+                    style: IconStyle::Outline,
+                    format: IconFormat::Svg,
+                    dimensions: [24, 24],
+                    view_box: Some([0.0, 0.0, 24.0, 24.0]),
+                    color_mode: "Monochrome".to_string(),
+                    license_ref: pack_id.to_string(),
+                    asset_hash: hash,
+                    inline_svg: Some(raw),
+                },
+            );
+            added += 1;
+        }
+        if let Some(m) = self.packs.get_mut(pack_id) {
+            m.icon_count = self.icons.values().filter(|e| e.pack_id == pack_id).count();
+        }
+        added
+    }
+
     pub fn search(
         &self,
         query: &str,
@@ -536,6 +593,177 @@ pub struct DragonIconBrowserState {
     pub dark_preview_bg: bool,
     pub tint: [f32; 4],
     pub selected_icon_id: Option<String>,
+}
+
+/// Rasterizes real SVG vector primitives (`<path d=...>`, `<circle>`, `<line>`, `<rect>`, `<polyline>`)
+/// from downloaded open-source SVGs into an `RgbImage` tile (zero synthetic square placeholders).
+pub fn rasterize_svg_into_rgb(
+    img: &mut image::RgbImage,
+    svg: &str,
+    dst_x: i32,
+    dst_y: i32,
+    dst_size: i32,
+    stroke_rgb: [u8; 3],
+) -> usize {
+    let scale = dst_size as f32 / 24.0;
+    let mut pixels_drawn = 0usize;
+    let (iw, ih) = (img.width() as i32, img.height() as i32);
+
+    let mut plot_thick = |fx: f32, fy: f32| {
+        let px = dst_x + (fx * scale).round() as i32;
+        let py = dst_y + (fy * scale).round() as i32;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let x = px + dx;
+                let y = py + dy;
+                if x >= 0 && y >= 0 && x < iw && y < ih {
+                    img.put_pixel(x as u32, y as u32, image::Rgb(stroke_rgb));
+                    pixels_drawn += 1;
+                }
+            }
+        }
+    };
+
+    let mut draw_seg = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        let steps = ((x1 - x0).hypot(y1 - y0) * scale * 2.0).ceil().max(1.0) as i32;
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            plot_thick(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        }
+    };
+
+    // Parse all `d="..."` path attributes
+    let mut rest = svg;
+    while let Some(pos) = rest.find("d=\"") {
+        let after = &rest[pos + 3..];
+        let Some(end) = after.find('"') else { break; };
+        let d = &after[..end];
+        rest = &after[end + 1..];
+
+        // Tokenize SVG path commands and numbers
+        let mut tokens = Vec::new();
+        let mut cur = String::new();
+        for ch in d.chars() {
+            if ch.is_ascii_alphabetic() {
+                if !cur.is_empty() { tokens.push(std::mem::take(&mut cur)); }
+                tokens.push(ch.to_string());
+            } else if ch == ',' || ch.is_ascii_whitespace() {
+                if !cur.is_empty() { tokens.push(std::mem::take(&mut cur)); }
+            } else if ch == '-' && !cur.is_empty() && !cur.ends_with('e') && !cur.ends_with('E') {
+                tokens.push(std::mem::take(&mut cur));
+                cur.push(ch);
+            } else {
+                cur.push(ch);
+            }
+        }
+        if !cur.is_empty() { tokens.push(cur); }
+
+        let mut i = 0usize;
+        let mut cmd = 'M';
+        let (mut cx, mut cy) = (0.0f32, 0.0f32);
+        let (mut sx, mut sy) = (0.0f32, 0.0f32);
+        while i < tokens.len() {
+            if tokens[i].len() == 1 && tokens[i].chars().next().unwrap().is_ascii_alphabetic() {
+                cmd = tokens[i].chars().next().unwrap();
+                i += 1;
+                if cmd == 'Z' || cmd == 'z' {
+                    draw_seg(cx, cy, sx, sy);
+                    cx = sx; cy = sy;
+                }
+                continue;
+            }
+            let num = |idx: usize, toks: &[String]| -> Option<f32> { toks.get(idx)?.parse::<f32>().ok() };
+            match cmd {
+                'M' | 'L' => {
+                    if let (Some(x), Some(y)) = (num(i, &tokens), num(i + 1, &tokens)) {
+                        if cmd == 'M' { sx = x; sy = y; } else { draw_seg(cx, cy, x, y); }
+                        cx = x; cy = y;
+                        i += 2;
+                        if cmd == 'M' { cmd = 'L'; }
+                    } else { i += 1; }
+                }
+                'm' | 'l' => {
+                    if let (Some(dx), Some(dy)) = (num(i, &tokens), num(i + 1, &tokens)) {
+                        let (nx, ny) = (cx + dx, cy + dy);
+                        if cmd == 'm' { sx = nx; sy = ny; } else { draw_seg(cx, cy, nx, ny); }
+                        cx = nx; cy = ny;
+                        i += 2;
+                        if cmd == 'm' { cmd = 'l'; }
+                    } else { i += 1; }
+                }
+                'H' => {
+                    if let Some(x) = num(i, &tokens) { draw_seg(cx, cy, x, cy); cx = x; }
+                    i += 1;
+                }
+                'h' => {
+                    if let Some(dx) = num(i, &tokens) { draw_seg(cx, cy, cx + dx, cy); cx += dx; }
+                    i += 1;
+                }
+                'V' => {
+                    if let Some(y) = num(i, &tokens) { draw_seg(cx, cy, cx, y); cy = y; }
+                    i += 1;
+                }
+                'v' => {
+                    if let Some(dy) = num(i, &tokens) { draw_seg(cx, cy, cx, cy + dy); cy += dy; }
+                    i += 1;
+                }
+                'C' | 'c' => {
+                    if let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x3), Some(y3)) = (
+                        num(i, &tokens), num(i + 1, &tokens), num(i + 2, &tokens),
+                        num(i + 3, &tokens), num(i + 4, &tokens), num(i + 5, &tokens),
+                    ) {
+                        let (p1x, p1y, p2x, p2y, p3x, p3y) = if cmd == 'c' {
+                            (cx + x1, cy + y1, cx + x2, cy + y2, cx + x3, cy + y3)
+                        } else { (x1, y1, x2, y2, x3, y3) };
+                        let (mut px, mut py) = (cx, cy);
+                        for st in 1..=8 {
+                            let t = st as f32 / 8.0;
+                            let u = 1.0 - t;
+                            let bx = u*u*u*cx + 3.0*u*u*t*p1x + 3.0*u*t*t*p2x + t*t*t*p3x;
+                            let by = u*u*u*cy + 3.0*u*u*t*p1y + 3.0*u*t*t*p2y + t*t*t*p3y;
+                            draw_seg(px, py, bx, by);
+                            px = bx; py = by;
+                        }
+                        cx = p3x; cy = p3y;
+                        i += 6;
+                    } else { i += 1; }
+                }
+                'A' | 'a' => {
+                    if let (Some(x), Some(y)) = (num(i + 5, &tokens), num(i + 6, &tokens)) {
+                        let (nx, ny) = if cmd == 'a' { (cx + x, cy + y) } else { (x, y) };
+                        draw_seg(cx, cy, nx, ny);
+                        cx = nx; cy = ny;
+                        i += 7;
+                    } else { i += 1; }
+                }
+                _ => { i += 1; }
+            }
+        }
+    }
+
+    // Parse `<circle cx="..." cy="..." r="..."/>`
+    let mut crest = svg;
+    while let Some(pos) = crest.find("<circle") {
+        let after = &crest[pos..];
+        let Some(end) = after.find('>') else { break; };
+        let tag = &after[..end];
+        crest = &after[end + 1..];
+        let attr = |k: &str| -> Option<f32> {
+            let pat = format!("{k}=\"");
+            let p = tag.find(&pat)? + pat.len();
+            let e = tag[p..].find('"')?;
+            tag[p..p + e].parse::<f32>().ok()
+        };
+        if let (Some(cx), Some(cy), Some(r)) = (attr("cx"), attr("cy"), attr("r")) {
+            let segs = 24;
+            for s in 0..segs {
+                let a0 = (s as f32 / segs as f32) * std::f32::consts::TAU;
+                let a1 = ((s + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+                draw_seg(cx + a0.cos() * r, cy + a0.sin() * r, cx + a1.cos() * r, cy + a1.sin() * r);
+            }
+        }
+    }
+    pixels_drawn
 }
 
 impl Default for DragonIconBrowserState {

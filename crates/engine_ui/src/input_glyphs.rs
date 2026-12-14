@@ -3,7 +3,7 @@
 
 use crate::dragon_icon::DragonIconRegistry;
 use crate::input_bridge::{resolve_action_glyph, InputGlyph};
-use engine_core::input::{DeviceKind, InputRouter};
+use engine_core::input::{DeviceKind, InputRouter, PhysicalInput};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -120,6 +120,15 @@ impl DeviceDetectorWithHysteresis {
     pub fn effective_family(&self) -> InputDeviceFamily {
         self.manual_override.unwrap_or(self.active_family)
     }
+
+    pub fn on_device_disconnected(&mut self, disconnected: InputDeviceFamily) -> InputDeviceFamily {
+        if self.active_family == disconnected {
+            self.active_family = InputDeviceFamily::KeyboardMouse;
+            self.candidate_family = None;
+            self.candidate_frames = 0;
+        }
+        self.effective_family()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +158,58 @@ impl Default for UniversalInputGlyphResolver {
 }
 
 impl UniversalInputGlyphResolver {
+    fn find_binding_for_family<'a>(
+        router: &'a InputRouter,
+        player_id: u32,
+        action_id: &str,
+        family: InputDeviceFamily,
+    ) -> Option<&'a PhysicalInput> {
+        let player = router.players.get(&player_id)?;
+        let want_gamepad = matches!(
+            family,
+            InputDeviceFamily::Xbox
+                | InputDeviceFamily::PlayStation
+                | InputDeviceFamily::Nintendo
+                | InputDeviceFamily::SteamDeck
+                | InputDeviceFamily::GenericGamepad
+        );
+        for ctx in player.active_contexts.iter().rev() {
+            for b in &ctx.bindings {
+                if b.action_id != action_id {
+                    continue;
+                }
+                match (&b.primary, want_gamepad) {
+                    (PhysicalInput::GamepadButton(_), true) => return Some(&b.primary),
+                    (PhysicalInput::Key(_) | PhysicalInput::MouseButton(_), false) => return Some(&b.primary),
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
+    fn map_gamepad_button(family: InputDeviceFamily, raw_btn: &str) -> (&'static str, String) {
+        match (family, raw_btn) {
+            (InputDeviceFamily::Xbox, "South") => ("A", "xbox_button_a".into()),
+            (InputDeviceFamily::Xbox, "East") => ("B", "xbox_button_b".into()),
+            (InputDeviceFamily::Xbox, "West") => ("X", "xbox_button_x".into()),
+            (InputDeviceFamily::Xbox, "North") => ("Y", "xbox_button_y".into()),
+            (InputDeviceFamily::PlayStation, "South") => ("Cross", "ps_button_cross".into()),
+            (InputDeviceFamily::PlayStation, "East") => ("Circle", "ps_button_circle".into()),
+            (InputDeviceFamily::PlayStation, "West") => ("Square", "ps_button_square".into()),
+            (InputDeviceFamily::PlayStation, "North") => ("Triangle", "ps_button_triangle".into()),
+            (InputDeviceFamily::Nintendo, "South") => ("B", "nintendo_button_b".into()),
+            (InputDeviceFamily::Nintendo, "East") => ("A", "nintendo_button_a".into()),
+            (InputDeviceFamily::Nintendo, "West") => ("Y", "nintendo_button_y".into()),
+            (InputDeviceFamily::Nintendo, "North") => ("X", "nintendo_button_x".into()),
+            (InputDeviceFamily::SteamDeck, "South") => ("A", "steamdeck_a".into()),
+            (InputDeviceFamily::SteamDeck, "East") => ("B", "steamdeck_b".into()),
+            (InputDeviceFamily::SteamDeck, "West") => ("X", "steamdeck_x".into()),
+            (InputDeviceFamily::SteamDeck, "North") => ("Y", "steamdeck_y".into()),
+            _ => ("Btn", format!("generic_{}", raw_btn.to_ascii_lowercase())),
+        }
+    }
+
     pub fn resolve(
         &self,
         router: &InputRouter,
@@ -159,28 +220,42 @@ impl UniversalInputGlyphResolver {
     ) -> ResolvedPromptGlyph {
         let base: InputGlyph = resolve_action_glyph(router, player_id, action_id);
         let family = family_override.unwrap_or_else(|| InputDeviceFamily::from(base.device_family));
-        let label = if family == InputDeviceFamily::KeyboardMouse {
-            self.keyboard_layout.localize_key(&base.label)
-        } else {
-            base.label.clone()
-        };
-        let norm = label.to_ascii_lowercase().replace(' ', "_");
-        let candidate_id = match family {
-            InputDeviceFamily::Xbox => format!("{}:filled:xbox_button_{norm}", self.preferred_pack),
-            InputDeviceFamily::PlayStation => format!("{}:filled:ps_button_{norm}", self.preferred_pack),
-            InputDeviceFamily::Nintendo => format!("{}:filled:nintendo_button_{norm}", self.preferred_pack),
-            InputDeviceFamily::SteamDeck => format!("xelu-prompts:filled:steamdeck_{norm}"),
-            InputDeviceFamily::KeyboardMouse => format!("{}:filled:keyboard_{norm}", self.preferred_pack),
-            _ => format!("{}:filled:generic_{norm}", self.preferred_pack),
+        let (label, candidate_id, pack) = match Self::find_binding_for_family(router, player_id, action_id, family) {
+            Some(PhysicalInput::Key(k)) => {
+                let loc = self.keyboard_layout.localize_key(k);
+                let norm = loc.to_ascii_lowercase().replace(' ', "_");
+                (loc, format!("{}:filled:keyboard_{norm}", self.preferred_pack), self.preferred_pack.clone())
+            }
+            Some(PhysicalInput::MouseButton(b)) => {
+                let (lbl, tok) = match b {
+                    0 => ("LMB", "mouse_left"),
+                    1 => ("RMB", "mouse_right"),
+                    _ => ("MMB", "mouse_middle"),
+                };
+                (lbl.to_string(), format!("{}:filled:{tok}", self.preferred_pack), self.preferred_pack.clone())
+            }
+            Some(PhysicalInput::GamepadButton(btn)) => {
+                let (lbl, tok) = Self::map_gamepad_button(family, btn);
+                let pk = if family == InputDeviceFamily::SteamDeck {
+                    "xelu-prompts".to_string()
+                } else {
+                    self.preferred_pack.clone()
+                };
+                (lbl.to_string(), format!("{pk}:filled:{tok}"), pk)
+            }
+            _ => {
+                let norm = base.label.to_ascii_lowercase().replace(' ', "_");
+                (base.label.clone(), format!("blank_keycap:{norm}"), self.preferred_pack.clone())
+            }
         };
         let found = registry.resolve_icon(&candidate_id).is_some();
         ResolvedPromptGlyph {
             action_id: action_id.to_string(),
             device_family: family,
-            keycap_label: label,
-            icon_id: if found { candidate_id } else { format!("blank_keycap:{norm}") },
+            keycap_label: label.clone(),
+            icon_id: if found { candidate_id } else { format!("blank_keycap:{}", label.to_ascii_lowercase()) },
             is_blank_keycap_fallback: !found,
-            pack_source: self.preferred_pack.clone(),
+            pack_source: pack,
         }
     }
 }

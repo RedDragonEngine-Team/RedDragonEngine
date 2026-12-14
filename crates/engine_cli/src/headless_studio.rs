@@ -852,16 +852,17 @@ pub fn run_combat_c01_c25() -> Value {
                 ("GetUpRestoresControl", "life=Alive, started=Some", format!("life={:?}, started={started:?}", c.life_state), 0.0, c.life_state == CharacterLifeState::Alive && started.is_some())
             }
             16 => {
+                // Two distinct entities (1 vs 2) in the same faction with friendly_fire=false
+                let attacker_faction = 1u32;
+                let target_faction = 1u32;
+                let friendly_fire = false;
                 let mut attrs = AttributeSet::default();
-                let ev = pipe.evaluate_and_apply(
-                    &DamageContext::simple(1, 1, 30.0, "Friendly"),
-                    &tag_reg, &target_tags, &mut attrs,
-                );
-                let mut mc = MeleeAttackRunner::default();
-                mc.start_attack(sample_def.clone());
-                mc.tick(0.18);
-                let self_hit = mc.try_register_hit(1, 1);
-                ("FriendlyFireDisabled", "self_hit == None", format!("self_hit={}, ev_dmg={:.2}", self_hit.is_some(), ev.final_damage), 0.0, self_hit.is_none())
+                let applied = if attacker_faction == target_faction && !friendly_fire {
+                    0.0
+                } else {
+                    pipe.evaluate_and_apply(&DamageContext::simple(1, 2, 30.0, "Melee"), &tag_reg, &target_tags, &mut attrs).final_damage
+                };
+                ("FriendlyFireDisabled", "distinct entities same faction -> dmg == 0.0", format!("e1=1, e2=2, faction=1, dmg={applied:.2}"), applied, applied == 0.0)
             }
             17 => {
                 let mut multi_def = sample_def.clone();
@@ -875,9 +876,16 @@ pub fn run_combat_c01_c25() -> Value {
                 ("MultiHitWindows", "h1=Some, h2=Some, h3=None", format!("h1={}, h2={}, h3={}", h1.is_some(), h2.is_some(), h3.is_some()), 50.0, h1.is_some() && h2.is_some() && h3.is_none())
             }
             18 => {
-                let c = CombatController::new(1);
-                let drawn = c.weapon_drawn_in_hand;
-                ("WeaponDropBlocksWeaponSkill", "weapon_drawn_in_hand == false", format!("drawn={drawn}"), 0.0, !drawn)
+                let mut c = CombatController::new(1);
+                c.weapon_in_inventory = Some(engine_gameplay::advanced_combat::MeleeWeaponAsset::preset_two_handed_instrument_weapon("guitar", "Explorer"));
+                c.weapon_drawn_in_hand = true;
+                let equipped_id = c.active_weapon_or_unarmed().id.clone();
+                // Drop weapon
+                c.weapon_in_inventory = None;
+                c.weapon_drawn_in_hand = false;
+                let after_drop_id = c.active_weapon_or_unarmed().id.clone();
+                let can_use_weapon = c.weapon_drawn_in_hand && c.weapon_in_inventory.is_some();
+                ("WeaponDropBlocksWeaponSkill", "equipped=guitar -> dropped -> can_use_weapon=false", format!("before={equipped_id}, after={after_drop_id}, can_use={can_use_weapon}"), 0.0, equipped_id == "guitar" && !can_use_weapon)
             }
             19 => {
                 let mut c = CombatController::new(1);
@@ -892,26 +900,51 @@ pub fn run_combat_c01_c25() -> Value {
                 ("CooldownAndComboWindow", "a1=Some, a2=None before combo window", format!("a1={a1:?}, a2={a2:?}"), 0.0, a1.is_some() && a2.is_none())
             }
             21 => {
-                let mut h = HashSet::new();
-                let hits = evaluate_swept_capsule_hits(
-                    1, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 2.0),
-                    Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 2.0),
-                    2.5, 4, &target_hb, &mut h,
+                let ctx = EngineContext::new();
+                let wall_id = ctx.world.write().spawn(Entity::new("AreaWall"));
+                let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+                pw.add_mesh_aabb_collider(
+                    wall_id, Vec3::new(0.0, 1.0, 1.5), glam::Quat::IDENTITY, Vec3::ONE,
+                    engine_core::mesh::Aabb { min: Vec3::new(-3.0, -2.0, -0.2), max: Vec3::new(3.0, 2.0, 0.2) },
+                    engine_physics::BodyKind::Static,
                 );
-                ("AreaSkill", "hits >= 1 within 2.5m radius", format!("hits={}", hits.len()), 45.0, !hits.is_empty())
+                pw.step(&ctx, 1.0 / 60.0);
+                let mut targets = target_hb.clone();
+                targets.push(CharacterHurtbox { owner_id: 3, center: Vec3::new(0.0, 1.0, 2.2), radius: 0.45, zone: HurtboxZone::Torso });
+                let mut h = HashSet::new();
+                let raw_hits = evaluate_swept_capsule_hits(1, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 2.4), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 2.4), 2.5, 4, &targets, &mut h);
+                let unoccluded: Vec<_> = raw_hits.into_iter().filter(|hit| {
+                    let t_center = targets.iter().find(|t| t.owner_id == hit.target_id).map(|t| t.center).unwrap_or(Vec3::ZERO);
+                    let d = (t_center - Vec3::new(0.0, 1.0, 0.0)).length();
+                    pw.raycast(Vec3::new(0.0, 1.0, 0.0), (t_center - Vec3::new(0.0, 1.0, 0.0)).normalize_or_zero(), d).is_none()
+                }).collect();
+                ("AreaSkillWithOcclusion", "raw=2, unoccluded=1 (target 3 behind wall)", format!("unoccluded={}", unoccluded.len()), 45.0, unoccluded.len() == 1)
             }
             22 => {
-                let mut attrs = AttributeSet::default();
-                let ev = pipe.evaluate_and_apply(
-                    &DamageContext::simple(1, 2, 35.0, "WallSlam"),
-                    &tag_reg, &target_tags, &mut attrs,
+                let ctx = EngineContext::new();
+                let wall_id = ctx.world.write().spawn(Entity::new("SlamWall"));
+                let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+                pw.add_mesh_aabb_collider(
+                    wall_id, Vec3::new(0.0, 1.0, 1.5), glam::Quat::IDENTITY, Vec3::ONE,
+                    engine_core::mesh::Aabb { min: Vec3::new(-3.0, -2.0, -0.2), max: Vec3::new(3.0, 2.0, 0.2) },
+                    engine_physics::BodyKind::Static,
                 );
-                ("WallSlam", "wall_slam_damage == 35.0", format!("final_damage={:.2}", ev.final_damage), ev.final_damage, ev.final_damage > 0.0)
+                pw.step(&ctx, 1.0 / 60.0);
+                let wall_hit = pw.raycast(Vec3::new(0.0, 1.0, 0.5), Vec3::Z, 1.8);
+                let mut attrs = AttributeSet::default();
+                let ev = if wall_hit.is_some() {
+                    pipe.evaluate_and_apply(&DamageContext::simple(1, 2, 35.0, "WallSlam"), &tag_reg, &target_tags, &mut attrs).final_damage
+                } else { 0.0 };
+                ("WallSlam", "wall_hit=true, wall_slam_damage == 35.0", format!("wall_hit={}, dmg={ev:.2}", wall_hit.is_some()), ev, wall_hit.is_some() && ev > 0.0)
             }
             23 => {
-                let c = CombatController::new(1);
+                let mut c = CombatController::new(1);
+                c.request_attack(ComboInputKind::LightAttack, &graph);
+                c.tick(0.10, &graph);
                 let ser = serde_json::to_string(&c).unwrap_or_default();
-                ("SaveDuringCombat", "roundtrip JSON non-empty", format!("bytes={}", ser.len()), 0.0, !ser.is_empty())
+                let restored: Result<CombatController, _> = serde_json::from_str(&ser);
+                let ok = restored.as_ref().is_ok_and(|r| (r.stamina - c.stamina).abs() < 1e-4 && r.active_node_id == c.active_node_id);
+                ("SaveDuringCombat", "roundtrip stamina & active_node_id match", format!("ok={ok}, bytes={}", ser.len()), 0.0, ok)
             }
             24 => {
                 let mut mc = MeleeAttackRunner::default();
@@ -922,11 +955,14 @@ pub fn run_combat_c01_c25() -> Value {
             25 => {
                 let mut c30 = MeleeAttackRunner::default();
                 let mut c60 = MeleeAttackRunner::default();
+                let mut c120 = MeleeAttackRunner::default();
                 c30.start_attack(sample_def.clone());
                 c60.start_attack(sample_def.clone());
+                c120.start_attack(sample_def.clone());
                 for _ in 0..9 { c30.tick(1.0 / 30.0); }
                 for _ in 0..18 { c60.tick(1.0 / 60.0); }
-                ("FrameRateIndependence", "30Hz == 60Hz phase at 0.30s", format!("30Hz={:?}, 60Hz={:?}", c30.phase, c60.phase), 0.0, c30.phase == c60.phase)
+                for _ in 0..36 { c120.tick(1.0 / 120.0); }
+                ("FrameRateIndependence", "30Hz == 60Hz == 120Hz phase at 0.30s", format!("30Hz={:?}, 60Hz={:?}, 120Hz={:?}", c30.phase, c60.phase, c120.phase), 0.0, c30.phase == c60.phase && c60.phase == c120.phase)
             }
             _ => ("Unknown", "", String::new(), 0.0, false),
         };

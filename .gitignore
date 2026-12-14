@@ -27,6 +27,9 @@ docs/benchmarks/mandato35/*.log
 # Large raw source FBX files (> 100 MB GitHub limit without Git LFS)
 assets/characters/zombie/*.fbx
 
+# Downloaded third-party open-source SVG icon packs (installed via tools/install_icon_packs.ps1)
+assets/icons/packs/
+
 # OS / IDE metadata
 .DS_Store
 Thumbs.db
