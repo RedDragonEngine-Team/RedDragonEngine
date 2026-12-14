@@ -466,6 +466,16 @@ pub fn retarget_clip(
         if !is_limb_alignment_bone(&dst.bones[di].name) {
             continue;
         }
+        // Foot-to-toe vectors vary steeply with ankle height and heel/boot thickness
+        // (e.g. -49 deg on boots vs -31 deg on Mixamo Y-bot). Inherit the shin's alignment
+        // rather than pitching flat bind-pose boots upward onto the source ankle-to-toe angle.
+        let lower_dst = dst.bones[di].name.to_ascii_lowercase();
+        if lower_dst.contains("foot") || lower_dst.contains("ankle") || lower_dst.contains("toe") {
+            if let Some(parent_di) = dst.bones[di].parent {
+                r_align[di] = r_align[parent_di];
+            }
+            continue;
+        }
         let mapped_children: Vec<(usize, usize)> = src
             .bones
             .iter()

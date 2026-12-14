@@ -400,6 +400,41 @@ impl FootPlacementIkSolver {
         }
     }
 
+    /// Rebuilds a fresh `FootPlacementIkSolver` for `skeleton` and optionally calibrates
+    /// per-leg sole heights from the character mesh's bind-pose minimum Y (`mesh_min_y`).
+    pub fn rebind_for_rig(skeleton: &Skeleton, mesh_min_y: Option<f32>) -> Self {
+        let mut solver = Self::from_humanoid_skeleton(skeleton);
+        if let Some(min_y) = mesh_min_y {
+            solver.calibrate_sole_heights_from_mesh_min_y(skeleton, min_y);
+        }
+        solver
+    }
+
+    /// Resets all transient runtime solver state (pelvis offset, velocity, foot locks,
+    /// release timers, landing compression, and slip samples) for clean spawn / respawn / PIE entry.
+    pub fn reset_runtime_state(&mut self) {
+        self.pelvis_offset_y = 0.0;
+        self.pelvis_velocity_y = 0.0;
+        self.smoothed_hover_drop_y = 0.0;
+        self.last_actor_y = None;
+        self.step_absorb_timer_s = 0.0;
+        self.landing_drop_m = 0.0;
+        self.landing_remaining_s = 0.0;
+        self.slip_samples.clear();
+        for leg in &mut self.legs {
+            leg.smoothed_offset_y = 0.0;
+            leg.locked_world_xz = None;
+            leg.locked_actor_yaw_rad = None;
+            leg.prev_solved_stance_xz = None;
+            leg.release_remaining_s = 0.0;
+            leg.release_total_s = 0.0;
+            leg.release_speed_m_s = None;
+            leg.smoothed_slope_tilt = Quat::IDENTITY;
+            leg.last_target_world = Vec3::ZERO;
+            leg.last_pole_world = Vec3::ZERO;
+        }
+    }
+
     /// Calibrates per-leg `bind_ankle_height_m` using the character mesh's actual bind-pose lowest Y
     /// so characters with different proportions or non-zero mesh origins never float or sink.
     pub fn calibrate_sole_heights_from_mesh_min_y(&mut self, skeleton: &Skeleton, mesh_min_y: f32) {
@@ -609,8 +644,8 @@ impl FootPlacementIkSolver {
             self.landing_remaining_s = 0.0;
             self.step_absorb_timer_s = 0.0;
             self.smoothed_hover_drop_y += (0.0 - self.smoothed_hover_drop_y) * decay_alpha;
-            let max_spd = self.profile.pelvis_max_speed_m_s.max(0.15);
-            let desired_vel = ((0.0 - self.pelvis_offset_y) * self.profile.pelvis_smooth_rate)
+            let max_spd = (self.profile.pelvis_max_speed_m_s * 0.55).max(0.15);
+            let desired_vel = ((0.0 - self.pelvis_offset_y) * (self.profile.pelvis_smooth_rate * 0.5).max(4.0))
                 .clamp(-max_spd, max_spd);
             let max_dv = self.profile.pelvis_max_accel_m_s2.max(1.0) * dt_clamped;
             self.pelvis_velocity_y += (desired_vel - self.pelvis_velocity_y).clamp(-max_dv, max_dv);
@@ -691,7 +726,10 @@ impl FootPlacementIkSolver {
                 continue;
             };
             let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
-            let foot_float = anim_foot.y - (c.ground_y + leg_sole_h);
+            // Measure animation float in actor space (`actor_pos.y + leg_sole_h`), NOT relative to
+            // `c.ground_y`, because `delta_y = c.ground_y - actor_pos.y` already captures the
+            // terrain/capsule offset. Adding both caused a 2x pelvis double-drop when hovering/creeping.
+            let foot_float = anim_foot.y - (actor_pos.y + leg_sole_h);
             if foot_float.is_finite() {
                 min_foot_float = min_foot_float.min(foot_float);
             }
@@ -1339,15 +1377,25 @@ pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [
         ("RightLeg", 155.0_f32, 20.0_f32),
     ] {
         if let Some(idx) = skeleton.find_socket_bone(name).filter(|&i| i < n) {
-            let (clamped, _) = soft_clamp_rotation(
-                skeleton.bones[idx].local_bind_pose.rotation,
-                poses[idx].rotation,
-                JointLimitSpec {
-                    max_swing_rad: max_deg.to_radians(),
-                    soft_zone_rad: soft_deg.to_radians(),
-                },
-            );
-            poses[idx].rotation = clamped;
+            let bind = skeleton.bones[idx].local_bind_pose.rotation;
+            let limit = JointLimitSpec {
+                max_swing_rad: max_deg.to_radians(),
+                soft_zone_rad: soft_deg.to_radians(),
+            };
+            // Pronation is not elbow flexion. Measure flexion independently
+            // along the actual forearm, including rigs with a non-Y bone axis.
+            let wrist = match name {
+                "LeftForeArm" => skeleton.find_socket_bone("LeftHand"),
+                "RightForeArm" => skeleton.find_socket_bone("RightHand"),
+                _ => None,
+            };
+            let twist = wrist
+                .filter(|&h| skeleton.bones[h].parent == Some(idx))
+                .and_then(|h| skeleton.bones[h].local_bind_pose.translation.try_normalize())
+                .and_then(|axis| axial_twist(bind.inverse() * poses[idx].rotation, axis))
+                .unwrap_or(Quat::IDENTITY);
+            let (clamped, _) = soft_clamp_rotation(bind, poses[idx].rotation * twist.inverse(), limit);
+            poses[idx].rotation = (clamped * twist).normalize();
         }
     }
 
@@ -1403,14 +1451,61 @@ pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [
             let child_rot = poses[parent_idx].rotation;
             let bind_rot = skeleton.bones[parent_idx].local_bind_pose.rotation;
             let rel = (bind_rot.inverse() * child_rot).normalize();
-            // Extract axial twist component around local Y (Mixamo/UE5 limb axis)
-            let twist_q = Quat::from_xyzw(0.0, rel.y, 0.0, rel.w);
-            if twist_q.length_squared() > 1e-6 {
-                let half_twist = Quat::IDENTITY.slerp(twist_q.normalize(), 0.5);
-                poses[i].rotation = (skeleton.bones[i].local_bind_pose.rotation * half_twist).normalize();
+            // Only drive passive helpers. An inline joint or a keyed helper
+            // already contributes to the authored descendant orientation.
+            let helper = skeleton.bones[i].local_bind_pose;
+            if poses[i].rotation.dot(helper.rotation).abs() < 0.999999
+                || skeleton.bones.iter().any(|b| b.parent == Some(i))
+            {
+                continue;
+            }
+            // Check whether this leaf twist bone is a distal forearm twist helper
+            // (sibling of LeftHand/RightHand placed toward the wrist). Distal helpers
+            // follow +50% of the sibling hand's axial twist so pronation increases monotonically
+            // from elbow -> forearm twist -> wrist, whereas proximal helpers counter-twist -50%.
+            let distal_hand = skeleton
+                .bones
+                .iter()
+                .enumerate()
+                .find_map(|(hi, hb)| {
+                    if hi == i || hb.parent != Some(parent_idx) {
+                        return None;
+                    }
+                    let is_hand = matches!(
+                        crate::retarget::classify_semantic_joint(&hb.name),
+                        Some(
+                            crate::retarget::SemanticJoint::LeftHand
+                                | crate::retarget::SemanticJoint::RightHand
+                        )
+                    );
+                    let hand_dist = hb.local_bind_pose.translation.length();
+                    (is_hand
+                        && hand_dist > 1e-4
+                        && helper.translation.length() >= 0.35 * hand_dist)
+                        .then_some(hi)
+                });
+            if let Some(hand_idx) = distal_hand {
+                let hand_bind = skeleton.bones[hand_idx].local_bind_pose;
+                if let Some(axis) = hand_bind.translation.try_normalize() {
+                    let hand_delta = (poses[hand_idx].rotation * hand_bind.rotation.inverse()).normalize();
+                    if let Some(hand_twist) = axial_twist(hand_delta, axis) {
+                        let follow = Quat::IDENTITY.slerp(hand_twist, 0.5);
+                        poses[i].rotation = (follow * helper.rotation).normalize();
+                    }
+                }
+            } else if let Some(twist) = helper.translation.try_normalize().and_then(|axis| axial_twist(rel, axis)) {
+                // Proximal helper inherits the entire parent twist. Undo half in parent space.
+                let counter = Quat::IDENTITY.slerp(twist.inverse(), 0.5);
+                poses[i].rotation = (counter * helper.rotation).normalize();
             }
         }
     }
+}
+
+fn axial_twist(delta: Quat, axis: Vec3) -> Option<Quat> {
+    let projected = axis * delta.xyz().dot(axis);
+    let q = Quat::from_xyzw(projected.x, projected.y, projected.z, delta.w);
+    (q.length_squared() > 1e-8).then(|| q.normalize())
 }
 
 // ============================================================================
@@ -2112,6 +2207,138 @@ mod tests {
         assert!(
             (mid_w.x - (-0.1)).abs() < 0.015 && mid_w.z > 0.0,
             "Half-weight knee IK bent out of plane: {mid_w:?}"
+        );
+    }
+
+    #[test]
+    fn foot_ik_does_not_double_drop_pelvis_when_capsule_hovers_above_ground() {
+        let mut skel = Skeleton {
+            name: "HoverCheck".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "Hips".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 1.0, 0.0), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftUpLeg".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.1, -0.05, 0.0), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftLeg".into(),
+                    parent: Some(1),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.42, 0.04), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftFoot".into(),
+                    parent: Some(2),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.43, -0.04), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "RightUpLeg".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(-0.1, -0.05, 0.0), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "RightLeg".into(),
+                    parent: Some(4),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.42, 0.04), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "RightFoot".into(),
+                    parent: Some(5),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.43, -0.04), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+        let _ = &mut skel;
+        let mut solver = FootPlacementIkSolver::rebind_for_rig(&skel, Some(0.0));
+        let mut poses: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+        // Capsule hovers 2cm above ground (`actor_pos.y = 0.02`, `ground_y = 0.0`).
+        // Pelvis offset must converge to -0.02m (not -0.04m double-drop!).
+        let contacts = [
+            FootGroundContact { ground_y: 0.0, ground_normal: Vec3::Y, stance_phase: true },
+            FootGroundContact { ground_y: 0.0, ground_normal: Vec3::Y, stance_phase: true },
+        ];
+        for _ in 0..60 {
+            for (p, b) in poses.iter_mut().zip(&skel.bones) {
+                *p = b.local_bind_pose;
+            }
+            solver.solve_onto_poses(
+                &skel,
+                &mut poses,
+                Vec3::new(0.0, 0.02, 0.0),
+                Quat::IDENTITY,
+                1.0,
+                true,
+                &contacts,
+                0.92,
+                1.0 / 60.0,
+            );
+        }
+        assert!(
+            (solver.pelvis_offset_y - (-0.0184)).abs() < 0.005,
+            "Expected single-drop ~ -0.0184m (with 0.92 weight), got {:.4}m",
+            solver.pelvis_offset_y
+        );
+        solver.reset_runtime_state();
+        assert_eq!(solver.pelvis_offset_y, 0.0);
+        assert!(solver.legs.iter().all(|l| l.locked_world_xz.is_none()));
+    }
+
+    #[test]
+    fn distal_forearm_twist_follows_hand_monotonically_and_skips_when_already_keyed() {
+        let skel = Skeleton {
+            name: "TwistCheck".into(),
+            root_transform: Mat4::IDENTITY,
+            bones: vec![
+                Bone {
+                    name: "LeftForeArm".into(),
+                    parent: None,
+                    local_bind_pose: BoneTransform { translation: Vec3::ZERO, ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftForeArmTwist".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.18, 0.0), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+                Bone {
+                    name: "LeftHand".into(),
+                    parent: Some(0),
+                    local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.28, 0.0), ..Default::default() },
+                    inverse_bind_matrix: Mat4::IDENTITY,
+                },
+            ],
+        };
+        // Unkeyed distal twist helper must follow +50% of hand pronation around forearm +Y axis.
+        let mut poses: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+        poses[2].rotation = Quat::from_rotation_y(40.0_f32.to_radians());
+        apply_twist_and_anatomical_constraints(&skel, &mut poses);
+        let tw_angle = poses[1].rotation.angle_between(Quat::IDENTITY).to_degrees();
+        assert!(
+            (tw_angle - 20.0).abs() < 0.5,
+            "Expected +20 deg distal twist follow, got {tw_angle:.2} deg"
+        );
+        assert!(poses[1].rotation.y > 0.0, "Distal twist sign inverted!");
+
+        // Already-keyed twist helper must NOT be double-twisted.
+        let authored = Quat::from_rotation_y(26.0_f32.to_radians());
+        poses[1].rotation = authored;
+        apply_twist_and_anatomical_constraints(&skel, &mut poses);
+        assert!(
+            poses[1].rotation.angle_between(authored) < 1e-4,
+            "Keyed twist bone was overwritten/double-twisted!"
         );
     }
 }

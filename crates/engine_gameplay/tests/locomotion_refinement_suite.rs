@@ -45,6 +45,14 @@ struct LoadedRig {
 }
 
 fn load_rig_and_locomotion_clips(name: &str, rel_glb: &str) -> Option<LoadedRig> {
+    let mut rig = load_raw_locomotion(name, rel_glb)?;
+    for (tag, clip) in &mut rig.clips {
+        engine_animation::wrist::prepare_locomotion(&rig.skeleton, tag, clip);
+    }
+    Some(rig)
+}
+
+fn load_raw_locomotion(name: &str, rel_glb: &str) -> Option<LoadedRig> {
     let root = workspace_root();
     let glb_path = root.join(rel_glb);
     if !glb_path.exists() {
@@ -70,6 +78,7 @@ fn load_rig_and_locomotion_clips(name: &str, rel_glb: &str) -> Option<LoadedRig>
     let proj_m56 = root.join("projects/MetallariVsTruzzi/Content/Animations/MixamoM56");
 
     let candidates: &[(&str, &[PathBuf])] = &[
+        ("RunStop", &[proj_salvo.join("stop_from_run.fbx")]),
         ("Idle", &[anim_root.join("Idle.fbx"), anim_root.join("Idle2.fbx")]),
         (
             "Walk",
@@ -957,10 +966,9 @@ fn refined_locomotion_suite_lorenzo_all_scenarios_and_tick_rates() {
     }
 }
 
-#[test]
-fn refined_locomotion_multi_rig_validation() {
-    let rigs = [
+const CHARACTER_RIGS: [(&str, &str); 12] = [
         ("Lorenzo", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
+        ("Lorenzo_Rig", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb"),
         ("Band_Bassista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Bassista.glb"),
         ("Band_Batterista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Batterista.glb"),
         ("Band_Chitarrista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Chitarrista.glb"),
@@ -972,6 +980,10 @@ fn refined_locomotion_multi_rig_validation() {
         ("Truzzo_01", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_01.glb"),
         ("Truzzo_02", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_02.glb"),
     ];
+
+#[test]
+fn refined_locomotion_multi_rig_validation() {
+    let rigs = CHARACTER_RIGS;
 
     println!("\n=== MULTI-RIG VALIDATION (Walk + Slope + Moving Platform + DQS/LBS Skinning) ===");
     let mut validated = 0usize;
@@ -2054,4 +2066,370 @@ fn ws02_ws03_lorenzo_clip_and_pipeline_audit() {
             println!("  [WS08 Skinning] Lorenzo {tag}: verts={}, LBS/DQS max_diff={max_diff_mm:.2}mm, NaN=0", base_mesh.vertices.len());
         }
     }
+}
+
+#[test]
+fn upper_body_locomotion_two_cycles() {
+    use engine_animation::wrist::{prepare_locomotion, WristProfile};
+    for (name, path) in CHARACTER_RIGS {
+        let Some(rig) = load_raw_locomotion(name, path) else {
+            assert!(!workspace_root().join(path).exists(), "invalid {name}");
+            continue;
+        };
+        let s = &rig.skeleton;
+        let mut count = 0;
+        for (tag, raw) in &rig.clips {
+            let Some(_) = WristProfile::locomotion(tag, false) else {
+                continue;
+            };
+            let mut corrected = raw.clone();
+            prepare_locomotion(s, tag, &mut corrected);
+            count += 1;
+            for side in ["Left", "Right"] {
+                let h = s.find_socket_bone(&format!("{side}Hand")).unwrap();
+                let a = s.find_socket_bone(&format!("{side}ForeArm")).unwrap();
+                let bind = s.bones[h].local_bind_pose;
+                let axis = bind.translation.normalize();
+                let articulated = s.bones.iter().filter(|b| b.parent == Some(h)).count() > 1;
+                let profile = WristProfile::locomotion(tag, articulated).unwrap();
+                for hz in [30., 60., 120.] {
+                    let mut stats = [[0f32; 6]; 2];
+                    let frames = (hz * raw.duration).ceil() as usize;
+                    for (clip, peak) in [raw, &corrected].into_iter().zip(&mut stats) {
+                        let mut prev = None;
+                        let mut pose = Vec::new();
+                        for frame in 0..2 * frames {
+                            if !clip.looping && frame == frames {
+                                prev = None;
+                            }
+                            let time = (frame % frames) as f32 / hz;
+                            clip.sample_pose_cyclic_into(time, s, &mut pose, 0.08);
+                            let delta = pose[h].rotation * bind.rotation.inverse();
+                            let arm = pose[a].rotation;
+                            let rel = s.bones[a].local_bind_pose.rotation.inverse() * arm;
+                            let twist = |q: Quat| 2. * q.xyz().dot(axis).abs().atan2(q.w.abs());
+                            let (old_hand, old_arm) = prev.unwrap_or((pose[h].rotation, arm));
+                            let values = [
+                                axis.angle_between(delta * axis),
+                                twist(delta),
+                                twist(rel),
+                                old_hand.angle_between(pose[h].rotation),
+                                old_arm.angle_between(arm),
+                                axis.angle_between(rel * axis),
+                            ];
+                            for (v, p) in values.into_iter().zip(&mut *peak) {
+                                assert!(v.is_finite());
+                                *p = p.max(v.to_degrees());
+                            }
+                            assert!(pose[h].translation.distance(bind.translation) < 1e-4);
+                            prev = Some((pose[h].rotation, arm));
+                        }
+                    }
+                    if name == "Lorenzo"
+                        || stats[1][3] > stats[0][3] + 1.
+                        || stats[1][4] > stats[0][4] + 15.
+                    {
+                        println!("WRIST {name} {tag} {side} {hz} swing/twist/roll/step/elbow_step/flex {:.2?}",stats);
+                    }
+                    // A small tolerance covers interpolation between constrained keys.
+                    assert!(
+                        stats[1][0] <= profile.max_swing.to_degrees() + 0.5,
+                        "{name} {tag} {side} {stats:?}"
+                    );
+                    assert!(
+                        stats[1][1] <= profile.max_twist.to_degrees() + 0.5,
+                        "{name} {tag} {side} {stats:?}"
+                    );
+                    assert!(
+                        (stats[0][5] - stats[1][5]).abs() < 1.0,
+                        "{name} {tag} {side} {stats:?}"
+                    );
+                    assert!(
+                        stats[1][3] <= stats[0][3] + 2.
+                            && stats[1][4] <= stats[0][4] + stats[0][3] + 2.,
+                        "{name} {tag} {side} {stats:?}"
+                    );
+                }
+            }
+        }
+        assert!(count >= 10, "{name} missing clips");
+        println!("UPPER {name} {count}");
+    }
+}
+
+#[test]
+fn lorenzo_rig_embedded_vs_external_clip_audit() {
+    let root = workspace_root();
+    let glb_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    assert!(glb_path.exists(), "Lorenzo_Rig.glb must exist in project");
+    let bundle = engine_assets::import_gltf(&glb_path).expect("import Lorenzo_Rig.glb");
+    let skel = &bundle.skeletons[0];
+    println!(
+        "\n=== WS06 LORENZO_RIG EMBEDDED CLIPS AUDIT ({} bones, {} clips) ===",
+        skel.bones.len(),
+        bundle.animations.len()
+    );
+    assert_eq!(bundle.animations.len(), 11, "expected 11 embedded clips");
+    for clip in &bundle.animations {
+        let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(skel, clip, 1.0);
+        let ch = engine_animation::rig_standard::diagnose_clip_channels(skel, clip);
+        println!(
+            "  EMBEDDED {:<18} dur={:.3}s tracks={:>2} fingers={:>2} twists={:>2} nat_stride={:?}",
+            clip.name, clip.duration, ch.total_tracks, ch.finger_tracks_present, ch.twist_tracks_present, nat
+        );
+        assert!(clip.duration > 0.0);
+        assert!(!clip.tracks.is_empty());
+    }
+
+    let fast_run = root.join("assets/characters/remy/FastRun.glb");
+    if fast_run.exists() {
+        let extra = engine_assets::import_gltf_animations_for_skeleton(&fast_run, skel).unwrap();
+        for c in extra {
+            let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(skel, &c, 1.0);
+            let ch = engine_animation::rig_standard::diagnose_clip_channels(skel, &c);
+            println!(
+                "  EXT_GLB  {:<18} dur={:.3}s tracks={:>2} fingers={:>2} twists={:>2} nat_stride={:?}",
+                c.name, c.duration, ch.total_tracks, ch.finger_tracks_present, ch.twist_tracks_present, nat
+            );
+        }
+    }
+
+    for (tag, rel) in [
+        ("Ext_Idle", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Idle.fbx"),
+        ("Ext_Walk", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Standard Walk.fbx"),
+        ("Ext_SalvoSprint", "projects/MetallariVsTruzzi/Content/Animations/Salvo/run_sprint.fbx"),
+        ("Ext_Jump", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Jump.fbx"),
+    ] {
+        let p = root.join(rel);
+        let fallback_p = if !p.exists() && rel.contains("EngineMixamo/") {
+            root.join("assets/animations/mixamo").join(rel.split("EngineMixamo/").nth(1).unwrap())
+        } else {
+            p
+        };
+        if fallback_p.exists() {
+            let (_, clip, rep) =
+                engine_assets::fbx_binary_anim::import_binary_fbx_animation(&fallback_p, Some(tag), Some(skel)).unwrap();
+            let nat = engine_animation::root_motion::compute_clip_natural_stride_speed(skel, &clip, 1.0);
+            let ch = engine_animation::rig_standard::diagnose_clip_channels(skel, &clip);
+            println!(
+                "  EXT_FBX  {:<18} dur={:.3}s retargeted={:>2} fingers={:>2} twists={:>2} nat_stride={:?}",
+                tag, clip.duration, rep.retargeted_tracks, ch.finger_tracks_present, ch.twist_tracks_present, nat
+            );
+            assert!(rep.retargeted_tracks >= 20, "{tag} retargeted only {}", rep.retargeted_tracks);
+        }
+    }
+}
+
+#[test]
+fn lorenzo_rig_startup_idle_stability_no_bent_knees() {
+    use engine_animation::procedural_ik::{FootGroundContact, FootPlacementIkSolver};
+    let root = workspace_root();
+    let glb_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    let bundle = engine_assets::import_gltf(&glb_path).unwrap();
+    let skel = &bundle.skeletons[0];
+    let min_y = bundle
+        .meshes
+        .iter()
+        .map(|m| m.aabb().min.y)
+        .fold(f32::INFINITY, f32::min);
+    let mut solver = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+    solver.calibrate_sole_heights_from_mesh_min_y(skel, min_y);
+
+    let mut pose = Vec::new();
+    let pelvis = solver.pelvis_idx.expect("pelvis_idx");
+    let base_hips_y = skel.bones[pelvis].local_bind_pose.translation.y;
+    let contacts = [
+        FootGroundContact {
+            ground_y: 0.0,
+            ground_normal: Vec3::Y,
+            stance_phase: true,
+        },
+        FootGroundContact {
+            ground_y: 0.0,
+            ground_normal: Vec3::Y,
+            stance_phase: true,
+        },
+    ];
+
+    for (clip_label, clip) in [
+        (
+            "Embedded_Idle",
+            bundle
+                .animations
+                .iter()
+                .find(|c| c.name == "Idle")
+                .expect("embedded Idle clip")
+                .clone(),
+        ),
+        (
+            "PlayerClips_EngineMixamo_Idle",
+            {
+                let mut p = root.join("projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Idle.fbx");
+                if !p.exists() {
+                    p = root.join("assets/animations/mixamo/Idle.fbx");
+                }
+                engine_assets::fbx_binary_anim::import_binary_fbx_animation(&p, Some("Idle"), Some(skel))
+                    .expect("EngineMixamo/Idle.fbx")
+                    .1
+            },
+        ),
+    ] {
+        solver.reset_runtime_state();
+        let mut raw_worst_hips_drop = 0.0_f32;
+        let mut raw_min_knee_deg = f32::INFINITY;
+        let mut worst_hips_drop = 0.0_f32;
+        let mut min_knee_angle_deg = f32::INFINITY;
+        let mut frame0_ik_knee_deg = f32::INFINITY;
+        let mut drift_after_frame0 = 0.0_f32;
+        let mut first_hips_y = None;
+        for frame in 0..120 {
+            let t = frame as f32 / 60.0;
+            clip.sample_pose_cyclic_into(t, skel, &mut pose, 0.08);
+            raw_worst_hips_drop = raw_worst_hips_drop.max(base_hips_y - pose[pelvis].translation.y);
+            let raw_globals = skel.compute_global_bone_matrices(&pose);
+            for side in [("LeftUpLeg", "LeftLeg", "LeftFoot"), ("RightUpLeg", "RightLeg", "RightFoot")] {
+                let u = raw_globals[skel.find_socket_bone(side.0).unwrap()].w_axis.truncate();
+                let k = raw_globals[skel.find_socket_bone(side.1).unwrap()].w_axis.truncate();
+                let f = raw_globals[skel.find_socket_bone(side.2).unwrap()].w_axis.truncate();
+                raw_min_knee_deg = raw_min_knee_deg.min((u - k).normalize().angle_between((f - k).normalize()).to_degrees());
+            }
+            solver.solve_onto_poses(
+                skel,
+                &mut pose,
+                Vec3::new(0.0, 0.02, 0.0),
+                Quat::IDENTITY,
+                1.0,
+                true,
+                &contacts,
+                1.0,
+                1.0 / 60.0,
+            );
+            let hy = pose[pelvis].translation.y;
+            let f0 = *first_hips_y.get_or_insert(hy);
+            drift_after_frame0 = drift_after_frame0.max((hy - f0).abs());
+            worst_hips_drop = worst_hips_drop.max(base_hips_y - hy);
+
+            let globals = skel.compute_global_bone_matrices(&pose);
+            for side in [("LeftUpLeg", "LeftLeg", "LeftFoot"), ("RightUpLeg", "RightLeg", "RightFoot")] {
+                let u = globals[skel.find_socket_bone(side.0).unwrap()].w_axis.truncate();
+                let k = globals[skel.find_socket_bone(side.1).unwrap()].w_axis.truncate();
+                let f = globals[skel.find_socket_bone(side.2).unwrap()].w_axis.truncate();
+                let deg = (u - k).normalize().angle_between((f - k).normalize()).to_degrees();
+                if frame == 0 {
+                    frame0_ik_knee_deg = frame0_ik_knee_deg.min(deg);
+                }
+                min_knee_angle_deg = min_knee_angle_deg.min(deg);
+            }
+        }
+        println!(
+            "  [WS02 Startup {clip_label}] sole_h={:.4}m raw_drop={raw_worst_hips_drop:.4}m raw_knee={raw_min_knee_deg:.2}deg | ik_pelvis_off={:.4}m ik_drop={worst_hips_drop:.4}m frame0_knee={frame0_ik_knee_deg:.2}deg ik_knee={min_knee_angle_deg:.2}deg drift={drift_after_frame0:.4}m",
+            solver.foot_sole_height_m,
+            solver.pelvis_offset_y,
+        );
+        // Runtime/IK must NEVER progressively bend the knee or double-drop pelvis beyond raw clip + hover compensation.
+        assert!(
+            min_knee_angle_deg >= raw_min_knee_deg - 4.0,
+            "{clip_label}: IK bent knee beyond authored clip ({min_knee_angle_deg:.1} vs raw {raw_min_knee_deg:.1})"
+        );
+    }
+}
+
+#[test]
+fn lorenzo_rig_fingers_distal_twist_and_optional_channels() {
+    use engine_animation::procedural_ik::apply_twist_and_anatomical_constraints;
+    use engine_animation::rig_standard::{
+        apply_optional_finger_fallback, validate_dragon_humanoid_rig, DragonHumanoidProfile,
+        NeutralHandPose,
+    };
+    let root = workspace_root();
+    let new_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    let old_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb");
+
+    let new_bundle = engine_assets::import_gltf_preserving_inverse_bind_matrices(&new_path).unwrap();
+    let old_bundle = engine_assets::import_gltf_preserving_inverse_bind_matrices(&old_path).unwrap();
+
+    // Validator accepts Advanced Lorenzo_Rig and Basic Lorenzo_Meshy75 without error.
+    let rep_new = validate_dragon_humanoid_rig(
+        &new_bundle.skeletons[0],
+        &new_bundle.meshes,
+        &new_bundle.animations,
+        Some(DragonHumanoidProfile::Advanced),
+    );
+    assert!(rep_new.passes_profile(), "Lorenzo_Rig validation failed: {:?}", rep_new.findings);
+    assert_eq!(rep_new.weighted_finger_bone_count, 30);
+    assert_eq!(rep_new.weighted_twist_bone_count, 2);
+
+    let rep_old_basic = validate_dragon_humanoid_rig(
+        &old_bundle.skeletons[0],
+        &old_bundle.meshes,
+        &old_bundle.animations,
+        Some(DragonHumanoidProfile::Basic),
+    );
+    assert!(rep_old_basic.passes_profile(), "Legacy Basic validation failed: {:?}", rep_old_basic.findings);
+
+    let skel = &new_bundle.skeletons[0];
+    // Fist_Test curls finger phalanges noticeably vs Relaxed_Pose.
+    let fist = new_bundle.animations.iter().find(|c| c.name == "Fist_Test").unwrap();
+    let relaxed = new_bundle.animations.iter().find(|c| c.name == "Relaxed_Pose").unwrap();
+    let idx2 = skel.find_socket_bone("LeftHandIndex2").unwrap();
+    let mut fist_pose = Vec::new();
+    let mut rel_pose = Vec::new();
+    fist.sample_pose_cyclic_into(fist.duration * 0.5, skel, &mut fist_pose, 0.08);
+    relaxed.sample_pose_cyclic_into(0.0, skel, &mut rel_pose, 0.08);
+    let fist_delta_deg = fist_pose[idx2].rotation.angle_between(rel_pose[idx2].rotation).to_degrees();
+    assert!(fist_delta_deg > 20.0, "Fist_Test did not curl LeftHandIndex2 ({fist_delta_deg:.1} deg)");
+
+    // Forearm_Twist_Test is keyed for LeftForeArmTwist -> runtime must NOT double-twist it.
+    let twist_clip = new_bundle
+        .animations
+        .iter()
+        .find(|c| c.name == "Forearm_Twist_Test")
+        .unwrap();
+    let l_twist = skel.find_socket_bone("LeftForeArmTwist").unwrap();
+    let r_twist = skel.find_socket_bone("RightForeArmTwist").unwrap();
+    assert!(twist_clip.tracks.get(&l_twist).is_some_and(|k| !k.is_empty()));
+    let mut twist_pose = Vec::new();
+    twist_clip.sample_pose_cyclic_into(twist_clip.duration * 0.4, skel, &mut twist_pose, 0.08);
+    let before = twist_pose[l_twist].rotation;
+    apply_twist_and_anatomical_constraints(skel, &mut twist_pose);
+    assert!(
+        twist_pose[l_twist].rotation.angle_between(before).to_degrees() < 0.05,
+        "Double twist detected on keyed Forearm_Twist_Test!"
+    );
+
+    // On a clip WITHOUT twist or finger tracks, both optional finger fallback and distal twist follow activate cleanly.
+    let mut synthetic_unkeyed = engine_animation::AnimationClip {
+        name: "Idle".into(),
+        duration: 1.0,
+        looping: true,
+        tracks: std::collections::HashMap::new(),
+        notifies: Vec::new(),
+    };
+    let d_new = apply_optional_finger_fallback(skel, &mut synthetic_unkeyed, NeutralHandPose::Relaxed);
+    assert!(d_new.neutral_finger_fallback_applied);
+    assert_eq!(d_new.finger_tracks_present, 30);
+
+    let mut synthetic_old = engine_animation::AnimationClip {
+        name: "Idle".into(),
+        duration: 1.0,
+        looping: true,
+        tracks: std::collections::HashMap::new(),
+        notifies: Vec::new(),
+    };
+    let d_old = apply_optional_finger_fallback(&old_bundle.skeletons[0], &mut synthetic_old, NeutralHandPose::Relaxed);
+    assert!(!d_old.neutral_finger_fallback_applied);
+    assert!(synthetic_old.tracks.is_empty());
+
+    let mut unkeyed_pose: Vec<_> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+    let r_hand = skel.find_socket_bone("RightHand").unwrap();
+    let r_arm = skel.find_socket_bone("RightForeArm").unwrap();
+    let axis = unkeyed_pose[r_hand].translation.normalize();
+    unkeyed_pose[r_hand].rotation = Quat::from_axis_angle(axis, 0.7) * unkeyed_pose[r_hand].rotation;
+    apply_twist_and_anatomical_constraints(skel, &mut unkeyed_pose);
+    let twist_applied_deg = unkeyed_pose[r_twist]
+        .rotation
+        .angle_between(skel.bones[r_twist].local_bind_pose.rotation)
+        .to_degrees();
+    assert!(twist_applied_deg > 10.0, "Unkeyed distal twist follow did not rotate RightForeArmTwist ({twist_applied_deg:.1} deg)");
+    assert!(r_arm != r_twist);
 }

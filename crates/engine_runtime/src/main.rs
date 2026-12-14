@@ -1117,6 +1117,18 @@ impl StandaloneGame {
                             sm.state_clips.insert(cname.clone(), cname.clone());
                             remy_clips.insert(cname, clip);
                         }
+                        // CLI packages carry the companion clip without the Remy character mesh.
+                        let fast_run = base_dir.join("Content/Animations/FastRun.glb");
+                        if !remy_clips.contains_key("Run") && fast_run.is_file() {
+                            if let Some(mut clip) = import_gltf_animations_for_skeleton(&fast_run, &skel)
+                                .ok().and_then(|v| v.into_iter().next())
+                            {
+                                clip.name = "Run".into();
+                                clip.looping = true;
+                                sm.state_clips.insert("Run".into(), "Run".into());
+                                remy_clips.insert("Run".into(), clip);
+                            }
+                        }
                         // Retarget companion Mixamo GLB clips for any missing locomotion states (e.g. Idle on Meshy GLB)
                         if let Some(ref rdir) = remy_dir {
                             if !remy_clips.contains_key("Idle") {
@@ -1266,8 +1278,9 @@ impl StandaloneGame {
                                         ctx.logger.info("Skinning", format!("Relaxed cross-leg coat weights on {coat_relaxed} vertices"));
                                     }
                                     if protagonist_rig_cfg.skin_smoothing_passes > 0 {
-                                        engine_animation::player_skin::smooth_weights(
+                                        engine_animation::player_skin::smooth_weights_preserving_fingers(
                                             &mut md,
+                                            &skel,
                                             protagonist_rig_cfg.skin_smoothing_passes.min(2),
                                         );
                                     }
@@ -1351,6 +1364,11 @@ impl StandaloneGame {
                                 }
                             }
                         }
+                        let diag_summary = engine_animation::rig_standard::prepare_rig_clips_with_optional_channels(
+                            &skel,
+                            &mut remy_clips,
+                        );
+                        ctx.logger.info("Animation", diag_summary);
                         let mut solver = engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel);
                         solver.calibrate_sole_heights_from_mesh_min_y(&skel, min_y);
                         player_foot_ik = Some(solver);
@@ -1859,7 +1877,52 @@ impl StandaloneGame {
         if game.has_survival_inventory {
             game.ensure_pistol_entity();
         }
+        let mut game = game;
+        game.reset_player_spawn_state(spawn_pos, spawn_yaw);
         game
+    }
+
+    fn reset_player_spawn_state(&mut self, pos: Vec3, yaw: f32) {
+        let snapped = snap_position_to_ground(&mut self.physics, pos);
+        self.player_ctrl.position = snapped;
+        self.player_ctrl.ground_y = snapped.y;
+        self.player_ctrl.yaw = yaw;
+        self.player_ctrl.cam_yaw = yaw;
+        self.player_ctrl.velocity_y = 0.0;
+        self.player_ctrl.velocity_xz = Vec3::ZERO;
+        self.player_ctrl.external_velocity = Vec3::ZERO;
+        self.player_ctrl.grounded = true;
+        self.player_ctrl.last_landing_impact_speed = 0.0;
+        self.prev_player_grounded = true;
+        self.player_landing_elapsed_s = 10.0;
+        self.prev_player_pose = None;
+        self.prev_player_yaw = yaw;
+        self.smoothed_foot_ik_weight = 0.92;
+        if let Some(ref mut fik) = self.player_foot_ik {
+            fik.reset_runtime_state();
+        }
+        self.player_secondary_motion =
+            engine_animation::secondary_motion::SecondaryMotionSolver::default();
+        if let Some(ref mut sm) = self.remy_sm {
+            sm.current_state = "Idle".into();
+            sm.current_time = 0.0;
+            sm.blend_from_state = None;
+            sm.blend_elapsed = 0.0;
+            sm.blend_from_pose = None;
+            sm.set_param("Speed", 0.0);
+        }
+        let pid = self
+            .ctx
+            .world
+            .read()
+            .find_by_name("Remy_Player")
+            .map(|e| e.id);
+        if let Some(pid) = pid {
+            if let Some(pe) = self.ctx.world.write().get_mut(pid) {
+                pe.transform.position = snapped;
+                pe.transform.rotation = Quat::from_rotation_y(yaw);
+            }
+        }
     }
 }
 
@@ -2473,9 +2536,7 @@ impl ApplicationHandler for StandaloneGame {
                             }
                             self.last_player_reaction_seq = next_reaction_seq;
                             self.player_hp = 100.0;
-                            self.player_ctrl.external_velocity = Vec3::ZERO;
-                            self.player_ctrl.position = sp;
-                            self.player_ctrl.yaw = sy;
+                            self.reset_player_spawn_state(sp, sy);
                             self.show_toast("Riprova! Lorenzo è tornato in Piazza Noce.");
                         }
                     }
@@ -4798,8 +4859,7 @@ impl ApplicationHandler for StandaloneGame {
                     self.player_hp = (sess.player_hp / sess.player_max_hp.max(1.0) * 100.0).max(0.0);
                 }
                 if let Some((tp_pos, tp_yaw)) = m50_post_teleport {
-                    self.player_ctrl.position = tp_pos;
-                    self.player_ctrl.yaw = tp_yaw;
+                    self.reset_player_spawn_state(tp_pos, tp_yaw);
                 }
                 if let Some(tag) = self.m50_session.as_mut().and_then(|s| s.pending_attack_audio.take()) {
                     self.action_sounds.play(&self.audio, &tag, self.config.master_volume, 1.0);
@@ -5467,10 +5527,7 @@ fn main() -> anyhow::Result<()> {
         app.config.fullscreen = false;
         app.config.enable_splash_screen = false;
         if let Some(position) = capture.view.player_position {
-            let snapped = snap_position_to_ground(&mut app.physics, position);
-            app.player_ctrl.position = snapped;
-            app.player_ctrl.ground_y = snapped.y;
-            app.player_ctrl.grounded = true;
+            app.reset_player_spawn_state(position, app.player_ctrl.yaw);
         }
         app.capture = Some(capture);
         output

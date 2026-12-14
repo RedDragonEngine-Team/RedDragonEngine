@@ -178,7 +178,16 @@ impl EditorApp {
         ) = Self::build_mannequin_masks(&skeleton);
         self.mannequin_bone_roles = Self::build_mannequin_bone_roles(&skeleton);
         self.mannequin_skel = skeleton;
-        self.character_debug.rebind_skeleton(&self.mannequin_skel);
+        let mesh_min_y = self
+            .player_rig_parts
+            .iter()
+            .map(|(_, mesh, _)| mesh.aabb().min.y)
+            .filter(|y| y.is_finite())
+            .reduce(f32::min);
+        self.character_debug
+            .rebind_skeleton_with_mesh_bounds(&self.mannequin_skel, mesh_min_y);
+        self.pie_stride_speeds.clear();
+        self.pie_prev_player_pose = None;
         self.action_rpg.socket_bone_globals.clear();
     }
 
@@ -5090,11 +5099,11 @@ impl EditorApp {
 
             if !use_runtime_parity_loco {
                 engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
-                engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
-                    &self.mannequin_skel,
-                    &mut poses,
-                );
             }
+            engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                &self.mannequin_skel,
+                &mut poses,
+            );
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
                 self.action_rpg.socket_bone_globals =

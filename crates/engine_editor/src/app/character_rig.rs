@@ -90,7 +90,23 @@ impl EditorApp {
                 }
             }
         }
-        let remy_path = custom_glb.unwrap_or_else(|| Self::resolve_remy_dir().join("Remy.glb"));
+        let override_glb = std::env::var("RDE_PROTAGONIST_MODEL_OVERRIDE")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(|p| {
+                let pb = std::path::PathBuf::from(&p);
+                if pb.is_absolute() {
+                    pb
+                } else if let Some(root) = project_root {
+                    root.join(pb)
+                } else {
+                    pb
+                }
+            })
+            .filter(|p| p.exists());
+        let remy_path = override_glb
+            .or(custom_glb)
+            .unwrap_or_else(|| Self::resolve_remy_dir().join("Remy.glb"));
         if remy_path.exists() {
             if let Ok(bundle) = engine_assets::import_gltf(&remy_path) {
                 if !bundle.meshes.is_empty() && !bundle.skeletons.is_empty() {
@@ -143,7 +159,11 @@ impl EditorApp {
                             &mut mesh,
                             &bundle.skeletons[0],
                         );
-                        engine_animation::player_skin::smooth_weights(&mut mesh, smoothing.min(2));
+                        engine_animation::player_skin::smooth_weights_preserving_fingers(
+                            &mut mesh,
+                            &bundle.skeletons[0],
+                            smoothing.min(2),
+                        );
                         let aabb = mesh.aabb();
                         min_y = min_y.min(aabb.min.y);
                         max_y = max_y.max(aabb.max.y);
@@ -345,6 +365,11 @@ impl EditorApp {
                         }
                     }
 
+                    let diag_summary = engine_animation::rig_standard::prepare_rig_clips_with_optional_channels(
+                        &skel,
+                        &mut clips,
+                    );
+                    ctx.logger.info("Animation", format!("Editor {diag_summary}"));
                     let idle_name = if clips.contains_key("Idle") {
                         "Idle".to_string()
                     } else {
@@ -512,6 +537,11 @@ impl EditorApp {
                         &skel, &mut clips,
                     );
 
+                    let diag_summary = engine_animation::rig_standard::prepare_rig_clips_with_optional_channels(
+                        &skel,
+                        &mut clips,
+                    );
+                    ctx.logger.info("Animation", format!("Editor {diag_summary}"));
                     let idle_name = clips
                         .keys()
                         .find(|k| k.to_lowercase() == "idle")

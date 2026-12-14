@@ -17,11 +17,13 @@ pub mod morph;
 pub mod motion_ai;
 pub mod procedural_ik;
 pub mod retarget;
+pub mod rig_standard;
 pub mod root_motion;
 pub mod runtime_graph;
 pub mod secondary_motion;
 pub mod shared_library;
 pub mod skinning;
+pub mod wrist;
 #[cfg(test)]
 mod tests_advanced;
 
