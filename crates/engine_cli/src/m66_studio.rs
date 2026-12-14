@@ -979,3 +979,59 @@ pub fn run_m66_certification(out_dir: &Path, project_dir: &Path) -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod m67b_tests {
+    use super::*;
+
+    #[test]
+    fn test_m67b_real_palermo_mesh_vs_physics_world() {
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        let audit = doc.elevation_audit.as_ref().expect("elevation_audit missing");
+        assert_eq!(audit.total_buildings, 4079);
+        assert!(audit.observed_lidar_count >= 4000, "observed={}", audit.observed_lidar_count);
+        assert_eq!(audit.grid_resolution, [128, 128]);
+        assert!(audit.tile_seam_max_delta_m < 0.05, "seam_delta={}", audit.tile_seam_max_delta_m);
+
+        // Save updated M67-B production world directly to MetallariVsTruzzi
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // Build real terrain mesh & register trimesh collider in Rapier PhysicsWorld
+        let t_mesh = doc.terrain.build_mesh("palermo_terrain_m67b");
+        let ctx = EngineContext::new();
+        let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+        let teid = ctx.world.write().spawn(Entity::new("palermo_terrain_m67b"));
+        assert!(pw.add_trimesh_collider(teid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, &t_mesh, 0.8, 0.0));
+        pw.step(&ctx, 1.0 / 60.0);
+
+        println!("[M67-B] ElevationAudit: {audit:?}, cell_size_m={:.2}", doc.terrain.cell_size_m);
+
+        // Compare rendered mesh surface Y vs Rapier PhysicsWorld raycast Y at:
+        // 1) Piazza Noce (0, 0), 2) Via Lancia di Brolo (45, -35), 3) Tile boundary -4_-2/-5_-2 (250, 0)
+        let probes = [
+            ("Piazza_Noce", 0.0f32, 0.0f32),
+            ("Via_Lancia_di_Brolo", 45.0, -35.0),
+            ("Tile_Boundary_250m", 250.0, 0.0),
+        ];
+        for (label, x, z) in probes {
+            let mesh_y = doc.terrain.sample_local_y(x, z);
+            let hit = pw.raycast(Vec3::new(x, mesh_y + 20.0, z), -Vec3::Y, 40.0)
+                .unwrap_or_else(|| panic!("PhysicsWorld missed terrain at {label} ({x},{z})"));
+            let diff = (hit.point.y - mesh_y).abs();
+            println!("[M67-B] {label}: mesh_y={mesh_y:.4}m, physics_y={:.4}m, delta={diff:.5}m", hit.point.y);
+            assert!(diff < 0.05, "Mesh vs Physics mismatch at {label}: {diff}m");
+        }
+        let align = doc.audit_terrain_alignment();
+        println!(
+            "[M67-B] Alignment: checked={}, aligned={}, floating={}, underground={}, max_gap={:.4}m, seam_delta={:.5}m",
+            align.buildings_checked, align.buildings_aligned, align.floating_buildings,
+            align.underground_buildings, align.max_foundation_gap_m, audit.tile_seam_max_delta_m
+        );
+        assert_eq!(align.floating_buildings, 0);
+        assert_eq!(align.underground_buildings, 0);
+    }
+}

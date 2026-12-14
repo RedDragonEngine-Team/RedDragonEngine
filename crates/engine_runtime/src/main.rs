@@ -1611,7 +1611,7 @@ impl StandaloneGame {
             let mat_dist = m66_doc.materialize_around([0.0, 0.0], 320.0, 180, 65);
             let mut spawned_cols = 0usize;
             for mb in &mat_dist.buildings {
-                let pos = Vec3::new(mb.local_translation[0], 0.0, mb.local_translation[2]);
+                let pos = Vec3::from_array(mb.local_translation);
                 // Keep Piazza Noce monument & player spawn clearing (r < 20m) unobstructed
                 if (pos.x * pos.x + pos.z * pos.z).sqrt() < 20.0 {
                     continue;

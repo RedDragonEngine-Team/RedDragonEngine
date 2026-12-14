@@ -696,9 +696,10 @@ impl BuildingM65 {
             match c.kind.as_str() {
                 "Foundation" => {
                     let mat = c.material_override.as_deref().unwrap_or(&self.ground_material);
-                    let m = extrude_polygon_with_holes(&c.component_id, &self.footprint_local, &[], 0.6, 0.5, mat);
+                    let skirt_h = c.size[1].clamp(0.6, 5.0);
+                    let m = extrude_polygon_with_holes(&c.component_id, &self.footprint_local, &[], skirt_h, 0.5, mat);
                     comp_node.mesh_parts.push((mat.into(), m.clone()));
-                    push_part(mat, m, Mat4::from_translation(Vec3::new(0.0, -0.6, 0.0)));
+                    push_part(mat, m, Mat4::from_translation(Vec3::new(0.0, -skirt_h, 0.0)));
                 }
                 "ExternalWalls" => {
                     let mat = c.material_override.as_deref().unwrap_or(&self.wall_material);
