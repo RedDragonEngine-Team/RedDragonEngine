@@ -556,7 +556,6 @@ impl EditableWorldDocument {
                     2 => InteriorAccessibility::PartialInterior,
                     _ => InteriorAccessibility::LobbyAccessible,
                 };
-                b.regenerate_hierarchy();
             }
             // Adapt foundation component height to cover local slope so zero corners float
             if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
@@ -564,6 +563,11 @@ impl EditableWorldDocument {
                 fcomp.local_pos[1] = -skirt_h * 0.5;
             }
         }
+
+        // M67-E Activity 2 & 6: Detect shared/party walls between adjacent buildings across all Noce
+        // in O(N) via a 20m spatial grid so zero windows/doors/balconies are placed on party walls!
+        detect_shared_walls_and_refresh_noce_facades(&mut all_buildings);
+
         // Align road vertical profiles cleanly to continuous terrain (+0.08m matching `urban_tile_importer`)
         for r in &mut all_roads {
             for p in &mut r.control_points {
@@ -754,6 +758,32 @@ impl EditableWorldDocument {
             let fl = self.buildings[idx].floors;
             self.overrides.floor_overrides.insert(building_id.to_string(), fl);
             Some(fl)
+        } else {
+            None
+        }
+    }
+
+    pub fn remove_building_floor(&mut self, building_id: &str) -> Option<(usize, Vec<String>)> {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            self.push_undo();
+            let conflicts = self.buildings[idx].remove_floor();
+            let fl = self.buildings[idx].floors;
+            self.overrides.floor_overrides.insert(building_id.to_string(), fl);
+            Some((fl, conflicts))
+        } else {
+            None
+        }
+    }
+
+    pub fn set_building_archetype(
+        &mut self,
+        building_id: &str,
+        archetype: crate::building_m65::BuildingArchetypeM65,
+    ) -> Option<Vec<String>> {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            self.push_undo();
+            let conflicts = self.buildings[idx].set_archetype(archetype);
+            Some(conflicts)
         } else {
             None
         }
@@ -1070,6 +1100,128 @@ pub struct MaterializedBuildingM67 {
     pub triangles: usize,
     pub parts: MultiPartMesh,
     pub colliders: Vec<ComponentColliderBox>,
+}
+
+/// Spatial O(N) party-wall / shared-wall detector & Noce facade refresher (M67-E Activities 1, 2, 6):
+/// marks every footprint edge flush against an adjacent building (`dist < 0.85m`, antiparallel,
+/// overlap >= 1.5m) so windows, doors, storefronts, and balconies are never placed on shared walls.
+fn detect_shared_walls_and_refresh_noce_facades(buildings: &mut [BuildingM65]) {
+    use glam::Vec2;
+    let cell_m = 20.0f32;
+    let mut grid: HashMap<(i32, i32), Vec<(usize, Vec2, Vec2, Vec2, f32)>> = HashMap::new();
+    for (bi, b) in buildings.iter().enumerate() {
+        let ox = b.local_translation[0];
+        let oz = b.local_translation[2];
+        let n = b.footprint_local.len();
+        for ei in 0..n {
+            let a = Vec2::new(ox + b.footprint_local[ei][0], oz + b.footprint_local[ei][1]);
+            let c = Vec2::new(ox + b.footprint_local[(ei + 1) % n][0], oz + b.footprint_local[(ei + 1) % n][1]);
+            let d = c - a;
+            let len = d.length();
+            if len < 1.0 {
+                continue;
+            }
+            let dir = d / len;
+            let mid = (a + c) * 0.5;
+            let key = ((mid.x / cell_m).floor() as i32, (mid.y / cell_m).floor() as i32);
+            grid.entry(key).or_default().push((bi, a, c, dir, len));
+        }
+    }
+
+    let mut shared_flags: Vec<Vec<bool>> = buildings
+        .iter()
+        .map(|b| vec![false; b.footprint_local.len()])
+        .collect();
+
+    for (bi, b) in buildings.iter().enumerate() {
+        let ox = b.local_translation[0];
+        let oz = b.local_translation[2];
+        let n = b.footprint_local.len();
+        for ei in 0..n {
+            let a = Vec2::new(ox + b.footprint_local[ei][0], oz + b.footprint_local[ei][1]);
+            let c = Vec2::new(ox + b.footprint_local[(ei + 1) % n][0], oz + b.footprint_local[(ei + 1) % n][1]);
+            let d = c - a;
+            let len = d.length();
+            if len < 1.0 {
+                continue;
+            }
+            let dir = d / len;
+            let mid = (a + c) * 0.5;
+            let gx = (mid.x / cell_m).floor() as i32;
+            let gz = (mid.y / cell_m).floor() as i32;
+            'search: for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(bucket) = grid.get(&(gx + dx, gz + dz)) {
+                        for &(bj, qa, qc, qdir, _qlen) in bucket {
+                            if bj == bi {
+                                continue;
+                            }
+                            if dir.dot(qdir) > -0.85 {
+                                continue;
+                            }
+                            let qmid = (qa + qc) * 0.5;
+                            let rel = qmid - a;
+                            let perp = (rel.x * dir.y - rel.y * dir.x).abs();
+                            if perp > 0.85 {
+                                continue;
+                            }
+                            let p0 = (qa - a).dot(dir);
+                            let p1 = (qc - a).dot(dir);
+                            let lo = p0.min(p1).max(0.0);
+                            let hi = p0.max(p1).min(len);
+                            if hi - lo >= 1.5 {
+                                shared_flags[bi][ei] = true;
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (bi, b) in buildings.iter_mut().enumerate() {
+        let skirt_h = b
+            .components
+            .iter()
+            .find(|c| c.kind == "Foundation")
+            .map(|c| c.size[1])
+            .unwrap_or(0.65);
+        let has_shared = shared_flags[bi].iter().any(|&s| s);
+        let exposed_edges = shared_flags[bi].iter().filter(|&&s| !s).count();
+        b.shared_wall_edges = std::mem::take(&mut shared_flags[bi]);
+
+        // M67-E Activity 1: Balanced Palermo Noce archetype assignment preserving real footprint/heights
+        let (fmin, fmax) = b.footprint_bounds();
+        let approx_area = (fmax.x - fmin.x).abs() * (fmax.y - fmin.y).abs();
+        let refined_arch = if matches!(b.archetype, crate::building_m65::BuildingArchetypeM65::PublicCivic) {
+            b.archetype
+        } else if b.floors <= 2 && approx_area > 300.0 {
+            crate::building_m65::BuildingArchetypeM65::IndustrialWarehouse
+        } else if b.floors >= 3 && exposed_edges >= 2 && (b.seed % 5 == 0) {
+            crate::building_m65::BuildingArchetypeM65::CommercialCorner
+        } else if b.floors >= 5 && (b.seed % 7 == 0) {
+            crate::building_m65::BuildingArchetypeM65::ModernOffice
+        } else if (b.floors == 3 || b.floors == 4) && (b.seed % 6 == 0) {
+            crate::building_m65::BuildingArchetypeM65::PalermoHistoricMediterranean
+        } else {
+            b.archetype
+        };
+
+        if refined_arch != b.archetype {
+            let _ = b.set_archetype(refined_arch);
+            if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                fcomp.size[1] = skirt_h;
+                fcomp.local_pos[1] = -skirt_h * 0.5;
+            }
+        } else if has_shared || b.accessibility != InteriorAccessibility::ExteriorOnly {
+            b.regenerate_hierarchy();
+            if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                fcomp.size[1] = skirt_h;
+                fcomp.local_pos[1] = -skirt_h * 0.5;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

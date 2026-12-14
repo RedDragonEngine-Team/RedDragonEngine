@@ -1168,4 +1168,149 @@ mod m67b_tests {
             rb0.building_id, out_hi.total_triangles, out_med.total_triangles
         );
     }
+
+    #[test]
+    fn test_m67e_noce_six_building_types_edits_accessibility_and_lod() {
+        use engine_world::building_m65::{BuildingArchetypeM65, InteriorAccessibility, UrbanLodLevel};
+        use std::collections::BTreeMap;
+
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        // Save updated M67-E production world to MetallariVsTruzzi
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Audit Noce archetype distribution, shared walls, and progressive LOD distribution
+        let mut arch_counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut lod_counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut shared_buildings = 0usize;
+        let mut shared_edges_total = 0usize;
+        for b in &doc.buildings {
+            *arch_counts.entry(format!("{:?}", b.archetype)).or_insert(0) += 1;
+            *lod_counts.entry(format!("{:?}", b.lod_level)).or_insert(0) += 1;
+            let se = b.shared_wall_edges.iter().filter(|&&s| s).count();
+            if se > 0 {
+                shared_buildings += 1;
+                shared_edges_total += se;
+            }
+        }
+        println!("[M67-E] Noce archetypes: {arch_counts:?}");
+        println!("[M67-E] Noce LODs: {lod_counts:?}");
+        println!("[M67-E] Shared party walls detected: {shared_buildings}/{} buildings ({shared_edges_total} shared edges)", doc.buildings.len());
+        assert!(arch_counts.len() >= 4, "Noce must have >= 4 distinct archetypes, got {arch_counts:?}");
+        assert!(shared_buildings > 100, "Expected >100 adjacent buildings with shared walls in Noce, got {shared_buildings}");
+        assert!(lod_counts.get("Lod0Hero").copied().unwrap_or(0) < doc.buildings.len() / 2, "Must NOT materialize all Noce buildings at Hero LOD");
+
+        // 2. Select & verify 6 representative real Noce buildings:
+        // residential, corner/commercial, concave, adjacent (shared wall), multi-story (>=5 floors), accessible
+        let b_res = doc.buildings.iter().find(|b| matches!(b.archetype, BuildingArchetypeM65::NoceCondominio | BuildingArchetypeM65::PalermoNovecentoResidential)).expect("residential");
+        let b_com = doc.buildings.iter().find(|b| matches!(b.archetype, BuildingArchetypeM65::CommercialCorner) && b.components.iter().any(|c| c.kind == "Storefront")).expect("commercial");
+        let b_conc = doc.buildings.iter().find(|b| b.is_concave_footprint() && b.components.iter().any(|c| c.kind == "Window")).expect("concave");
+        let b_adj = doc.buildings.iter().find(|b| b.shared_wall_edges.iter().any(|&s| s) && b.shared_wall_edges.iter().any(|&s| !s)).expect("adjacent");
+        let b_tall = doc.buildings.iter().find(|b| b.floors >= 5).expect("multi-story");
+        let b_acc = doc.buildings.iter().find(|b| b.accessibility != InteriorAccessibility::ExteriorOnly && !b.interior_rooms.is_empty()).expect("accessible");
+
+        // Verify ZERO openings/balconies on any shared party wall of `b_adj`
+        for (ei, &is_shared) in b_adj.shared_wall_edges.iter().enumerate() {
+            if is_shared {
+                let tag = format!("_E{ei}_");
+                let bad: Vec<_> = b_adj.components.iter().filter(|c| {
+                    matches!(c.kind.as_str(), "Window" | "Balcony" | "EntranceDoor" | "Storefront")
+                        && c.component_id.contains(&tag)
+                }).collect();
+                assert!(bad.is_empty(), "Shared wall edge {ei} on {} must have 0 openings, found {:?}", b_adj.building_id, bad);
+            }
+        }
+
+        for (label, b) in [
+            ("residential", b_res),
+            ("commercial", b_com),
+            ("concave", b_conc),
+            ("adjacent", b_adj),
+            ("multi_story", b_tall),
+            ("accessible", b_acc),
+        ] {
+            let roof = b.components.iter().find(|c| c.kind == "Roof").expect("Roof component");
+            assert!((roof.local_pos[1] - b.total_height()).abs() < 1e-3, "{label}: Roof Y {} != total_height {}", roof.local_pos[1], b.total_height());
+            let mut b_hi = b.clone();
+            b_hi.lod_level = UrbanLodLevel::Lod0Hero;
+            let o_hi = b_hi.build();
+            let mut b_far = b.clone();
+            b_far.lod_level = UrbanLodLevel::Lod3FarHlod;
+            let o_far = b_far.build();
+            assert!(o_far.total_triangles < o_hi.total_triangles, "{label}: Far LOD must simplify vs Hero");
+            assert!(o_hi.constraint_violations.is_empty(), "{label} had violations: {:?}", o_hi.constraint_violations);
+            println!("[M67-E] Verified {label}: id={}, arch={:?}, floors={}, concave={}, shared_edges={}, Hero={} tris -> Far={} tris",
+                b.building_id, b.archetype, b.floors, b.is_concave_footprint(),
+                b.shared_wall_edges.iter().filter(|&&s| s).count(), o_hi.total_triangles, o_far.total_triangles);
+        }
+
+        // 3. Test add_floor, manual edits (compatible + incompatible), remove_floor conflict reporting,
+        //    set_archetype, save & reload, and zero neighbor mutation!
+        let target_id = b_res.building_id.clone();
+        let mut acc_open = b_acc.clone();
+        let neighbor_idx = (doc.buildings.iter().position(|b| b.building_id == target_id).unwrap() + 1) % doc.buildings.len();
+        let neighbor_snap = serde_json::to_string(&doc.buildings[neighbor_idx]).unwrap();
+        let orig_floors = doc.buildings.iter().find(|b| b.building_id == target_id).unwrap().floors;
+
+        let new_fl = doc.add_building_floor(&target_id).unwrap();
+        assert_eq!(new_fl, orig_floors + 1);
+        let top_fl_idx = (new_fl - 1) as i32;
+
+        // Edit a compatible window on floor 0/1 AND an incompatible window on the newly added top floor
+        let (compat_win_id, top_win_id) = {
+            let b = doc.buildings.iter_mut().find(|b| b.building_id == target_id).unwrap();
+            let cw = b.components.iter().find(|c| c.kind == "Window" && c.floor_index < top_fl_idx).unwrap().component_id.clone();
+            let tw = b.components.iter().find(|c| c.kind == "Window" && c.floor_index == top_fl_idx).unwrap().component_id.clone();
+            assert!(b.edit_component_params(&cw, None, None, None, Some("mat_wood_shutter_brown"), None));
+            assert!(b.edit_component_params(&tw, None, None, None, Some("mat_metal_brass"), None));
+            (cw, tw)
+        };
+
+        // Remove the top floor -> must report 1 explicit conflict for `top_win_id` and preserve `compat_win_id`!
+        let (after_rem_fl, conflicts) = doc.remove_building_floor(&target_id).unwrap();
+        assert_eq!(after_rem_fl, orig_floors);
+        assert!(conflicts.iter().any(|m| m.contains(&top_win_id)), "Expected explicit conflict for removed-floor override {top_win_id}, got {conflicts:?}");
+        {
+            let b = doc.buildings.iter().find(|b| b.building_id == target_id).unwrap();
+            assert!(b.components.iter().any(|c| c.component_id == compat_win_id && c.material_override.as_deref() == Some("mat_wood_shutter_brown")));
+            assert!(!b.components.iter().any(|c| c.component_id == top_win_id));
+        }
+
+        // Change archetype -> updates materials while preserving compatible override
+        let _ = doc.set_building_archetype(&target_id, BuildingArchetypeM65::ModernOffice).unwrap();
+        let tmp = std::env::temp_dir().join("rde_m67e_edit_verify.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        let rb = reloaded.buildings.iter().find(|b| b.building_id == target_id).unwrap();
+        assert_eq!(rb.archetype, BuildingArchetypeM65::ModernOffice);
+        assert!(rb.components.iter().any(|c| c.component_id == compat_win_id && c.material_override.as_deref() == Some("mat_wood_shutter_brown")));
+        assert_eq!(neighbor_snap, serde_json::to_string(&reloaded.buildings[neighbor_idx]).unwrap(), "Neighbor building must be completely untouched!");
+
+        // 4. Verify entrance & interior walkability of accessible Noce building in Rapier PhysicsWorld
+        acc_open.lod_level = UrbanLodLevel::Lod0Hero;
+        acc_open.set_door_open_state(1.0);
+        let acc_out = acc_open.build();
+        let ctx = EngineContext::new();
+        let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+        for col in &acc_out.colliders {
+            let eid = ctx.world.write().spawn(Entity::new(&col.label));
+            let bm = engine_world::geometry_core::primitive_box(
+                &col.label,
+                [col.half_extents[0] * 2.0, col.half_extents[1] * 2.0, col.half_extents[2] * 2.0],
+                "col",
+            );
+            pw.add_trimesh_collider(eid, Vec3::from_array(col.center), Quat::IDENTITY, Vec3::ONE, &bm, 0.8, 0.0);
+        }
+        pw.step(&ctx, 1.0 / 60.0);
+        let lobby = &acc_open.interior_rooms[0];
+        let lx = (lobby.min_xz[0] + lobby.max_xz[0]) * 0.5;
+        let lz = (lobby.min_xz[1] + lobby.max_xz[1]) * 0.5;
+        let hit = pw.raycast(Vec3::new(lx, 1.5, lz), -Vec3::Y, 3.0).expect("Accessible Noce building lobby floor must be walkable");
+        assert!(hit.point.y >= -0.05 && hit.point.y <= 0.25, "Lobby floor hit y={}", hit.point.y);
+        println!("[M67-E] Accessible building {} lobby walkable at y={:.3}m; floor/archetype/conflict/persistence checks PASSED", acc_open.building_id, hit.point.y);
+    }
 }
