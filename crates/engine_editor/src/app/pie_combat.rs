@@ -396,6 +396,10 @@ impl EditorApp {
             self.player_ctrl.grounded = (pos.y - floor_y).abs() <= 0.05;
             self.player_ctrl.yaw = yaw;
             self.character_debug.reset_runtime_for_pie(pos);
+            self.pie_prev_player_pose = None;
+            self.pie_prev_player_yaw = yaw;
+            self.pie_smoothed_foot_ik_weight = 0.0;
+            self.pie_landing_elapsed_s = 10.0;
             self.character_debug.motor.yaw_rad = yaw;
             self.character_debug.motor.grounded = self.player_ctrl.grounded;
             if self.player_ctrl.scheme

@@ -1205,8 +1205,29 @@ impl StandaloneGame {
                                             "Player clip {tag}: {} tracks, {:.2}s",
                                             report.retargeted_tracks, clip.duration
                                         ));
-                                        sm.state_clips.insert(tag.clone(), tag.clone());
-                                        remy_clips.insert(tag, clip);
+                                        // MARCO-A02-RECOVERY: Preserve fast, seamless Run/Sprint clip (e.g. FastRun.glb ~4.87 m/s)
+                                        // if a declared Run/Sprint FBX is actually a slow jog (< 3.0 m/s); keep the jog as "Jog".
+                                        let preserve_fast_run = matches!(tag.as_str(), "Run" | "Sprint")
+                                            && remy_clips.contains_key("Run")
+                                            && engine_animation::root_motion::compute_clip_natural_stride_speed(&skel, &clip, 1.0)
+                                                .is_some_and(|nat| nat < 3.0);
+                                        if preserve_fast_run {
+                                            let mut jog = clip;
+                                            jog.name = "Jog".into();
+                                            sm.state_clips.entry("Jog".into()).or_insert_with(|| "Jog".into());
+                                            remy_clips.entry("Jog".into()).or_insert(jog);
+                                            if tag == "Sprint" && !remy_clips.contains_key("Sprint") {
+                                                if let Some(mut fast) = remy_clips.get("Run").cloned() {
+                                                    fast.name = "Sprint".into();
+                                                    fast.looping = true;
+                                                    sm.state_clips.insert("Sprint".into(), "Sprint".into());
+                                                    remy_clips.insert("Sprint".into(), fast);
+                                                }
+                                            }
+                                        } else {
+                                            sm.state_clips.insert(tag.clone(), tag.clone());
+                                            remy_clips.insert(tag, clip);
+                                        }
                                     }
                                     Ok(_) => ctx.logger.warn("Animation", format!("Unmapped clip {tag}")),
                                     Err(e) => ctx.logger.warn("Animation", format!("Clip {tag}: {e}")),
@@ -3208,45 +3229,63 @@ impl ApplicationHandler for StandaloneGame {
                                 } else {
                                     "Idle"
                                 }
-                            } else if speed > run_threshold {
-                                if strafe_locked && right < -0.5 && self.remy_clips.contains_key("RunStrafeL") {
-                                    "RunStrafeL"
-                                } else if strafe_locked && right > 0.5 && self.remy_clips.contains_key("RunStrafeR") {
-                                    "RunStrafeR"
-                                } else if strafe_locked && fwd < -0.5 && self.remy_clips.contains_key("RunBack") {
-                                    "RunBack"
-                                } else if inp.sprint && speed > sprint_threshold && self.remy_clips.contains_key("Sprint") {
-                                    "Sprint"
-                                } else if self.remy_clips.contains_key("Run") {
-                                    "Run"
-                                } else {
-                                    "Walk"
-                                }
-                            } else if speed > 0.15 {
-                                if strafe_locked && right < -0.5 && self.remy_clips.contains_key("WalkStrafeL") {
-                                    "WalkStrafeL"
-                                } else if strafe_locked && right > 0.5 && self.remy_clips.contains_key("WalkStrafeR") {
-                                    "WalkStrafeR"
-                                } else if strafe_locked && fwd < -0.5 && self.remy_clips.contains_key("WalkBack") {
-                                    "WalkBack"
-                                } else {
-                                    "Walk"
-                                }
-                            } else if self.m50_session.as_ref().is_some_and(|s| {
-                                s.npcs.active_npcs.values().any(|n| {
-                                    n.alive
-                                        && matches!(
-                                            n.def.role,
-                                            engine_gameplay::dragon_npc::NpcRole::Hostile
-                                                | engine_gameplay::dragon_npc::NpcRole::Boss
-                                        )
-                                        && n.position.distance(self.player_ctrl.position) <= 8.5
-                                })
-                            }) && self.remy_clips.contains_key("CombatIdle")
-                            {
-                                "CombatIdle"
                             } else {
-                                "Idle"
+                                // MARCO-A02-RECOVERY (WS05): Speed hysteresis prevents Walk/Run/Sprint/Idle chatter
+                                let cur_l = sm.current_state.to_ascii_lowercase();
+                                let was_sprinting = cur_l == "sprint";
+                                let was_running = was_sprinting || cur_l.starts_with("run");
+                                let was_moving = was_running || cur_l.starts_with("walk");
+                                let walk_enter = if was_moving { 0.12 } else { 0.22 };
+                                let run_enter = if was_running {
+                                    (run_threshold - 0.25).max(0.6)
+                                } else {
+                                    run_threshold + 0.15
+                                };
+                                let sprint_enter = if was_sprinting {
+                                    (sprint_threshold - 0.30).max(run_threshold + 0.4)
+                                } else {
+                                    sprint_threshold + 0.15
+                                };
+                                if speed > run_enter {
+                                    if strafe_locked && right < -0.5 && self.remy_clips.contains_key("RunStrafeL") {
+                                        "RunStrafeL"
+                                    } else if strafe_locked && right > 0.5 && self.remy_clips.contains_key("RunStrafeR") {
+                                        "RunStrafeR"
+                                    } else if strafe_locked && fwd < -0.5 && self.remy_clips.contains_key("RunBack") {
+                                        "RunBack"
+                                    } else if inp.sprint && speed > sprint_enter && self.remy_clips.contains_key("Sprint") {
+                                        "Sprint"
+                                    } else if self.remy_clips.contains_key("Run") {
+                                        "Run"
+                                    } else {
+                                        "Walk"
+                                    }
+                                } else if speed > walk_enter {
+                                    if strafe_locked && right < -0.5 && self.remy_clips.contains_key("WalkStrafeL") {
+                                        "WalkStrafeL"
+                                    } else if strafe_locked && right > 0.5 && self.remy_clips.contains_key("WalkStrafeR") {
+                                        "WalkStrafeR"
+                                    } else if strafe_locked && fwd < -0.5 && self.remy_clips.contains_key("WalkBack") {
+                                        "WalkBack"
+                                    } else {
+                                        "Walk"
+                                    }
+                                } else if self.m50_session.as_ref().is_some_and(|s| {
+                                    s.npcs.active_npcs.values().any(|n| {
+                                        n.alive
+                                            && matches!(
+                                                n.def.role,
+                                                engine_gameplay::dragon_npc::NpcRole::Hostile
+                                                    | engine_gameplay::dragon_npc::NpcRole::Boss
+                                            )
+                                            && n.position.distance(self.player_ctrl.position) <= 8.5
+                                    })
+                                }) && self.remy_clips.contains_key("CombatIdle")
+                                {
+                                    "CombatIdle"
+                                } else {
+                                    "Idle"
+                                }
                             };
                             // Mandato 60 Addendum P0-03: Explicit AnimationContractValidator resolution —
                             // ZERO silently ignored transitions!

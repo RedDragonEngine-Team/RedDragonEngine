@@ -1796,3 +1796,262 @@ fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
     assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0);
     assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0);
 }
+
+#[test]
+fn ws02_ws03_lorenzo_clip_and_pipeline_audit() {
+    use engine_animation::procedural_ik::{
+        apply_stride_warping_directional, apply_twist_and_anatomical_constraints,
+        compute_stride_and_play_rate, compute_world_bone_matrices, FootPlacementIkSolver,
+        StrideWarpConfig,
+    };
+    use engine_animation::root_motion::{
+        compute_clip_natural_stride_speed, find_pelvis_or_root_bone,
+    };
+    let rig = load_rig_and_locomotion_clips(
+        "Lorenzo",
+        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+    )
+    .expect("Lorenzo rig");
+    let skel = &rig.skeleton;
+    let scl = rig.rig_scale;
+    let hips = find_pelvis_or_root_bone(skel).unwrap_or(0);
+    let fl = skel.find_socket_bone("LeftFoot").unwrap();
+    let fr = skel.find_socket_bone("RightFoot").unwrap();
+    let kl = skel.find_socket_bone("LeftLeg").unwrap();
+    let hl = skel.find_socket_bone("LeftUpLeg").unwrap();
+
+    // Check bind-pose orientation & leg geometry
+    let bind_pose: Vec<_> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+    let bind_g = skel.compute_global_bone_matrices(&bind_pose);
+    let p_h = bind_g[hl].w_axis.truncate() * scl;
+    let p_k = bind_g[kl].w_axis.truncate() * scl;
+    let p_f = bind_g[fl].w_axis.truncate() * scl;
+    println!("\n=== WS02 LORENZO BIND POSE (scale={scl:.4}, bones={}) ===", skel.bones.len());
+    println!("  LeftUpLeg={p_h:?}  LeftLeg(knee)={p_k:?}  LeftFoot={p_f:?}");
+    println!("  Hips={:?}  RightFoot={:?}", bind_g[hips].w_axis.truncate() * scl, bind_g[fr].w_axis.truncate() * scl);
+
+    println!("\n=== WS02 CLIP AUDIT (Lorenzo_Meshy75.glb) ===");
+    let tags = [
+        "Idle", "IdleRelaxed", "IdleAlert", "CombatIdle",
+        "Walk", "WalkStandard", "WalkTired", "WalkBack", "WalkStrafeL", "WalkStrafeR",
+        "Run", "Sprint", "SprintStart", "RunStop", "RunBack", "RunStrafeL", "RunStrafeR",
+        "TurnLeft90", "TurnRight", "Turn180", "ChangeDirection",
+        "Jump", "JumpDown", "FallingToLanding", "Landing", "LandSoft", "HardLanding",
+    ];
+    for tag in tags {
+        let Some(clip) = rig.clips.get(tag) else {
+            println!("  {tag:18}: NOT IN rig.clips");
+            continue;
+        };
+        let nat = compute_clip_natural_stride_speed(skel, clip, scl);
+        let n = 60usize;
+        let mut pose0 = Vec::new();
+        let mut pose1 = Vec::new();
+        clip.sample_pose_into(0.0, skel, &mut pose0);
+        clip.sample_pose_into(clip.duration, skel, &mut pose1);
+        let seam_deg = pose0
+            .iter()
+            .zip(pose1.iter())
+            .map(|(a, b)| a.rotation.angle_between(b.rotation).to_degrees())
+            .fold(0.0_f32, f32::max);
+        let mut min_ly = f32::INFINITY;
+        let mut max_ly = f32::NEG_INFINITY;
+        let mut min_ry = f32::INFINITY;
+        let mut max_ry = f32::NEG_INFINITY;
+        let mut min_lz = f32::INFINITY;
+        let mut max_lz = f32::NEG_INFINITY;
+        let mut h0 = Vec3::ZERO;
+        let mut h1 = Vec3::ZERO;
+        let mut knee_min_deg = 180.0_f32;
+        let mut knee_max_deg = 0.0_f32;
+        let mut pose = Vec::new();
+        for i in 0..=n {
+            let t = clip.duration * (i as f32 / n as f32);
+            clip.sample_pose_into(t, skel, &mut pose);
+            let g = skel.compute_global_bone_matrices(&pose);
+            let lf = g[fl].w_axis.truncate() * scl;
+            let rf = g[fr].w_axis.truncate() * scl;
+            let hp = g[hips].w_axis.truncate() * scl;
+            let hu = g[hl].w_axis.truncate() * scl;
+            let kn = g[kl].w_axis.truncate() * scl;
+            if i == 0 { h0 = hp; }
+            if i == n { h1 = hp; }
+            min_ly = min_ly.min(lf.y); max_ly = max_ly.max(lf.y);
+            min_ry = min_ry.min(rf.y); max_ry = max_ry.max(rf.y);
+            min_lz = min_lz.min(lf.z - hp.z); max_lz = max_lz.max(lf.z - hp.z);
+            let v1 = (hu - kn).normalize_or_zero();
+            let v2 = (lf - kn).normalize_or_zero();
+            let kdeg = v1.dot(v2).clamp(-1.0, 1.0).acos().to_degrees();
+            knee_min_deg = knee_min_deg.min(kdeg);
+            knee_max_deg = knee_max_deg.max(kdeg);
+        }
+        let rm_xz = Vec3::new(h1.x - h0.x, 0.0, h1.z - h0.z).length();
+        let (r_w, s_w) = compute_stride_and_play_rate(1.55, nat.unwrap_or(1.52), StrideWarpConfig::default());
+        let (r_r, s_r) = compute_stride_and_play_rate(4.35, nat.unwrap_or(4.35), StrideWarpConfig::default());
+        let (r_s, s_s) = compute_stride_and_play_rate(6.60, nat.unwrap_or(6.40), StrideWarpConfig::default());
+        println!(
+            "  {tag:18} dur={:.2}s trk={:2} rmXZ={:.3}m nat={:?} seam={:5.1}deg L_Y=[{:.3},{:.3}] lift={:.3}m strideZ={:.3}m knee=[{:.0},{:.0}]deg | @1.55:({:.2}x,{:.2}s) @4.35:({:.2}x,{:.2}s) @6.60:({:.2}x,{:.2}s)",
+            clip.duration, clip.tracks.len(), rm_xz, nat.map(|v| (v * 100.0).round() / 100.0),
+            seam_deg, min_ly, max_ly, max_ly - min_ly, max_lz - min_lz,
+            knee_min_deg, knee_max_deg, r_w, s_w, r_r, s_r, r_s, s_s
+        );
+    }
+
+    // Check alternative clips: Strut Walking.fbx & FastRun.glb
+    println!("\n=== WS02 ALTERNATIVE CLIPS AUDIT (Lorenzo_Meshy75.glb) ===");
+    let strut_path = workspace_root().join("projects/MetallariVsTruzzi/Content/Animations/MixamoM56/Strut Walking.fbx");
+    if let Ok((_, clip, _)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(&strut_path, Some("StrutWalking"), Some(skel)) {
+        let nat = compute_clip_natural_stride_speed(skel, &clip, scl);
+        let mut min_ly = f32::INFINITY; let mut max_ly = f32::NEG_INFINITY;
+        let mut pose = Vec::new();
+        for i in 0..=60 {
+            clip.sample_pose_into(clip.duration * i as f32 / 60.0, skel, &mut pose);
+            let g = skel.compute_global_bone_matrices(&pose);
+            let lf = g[fl].w_axis.truncate() * scl;
+            min_ly = min_ly.min(lf.y); max_ly = max_ly.max(lf.y);
+        }
+        println!("  StrutWalking (M56) dur={:.2}s trk={} nat={:?} L_Y=[{:.3},{:.3}] lift={:.3}m", clip.duration, clip.tracks.len(), nat, min_ly, max_ly, max_ly - min_ly);
+    }
+    let fastrun_path = workspace_root().join("assets/characters/remy/FastRun.glb");
+    if let Ok(extra) = engine_assets::import_gltf_animations_for_skeleton(&fastrun_path, skel) {
+        if let Some(clip) = extra.into_iter().next() {
+            let nat = compute_clip_natural_stride_speed(skel, &clip, scl);
+            let mut min_ly = f32::INFINITY; let mut max_ly = f32::NEG_INFINITY;
+            let mut pelv_min = f32::INFINITY; let mut pelv_max = f32::NEG_INFINITY;
+            let mut pose = Vec::new();
+            for i in 0..=60 {
+                clip.sample_pose_into(clip.duration * i as f32 / 60.0, skel, &mut pose);
+                let g = skel.compute_global_bone_matrices(&pose);
+                let lf = g[fl].w_axis.truncate() * scl;
+                let hp = g[hips].w_axis.truncate() * scl;
+                min_ly = min_ly.min(lf.y); max_ly = max_ly.max(lf.y);
+                pelv_min = pelv_min.min(hp.y); pelv_max = pelv_max.max(hp.y);
+            }
+            println!("  FastRun.glb (Remy) dur={:.2}s trk={} nat={:?} L_Y=[{:.3},{:.3}] lift={:.3}m pelvY=[{:.3},{:.3}] (rng={:.1}mm)",
+                clip.duration, clip.tracks.len(), nat, min_ly, max_ly, max_ly - min_ly, pelv_min, pelv_max, (pelv_max - pelv_min) * 1000.0);
+        }
+    }
+
+    // WS03: 7-stage isolated pipeline diagnostic WITH horizontal root lock on Walk@1.55, Run@4.35, Sprint@6.60
+    println!("\n=== WS03 ISOLATED PIPELINE AUDIT (60 Hz, 2.0s flat ground, root-locked) ===");
+    for (label, clip_tag, speed) in [
+        ("Walk@1.55", "Walk", 1.55_f32),
+        ("Run@4.35", "Run", 4.35_f32),
+        ("Sprint@6.60", "Sprint", 6.60_f32),
+    ] {
+        let clip = rig.clips.get(clip_tag).expect("clip");
+        let nat = compute_clip_natural_stride_speed(skel, clip, scl).unwrap_or(speed);
+        let (play_rate, stride_scale) = compute_stride_and_play_rate(speed, nat, StrideWarpConfig::default());
+        println!("  --- {label} (clip={clip_tag}, nat={nat:.2}m/s, rate={play_rate:.2}x, stride={stride_scale:.2}) ---");
+        for stage in 0..7 {
+            let stage_name = match stage {
+                0 => "1_RawClip",
+                1 => "2_RootLocked",
+                2 => "3_Cyclic",
+                3 => "4_PreserveLimbs",
+                4 => "5_StrideWarp",
+                5 => "6_FootIK",
+                _ => "7_AnatConstraints",
+            };
+            let mut fik = FootPlacementIkSolver::from_humanoid_skeleton(skel);
+            let dt = 1.0 / 60.0;
+            let mut pos = Vec3::ZERO;
+            let mut t_clip = 0.0_f32;
+            let mut max_slip_mm = 0.0_f32;
+            let mut max_pen_mm = 0.0_f32;
+            let mut min_knee = 180.0_f32;
+            let mut max_knee = 0.0_f32;
+            let mut pelv_min_y = f32::INFINITY;
+            let mut pelv_max_y = f32::NEG_INFINITY;
+            let mut foot_min_y = f32::INFINITY;
+            let mut stance_hits = 0usize;
+            let mut prev_lf: Option<Vec3> = None;
+            let mut max_foot_jump_mm = 0.0_f32;
+            let mut pose = Vec::new();
+            for step in 0..120 {
+                let delta = Vec3::new(0.0, 0.0, speed * dt);
+                pos += delta;
+                t_clip = (t_clip + dt * play_rate) % clip.duration.max(0.05);
+                if stage < 2 {
+                    clip.sample_pose_into(t_clip, skel, &mut pose);
+                } else {
+                    clip.sample_pose_cyclic_into(t_clip, skel, &mut pose, 0.08);
+                }
+                if stage >= 1 {
+                    lock_root_bone_in_place(skel, &mut pose, true, false);
+                }
+                if stage >= 3 {
+                    engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
+                }
+                if stage >= 4 {
+                    apply_stride_warping_directional(skel, &mut pose, stride_scale, Vec3::Z);
+                }
+                if stage >= 5 {
+                    let contacts = fik.detect_stance_contacts(
+                        skel, &pose, pos, Quat::IDENTITY, scl, speed, delta,
+                        &[(0.0, Vec3::Y); 2],
+                    );
+                    stance_hits += contacts.iter().filter(|c| c.stance_phase).count();
+                    fik.solve_onto_poses(skel, &mut pose, pos, Quat::IDENTITY, scl, true, &contacts, 0.92, dt);
+                }
+                if stage >= 6 {
+                    apply_twist_and_anatomical_constraints(skel, &mut pose);
+                }
+                let aw = glam::Mat4::from_scale_rotation_translation(Vec3::splat(scl), Quat::IDENTITY, pos);
+                let wm = compute_world_bone_matrices(skel, &pose, aw);
+                let lf = wm[fl].w_axis.truncate();
+                let kn = wm[kl].w_axis.truncate();
+                let hu = wm[hl].w_axis.truncate();
+                let hp = wm[hips].w_axis.truncate();
+                pelv_min_y = pelv_min_y.min(hp.y);
+                pelv_max_y = pelv_max_y.max(hp.y);
+                foot_min_y = foot_min_y.min(lf.y);
+                let sole_y = lf.y - (bind_g[fl].w_axis.y * scl);
+                if sole_y < 0.0 { max_pen_mm = max_pen_mm.max(-sole_y * 1000.0); }
+                let v1 = (hu - kn).normalize_or_zero();
+                let v2 = (lf - kn).normalize_or_zero();
+                let kdeg = v1.dot(v2).clamp(-1.0, 1.0).acos().to_degrees();
+                min_knee = min_knee.min(kdeg);
+                max_knee = max_knee.max(kdeg);
+                if step > 10 {
+                    if let Some(plf) = prev_lf {
+                        let d_mm = (lf - plf).length() * 1000.0;
+                        max_foot_jump_mm = max_foot_jump_mm.max(d_mm);
+                        if sole_y < 0.045 {
+                            max_slip_mm = max_slip_mm.max(Vec3::new(lf.x - plf.x, 0.0, lf.z - plf.z).length() * 1000.0);
+                        }
+                    }
+                }
+                prev_lf = Some(lf);
+            }
+            println!(
+                "    {stage_name:18}: stance={:3} footMinY={:.3}m maxSlip={:6.2}mm maxPen={:5.2}mm footJmp={:6.2}mm pelvY=[{:.3},{:.3}] (rng={:.1}mm) knee=[{:3.0},{:3.0}]deg",
+                stance_hits, foot_min_y, max_slip_mm, max_pen_mm, max_foot_jump_mm, pelv_min_y, pelv_max_y, (pelv_max_y - pelv_min_y) * 1000.0, min_knee, max_knee
+            );
+        }
+    }
+
+    // WS08: Verify CPU LBS vs DQS skinning on Lorenzo's real mesh during Walk & Run (zero NaN, finite bounds)
+    if let Some(ref base_mesh) = rig.first_mesh {
+        for tag in ["Walk", "Run", "Sprint"] {
+            let clip = rig.clips.get(tag).expect("clip");
+            let mut pose = Vec::new();
+            clip.sample_pose_cyclic_into(clip.duration * 0.35, skel, &mut pose, 0.08);
+            lock_root_bone_in_place(skel, &mut pose, true, false);
+            engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
+            let mats = skel.compute_skin_matrices(&pose);
+            let mut lbs_verts = base_mesh.vertices.clone();
+            let mut dqs_verts = base_mesh.vertices.clone();
+            engine_animation::skin_vertices_into(base_mesh, &mats, &mut lbs_verts);
+            engine_animation::skinning::skin_vertices_dqs_into(base_mesh, &mats, &mut dqs_verts);
+            assert!(lbs_verts.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+            assert!(dqs_verts.iter().all(|v| v.position.iter().all(|c| c.is_finite())));
+            let max_diff_mm = lbs_verts
+                .iter()
+                .zip(dqs_verts.iter())
+                .map(|(a, b)| Vec3::from_array(a.position).distance(Vec3::from_array(b.position)) * 1000.0)
+                .fold(0.0_f32, f32::max);
+            println!("  [WS08 Skinning] Lorenzo {tag}: verts={}, LBS/DQS max_diff={max_diff_mm:.2}mm, NaN=0", base_mesh.vertices.len());
+        }
+    }
+}

@@ -230,10 +230,196 @@ impl EditorApp {
                             }
                         }
                     }
+                    // Load project-declared player_clips.json FBX animations (EngineMixamo, Mixamo, MixamoM56, Salvo)
+                    // with a per-file cache so shared FBX sources are parsed and retargeted only once.
+                    if let Some(root) = project_root {
+                        let content = root.join("Content");
+                        if let Ok(entries) = engine_assets::player_clips::declared(&content) {
+                            let mut fbx_cache: std::collections::HashMap<
+                                std::path::PathBuf,
+                                engine_animation::AnimationClip,
+                            > = std::collections::HashMap::new();
+                            let mut loaded_count = 0usize;
+                            for (tag, rel) in entries {
+                                let Ok(path) =
+                                    engine_assets::player_clips::resolve_clip_source(&content, &rel)
+                                else {
+                                    continue;
+                                };
+                                let maybe_clip = if let Some(cached) = fbx_cache.get(&path) {
+                                    Some(cached.clone())
+                                } else {
+                                    match engine_assets::fbx_binary_anim::import_binary_fbx_animation(
+                                        &path,
+                                        Some(&tag),
+                                        Some(&skel),
+                                    ) {
+                                        Ok((_, clip, report))
+                                            if report.retargeted_tracks > 0
+                                                && clip.duration > 0.0
+                                                && !clip.tracks.is_empty() =>
+                                        {
+                                            fbx_cache.insert(path, clip.clone());
+                                            Some(clip)
+                                        }
+                                        _ => None,
+                                    }
+                                };
+                                if let Some(mut clip) = maybe_clip {
+                                    let tl = tag.to_ascii_lowercase();
+                                    clip.looping = tl.starts_with("idle")
+                                        || tl.starts_with("walk")
+                                        || tl.starts_with("run")
+                                        || tl == "sprint"
+                                        || tl == "combatidle"
+                                        || tl.starts_with("crouchidle")
+                                        || tl.starts_with("crouchwalk")
+                                        || tl.starts_with("block")
+                                        || tl.starts_with("guitarplaying")
+                                        || tl == "playingdrums"
+                                        || tl == "dialoguegesture"
+                                        || tl == "sitting"
+                                        || tl == "climbing"
+                                        || tl == "rightshimmy"
+                                        || tl == "hitstunned";
+                                    clip.name = tag.clone();
+                                    if tl == "walk" || tl == "run" || tl == "sprint" {
+                                        let is_sprint = tl != "walk";
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.25,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "L", "sprint": is_sprint}),
+                                        });
+                                        clip.notifies.push(engine_animation::AnimNotify {
+                                            time: clip.duration * 0.75,
+                                            hook_name: "anim.footstep".into(),
+                                            payload: json!({"foot": "R", "sprint": is_sprint}),
+                                        });
+                                    }
+                                    // MARCO-A02-RECOVERY: Preserve fast, seamless FastRun.glb (~4.87 m/s) for Run/Sprint
+                                    // if the declared Run/Sprint FBX is actually a slow jog (< 3.0 m/s); keep the jog as "Jog".
+                                    let preserve_fast_run = matches!(tag.as_str(), "Run" | "Sprint")
+                                        && clips.contains_key("FastRun")
+                                        && engine_animation::root_motion::compute_clip_natural_stride_speed(&skel, &clip, 1.0)
+                                            .is_some_and(|nat| nat < 3.0);
+                                    if preserve_fast_run {
+                                        let mut jog = clip;
+                                        jog.name = "Jog".into();
+                                        clips.entry("Jog".into()).or_insert(jog);
+                                        if let Some(mut fast) = clips.get("FastRun").cloned() {
+                                            fast.name = tag.clone();
+                                            fast.looping = true;
+                                            clips.insert(tag, fast);
+                                        }
+                                    } else {
+                                        clips.insert(tag, clip);
+                                    }
+                                    loaded_count += 1;
+                                }
+                            }
+                            ctx.logger.info(
+                                "Animation",
+                                format!(
+                                    "Editor loaded {loaded_count} player_clips.json clips ({} unique FBX) onto protagonist rig",
+                                    fbx_cache.len()
+                                ),
+                            );
+                        }
+                    }
+
+                    // Populate alias clip names expected by PIE combat & jump/landing state machine
+                    for (alias, src) in [
+                        ("LandLight", "LandSoft"),
+                        ("LandHeavy", "HardLanding"),
+                        ("Fall", "FallingToLanding"),
+                        ("JumpStart", "Jump"),
+                        ("JumpApex", "JumpDown"),
+                        ("UppercutRight", "PunchUppercut"),
+                        ("GuitarSlashRight", "GuitarHeavySlash"),
+                        ("GuitarOverheadSlam", "GuitarVerticalSmash"),
+                    ] {
+                        if !clips.contains_key(alias) {
+                            if let Some(c) = clips.get(src).cloned() {
+                                clips.insert(alias.into(), c);
+                            }
+                        }
+                    }
+
+                    let idle_name = if clips.contains_key("Idle") {
+                        "Idle".to_string()
+                    } else {
+                        clips
+                            .keys()
+                            .find(|k| k.to_lowercase().contains("idle"))
+                            .cloned()
+                            .unwrap_or_else(|| "Idle".into())
+                    };
+                    let walk_name = if clips.contains_key("Walk") {
+                        "Walk".to_string()
+                    } else {
+                        clips
+                            .keys()
+                            .find(|k| k.to_lowercase().contains("walk"))
+                            .cloned()
+                            .unwrap_or_else(|| idle_name.clone())
+                    };
+                    let run_name = if clips.contains_key("Run") {
+                        "Run".to_string()
+                    } else if clips.contains_key("FastRun") {
+                        "FastRun".to_string()
+                    } else if clips.contains_key("Sprint") {
+                        "Sprint".to_string()
+                    } else {
+                        walk_name.clone()
+                    };
+
                     let mut sm = AnimStateMachine::new("Idle");
                     for cname in clips.keys() {
                         sm.state_clips.insert(cname.clone(), cname.clone());
                     }
+                    sm.state_clips.insert("Idle".into(), idle_name);
+                    sm.state_clips.insert("Walk".into(), walk_name);
+                    sm.state_clips.insert("Run".into(), run_name);
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Idle".into(),
+                        to_state: "Walk".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.25,
+                        greater_than: true,
+                        blend_duration: 0.18,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Walk".into(),
+                        to_state: "Idle".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.18,
+                        greater_than: false,
+                        blend_duration: 0.20,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Walk".into(),
+                        to_state: "Run".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 5.8,
+                        greater_than: true,
+                        blend_duration: 0.16,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Run".into(),
+                        to_state: "Walk".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 5.2,
+                        greater_than: false,
+                        blend_duration: 0.18,
+                    });
+                    sm.transitions.push(engine_animation::AnimTransition {
+                        from_state: "Run".into(),
+                        to_state: "Idle".into(),
+                        condition_param: "Speed".into(),
+                        threshold: 0.20,
+                        greater_than: false,
+                        blend_duration: 0.22,
+                    });
                     return (parts, scale, skel, clips, sm);
                 }
             }

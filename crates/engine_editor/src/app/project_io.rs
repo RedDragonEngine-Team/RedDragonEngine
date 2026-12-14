@@ -942,6 +942,16 @@ impl EditorApp {
                 .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
             self.instrument_grip = rig_config.as_ref()
                 .and_then(|cfg| serde_json::from_value(cfg.get("instrument_grip")?.clone()).ok());
+            self.pie_attack_segments_s = rig_config
+                .as_ref()
+                .and_then(|cfg| {
+                    serde_json::from_value(cfg.get("attack_segments_s")?.clone()).ok()
+                })
+                .unwrap_or_default();
+            self.pie_stride_speeds.clear();
+            self.pie_prev_player_pose = None;
+            self.pie_smoothed_foot_ik_weight = 0.0;
+            self.pie_landing_elapsed_s = 10.0;
             let limit_strain = rig_config.as_ref()
                 .and_then(|cfg| cfg.get("limit_skin_strain")?.as_bool())
                 .unwrap_or(false);
