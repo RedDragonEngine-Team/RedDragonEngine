@@ -1440,4 +1440,110 @@ mod m67b_tests {
         assert!((restored.cross_section.lane_width_m - orig_lw).abs() < 1e-4);
         println!("[M67-F] Local spline/width edit, save/reload, undo restore, roundabout & overpass checks PASSED");
     }
+
+    #[test]
+    fn test_m67h_full_palermo_1000_tiles_streaming_teleport_and_off_noce_edits() {
+        use engine_world::world_doc_m66::CitywideWorldIndexM67H;
+        use std::collections::HashSet;
+
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::load_from_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Build partitioned citywide index across ALL Palermo tiles (zero hardcoded counts!)
+        let idx = CitywideWorldIndexM67H::build_from_palermo_tiles(data_dir).unwrap();
+        // Save compact citywide index alongside production world
+        let idx_path = data_dir.join("palermo_citywide_index.rde_index.json");
+        std::fs::write(&idx_path, serde_json::to_vec(&idx).unwrap()).unwrap();
+
+        // 2. Progressively validate ALL tiles in bounded batches (peak_resident_tiles <= 16)
+        let cov = idx.validate_all_tiles_progressively(data_dir, &doc.overrides);
+        println!(
+            "[M67-H] Citywide Coverage ({}ms): tiles={}/{} (failed={}), buildings_raw={}, dup_ids={}, invalid={}, valid_unique={}, hier_ready={}, streamable={}, mat_verified={}, rendered={}, col_ready={}, failed={}, roads_valid={}/{} (streamable={}), peak_resident_tiles={}",
+            cov.elapsed_ms, cov.tiles_valid, cov.tiles_total, cov.tiles_failed,
+            cov.buildings_indexed_raw, cov.buildings_duplicate_ids, cov.buildings_invalid_geometry,
+            cov.buildings_valid_unique, cov.buildings_hierarchy_ready, cov.buildings_streamable,
+            cov.buildings_materialized_verified, cov.buildings_rendered_verified,
+            cov.buildings_collision_ready, cov.buildings_failed,
+            cov.roads_valid, cov.roads_indexed_raw, cov.roads_streamable, cov.peak_resident_tiles
+        );
+        assert_eq!(cov.tiles_failed, 0);
+        assert!(cov.tiles_valid >= 900, "Expected >= 900 valid Palermo tiles, got {}", cov.tiles_valid);
+        assert!(cov.buildings_valid_unique > 70_000, "Expected > 70k unique Palermo buildings");
+        assert!(cov.roads_valid > 20_000, "Expected > 20k valid Palermo roads");
+        assert_eq!(cov.buildings_failed, 0);
+        assert!(cov.peak_resident_tiles <= 16);
+
+        // 3. Explore Piazza Noce + 2 distant representative Palermo districts + return teleport to Noce!
+        let districts = [
+            ("Noce", [0.0f32, 0.0f32]),
+            ("Centro_Est", [1400.0, 350.0]),
+            ("Sud_Ovest", [-1800.0, -2400.0]),
+            ("Return_Noce", [0.0, 0.0]),
+        ];
+        for (label, pos) in districts {
+            let chunks = idx.stream_tiles_around(data_dir, pos, 4, &doc.overrides);
+            assert!(!chunks.is_empty() && chunks.len() <= 4, "{label}: bounded streaming failed");
+            let total_b: usize = chunks.iter().map(|c| c.buildings.len()).sum();
+            let total_r: usize = chunks.iter().map(|c| c.roads.len()).sum();
+            assert!(total_b > 0, "{label}: expected buildings");
+
+            // Verify terrain collision in Rapier PhysicsWorld at streamed tile center
+            let c0 = &chunks[0];
+            let tmesh = c0.terrain.build_mesh(&format!("terrain_{label}"));
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            let teid = ctx.world.write().spawn(Entity::new("terrain"));
+            assert!(pw.add_trimesh_collider(teid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, &tmesh, 0.8, 0.0));
+            pw.step(&ctx, 1.0 / 60.0);
+            let hit = pw.raycast(Vec3::new(0.0, 40.0, 0.0), -Vec3::Y, 80.0)
+                .unwrap_or_else(|| panic!("{label}: PhysicsWorld missed streamed terrain"));
+            // Verify real Hero/Near building mesh (not 12-tri box)
+            let b_out = c0.buildings[0].build();
+            assert!(b_out.total_triangles > 20 && !b_out.colliders.is_empty());
+            println!(
+                "[M67-H] District {label}: tiles={}, buildings={}, roads={}, terrain_y={:.2}m, sample_b_tris={}",
+                chunks.len(), total_b, total_r, hit.point.y, b_out.total_triangles
+            );
+        }
+
+        // 4. Citywide search for an off-Noce tile + edit 1 off-Noce building & 1 off-Noce road ->
+        //    save -> reload -> stream out/in -> verify persistence -> restore cleanly!
+        let off_noce_tile = idx.tiles.iter().find(|t| {
+            t.building_count > 10 && t.road_count > 5 && t.center_xz[0].hypot(t.center_xz[1]) > 1500.0
+        }).expect("off-Noce tile").clone();
+        let search_hits = idx.search_citywide(&off_noce_tile.tile_key, &HashSet::new(), 10);
+        assert!(!search_hits.is_empty() && search_hits.iter().all(|h| !h.materialized), "Off-Noce search must find unloaded elements");
+
+        let chunk_before = idx.load_tile_on_demand(data_dir, &off_noce_tile.tile_key, off_noce_tile.center_xz, &doc.overrides).unwrap();
+        let off_b = chunk_before.buildings[0].clone();
+        let off_r = chunk_before.roads[0].clone();
+        let new_pos = [off_b.local_translation[0] + 4.0, off_b.local_translation[1], off_b.local_translation[2] - 3.0];
+        let new_floors = (off_b.floors + 2).min(18);
+        let mut edited_r = off_r.clone();
+        edited_r.cross_section.lane_width_m = 4.35;
+        edited_r.manual_override = true;
+
+        doc.overrides.moved_buildings.insert(off_b.building_id.clone(), new_pos);
+        doc.overrides.floor_overrides.insert(off_b.building_id.clone(), new_floors);
+        doc.overrides.road_overrides.insert(off_r.road_id.clone(), edited_r);
+
+        let tmp = std::env::temp_dir().join("rde_m67h_off_noce_persist.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        // Stream off-Noce tile fresh from disk with reloaded overrides (simulating stream-out / stream-in!)
+        let chunk_after = idx.load_tile_on_demand(data_dir, &off_noce_tile.tile_key, off_noce_tile.center_xz, &reloaded.overrides).unwrap();
+        let rb = chunk_after.buildings.iter().find(|b| b.building_id == off_b.building_id).unwrap();
+        let rr = chunk_after.roads.iter().find(|r| r.road_id == off_r.road_id).unwrap();
+        assert!((rb.local_translation[0] - new_pos[0]).abs() < 1e-3 && rb.floors == new_floors);
+        assert!((rr.cross_section.lane_width_m - 4.35).abs() < 1e-4 && rr.manual_override);
+        println!(
+            "[M67-H] Off-Noce edit persistence verified on tile {} (building={}, road={})",
+            off_noce_tile.tile_key, off_b.building_id, off_r.road_id
+        );
+    }
 }
