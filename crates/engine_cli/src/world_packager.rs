@@ -44,6 +44,16 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(usize, u64)> {
     Ok((files, bytes))
 }
 
+// Keep the runtime and CLI in the same Cargo profile and target directory.
+// The working directory may contain a release from another checkout.
+fn runtime_for_cli(cli: &Path) -> Result<PathBuf> {
+    let runtime = cli.with_file_name(format!("engine-runtime{}", std::env::consts::EXE_SUFFIX));
+    if !runtime.is_file() {
+        bail!("Missing runtime beside engine-cli at {}. Build both binaries in the same profile.", runtime.display());
+    }
+    Ok(runtime)
+}
+
 pub fn package_project_world(
     project_dir: &Path,
     out_dir: &Path,
@@ -53,6 +63,7 @@ pub fn package_project_world(
         bail!("Project directory does not exist: {}", project_dir.display());
     }
 
+    let rt_exe = runtime_for_cli(&std::env::current_exe()?)?;
     // 1. Pre-flight source project dependency validation (P0-02)
     let src_val = AssetDependencyValidator::validate_directory(project_dir, false);
     if !src_val.is_certified() {
@@ -339,14 +350,7 @@ pub fn package_project_world(
                 .map(|n| n.to_string_lossy().into_owned())
         })
         .unwrap_or_else(|| "StandaloneGame".to_string());
-    let runtime_candidates = [
-        PathBuf::from("target/release/engine-runtime.exe"),
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("engine-runtime.exe")))
-            .unwrap_or_default(),
-    ];
-    if let Some(rt_exe) = runtime_candidates.into_iter().find(|p| p.is_file()) {
+    {
         let exe_dst = out_dir.join(format!("{project_stem}.exe"));
         std::fs::copy(&rt_exe, &exe_dst)?;
         let bat = format!(
@@ -403,4 +407,18 @@ pub fn package_project_world(
     });
     println!("{}", serde_json::to_string_pretty(&summary)?);
     Ok(summary)
+}
+
+#[test]
+fn packaging_requires_the_runtime_beside_the_cli() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("rde-package-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let cli = dir.join("engine-cli");
+    assert!(runtime_for_cli(&cli).is_err());
+    let expected = dir.join(format!("engine-runtime{}", std::env::consts::EXE_SUFFIX));
+    std::fs::write(&expected, b"fixture")?;
+    assert_eq!(runtime_for_cli(&cli)?, expected);
+    std::fs::remove_file(expected)?;
+    std::fs::remove_dir(dir)?;
+    Ok(())
 }
