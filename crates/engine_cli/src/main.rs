@@ -19,6 +19,7 @@ mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
 mod certify_m62;
+mod headless_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -435,6 +436,13 @@ enum Commands {
         #[arg(long, default_value = "projects/MetallariVsTruzzi")]
         project: PathBuf,
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m62-evidence")]
+        out_dir: PathBuf,
+    },
+    /// Mandato 62-BIS: Dragon Headless Studio — windowless Vulkan offscreen capture, real CPU/GPU skinning parity, C01-C25 & 1..100 NPC scalability.
+    CertifyM62Bis {
+        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        project: PathBuf,
+        #[arg(long, default_value = "target/m62bis-evidence")]
         out_dir: PathBuf,
     },
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
@@ -1370,6 +1378,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM62 { project, out_dir } => {
             certify_m62::run(&project, &out_dir)?;
+        }
+        Commands::CertifyM62Bis { project, out_dir } => {
+            headless_studio::run_m62bis(&project, &out_dir)?;
         }
     }
     Ok(())

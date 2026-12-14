@@ -560,7 +560,11 @@ impl Drop for VulkanRenderer {
             self.device
                 .destroy_render_pass(self.ui_overlay_render_pass, None);
             self.device.destroy_device(None);
-            self.surface_loader.destroy_surface(self.surface, None);
+            if let Some(ref sl) = self.surface_loader {
+                if self.surface != vk::SurfaceKHR::null() {
+                    sl.destroy_surface(self.surface, None);
+                }
+            }
             if let Some(ref loader) = self.debug_utils_loader {
                 if self.debug_messenger != vk::DebugUtilsMessengerEXT::null() {
                     loader.destroy_debug_utils_messenger(self.debug_messenger, None);

@@ -318,7 +318,7 @@ pub struct VulkanRenderer {
     debug_utils_loader: Option<ash::ext::debug_utils::Instance>,
     debug_messenger: vk::DebugUtilsMessengerEXT,
     validation_counters: Option<Box<ValidationCounters>>,
-    surface_loader: ash::khr::surface::Instance,
+    surface_loader: Option<ash::khr::surface::Instance>,
     surface: vk::SurfaceKHR,
     physical_device: vk::PhysicalDevice,
     pub gpu_name: String,
@@ -334,12 +334,13 @@ pub struct VulkanRenderer {
     graphics_queue: vk::Queue,
     _queue_family_index: u32,
 
-    swapchain_loader: ash::khr::swapchain::Device,
+    swapchain_loader: Option<ash::khr::swapchain::Device>,
     swapchain: vk::SwapchainKHR,
     swapchain_format: vk::Format,
     pub extent: vk::Extent2D,
     swapchain_images: Vec<vk::Image>,
     swapchain_views: Vec<vk::ImageView>,
+    headless_offscreen_memories: Vec<vk::DeviceMemory>,
     pub supported_present_modes: Vec<vk::PresentModeKHR>,
     pub active_present_mode: vk::PresentModeKHR,
     pub present_mode_limitation: Option<String>,
@@ -643,6 +644,80 @@ impl VulkanRenderer {
             .unwrap_or_default()
     }
 
+    unsafe fn create_headless_color_targets(
+        instance: &ash::Instance,
+        pd: vk::PhysicalDevice,
+        device: &ash::Device,
+        extent: vk::Extent2D,
+        count: usize,
+    ) -> Result<(
+        vk::Format,
+        Vec<vk::Image>,
+        Vec<vk::DeviceMemory>,
+        Vec<vk::ImageView>,
+    )> {
+        let format = vk::Format::R8G8B8A8_UNORM;
+        let mut images = Vec::with_capacity(count);
+        let mut memories = Vec::with_capacity(count);
+        let mut views = Vec::with_capacity(count);
+        for _ in 0..count {
+            let img = device.create_image(
+                &vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(format)
+                    .extent(vk::Extent3D {
+                        width: extent.width,
+                        height: extent.height,
+                        depth: 1,
+                    })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .tiling(vk::ImageTiling::OPTIMAL)
+                    .usage(
+                        vk::ImageUsageFlags::COLOR_ATTACHMENT
+                            | vk::ImageUsageFlags::TRANSFER_SRC
+                            | vk::ImageUsageFlags::SAMPLED,
+                    )
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                    .initial_layout(vk::ImageLayout::UNDEFINED),
+                None,
+            )?;
+            let req = device.get_image_memory_requirements(img);
+            let mem_type = find_memory_type(
+                instance,
+                pd,
+                req.memory_type_bits,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?;
+            let mem = device.allocate_memory(
+                &vk::MemoryAllocateInfo::default()
+                    .allocation_size(req.size)
+                    .memory_type_index(mem_type),
+                None,
+            )?;
+            device.bind_image_memory(img, mem, 0)?;
+            let view = device.create_image_view(
+                &vk::ImageViewCreateInfo::default()
+                    .image(img)
+                    .view_type(vk::ImageViewType::TYPE_2D)
+                    .format(format)
+                    .subresource_range(vk::ImageSubresourceRange {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        base_mip_level: 0,
+                        level_count: 1,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    }),
+                None,
+            )?;
+            images.push(img);
+            memories.push(mem);
+            views.push(view);
+        }
+        Ok((format, images, memories, views))
+    }
+
     pub fn new<W: HasWindowHandle + HasDisplayHandle>(
         window: &W,
         width: u32,
@@ -662,6 +737,30 @@ impl VulkanRenderer {
         height: u32,
         frame_pacing: engine_core::perf_budget::FramePacingConfig,
     ) -> Result<Self> {
+        let display_handle = window.display_handle()?.as_raw();
+        let window_handle = window.window_handle()?.as_raw();
+        Self::new_internal(Some((display_handle, window_handle)), width, height, frame_pacing)
+    }
+
+    /// Windowless Vulkan 1.3 offscreen renderer (zero `winit` window, zero `VkSurfaceKHR`, zero `VkSwapchainKHR`).
+    pub fn new_headless(width: u32, height: u32) -> Result<Self> {
+        Self::new_internal(
+            None,
+            width.max(1),
+            height.max(1),
+            engine_core::perf_budget::FramePacingConfig::default(),
+        )
+    }
+
+    fn new_internal(
+        window_handles: Option<(
+            raw_window_handle::RawDisplayHandle,
+            raw_window_handle::RawWindowHandle,
+        )>,
+        width: u32,
+        height: u32,
+        frame_pacing: engine_core::perf_budget::FramePacingConfig,
+    ) -> Result<Self> {
         unsafe {
             let entry = ash::Entry::load().context("Failed to load vulkan-1.dll")?;
             let app_info = vk::ApplicationInfo::default()
@@ -669,10 +768,11 @@ impl VulkanRenderer {
                 .engine_name(c"Engine Vulkan 1.3")
                 .api_version(vk::API_VERSION_1_3);
 
-            let display_handle = window.display_handle()?.as_raw();
-            let window_handle = window.window_handle()?.as_raw();
-            let mut instance_exts: Vec<*const i8> =
-                ash_window::enumerate_required_extensions(display_handle)?.to_vec();
+            let mut instance_exts: Vec<*const i8> = if let Some((display_handle, _)) = window_handles {
+                ash_window::enumerate_required_extensions(display_handle)?.to_vec()
+            } else {
+                Vec::new()
+            };
 
             // Optional Vulkan Validation Layers + Synchronization Validation when requested via RDE_VK_VALIDATION=1 (Mandato 11D §3)
             let want_validation = std::env::var("RDE_VK_VALIDATION")
@@ -744,9 +844,13 @@ impl VulkanRenderer {
                 }
             }
 
-            let surface_loader = ash::khr::surface::Instance::new(&entry, &instance);
-            let surface =
-                ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?;
+            let (surface_loader, surface) = if let Some((display_handle, window_handle)) = window_handles {
+                let sl = ash::khr::surface::Instance::new(&entry, &instance);
+                let s = ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)?;
+                (Some(sl), s)
+            } else {
+                (None, vk::SurfaceKHR::null())
+            };
 
             // Pick best GPU (prefer discrete GPU such as NVIDIA RTX)
             let pdevices = instance.enumerate_physical_devices()?;
@@ -756,8 +860,11 @@ impl VulkanRenderer {
                 let qfamilies = instance.get_physical_device_queue_family_properties(pd);
                 for (idx, qf) in qfamilies.iter().enumerate() {
                     let supports_gfx = qf.queue_flags.contains(vk::QueueFlags::GRAPHICS);
-                    let supports_present = surface_loader
-                        .get_physical_device_surface_support(pd, idx as u32, surface)?;
+                    let supports_present = if let Some(ref sl) = surface_loader {
+                        sl.get_physical_device_surface_support(pd, idx as u32, surface)?
+                    } else {
+                        qf.queue_flags.contains(vk::QueueFlags::COMPUTE)
+                    };
                     if supports_gfx && supports_present {
                         let score = if props.device_type == vk::PhysicalDeviceType::DISCRETE_GPU {
                             2
@@ -823,7 +930,11 @@ impl VulkanRenderer {
                     .max_descriptor_set_sampled_images
                     >= rtx_production::RT_TEXTURE_DESCRIPTOR_COUNT;
 
-            let mut device_exts = vec![ash::khr::swapchain::NAME.as_ptr()];
+            let mut device_exts: Vec<*const i8> = if surface_loader.is_some() {
+                vec![ash::khr::swapchain::NAME.as_ptr()]
+            } else {
+                Vec::new()
+            };
             // Mandato 34 WS27: real OS-reported VRAM budget/usage instead of internal byte counters only.
             let memory_budget_ext_enabled = has_ext(ash::ext::memory_budget::NAME);
             if memory_budget_ext_enabled {
@@ -905,25 +1016,60 @@ impl VulkanRenderer {
             let device = instance.create_device(physical_device, &device_info, None)?;
             let graphics_queue = device.get_device_queue(queue_family_index, 0);
 
-            let supported_present_modes =
-                query_supported_present_modes(&surface_loader, physical_device, surface)?;
-            let (active_present_mode, present_mode_limitation) =
-                select_present_mode(&supported_present_modes, &frame_pacing);
-            if let Some(ref note) = present_mode_limitation {
-                eprintln!("[Vulkan][P1] {}", note);
-            }
-            let swapchain_loader = ash::khr::swapchain::Device::new(&instance, &device);
-            let (swapchain, swapchain_format, extent, swapchain_images, swapchain_views) =
-                create_swapchain(
-                    &surface_loader,
-                    &swapchain_loader,
+            let (
+                supported_present_modes,
+                active_present_mode,
+                present_mode_limitation,
+                swapchain_loader,
+                swapchain,
+                swapchain_format,
+                extent,
+                swapchain_images,
+                headless_offscreen_memories,
+                swapchain_views,
+            ) = if let Some(ref sl) = surface_loader {
+                let modes = query_supported_present_modes(sl, physical_device, surface)?;
+                let (active, lim) = select_present_mode(&modes, &frame_pacing);
+                if let Some(ref note) = lim {
+                    eprintln!("[Vulkan][P1] {}", note);
+                }
+                let scl = ash::khr::swapchain::Device::new(&instance, &device);
+                let (sc, fmt, ext, imgs, views) = create_swapchain(
+                    sl,
+                    &scl,
                     physical_device,
                     &device,
                     surface,
                     width.max(1),
                     height.max(1),
-                    active_present_mode,
+                    active,
                 )?;
+                (modes, active, lim, Some(scl), sc, fmt, ext, imgs, Vec::new(), views)
+            } else {
+                let ext = vk::Extent2D {
+                    width: width.max(1),
+                    height: height.max(1),
+                };
+                let (fmt, imgs, mems, views) = Self::create_headless_color_targets(
+                    &instance,
+                    physical_device,
+                    &device,
+                    ext,
+                    MAX_FRAMES_IN_FLIGHT,
+                )?;
+                (
+                    vec![vk::PresentModeKHR::FIFO],
+                    vk::PresentModeKHR::FIFO,
+                    None,
+                    None,
+                    vk::SwapchainKHR::null(),
+                    fmt,
+                    ext,
+                    imgs,
+                    mems,
+                    views,
+                )
+            };
 
             let (depth_image, depth_memory, depth_view) =
                 create_depth_resources(&instance, physical_device, &device, extent)?;
@@ -1567,6 +1713,7 @@ impl VulkanRenderer {
                 extent,
                 swapchain_images,
                 swapchain_views,
+                headless_offscreen_memories,
                 supported_present_modes,
                 active_present_mode,
                 present_mode_limitation,
@@ -2194,17 +2341,32 @@ impl VulkanRenderer {
             self.frame_recovery_required = true;
             self.destroy_swapchain_targets();
 
-            let (sc, fmt, ext, imgs, views) = create_swapchain(
-                &self.surface_loader,
-                &self.swapchain_loader,
-                self.physical_device,
-                &self.device,
-                self.surface,
-                width,
-                height,
-                self.active_present_mode,
-            )?;
+            let (sc, fmt, ext, imgs, mems, views) =
+                if let (Some(ref sl), Some(ref scl)) = (&self.surface_loader, &self.swapchain_loader) {
+                    let (sc, fmt, ext, imgs, views) = create_swapchain(
+                        sl,
+                        scl,
+                        self.physical_device,
+                        &self.device,
+                        self.surface,
+                        width,
+                        height,
+                        self.active_present_mode,
+                    )?;
+                    (sc, fmt, ext, imgs, Vec::new(), views)
+                } else {
+                    let ext = vk::Extent2D { width, height };
+                    let (fmt, imgs, mems, views) = Self::create_headless_color_targets(
+                        &self.instance,
+                        self.physical_device,
+                        &self.device,
+                        ext,
+                        MAX_FRAMES_IN_FLIGHT,
+                    )?;
+                    (vk::SwapchainKHR::null(), fmt, ext, imgs, mems, views)
+                };
             self.swapchain = sc;
+            self.headless_offscreen_memories = mems;
             self.swapchain_views = views;
             anyhow::ensure!(
                 fmt == self.swapchain_format,
@@ -2260,10 +2422,33 @@ impl VulkanRenderer {
             .destroy_image(std::mem::take(&mut self.depth_image), None);
         self.device
             .free_memory(std::mem::take(&mut self.depth_memory), None);
-        self.swapchain_loader
-            .destroy_swapchain(std::mem::take(&mut self.swapchain), None);
+        if let Some(ref scl) = self.swapchain_loader {
+            if self.swapchain != vk::SwapchainKHR::null() {
+                scl.destroy_swapchain(std::mem::take(&mut self.swapchain), None);
+            }
+        } else {
+            for img in self.swapchain_images.drain(..) {
+                self.device.destroy_image(img, None);
+            }
+            for mem in self.headless_offscreen_memories.drain(..) {
+                self.device.free_memory(mem, None);
+            }
+        }
         self.images_in_flight.clear();
         self.swapchain_images.clear();
+    }
+
+    /// Renders one frame headlessly through the production render graph and saves a PNG to `out_path`.
+    pub fn render_headless_to_png(
+        &mut self,
+        ctx: &engine_core::EngineContext,
+        camera: &engine_core::camera::Camera,
+        out_path: &std::path::Path,
+    ) -> Result<()> {
+        self.request_screenshot_png(ctx, out_path)?;
+        self.render_frame(ctx, camera, None, None, &[], 1.0, 1.0 / 60.0)?;
+        let _ = self.flush_frame_captures();
+        Ok(())
     }
 
     /// Executes REAL end-to-end Vulkan 1.3 GPU Particle Compute + Alive Compaction + `vkCmdDrawIndirect`

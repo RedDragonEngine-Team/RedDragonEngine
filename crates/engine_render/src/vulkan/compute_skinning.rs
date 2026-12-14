@@ -379,8 +379,9 @@ impl ComputeSkinMesh {
         let rest_buf = self.rest_source.as_ref().unwrap().buffer.as_ref().unwrap();
         let weights = self.weights.as_ref().unwrap().buffer.as_ref().unwrap();
         let palette_size = std::mem::size_of::<GpuSkinningUniform>() as u64;
-        let output_usage =
-            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::VERTEX_BUFFER;
+        let output_usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::VERTEX_BUFFER
+            | vk::BufferUsageFlags::TRANSFER_SRC;
         let current_usage = if self.ray_vertex_input {
             output_usage
                 | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS
@@ -954,6 +955,134 @@ impl VulkanRenderer {
             skin.compute.as_mut().unwrap().submitted = None;
             skin.previous_pose.clear();
             skin.latest.clear();
+        }
+    }
+
+    /// Dispatches real GPU compute skinning (`ComputeSkinMesh` + `gpu_skinning.rs`) headlessly
+    /// and reads back the GPU-computed `Vertex` buffer (positions & normals) to CPU.
+    pub fn dispatch_compute_skinning_readback(
+        &mut self,
+        mesh: &MeshData,
+        palette: &[Mat4],
+        use_dqs: bool,
+    ) -> Result<Vec<engine_core::mesh::Vertex>> {
+        let (joints, weights) = compact_weights(mesh)
+            .ok_or_else(|| anyhow::anyhow!("Mesh not eligible for GPU compute skinning"))?;
+        if self.compute_skinning.is_none() {
+            self.compute_skinning = Some(unsafe {
+                ComputeSkinningPipeline::new(&self.device, self.pipeline_cache)?
+            });
+        }
+        let mut csm = unsafe {
+            ComputeSkinMesh::new(
+                self,
+                &mesh.vertices,
+                joints,
+                &weights,
+                &mesh.morph_targets,
+                mesh.vertices.len(),
+            )?
+        };
+        let prev_dqs = std::env::var_os("RDE_DISABLE_GPU_DQS");
+        if use_dqs {
+            std::env::remove_var("RDE_DISABLE_GPU_DQS");
+        } else {
+            std::env::set_var("RDE_DISABLE_GPU_DQS", "1");
+        }
+        csm.set_pose(palette, mesh.vertices.len() as u32, &[]);
+        match prev_dqs {
+            Some(v) => std::env::set_var("RDE_DISABLE_GPU_DQS", v),
+            None => std::env::remove_var("RDE_DISABLE_GPU_DQS"),
+        }
+
+        let vert_bytes =
+            (mesh.vertices.len() * std::mem::size_of::<engine_core::mesh::Vertex>()) as u64;
+        let staging = unsafe {
+            create_buffer(
+                &self.instance,
+                self.physical_device,
+                &self.device,
+                vert_bytes,
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )?
+        };
+        let pipeline = self.compute_skinning.as_ref().unwrap();
+        unsafe {
+            let cmd = self.device.allocate_command_buffers(
+                &vk::CommandBufferAllocateInfo::default()
+                    .command_pool(self.command_pool)
+                    .level(vk::CommandBufferLevel::PRIMARY)
+                    .command_buffer_count(1),
+            )?[0];
+            self.device.begin_command_buffer(
+                cmd,
+                &vk::CommandBufferBeginInfo::default()
+                    .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            )?;
+            self.device.cmd_bind_pipeline(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                pipeline.pipeline,
+            );
+            csm.record(0, cmd, pipeline.layout)?;
+            let barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::TRANSFER_READ);
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::DependencyFlags::empty(),
+                &[barrier],
+                &[],
+                &[],
+            );
+            let out_buf = csm.buffer(0);
+            let copy_region = vk::BufferCopy::default().size(vert_bytes);
+            self.device
+                .cmd_copy_buffer(cmd, out_buf, staging.buffer, &[copy_region]);
+            let host_barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
+                .dst_access_mask(vk::AccessFlags::HOST_READ);
+            self.device.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[host_barrier],
+                &[],
+                &[],
+            );
+            self.device.end_command_buffer(cmd)?;
+            let fence = self
+                .device
+                .create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let cmds = [cmd];
+            self.device.queue_submit(
+                self.graphics_queue,
+                &[vk::SubmitInfo::default().command_buffers(&cmds)],
+                fence,
+            )?;
+            self.device.wait_for_fences(&[fence], true, u64::MAX)?;
+            self.device.destroy_fence(fence, None);
+            self.device.free_command_buffers(self.command_pool, &[cmd]);
+
+            let ptr = self.device.map_memory(
+                staging.memory,
+                0,
+                vert_bytes,
+                vk::MemoryMapFlags::empty(),
+            )?;
+            let slice = std::slice::from_raw_parts(
+                ptr as *const engine_core::mesh::Vertex,
+                mesh.vertices.len(),
+            );
+            let out = slice.to_vec();
+            self.device.unmap_memory(staging.memory);
+            self.device.destroy_buffer(staging.buffer, None);
+            self.device.free_memory(staging.memory, None);
+            self.retired_compute_skins.push((self.frame_counter, Box::new(csm)));
+            Ok(out)
         }
     }
 }

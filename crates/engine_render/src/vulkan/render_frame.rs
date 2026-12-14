@@ -1169,19 +1169,23 @@ impl VulkanRenderer {
                 }
             }
             let acquire_t0 = std::time::Instant::now();
-            let (image_index, acquire_suboptimal) = match self.swapchain_loader.acquire_next_image(
-                self.swapchain,
-                u64::MAX,
-                image_available_sem,
-                vk::Fence::null(),
-            ) {
-                Ok(v) => v,
-                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    return self.resize(self.extent.width, self.extent.height);
+            let (image_index, acquire_suboptimal) = if let Some(ref scl) = self.swapchain_loader {
+                match scl.acquire_next_image(
+                    self.swapchain,
+                    u64::MAX,
+                    image_available_sem,
+                    vk::Fence::null(),
+                ) {
+                    Ok(v) => v,
+                    Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                        return self.resize(self.extent.width, self.extent.height);
+                    }
+                    Err(e) => return Err(e.into()),
                 }
-                Err(e) => return Err(e.into()),
+            } else {
+                ((self.current_frame % self.swapchain_images.len().max(1)) as u32, false)
             };
-            self.frame_recovery_required = true;
+            self.frame_recovery_required = self.swapchain_loader.is_some();
             let acquire_wait_ms = acquire_t0.elapsed().as_secs_f64() * 1000.0;
 
             let img_idx = image_index as usize;
@@ -3932,17 +3936,23 @@ impl VulkanRenderer {
                 .and_then(|r|r.resolved_hdr_image().map(|image|(image, self.extent)));
             let screenshot = self.record_screenshot_copy(cmd, img_idx, hdr_source, resolved_hdr_source, motion_source);
 
-            let render_finished_sem =
-                self.render_finished_sems[img_idx % self.render_finished_sems.len()];
-            let wait_sems = [image_available_sem];
-            let wait_stages = [vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT];
-            let sig_sems = [render_finished_sem];
             let cmds = [cmd];
-            let submit = vk::SubmitInfo::default()
-                .wait_semaphores(&wait_sems)
-                .wait_dst_stage_mask(&wait_stages)
-                .command_buffers(&cmds)
-                .signal_semaphores(&sig_sems);
+            let (wait_sems_vec, sig_sems_vec) = if self.swapchain_loader.is_some() {
+                (
+                    vec![image_available_sem],
+                    vec![self.render_finished_sems[img_idx % self.render_finished_sems.len()]],
+                )
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            let wait_stages = vec![vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT; wait_sems_vec.len()];
+            let mut submit = vk::SubmitInfo::default().command_buffers(&cmds);
+            if !wait_sems_vec.is_empty() {
+                submit = submit
+                    .wait_semaphores(&wait_sems_vec)
+                    .wait_dst_stage_mask(&wait_stages)
+                    .signal_semaphores(&sig_sems_vec);
+            }
             // Only a submit can signal this fence again. Recording failures leave it signaled.
             let submit_result = self
                 .device
@@ -3964,16 +3974,18 @@ impl VulkanRenderer {
             self.finish_compute_skinning(slot, compute_skinning, render_rtx && dynamic_rtx);
             self.images_in_flight[img_idx] = in_flight_fence;
 
-            let swapchains = [self.swapchain];
-            let indices = [image_index];
-            let present = vk::PresentInfoKHR::default()
-                .wait_semaphores(&sig_sems)
-                .swapchains(&swapchains)
-                .image_indices(&indices);
             let present_t0 = std::time::Instant::now();
-            let present_res = self
-                .swapchain_loader
-                .queue_present(self.graphics_queue, &present);
+            let present_res = if let Some(ref scl) = self.swapchain_loader {
+                let swapchains = [self.swapchain];
+                let indices = [image_index];
+                let present = vk::PresentInfoKHR::default()
+                    .wait_semaphores(&sig_sems_vec)
+                    .swapchains(&swapchains)
+                    .image_indices(&indices);
+                scl.queue_present(self.graphics_queue, &present)
+            } else {
+                Ok(false)
+            };
             let present_wait_ms = present_t0.elapsed().as_secs_f64() * 1000.0;
 
             self.last_fence_wait_ms = fence_wait_ms;
