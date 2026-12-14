@@ -21,6 +21,7 @@ mod bench_world_sim;
 mod certify_m62;
 mod headless_studio;
 mod m63_studio;
+mod m63_ui_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -451,6 +452,11 @@ enum Commands {
         #[arg(long, default_value = "projects/MetallariVsTruzzi")]
         project: PathBuf,
         #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m63-evidence")]
+        out_dir: PathBuf,
+    },
+    /// Mandato 63-UI: DragonIcon Library, Universal Input Glyphs & Headless UI Certification.
+    CertifyM63Ui {
+        #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m63-ui-evidence")]
         out_dir: PathBuf,
     },
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
@@ -1392,6 +1398,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM63 { project, out_dir } => {
             m63_studio::run_m63(&project, &out_dir)?;
+        }
+        Commands::CertifyM63Ui { out_dir } => {
+            m63_ui_studio::run_m63_ui(&out_dir)?;
         }
     }
     Ok(())

@@ -19,12 +19,14 @@ pub mod builder;
 pub mod containers;
 pub mod contextual_ui;
 pub mod data_viz;
+pub mod dragon_icon;
 pub mod dragon_ui;
 pub mod dragon_ui_suite;
 pub mod egui_backend;
 pub mod genre_widgets;
 pub mod headless;
 pub mod input_bridge;
+pub mod input_glyphs;
 pub mod interaction;
 pub mod layout;
 pub mod media;
@@ -891,6 +893,12 @@ pub struct Widget {
     pub world_anchor_entity: Option<u64>,
     #[serde(default)]
     pub world_anchor_bone: Option<String>,
+    /// Optional DragonIcon ID or semantic alias (e.g. `"ui.settings"` or `"lucide:outline:settings"`).
+    #[serde(default)]
+    pub icon_id: Option<String>,
+    /// Optional dynamic input action glyph ID (e.g. `"input.action.interact"`).
+    #[serde(default)]
+    pub action_glyph_id: Option<String>,
     pub children: Vec<WidgetId>,
 }
 
@@ -934,8 +942,20 @@ impl Widget {
             prefab_overrides: std::collections::BTreeSet::new(),
             world_anchor_entity: None,
             world_anchor_bone: None,
+            icon_id: None,
+            action_glyph_id: None,
             children: Vec::new(),
         }
+    }
+
+    pub fn with_icon(mut self, icon_id: impl Into<String>) -> Self {
+        self.icon_id = Some(icon_id.into());
+        self
+    }
+
+    pub fn with_action_glyph(mut self, action_id: impl Into<String>) -> Self {
+        self.action_glyph_id = Some(action_id.into());
+        self
     }
 
     pub fn with_semantic_tag(mut self, tag: impl Into<String>) -> Self {
