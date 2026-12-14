@@ -90,3 +90,20 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 panic = "abort"
+
+# DragonBuild Accelerator (M62-BIS B09/B12): Fast incremental dev & playable playtest profiles
+[profile.fast-dev]
+inherits = "dev"
+opt-level = 1
+incremental = true
+debug = 1
+codegen-units = 256
+lto = false
+
+[profile.playtest]
+inherits = "release"
+opt-level = 2
+incremental = true
+codegen-units = 128
+lto = false
+debug = 1
