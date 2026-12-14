@@ -7,7 +7,8 @@
 use crate::geometry_core::{primitive_box, primitive_cylinder};
 use crate::geometry_m65::{
     apply_box_uv_texel_density, bevel_box_3d, extrude_polygon_with_holes,
-    merge_transformed_meshes, revolve_profile_m65, sweep_profile_along_curve_m65, Curve3D,
+    merge_transformed_meshes, repair_mesh_advanced, revolve_profile_m65,
+    sweep_profile_along_curve_m65, Curve3D,
 };
 use engine_core::mesh::MeshData;
 use glam::{Mat4, Quat, Vec3};
@@ -48,6 +49,7 @@ impl GeneratedComponent {
         let mut tris = 0usize;
         let mut verts = 0usize;
         for (_, m) in &mut parts {
+            repair_mesh_advanced(m);
             apply_box_uv_texel_density(m, 0.5);
             tris += m.indices.len() / 3;
             verts += m.vertices.len();

@@ -39,12 +39,20 @@ struct CsgPoly {
 
 impl CsgPoly {
     fn normal(&self) -> DVec3 {
-        if self.verts.len() < 3 {
-            return DVec3::Y;
+        let n = self.verts.len();
+        if n < 3 {
+            return DVec3::ZERO;
         }
-        let e1 = self.verts[1] - self.verts[0];
-        let e2 = self.verts[2] - self.verts[0];
-        e1.cross(e2).normalize_or_zero()
+        // Newell's method: exact even when consecutive vertices on an edge are collinear (T-junctions)
+        let mut acc = DVec3::ZERO;
+        for i in 0..n {
+            let curr = self.verts[i];
+            let next = self.verts[(i + 1) % n];
+            acc.x += (curr.y - next.y) * (curr.z + next.z);
+            acc.y += (curr.z - next.z) * (curr.x + next.x);
+            acc.z += (curr.x - next.x) * (curr.y + next.y);
+        }
+        acc.normalize_or_zero()
     }
     fn plane_w(&self) -> f64 {
         self.normal().dot(self.verts[0])
@@ -112,8 +120,26 @@ fn split_poly(
                     b.push(mid);
                 }
             }
-            if f.len() >= 3 { front.push(CsgPoly { verts: f, material_id: poly.material_id }); }
-            if b.len() >= 3 { back.push(CsgPoly { verts: b, material_id: poly.material_id }); }
+            let mut clean_f: Vec<DVec3> = Vec::with_capacity(f.len());
+            for v in f {
+                if clean_f.last().map_or(true, |p| p.distance_squared(v) > 1e-14) {
+                    clean_f.push(v);
+                }
+            }
+            if clean_f.len() >= 2 && clean_f.first().unwrap().distance_squared(*clean_f.last().unwrap()) <= 1e-14 {
+                clean_f.pop();
+            }
+            let mut clean_b: Vec<DVec3> = Vec::with_capacity(b.len());
+            for v in b {
+                if clean_b.last().map_or(true, |p| p.distance_squared(v) > 1e-14) {
+                    clean_b.push(v);
+                }
+            }
+            if clean_b.len() >= 2 && clean_b.first().unwrap().distance_squared(*clean_b.last().unwrap()) <= 1e-14 {
+                clean_b.pop();
+            }
+            if clean_f.len() >= 3 { front.push(CsgPoly { verts: clean_f, material_id: poly.material_id }); }
+            if clean_b.len() >= 3 { back.push(CsgPoly { verts: clean_b, material_id: poly.material_id }); }
         }
     }
 }
@@ -214,26 +240,152 @@ fn mesh_to_csg_polys(mesh: &MeshData, mat_id: u16) -> Vec<CsgPoly> {
     out
 }
 
+/// Resolves T-junctions produced by BSP polygon splitting in f64 precision (M67-C):
+/// inserts any mesh vertex lying strictly inside a polygon edge so adjacent faces share
+/// exact matching edges and produce a topologically watertight mesh.
+fn resolve_t_junctions_f64(polys: &mut Vec<CsgPoly>, eps: f64) {
+    let inv = 1.0 / eps.max(1e-7);
+    let mut unique_map: std::collections::HashMap<(i64, i64, i64), DVec3> = std::collections::HashMap::new();
+    // 1. Canonical snap & deduplicate consecutive vertices within `eps` so no micro-slivers survive
+    for p in polys.iter_mut() {
+        let mut snapped: Vec<DVec3> = Vec::with_capacity(p.verts.len());
+        for &v in &p.verts {
+            let key = (
+                (v.x * inv).round() as i64,
+                (v.y * inv).round() as i64,
+                (v.z * inv).round() as i64,
+            );
+            let canon = *unique_map.entry(key).or_insert(v);
+            if snapped.last().map_or(true, |prev| prev.distance_squared(canon) > eps * eps) {
+                snapped.push(canon);
+            }
+        }
+        if snapped.len() >= 2 && snapped.first().unwrap().distance_squared(*snapped.last().unwrap()) <= eps * eps {
+            snapped.pop();
+        }
+        p.verts = snapped;
+    }
+    polys.retain(|p| p.verts.len() >= 3 && p.normal().length_squared() > 1e-12);
+
+    let all_verts: Vec<DVec3> = unique_map.into_values().collect();
+    let eps2 = eps * eps;
+    for p in polys.iter_mut() {
+        let n = p.verts.len();
+        if n < 3 {
+            continue;
+        }
+        let mut new_verts: Vec<DVec3> = Vec::with_capacity(n + 4);
+        for i in 0..n {
+            let a = p.verts[i];
+            let b = p.verts[(i + 1) % n];
+            new_verts.push(a);
+            let ab = b - a;
+            let ab_len2 = ab.length_squared();
+            if ab_len2 <= eps2 {
+                continue;
+            }
+            let min_x = a.x.min(b.x) - eps;
+            let max_x = a.x.max(b.x) + eps;
+            let min_y = a.y.min(b.y) - eps;
+            let max_y = a.y.max(b.y) + eps;
+            let min_z = a.z.min(b.z) - eps;
+            let max_z = a.z.max(b.z) + eps;
+            let mut splits: Vec<(f64, DVec3)> = Vec::new();
+            for &v in &all_verts {
+                if v.x < min_x || v.x > max_x || v.y < min_y || v.y > max_y || v.z < min_z || v.z > max_z {
+                    continue;
+                }
+                if v.distance_squared(a) <= eps2 || v.distance_squared(b) <= eps2 {
+                    continue;
+                }
+                let t = (v - a).dot(ab) / ab_len2;
+                if t > 1e-6 && t < 1.0 - 1e-6 {
+                    let proj = a + ab * t;
+                    if v.distance_squared(proj) <= eps2 {
+                        splits.push((t, v));
+                    }
+                }
+            }
+            if !splits.is_empty() {
+                splits.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap_or(std::cmp::Ordering::Equal));
+                for (_, sv) in splits {
+                    if new_verts.last().map_or(true, |prev| prev.distance_squared(sv) > eps2) {
+                        new_verts.push(sv);
+                    }
+                }
+            }
+        }
+        if new_verts.len() >= 3 {
+            p.verts = new_verts;
+        }
+    }
+}
+
 fn csg_polys_to_mesh(name: &str, polys: &[CsgPoly], material: &str) -> MeshData {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     for p in polys {
         if p.verts.len() < 3 { continue; }
-        let n = p.normal().as_vec3();
+        let n_d = p.normal();
+        if n_d.length_squared() < 1e-12 { continue; }
+        let n = n_d.as_vec3();
+        let an = n.abs();
         let base = vertices.len() as u32;
         for &v in &p.verts {
             let pos = v.as_vec3();
+            let uv = if an.y >= an.x && an.y >= an.z {
+                [pos.x * 0.5, pos.z * 0.5]
+            } else if an.x >= an.y && an.x >= an.z {
+                [pos.z * 0.5, pos.y * 0.5]
+            } else {
+                [pos.x * 0.5, pos.y * 0.5]
+            };
             vertices.push(Vertex {
                 position: pos.to_array(),
                 normal: n.to_array(),
-                uv: [pos.x + pos.z, pos.y],
+                uv,
                 color: [1.0, 1.0, 1.0, 1.0],
             });
         }
-        for i in 1..(p.verts.len() - 1) {
-            indices.push(base);
-            indices.push(base + i as u32);
-            indices.push(base + i as u32 + 1);
+        if p.verts.len() == 3 {
+            let v0 = p.verts[0];
+            let v1 = p.verts[1];
+            let v2 = p.verts[2];
+            if (v1 - v0).cross(v2 - v0).length_squared() > 1e-12 {
+                indices.push(base);
+                indices.push(base + 1);
+                indices.push(base + 2);
+            }
+        } else {
+            // Convex polygon with >= 4 vertices (may contain collinear T-junction vertices on edges):
+            // fan from strict interior centroid so EVERY boundary sub-edge is emitted with zero slivers.
+            let center_d = p.verts.iter().copied().sum::<DVec3>() / (p.verts.len() as f64);
+            let cpos = center_d.as_vec3();
+            let cuv = if an.y >= an.x && an.y >= an.z {
+                [cpos.x * 0.5, cpos.z * 0.5]
+            } else if an.x >= an.y && an.x >= an.z {
+                [cpos.z * 0.5, cpos.y * 0.5]
+            } else {
+                [cpos.x * 0.5, cpos.y * 0.5]
+            };
+            let c_idx = vertices.len() as u32;
+            vertices.push(Vertex {
+                position: cpos.to_array(),
+                normal: n.to_array(),
+                uv: cuv,
+                color: [1.0, 1.0, 1.0, 1.0],
+            });
+            let nv = p.verts.len();
+            for i in 0..nv {
+                let j = (i + 1) % nv;
+                let v1 = p.verts[i];
+                let v2 = p.verts[j];
+                if (v1 - center_d).cross(v2 - center_d).length_squared() > 1e-14 {
+                    indices.push(c_idx);
+                    indices.push(base + i as u32);
+                    indices.push(base + j as u32);
+                }
+            }
         }
     }
     let mut m = MeshData::cube(1.0);
@@ -284,10 +436,11 @@ pub fn boolean_csg(name: &str, a: &MeshData, b: &MeshData, op: CsgOp, material: 
             ba.invert();
         }
     }
-    let out_polys = ba.all_polygons();
+    let mut out_polys = ba.all_polygons();
     if out_polys.is_empty() {
         anyhow::bail!("CSG boolean produced empty solid");
     }
+    resolve_t_junctions_f64(&mut out_polys, 1e-4);
     Ok(csg_polys_to_mesh(name, &out_polys, material))
 }
 
