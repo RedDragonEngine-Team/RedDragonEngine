@@ -3251,6 +3251,9 @@ impl ApplicationHandler for StandaloneGame {
                                                 if offset.dot(travel) < -0.08 {
                                                     stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
                                                 }
+                                                // A low foot moving forward relative to its anchor is already in swing.
+                                                let drift = (target - ankle).with_y(0.0);
+                                                stance &= drift.length() <= 0.19 && leg.release_remaining_s <= 0.0;
                                             }
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,

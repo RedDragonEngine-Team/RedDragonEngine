@@ -207,6 +207,8 @@ pub struct LimbIkState {
     pub last_pole_world: Vec3,
     #[serde(skip)]
     pub prev_solved_stance_xz: Option<[f32; 2]>,
+    #[serde(skip)]
+    pub release_remaining_s: f32,
 }
 
 fn default_bind_ankle_h() -> f32 {
@@ -281,6 +283,7 @@ impl FootPlacementIkSolver {
                     last_target_world: Vec3::ZERO,
                     last_pole_world: Vec3::ZERO,
                     prev_solved_stance_xz: None,
+                    release_remaining_s: 0.0,
                 });
             }
         }
@@ -347,6 +350,8 @@ impl FootPlacementIkSolver {
                 leg.smoothed_offset_y +=
                     (0.0 - leg.smoothed_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
                 leg.locked_world_xz = None;
+                leg.prev_solved_stance_xz = None;
+                leg.release_remaining_s = 0.0;
             }
             return;
         }
@@ -365,6 +370,8 @@ impl FootPlacementIkSolver {
             anim_foot_positions.push(anim_foot);
             let Some(c) = contacts.get(li) else {
                 leg.locked_world_xz = None;
+                leg.prev_solved_stance_xz = None;
+                leg.release_remaining_s = 0.0;
                 leg.smoothed_offset_y = 0.0;
                 continue;
             };
@@ -413,32 +420,44 @@ impl FootPlacementIkSolver {
             let anim_foot = refreshed_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
             let anim_hip = refreshed_mats[leg.chain.root_idx].transform_point3(Vec3::ZERO);
 
-            // Stance-phase world XZ lock (eliminates foot sliding on the ground!)
-            let (tx, tz) = if c.stance_phase {
-                let locked = leg.locked_world_xz.unwrap_or([anim_foot.x, anim_foot.z]);
-                // Break lock cleanly if root moved beyond anatomical stride reach (0.55m)
-                if Vec3::new(locked[0] - anim_foot.x, 0.0, locked[1] - anim_foot.z).length() > 0.42
-                {
-                    leg.locked_world_xz = Some([anim_foot.x, anim_foot.z]);
-                    (anim_foot.x, anim_foot.z)
-                } else {
-                    leg.locked_world_xz = Some(locked);
-                    (locked[0], locked[1])
+            // Release before the stride exceeds reach. Never replace a planted
+            // anchor with a new one on the opposite side of the hip in one frame.
+            let animated = glam::Vec2::new(anim_foot.x, anim_foot.z);
+            let held = leg.locked_world_xz.map(glam::Vec2::from_array);
+            if let Some(anchor) = held {
+                let error = anchor.distance(animated);
+                if error > 1.0 {
+                    leg.prev_solved_stance_xz = None;
+                    leg.locked_world_xz = None;
+                } else if !c.stance_phase || error > 0.42 {
+                    leg.release_remaining_s = 0.105;
+                    leg.locked_world_xz = None;
                 }
+            }
+            let releasing = leg.release_remaining_s > 0.0;
+            let planted = c.stance_phase && !releasing;
+            let horizontal = if releasing {
+                let last = glam::Vec2::new(leg.last_target_world.x, leg.last_target_world.z);
+                let alpha = (dt / leg.release_remaining_s).clamp(0.0, 1.0);
+                leg.release_remaining_s = (leg.release_remaining_s - dt).max(0.0);
+                last.lerp(animated, alpha)
+            } else if planted {
+                glam::Vec2::from_array(*leg.locked_world_xz.get_or_insert(animated.to_array()))
             } else {
-                leg.locked_world_xz = None;
-                (anim_foot.x, anim_foot.z)
+                animated
             };
+            let (tx, tz) = (horizontal.x, horizontal.y);
 
             // Preserve natural animated foot lift during swing phase relative to this leg's bind ankle height,
             // clamping floor penetration and pinning planted feet flush on ground (Mandato 53 Fase 1.1: 0mm hover!).
             let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
             let raw_clearance =
                 (anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h).max(0.0);
-            let anim_clearance = if c.stance_phase {
+            let anim_clearance = if planted {
                 0.0
             } else {
-                raw_clearance
+                let phase = leg.release_remaining_s / 0.105;
+                raw_clearance.max(0.035 * (std::f32::consts::PI * phase).sin())
             };
             let target_y = c.ground_y + leg_sole_h + anim_clearance;
             let target_world = Vec3::new(tx, target_y, tz);
@@ -447,7 +466,7 @@ impl FootPlacementIkSolver {
 
             // A planted sole must not inherit the knee correction on level ground.
             let gn = c.ground_normal.normalize_or_zero();
-            let target_foot_rot = if c.stance_phase {
+            let target_foot_rot = if planted {
                 let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
                 let slope_tilt = if gn.y > 0.0 && gn.y < 0.998 {
                     Quat::from_rotation_arc(Vec3::Y, gn)
@@ -459,7 +478,7 @@ impl FootPlacementIkSolver {
                 None
             };
 
-            let leg_weight = if c.stance_phase {
+            let leg_weight = if planted || releasing {
                 (ik_weight * 1.25).clamp(0.0, 1.0)
             } else {
                 ik_weight * 0.55
@@ -478,7 +497,7 @@ impl FootPlacementIkSolver {
                 target_foot_rot,
                 leg_weight,
             );
-            if c.stance_phase {
+            if planted {
                 let cur_xz = [solved_end.x, solved_end.z];
                 if let Some(prev_xz) = leg.prev_solved_stance_xz {
                     let slip = glam::Vec2::new(cur_xz[0] - prev_xz[0], cur_xz[1] - prev_xz[1]).length();
@@ -948,6 +967,7 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
             last_target_world: Vec3::ZERO,
             last_pole_world: Vec3::ZERO,
             prev_solved_stance_xz: None,
+            release_remaining_s: 0.0,
         });
     }
 
