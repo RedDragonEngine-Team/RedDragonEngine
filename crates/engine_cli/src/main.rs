@@ -20,6 +20,7 @@ mod bench_vulkan;
 mod bench_world_sim;
 mod certify_m62;
 mod headless_studio;
+mod m63_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -443,6 +444,13 @@ enum Commands {
         #[arg(long, default_value = "projects/MetallariVsTruzzi")]
         project: PathBuf,
         #[arg(long, default_value = "target/m62bis-evidence")]
+        out_dir: PathBuf,
+    },
+    /// Mandato 63: DragonCombat Ultimate, Precision Motion, Anatomical Contact & Headless Certification.
+    CertifyM63 {
+        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        project: PathBuf,
+        #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m63-evidence")]
         out_dir: PathBuf,
     },
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
@@ -1381,6 +1389,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM62Bis { project, out_dir } => {
             headless_studio::run_m62bis(&project, &out_dir)?;
+        }
+        Commands::CertifyM63 { project, out_dir } => {
+            m63_studio::run_m63(&project, &out_dir)?;
         }
     }
     Ok(())

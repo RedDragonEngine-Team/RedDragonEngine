@@ -620,6 +620,171 @@
       "fbx_version": 7700,
       "roles": [],
       "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Back Flip To Uppercut.fbx",
+      "source": "MixamoM63/Back Flip To Uppercut.fbx",
+      "sha256": "9fe4a4c6ad7c42b70284aadb82d7792e00afbf891c3b5d8691c65451786476df",
+      "fbx_version": 7700,
+      "roles": [
+        "BackFlipUppercut",
+        "AirCombat"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Body Jab Cross.fbx",
+      "source": "MixamoM63/Body Jab Cross.fbx",
+      "sha256": "c1126d4ce7d7f85ab77340ad23fb7856ac200bcd4215e22e5165d7fe1c908ea9",
+      "fbx_version": 7700,
+      "roles": [
+        "LightComboJabCross",
+        "StreetBoxer"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Getting Hit.fbx",
+      "source": "MixamoM63/Getting Hit.fbx",
+      "sha256": "7019248ed8eddd0bb69b5c23cd93cf5baace94fc06ee03ace60e2cca67a51e51",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactLight",
+        "LightTorso"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hit On Back Of Head.fbx",
+      "source": "MixamoM63/Hit On Back Of Head.fbx",
+      "sha256": "77878717abcb4663b71df28ae489b134f77fb24490c4094deabc7a94dce4603a",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactBackHead",
+        "BackOfHead"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hit On Legs.fbx",
+      "source": "MixamoM63/Hit On Legs.fbx",
+      "sha256": "5145491bc121ab3dcf0848ddf8601bc9970d9d4b0d14a78e515510de097487cb",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactLegs",
+        "LegSweepReact"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hit On Side Of Body.fbx",
+      "source": "MixamoM63/Hit On Side Of Body.fbx",
+      "sha256": "7e13cb91f9542113639df7bbe338ac3d2c41e82cd63abaa89f515f0004593814",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactSideBody",
+        "HeavySideBody"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hit On The Back.fbx",
+      "source": "MixamoM63/Hit On The Back.fbx",
+      "sha256": "25565bdca6956304ae69ae8d9d28eebd223551e8cf2617650829072950032fd6",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactBack",
+        "Backstab"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hit Reaction.fbx",
+      "source": "MixamoM63/Hit Reaction.fbx",
+      "sha256": "803ac2098e5838eed1a3498ecf242d64793d8ce18c205a68d23dcae872491e8e",
+      "fbx_version": 7700,
+      "roles": [
+        "HitReactGeneral",
+        "GuardBreak"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Hook.fbx",
+      "source": "MixamoM63/Hook.fbx",
+      "sha256": "e8bef85c19926a6468b6ea595ece6d5e1e4d50afe09e3ff9d5a5a31f8ec2df9c",
+      "fbx_version": 7700,
+      "roles": [
+        "HookPunch",
+        "StreetBoxer"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Kicking.fbx",
+      "source": "MixamoM63/Kicking.fbx",
+      "sha256": "c978a3305a6220017a8201b51b3a3b49f4c9e4ba481a4aeff29184c7e8da2f94",
+      "fbx_version": 7700,
+      "roles": [
+        "FrontKick",
+        "Kick"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Leg Sweep.fbx",
+      "source": "MixamoM63/Leg Sweep.fbx",
+      "sha256": "4267d0e5f29233d9c29312fac331cf1575564265f06c3a3b38cab4b707194b26",
+      "fbx_version": 7700,
+      "roles": [
+        "LegSweep",
+        "KnockdownKick"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Mutant Roaring.fbx",
+      "source": "MixamoM63/Mutant Roaring.fbx",
+      "sha256": "59122c4221550c7488d6843db27dc333712fcc77fe9a69b5e6ccb53108c6ced9",
+      "fbx_version": 7700,
+      "roles": [
+        "BossRoar",
+        "RoarHeavy"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Reaction.fbx",
+      "source": "MixamoM63/Reaction.fbx",
+      "sha256": "55e896b66c62abedc2fe31de70315ae600a1e98375231805ef6b7088034d3234",
+      "fbx_version": 7700,
+      "roles": [
+        "GuardImpact",
+        "Flinch"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Roar.fbx",
+      "source": "MixamoM63/Roar.fbx",
+      "sha256": "794a8d19ccbdf29c62237855aaec6ecef2d625987907b2880a7885a10bdaed37",
+      "fbx_version": 7700,
+      "roles": [
+        "ScreamTaunt",
+        "Roar"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM63_Shoulder Hit And Fall.fbx",
+      "source": "MixamoM63/Shoulder Hit And Fall.fbx",
+      "sha256": "ad4cd3645c83265efcb3d9dc3fcf21ee89eef49998e8425cdaca4b4841031b9d",
+      "fbx_version": 7700,
+      "roles": [
+        "ShoulderHitFall",
+        "KnockdownFall"
+      ],
+      "distribution": "local_only"
     }
   ]
 }

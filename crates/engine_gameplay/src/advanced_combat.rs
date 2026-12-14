@@ -1234,6 +1234,221 @@ pub fn compute_bone_socket_transform(
     }
 }
 
+/// Generic reusable combat style archetypes (Mandato 63 §12, WS082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CombatStyleKind {
+    BalancedFighter,
+    StreetBoxer,
+    HeavyBrawler,
+    AgileFighter,
+    WeaponFighter,
+    BossFighter,
+    NonCombatant,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombatStyleProfile {
+    pub style: CombatStyleKind,
+    pub block_reduction: f32,
+    pub parry_window_s: f32,
+    pub dodge_speed_scale: f32,
+    pub super_armor_threshold: f32,
+    pub preferred_range_m: f32,
+    pub reaction_intensity_scale: f32,
+    pub can_attack: bool,
+}
+
+impl CombatStyleProfile {
+    pub fn preset(style: CombatStyleKind) -> Self {
+        match style {
+            CombatStyleKind::BalancedFighter => Self {
+                style,
+                block_reduction: 0.85,
+                parry_window_s: 0.18,
+                dodge_speed_scale: 1.0,
+                super_armor_threshold: 0.0,
+                preferred_range_m: 1.75,
+                reaction_intensity_scale: 1.0,
+                can_attack: true,
+            },
+            CombatStyleKind::StreetBoxer => Self {
+                style,
+                block_reduction: 0.80,
+                parry_window_s: 0.16,
+                dodge_speed_scale: 1.1,
+                super_armor_threshold: 0.0,
+                preferred_range_m: 1.55,
+                reaction_intensity_scale: 1.0,
+                can_attack: true,
+            },
+            CombatStyleKind::HeavyBrawler => Self {
+                style,
+                block_reduction: 0.90,
+                parry_window_s: 0.12,
+                dodge_speed_scale: 0.8,
+                super_armor_threshold: 25.0,
+                preferred_range_m: 1.95,
+                reaction_intensity_scale: 0.75,
+                can_attack: true,
+            },
+            CombatStyleKind::AgileFighter => Self {
+                style,
+                block_reduction: 0.70,
+                parry_window_s: 0.22,
+                dodge_speed_scale: 1.35,
+                super_armor_threshold: 0.0,
+                preferred_range_m: 1.65,
+                reaction_intensity_scale: 1.15,
+                can_attack: true,
+            },
+            CombatStyleKind::WeaponFighter => Self {
+                style,
+                block_reduction: 0.88,
+                parry_window_s: 0.18,
+                dodge_speed_scale: 0.95,
+                super_armor_threshold: 10.0,
+                preferred_range_m: 2.35,
+                reaction_intensity_scale: 0.95,
+                can_attack: true,
+            },
+            CombatStyleKind::BossFighter => Self {
+                style,
+                block_reduction: 0.92,
+                parry_window_s: 0.15,
+                dodge_speed_scale: 0.90,
+                super_armor_threshold: 45.0,
+                preferred_range_m: 2.20,
+                reaction_intensity_scale: 0.55,
+                can_attack: true,
+            },
+            CombatStyleKind::NonCombatant => Self {
+                style,
+                block_reduction: 0.50,
+                parry_window_s: 0.0,
+                dodge_speed_scale: 1.10,
+                super_armor_threshold: 0.0,
+                preferred_range_m: 0.0,
+                reaction_intensity_scale: 1.35,
+                can_attack: false,
+            },
+        }
+    }
+}
+
+/// Anatomical & directional hit reaction selection (Mandato 63 WS110–WS112, §14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AnatomicalHitReactionKind {
+    LightHead,
+    BackOfHead,
+    LightTorso,
+    HeavySideBody,
+    Backstab,
+    LegSweep,
+    ShoulderFall,
+    GuardImpact,
+    GuardBreak,
+}
+
+impl AnatomicalHitReactionKind {
+    pub fn canonical_clip_name(self) -> &'static str {
+        match self {
+            Self::LightHead => "Head Hit.fbx",
+            Self::BackOfHead => "Hit On Back Of Head.fbx",
+            Self::LightTorso => "Getting Hit.fbx",
+            Self::HeavySideBody => "Hit On Side Of Body.fbx",
+            Self::Backstab => "Hit On The Back.fbx",
+            Self::LegSweep => "Hit On Legs.fbx",
+            Self::ShoulderFall => "Shoulder Hit And Fall.fbx",
+            Self::GuardImpact => "Reaction.fbx",
+            Self::GuardBreak => "Hit Reaction.fbx",
+        }
+    }
+}
+
+pub fn select_hit_reaction(
+    zone: HurtboxZone,
+    from_behind: bool,
+    intensity: f32,
+    defense: DefenseOutcome,
+) -> AnatomicalHitReactionKind {
+    match defense {
+        DefenseOutcome::BlockedReduced => return AnatomicalHitReactionKind::GuardImpact,
+        DefenseOutcome::GuardBroken => return AnatomicalHitReactionKind::GuardBreak,
+        _ => {}
+    }
+    if intensity >= 45.0 {
+        return AnatomicalHitReactionKind::ShoulderFall;
+    }
+    match (zone, from_behind) {
+        (HurtboxZone::Head, true) => AnatomicalHitReactionKind::BackOfHead,
+        (HurtboxZone::Head, false) => AnatomicalHitReactionKind::LightHead,
+        (HurtboxZone::Legs, _) => AnatomicalHitReactionKind::LegSweep,
+        (_, true) => AnatomicalHitReactionKind::Backstab,
+        (HurtboxZone::Torso, false) if intensity >= 25.0 => AnatomicalHitReactionKind::HeavySideBody,
+        _ => AnatomicalHitReactionKind::LightTorso,
+    }
+}
+
+/// Bounded Motion Warping policy (Mandato 63 WS073, §10): never teleports arbitrarily.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct MotionWarpingPolicy {
+    pub max_translation_m: f32,
+    pub max_rotation_deg: f32,
+    pub max_speed_m_s: f32,
+    pub max_assist_distance_m: f32,
+    pub assist_window_s: f32,
+    pub respect_collisions: bool,
+}
+
+impl Default for MotionWarpingPolicy {
+    fn default() -> Self {
+        Self {
+            max_translation_m: 1.4,
+            max_rotation_deg: 95.0,
+            max_speed_m_s: 8.5,
+            max_assist_distance_m: 2.6,
+            assist_window_s: 0.22,
+            respect_collisions: true,
+        }
+    }
+}
+
+pub fn compute_motion_warp_step(
+    attacker_pos: Vec3,
+    target_pos: Vec3,
+    desired_stop_distance_m: f32,
+    dt_s: f32,
+    policy: &MotionWarpingPolicy,
+) -> Vec3 {
+    let to_target = Vec3::new(target_pos.x - attacker_pos.x, 0.0, target_pos.z - attacker_pos.z);
+    let dist = to_target.length();
+    if dist <= desired_stop_distance_m || dist > policy.max_assist_distance_m || dist < 1e-4 {
+        return Vec3::ZERO;
+    }
+    let gap = (dist - desired_stop_distance_m).min(policy.max_translation_m);
+    let max_step = policy.max_speed_m_s * dt_s.max(0.0);
+    to_target / dist * gap.min(max_step)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum GrapplingState {
+    #[default]
+    None,
+    Initiating,
+    Locked,
+    Releasing,
+    StandbyUnsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum AirCombatState {
+    #[default]
+    Grounded,
+    Launched,
+    Juggled,
+    Recovering,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1688,5 +1903,34 @@ mod tests {
             punch, legacy_kick,
             "Legacy graph KickOrSpecial must not alias LightAttack"
         );
+    }
+
+    #[test]
+    fn combat_styles_hit_reactions_and_motion_warp_bounds() {
+        let boss = CombatStyleProfile::preset(CombatStyleKind::BossFighter);
+        let civ = CombatStyleProfile::preset(CombatStyleKind::NonCombatant);
+        assert!(boss.can_attack && boss.super_armor_threshold > 0.0);
+        assert!(!civ.can_attack);
+
+        assert_eq!(
+            select_hit_reaction(HurtboxZone::Head, true, 15.0, DefenseOutcome::DirectHit),
+            AnatomicalHitReactionKind::BackOfHead
+        );
+        assert_eq!(
+            select_hit_reaction(HurtboxZone::Legs, false, 15.0, DefenseOutcome::DirectHit),
+            AnatomicalHitReactionKind::LegSweep
+        );
+        assert_eq!(
+            select_hit_reaction(HurtboxZone::Torso, false, 50.0, DefenseOutcome::DirectHit),
+            AnatomicalHitReactionKind::ShoulderFall
+        );
+
+        let policy = MotionWarpingPolicy::default();
+        // Beyond max_assist_distance_m -> zero warp (allows whiff!)
+        let far = compute_motion_warp_step(Vec3::ZERO, Vec3::new(0.0, 0.0, 5.0), 1.0, 0.016, &policy);
+        assert_eq!(far, Vec3::ZERO);
+        // Within assist range -> bounded step
+        let near = compute_motion_warp_step(Vec3::ZERO, Vec3::new(0.0, 0.0, 2.0), 1.0, 0.016, &policy);
+        assert!(near.z > 0.0 && near.z <= policy.max_speed_m_s * 0.016 + 1e-5);
     }
 }

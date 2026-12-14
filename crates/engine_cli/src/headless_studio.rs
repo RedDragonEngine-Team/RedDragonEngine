@@ -29,7 +29,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Instant;
 
-fn discover_glbs(project_dir: &Path) -> Vec<std::path::PathBuf> {
+pub(crate) fn discover_glbs(project_dir: &Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     let chars_dir = project_dir.join("Content/Characters");
     if let Ok(rd) = std::fs::read_dir(&chars_dir) {
@@ -53,7 +53,7 @@ fn discover_glbs(project_dir: &Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-fn find_anim_fbx(engine_root: &Path, project_dir: &Path, filename: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn find_anim_fbx(engine_root: &Path, project_dir: &Path, filename: &str) -> Option<std::path::PathBuf> {
     let c1 = engine_root.join("assets/animations/mixamo").join(filename);
     if c1.is_file() {
         return Some(c1);
@@ -65,7 +65,7 @@ fn find_anim_fbx(engine_root: &Path, project_dir: &Path, filename: &str) -> Opti
     None
 }
 
-fn analyze_png_strict(
+pub(crate) fn analyze_png_strict(
     path: &Path,
     require_subject: bool,
     min_fg_pct: f64,
@@ -185,14 +185,14 @@ fn analyze_png_strict(
     Ok((val, raw.to_vec()))
 }
 
-fn spawn_studio_ground(ctx: &EngineContext, center_x: f32, ground_y: f32, center_z: f32) {
+pub(crate) fn spawn_studio_ground(ctx: &EngineContext, center_x: f32, ground_y: f32, center_z: f32) {
     let mut e = Entity::new("StudioGround").with_mesh("cube", "default");
     e.transform.position = Vec3::new(center_x, ground_y - 0.025, center_z);
     e.transform.scale = Vec3::new(14.0, 0.05, 14.0);
     ctx.world.write().spawn(e);
 }
 
-fn frame_camera_for_aabb(min: Vec3, max: Vec3) -> Camera {
+pub(crate) fn frame_camera_for_aabb(min: Vec3, max: Vec3) -> Camera {
     let center = (min + max) * 0.5;
     let size = (max - min).max(Vec3::splat(0.5));
     let height = size.y.max(size.x * 0.7).max(0.8);
@@ -203,16 +203,27 @@ fn frame_camera_for_aabb(min: Vec3, max: Vec3) -> Camera {
     cam
 }
 
-fn pose_and_insert_character(
+pub(crate) fn pose_and_insert_character(
     ctx: &EngineContext,
     bundle: &engine_assets::ImportedAssetBundle,
     mats: &[glam::Mat4],
     prefix: &str,
     world_offset: Vec3,
 ) -> (Vec3, Vec3) {
+    pose_and_insert_character_mat(ctx, bundle, mats, prefix, prefix, world_offset)
+}
+
+pub(crate) fn pose_and_insert_character_mat(
+    ctx: &EngineContext,
+    bundle: &engine_assets::ImportedAssetBundle,
+    mats: &[glam::Mat4],
+    prefix: &str,
+    mat_prefix: &str,
+    world_offset: Vec3,
+) -> (Vec3, Vec3) {
     for m in &bundle.materials {
         let mut mc = m.clone();
-        mc.name = format!("{prefix}_{}", m.name);
+        mc.name = format!("{mat_prefix}_{}", m.name);
         ctx.materials.write().insert(mc);
     }
     let mut g_min = Vec3::splat(f32::MAX);
@@ -232,7 +243,7 @@ fn pose_and_insert_character(
         let mat_name = if mesh.material_name.is_empty() {
             "default".to_string()
         } else {
-            format!("{prefix}_{}", mesh.material_name)
+            format!("{mat_prefix}_{}", mesh.material_name)
         };
         ctx.insert_mesh(&mname, posed);
         let mut ent = Entity::new(&mname).with_mesh(&mname, &mat_name);
