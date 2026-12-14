@@ -539,7 +539,7 @@ pub struct JointLimitSpec {
 
 pub fn soft_clamp_rotation(bind_rot: Quat, pose_rot: Quat, limit: JointLimitSpec) -> (Quat, bool) {
     let delta = (bind_rot.inverse() * pose_rot).normalize();
-    let (axis, angle) = delta.to_axis_angle();
+    let (axis, angle) = shortest_axis_angle(delta);
     if !axis.is_finite() || !angle.is_finite() {
         return (bind_rot, true);
     }
@@ -554,6 +554,29 @@ pub fn soft_clamp_rotation(bind_rot: Quat, pose_rot: Quat, limit: JointLimitSpec
     (clamped, true)
 }
 
+// Matrix decomposition can switch between q and -q on consecutive frames.
+// Applying a limit to the long arc would undo IK even for a small joint bend.
+fn shortest_axis_angle(q: Quat) -> (Vec3, f32) {
+    (if q.w < 0.0 { -q } else { q }).to_axis_angle()
+}
+
+#[test]
+fn joint_limits_are_invariant_to_quaternion_sign() {
+    let bind = Quat::from_rotation_y(1.2);
+    for angle in [0.0, 0.3, 1.4, 2.8] {
+        let q = bind * Quat::from_rotation_x(angle);
+        let solve = |rot| soft_clamp_rotation(bind, rot, JointLimitSpec {
+            max_swing_rad: 2.7,
+            soft_zone_rad: 0.35,
+        });
+        let (a, limited) = solve(q);
+        let (b, flipped_limited) = solve(-q);
+        assert_eq!(limited, flipped_limited);
+        assert!(a.dot(b).abs() > 0.99999);
+        assert_eq!(limited, angle > 2.35);
+    }
+}
+
 /// Real-time Stride Warping (`WS33`): adapts leg swing amplitude around bind pose to match
 /// actual controller speed vs clip natural speed within safe biomechanical bounds `[0.65, 1.35]`.
 pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], stride_scale: f32) {
@@ -566,7 +589,7 @@ pub fn apply_stride_warping(skeleton: &Skeleton, poses: &mut [BoneTransform], st
         if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
             let bind = skeleton.bones[i].local_bind_pose.rotation;
             let delta = (bind.inverse() * poses[i].rotation).normalize();
-            let (axis, angle) = delta.to_axis_angle();
+            let (axis, angle) = shortest_axis_angle(delta);
             if axis.is_finite() && angle.is_finite() && angle > 1e-4 {
                 let warped_angle = (angle * s).clamp(0.0, 2.45);
                 poses[i].rotation = (bind * Quat::from_axis_angle(axis, warped_angle)).normalize();
@@ -664,7 +687,7 @@ pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [
         ) {
             if ci < n && ai < n {
                 let arm_delta = (skeleton.bones[ai].local_bind_pose.rotation.inverse() * poses[ai].rotation).normalize();
-                let (axis, angle) = arm_delta.to_axis_angle();
+                let (axis, angle) = shortest_axis_angle(arm_delta);
                 if axis.is_finite() && angle > 0.45 && angle < std::f32::consts::PI {
                     let share = ((angle - 0.45) * 0.18).min(0.22);
                     let clav_boost = Quat::from_axis_angle(axis, share);

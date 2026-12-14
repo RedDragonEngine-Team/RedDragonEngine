@@ -3221,11 +3221,28 @@ impl ApplicationHandler for StandaloneGame {
                                             // Mandato 53 Fase 1.1: Normalize against hover_base so the lowest foot
                                             // is always locked into stance phase (eliminates mid-air floating & sliding!).
                                             let rel_clearance = clearance - hover_base;
-                                            let stance = rel_clearance < if leg.locked_world_xz.is_some() {
+                                            let mut stance = rel_clearance < if leg.locked_world_xz.is_some() {
                                                 0.055
                                             } else {
                                                 0.038
                                             };
+                                            // A low toe can still be in push-off. Once a planted ankle
+                                            // trails beyond leg extension, let it swing rather than dragging
+                                            // a fully extended limb along the ground. Use actual motion
+                                            // so the test works for reverse travel and strafing too.
+                                            if stance && speed > 0.3 {
+                                                let hip = wm[leg.chain.root_idx].w_axis.truncate();
+                                                let knee = wm[leg.chain.mid_idx].w_axis.truncate();
+                                                let ankle = wm[leg.chain.end_idx].w_axis.truncate();
+                                                let reach = hip.distance(knee) + knee.distance(ankle);
+                                                let anchor = leg.locked_world_xz.unwrap_or([ankle.x, ankle.z]);
+                                                let target = Vec3::new(anchor[0], gy + leg.bind_ankle_height_m * rig_scl, anchor[1]);
+                                                let offset = target - (hip + Vec3::Y * fik.pelvis_offset_y);
+                                                let travel = Vec3::new(delta.x, 0.0, delta.z).normalize_or_zero();
+                                                if offset.dot(travel) < -0.08 {
+                                                    stance = leg.locked_world_xz.is_some() && offset.length() <= reach;
+                                                }
+                                            }
                                             contacts.push(engine_animation::procedural_ik::FootGroundContact {
                                                 ground_y: gy,
                                                 ground_normal: gn,
