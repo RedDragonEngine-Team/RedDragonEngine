@@ -7,7 +7,8 @@
 use crate::geometry_core::{primitive_box, primitive_cylinder};
 use crate::geometry_m65::{
     apply_box_uv_texel_density, bevel_box_3d, extrude_polygon_with_holes,
-    merge_transformed_meshes, revolve_profile_m65, sweep_profile_along_curve_m65, Curve3D,
+    merge_transformed_meshes, repair_mesh_advanced, revolve_profile_m65,
+    sweep_profile_along_curve_m65, Curve3D,
 };
 use engine_core::mesh::MeshData;
 use glam::{Mat4, Quat, Vec3};
@@ -48,6 +49,7 @@ impl GeneratedComponent {
         let mut tris = 0usize;
         let mut verts = 0usize;
         for (_, m) in &mut parts {
+            repair_mesh_advanced(m);
             apply_box_uv_texel_density(m, 0.5);
             tris += m.indices.len() / 3;
             verts += m.vertices.len();
@@ -136,7 +138,24 @@ impl Default for DoorSpec {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ComponentLodDetail {
+    High,
+    Medium,
+    Low,
+}
+
+impl Default for ComponentLodDetail {
+    fn default() -> Self {
+        Self::High
+    }
+}
+
 pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent {
+    generate_door_m65_lod(preset_id, spec, ComponentLodDetail::High)
+}
+
+pub fn generate_door_m65_lod(preset_id: &str, spec: &DoorSpec, lod: ComponentLodDetail) -> GeneratedComponent {
     let w = spec.width.max(0.75);
     let h = spec.height.max(1.9);
     let d = spec.wall_depth.max(0.18);
@@ -145,10 +164,11 @@ pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent
     let mut leaf_parts = Vec::new();
     let mut hw_parts = Vec::new();
     let mut glass_parts = Vec::new();
+    let high_detail = matches!(lod, ComponentLodDetail::High);
 
     // Threshold sill (beveled 3D)
     frame_parts.push((
-        bevel_box_3d("door_threshold", [w + fw * 2.0, 0.06, d + 0.08], 0.015, 2, &spec.frame_mat),
+        bevel_box_3d("door_threshold", [w + fw * 2.0, 0.06, d + 0.08], 0.015, if high_detail { 2 } else { 1 }, &spec.frame_mat),
         Mat4::from_translation(Vec3::new(0.0, 0.03, 0.0)),
     ));
     // Left & Right Jambs + Lintel
@@ -156,35 +176,43 @@ pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent
     push_box_xf(&mut frame_parts, "jamb_l", [fw, jamb_h, d + 0.04], Vec3::new(-w * 0.5 - fw * 0.5, 0.06 + jamb_h * 0.5, 0.0), Quat::IDENTITY, &spec.frame_mat);
     push_box_xf(&mut frame_parts, "jamb_r", [fw, jamb_h, d + 0.04], Vec3::new(w * 0.5 + fw * 0.5, 0.06 + jamb_h * 0.5, 0.0), Quat::IDENTITY, &spec.frame_mat);
     frame_parts.push((
-        bevel_box_3d("lintel", [w + fw * 2.4, fw * 1.4, d + 0.08], 0.02, 2, &spec.frame_mat),
+        bevel_box_3d("lintel", [w + fw * 2.4, fw * 1.4, d + 0.08], 0.02, if high_detail { 2 } else { 1 }, &spec.frame_mat),
         Mat4::from_translation(Vec3::new(0.0, h + fw * 0.7, 0.02)),
     ));
 
-    // Arched surround for ArchedPortone / PalermoPortone
+    // Arched surround + stone keystone (chiave di volta) for ArchedPortone / PalermoPortone
     if matches!(spec.style, DoorStyle::ArchedPortone | DoorStyle::PalermoPortone) {
+        let arch_r = w * 0.52;
+        let arch_cy = h - w * 0.25;
         let arch_curve = Curve3D::CircularArc {
-            center: [0.0, h - w * 0.25, d * 0.48],
-            radius: w * 0.52,
+            center: [0.0, arch_cy, d * 0.48],
+            radius: arch_r,
             start_angle_rad: 0.0,
             end_angle_rad: std::f32::consts::PI,
             normal: [0.0, 0.0, 1.0],
         };
         let prof = [[-0.06, -0.05], [0.06, -0.05], [0.06, 0.05], [-0.06, 0.05]];
         frame_parts.push((
-            sweep_profile_along_curve_m65("arch_molding", &prof, &arch_curve, 14, &[], &spec.frame_mat),
+            sweep_profile_along_curve_m65("arch_molding", &prof, &arch_curve, if high_detail { 14 } else { 8 }, &[], &spec.frame_mat),
             Mat4::IDENTITY,
+        ));
+        // Keystone (chiave di volta) at arch apex
+        frame_parts.push((
+            bevel_box_3d("arch_keystone", [0.16, 0.22, 0.13], 0.015, 1, &spec.frame_mat),
+            Mat4::from_translation(Vec3::new(0.0, arch_cy + arch_r, d * 0.48 + 0.02)),
         ));
     }
 
-    // Transom window if enabled
+    // Transom window if enabled (glass cleanly offset from mullions to prevent z-fighting)
     let leaf_h = if spec.has_transom_glass && h > 2.2 { h - 0.42 } else { h - 0.08 };
     if spec.has_transom_glass && h > 2.2 {
         let ty = leaf_h + 0.22;
         push_box_xf(&mut frame_parts, "transom_bar", [w, 0.05, 0.08], Vec3::new(0.0, leaf_h + 0.04, 0.0), Quat::IDENTITY, &spec.frame_mat);
-        push_box_xf(&mut glass_parts, "transom_glass", [w - 0.06, 0.30, 0.02], Vec3::new(0.0, ty, 0.0), Quat::IDENTITY, &spec.glass_mat);
-        // Transom mullions
-        for i in -1..=1 {
-            push_box_xf(&mut hw_parts, "transom_mullion", [0.025, 0.30, 0.035], Vec3::new(i as f32 * w * 0.28, ty, 0.0), Quat::IDENTITY, &spec.hardware_mat);
+        push_box_xf(&mut glass_parts, "transom_glass", [w - 0.08, 0.28, 0.014], Vec3::new(0.0, ty, -0.025), Quat::IDENTITY, &spec.glass_mat);
+        if high_detail {
+            for i in -1..=1 {
+                push_box_xf(&mut hw_parts, "transom_mullion", [0.025, 0.29, 0.028], Vec3::new(i as f32 * w * 0.28, ty, 0.015), Quat::IDENTITY, &spec.hardware_mat);
+            }
         }
     }
 
@@ -194,20 +222,26 @@ pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent
     );
     let is_sliding = matches!(spec.style, DoorStyle::SlidingGlass);
     let is_glazed = matches!(spec.style, DoorStyle::ShopEntranceGlazed | DoorStyle::SlidingGlass | DoorStyle::LibertyOrnamental);
+    let is_modern = matches!(spec.style, DoorStyle::ModernFlush | DoorStyle::MetalSecurity);
 
     let leaf_count = if is_double { 2 } else { 1 };
     let single_w = if is_double { w * 0.5 - 0.01 } else { w - 0.02 };
     let open_rad = spec.open_angle_deg.to_radians();
+    let mut colliders = vec![
+        ComponentColliderBox { label: "jamb_left".into(), center: [-w * 0.5 - fw * 0.5, h * 0.5, 0.0], half_extents: [fw * 0.5, h * 0.5, d * 0.5], walkable: false, blocking: true },
+        ComponentColliderBox { label: "jamb_right".into(), center: [w * 0.5 + fw * 0.5, h * 0.5, 0.0], half_extents: [fw * 0.5, h * 0.5, d * 0.5], walkable: false, blocking: true },
+    ];
 
     for li in 0..leaf_count {
         let side = if li == 0 { -1.0f32 } else { 1.0f32 };
         let hinge_x = if is_double { side * w * 0.5 } else { -w * 0.5 };
         let leaf_center_offset_x = if is_double { -side * single_w * 0.5 } else { single_w * 0.5 };
+        let leaf_rot_y = if is_sliding { 0.0 } else if li == 0 { open_rad } else { -open_rad };
         let pivot_xf = if is_sliding {
             let slide = (spec.open_angle_deg / 90.0).clamp(0.0, 1.0) * single_w * 0.85;
             Mat4::from_translation(Vec3::new(slide, 0.06, 0.0))
         } else {
-            let rot = Quat::from_rotation_y(if li == 0 { open_rad } else { -open_rad });
+            let rot = Quat::from_rotation_y(leaf_rot_y);
             Mat4::from_translation(Vec3::new(hinge_x, 0.06, 0.0))
                 * Mat4::from_quat(rot)
                 * Mat4::from_translation(Vec3::new(leaf_center_offset_x, 0.0, 0.0))
@@ -216,52 +250,79 @@ pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent
         // Main leaf slab (beveled)
         let slab_thick = 0.055;
         if is_glazed {
-            // Stile & rail glazed door
             let stile = 0.09;
             leaf_parts.push((primitive_box("stile_l", [stile, leaf_h, slab_thick], &spec.leaf_mat), pivot_xf * Mat4::from_translation(Vec3::new(-single_w * 0.5 + stile * 0.5, leaf_h * 0.5, 0.0))));
             leaf_parts.push((primitive_box("stile_r", [stile, leaf_h, slab_thick], &spec.leaf_mat), pivot_xf * Mat4::from_translation(Vec3::new(single_w * 0.5 - stile * 0.5, leaf_h * 0.5, 0.0))));
             leaf_parts.push((primitive_box("rail_bot", [single_w, 0.24, slab_thick], &spec.leaf_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, 0.12, 0.0))));
             leaf_parts.push((primitive_box("rail_top", [single_w, 0.12, slab_thick], &spec.leaf_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, leaf_h - 0.06, 0.0))));
-            glass_parts.push((primitive_box("door_glass", [single_w - stile * 2.0, leaf_h - 0.36, 0.018], &spec.glass_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, 0.24 + (leaf_h - 0.36) * 0.5, 0.0))));
+            glass_parts.push((primitive_box("door_glass", [single_w - stile * 2.0 - 0.01, leaf_h - 0.37, 0.016], &spec.glass_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, 0.24 + (leaf_h - 0.36) * 0.5, -0.012))));
         } else {
             leaf_parts.push((
                 bevel_box_3d("leaf_body", [single_w, leaf_h, slab_thick], 0.008, 1, &spec.leaf_mat),
                 pivot_xf * Mat4::from_translation(Vec3::new(0.0, leaf_h * 0.5, 0.0)),
             ));
-            // Recessed decorative molded panels
-            let rows = spec.panel_rows.max(1) as usize;
-            let row_h = (leaf_h - 0.32) / rows as f32;
-            for r in 0..rows {
-                let py = 0.16 + row_h * (r as f32 + 0.5);
-                let pw = (single_w - 0.18).max(0.16);
-                let ph = (row_h - 0.08).max(0.14);
-                leaf_parts.push((
-                    bevel_box_3d("panel_front", [pw, ph, 0.022], 0.007, 1, &spec.leaf_mat),
-                    pivot_xf * Mat4::from_translation(Vec3::new(0.0, py, slab_thick * 0.5 + 0.006)),
-                ));
-                leaf_parts.push((
-                    bevel_box_3d("panel_back", [pw, ph, 0.022], 0.007, 1, &spec.leaf_mat),
-                    pivot_xf * Mat4::from_translation(Vec3::new(0.0, py, -slab_thick * 0.5 - 0.006)),
-                ));
+            if high_detail {
+                if is_modern {
+                    // Modern horizontal metallic inlay reveals + kickplate
+                    hw_parts.push((primitive_box("kickplate", [single_w - 0.04, 0.14, 0.008], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, 0.09, slab_thick * 0.5 + 0.004))));
+                    for r in 0..3 {
+                        let ry = 0.55 + r as f32 * 0.45;
+                        hw_parts.push((primitive_box("inlay_strip", [single_w - 0.14, 0.016, 0.008], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(0.0, ry, slab_thick * 0.5 + 0.004))));
+                    }
+                } else {
+                    // Recessed decorative molded panels (front & back)
+                    let rows = spec.panel_rows.max(1) as usize;
+                    let row_h = (leaf_h - 0.32) / rows as f32;
+                    for r in 0..rows {
+                        let py = 0.16 + row_h * (r as f32 + 0.5);
+                        let pw = (single_w - 0.18).max(0.16);
+                        let ph = (row_h - 0.08).max(0.14);
+                        leaf_parts.push((
+                            bevel_box_3d("panel_front", [pw, ph, 0.022], 0.007, 1, &spec.leaf_mat),
+                            pivot_xf * Mat4::from_translation(Vec3::new(0.0, py, slab_thick * 0.5 + 0.006)),
+                        ));
+                        leaf_parts.push((
+                            bevel_box_3d("panel_back", [pw, ph, 0.022], 0.007, 1, &spec.leaf_mat),
+                            pivot_xf * Mat4::from_translation(Vec3::new(0.0, py, -slab_thick * 0.5 - 0.006)),
+                        ));
+                    }
+                }
             }
         }
 
         // Hardware: handle + rose + lock plate + 3 hinges
-        let hx = if is_double { -side * (single_w * 0.5 - 0.09) } else { single_w * 0.5 - 0.09 };
-        let hy = 1.02;
-        hw_parts.push((primitive_box("lock_plate", [0.045, 0.18, 0.015], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx, hy, slab_thick * 0.5 + 0.01))));
-        hw_parts.push((primitive_cylinder("handle_stem", 0.012, 0.06, 10, &spec.hardware_mat), pivot_xf * Mat4::from_rotation_translation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Vec3::new(hx, hy + 0.03, slab_thick * 0.5 + 0.035))));
-        hw_parts.push((primitive_box("handle_lever", [0.12, 0.022, 0.02], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx - side * 0.045, hy + 0.03, slab_thick * 0.5 + 0.065))));
-        // Back handle
-        hw_parts.push((primitive_box("handle_lever_b", [0.12, 0.022, 0.02], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx - side * 0.045, hy + 0.03, -slab_thick * 0.5 - 0.065))));
-        // 3 cylindrical hinges on hinge edge
-        let hingex_local = if is_double { side * single_w * 0.5 } else { -single_w * 0.5 };
-        for &hy_frac in &[0.14f32, 0.5, 0.86] {
-            hw_parts.push((
-                primitive_cylinder("hinge", 0.014, 0.11, 8, &spec.hardware_mat),
-                pivot_xf * Mat4::from_translation(Vec3::new(hingex_local, leaf_h * hy_frac, slab_thick * 0.45)),
-            ));
+        if !matches!(lod, ComponentLodDetail::Low) {
+            let hx = if is_double { -side * (single_w * 0.5 - 0.09) } else { single_w * 0.5 - 0.09 };
+            let hy = 1.02;
+            hw_parts.push((primitive_box("lock_plate", [0.045, 0.18, 0.015], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx, hy, slab_thick * 0.5 + 0.01))));
+            hw_parts.push((primitive_cylinder("handle_stem", 0.012, 0.06, 10, &spec.hardware_mat), pivot_xf * Mat4::from_rotation_translation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Vec3::new(hx, hy + 0.03, slab_thick * 0.5 + 0.035))));
+            hw_parts.push((primitive_box("handle_lever", [0.12, 0.022, 0.02], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx - side * 0.045, hy + 0.03, slab_thick * 0.5 + 0.065))));
+            hw_parts.push((primitive_box("handle_lever_b", [0.12, 0.022, 0.02], &spec.hardware_mat), pivot_xf * Mat4::from_translation(Vec3::new(hx - side * 0.045, hy + 0.03, -slab_thick * 0.5 - 0.065))));
+            if high_detail {
+                let hingex_local = if is_double { side * single_w * 0.5 } else { -single_w * 0.5 };
+                for &hy_frac in &[0.14f32, 0.5, 0.86] {
+                    hw_parts.push((
+                        primitive_cylinder("hinge", 0.014, 0.11, 8, &spec.hardware_mat),
+                        pivot_xf * Mat4::from_translation(Vec3::new(hingex_local, leaf_h * hy_frac, slab_thick * 0.45)),
+                    ));
+                }
+            }
         }
+
+        // Separate per-leaf collider transformed by actual open_angle_deg (M67-D Activity 2):
+        // blocks doorway when closed; swings clear of doorway center when opened!
+        let leaf_world_center = pivot_xf.transform_point3(Vec3::new(0.0, leaf_h * 0.5, 0.0));
+        let (c_abs, s_abs) = (leaf_rot_y.cos().abs(), leaf_rot_y.sin().abs());
+        let leaf_col_w = single_w + 0.025;
+        let hx_box = leaf_col_w * 0.5 * c_abs + (slab_thick * 0.5) * s_abs;
+        let hz_box = leaf_col_w * 0.5 * s_abs + (slab_thick * 0.5) * c_abs;
+        colliders.push(ComponentColliderBox {
+            label: format!("door_leaf_{li}"),
+            center: leaf_world_center.to_array(),
+            half_extents: [hx_box.max(0.025), leaf_h * 0.5, hz_box.max(0.025)],
+            walkable: false,
+            blocking: true,
+        });
     }
 
     let mut parts = Vec::new();
@@ -270,15 +331,8 @@ pub fn generate_door_m65(preset_id: &str, spec: &DoorSpec) -> GeneratedComponent
     if !hw_parts.is_empty() { parts.push(merge_mat_group("door_hardware", &spec.hardware_mat, &hw_parts)); }
     if !glass_parts.is_empty() { parts.push(merge_mat_group("door_glass", &spec.glass_mat, &glass_parts)); }
 
-    let mut colliders = vec![
-        ComponentColliderBox { label: "jamb_left".into(), center: [-w * 0.5 - fw * 0.5, h * 0.5, 0.0], half_extents: [fw * 0.5, h * 0.5, d * 0.5], walkable: false, blocking: true },
-        ComponentColliderBox { label: "jamb_right".into(), center: [w * 0.5 + fw * 0.5, h * 0.5, 0.0], half_extents: [fw * 0.5, h * 0.5, d * 0.5], walkable: false, blocking: true },
-    ];
-    if spec.open_angle_deg.abs() < 25.0 {
-        colliders.push(ComponentColliderBox { label: "door_leaf_closed".into(), center: [0.0, leaf_h * 0.5, 0.0], half_extents: [w * 0.5, leaf_h * 0.5, 0.04], walkable: false, blocking: true });
-    }
-
-    GeneratedComponent::from_parts(preset_id, "Door", parts, colliders, [-w * 0.5, 0.0, 0.0], [w + fw * 2.0, h + fw, d + 0.1])
+    let pivot = if is_double { [0.0, 0.0, 0.0] } else { [-w * 0.5, 0.0, 0.0] };
+    GeneratedComponent::from_parts(preset_id, "Door", parts, colliders, pivot, [w + fw * 2.0, h + fw, d + 0.1])
 }
 
 // ============================================================================
@@ -333,10 +387,15 @@ impl Default for WindowSpec {
 }
 
 pub fn generate_window_m65(preset_id: &str, spec: &WindowSpec) -> GeneratedComponent {
+    generate_window_m65_lod(preset_id, spec, ComponentLodDetail::High)
+}
+
+pub fn generate_window_m65_lod(preset_id: &str, spec: &WindowSpec, lod: ComponentLodDetail) -> GeneratedComponent {
     let w = spec.width.max(0.5);
     let h = spec.height.max(0.6);
-    let rd = spec.recess_depth.max(0.12);
+    let rd = spec.recess_depth.max(0.14);
     let fw = 0.065;
+    let high_detail = matches!(lod, ComponentLodDetail::High);
     let mut frame_parts = Vec::new();
     let mut sill_parts = Vec::new();
     let mut shutter_parts = Vec::new();
@@ -344,19 +403,29 @@ pub fn generate_window_m65(preset_id: &str, spec: &WindowSpec) -> GeneratedCompo
 
     // Stone sill with protruding drip edge & molded cornice above
     sill_parts.push((
-        bevel_box_3d("window_sill", [w + 0.22, 0.08, rd + 0.14], 0.015, 2, &spec.sill_mat),
+        bevel_box_3d("window_sill", [w + 0.22, 0.08, rd + 0.14], 0.015, if high_detail { 2 } else { 1 }, &spec.sill_mat),
         Mat4::from_translation(Vec3::new(0.0, -h * 0.5 - 0.04, 0.05)),
     ));
     sill_parts.push((
-        bevel_box_3d("window_cornice", [w + 0.26, 0.11, rd + 0.16], 0.02, 2, &spec.sill_mat),
+        bevel_box_3d("window_cornice", [w + 0.26, 0.11, rd + 0.16], 0.02, if high_detail { 2 } else { 1 }, &spec.sill_mat),
         Mat4::from_translation(Vec3::new(0.0, h * 0.5 + 0.06, 0.06)),
     ));
+    // Recessed stone reveal jambs connecting facade plane (z=0.01) to recessed frame
+    if !matches!(lod, ComponentLodDetail::Low) {
+        let rev_d = (rd * 0.55).max(0.08);
+        let rev_z = -rev_d * 0.5 + 0.01;
+        push_box_xf(&mut sill_parts, "reveal_l", [0.045, h, rev_d], Vec3::new(-w * 0.5 - 0.022, 0.0, rev_z), Quat::IDENTITY, &spec.sill_mat);
+        push_box_xf(&mut sill_parts, "reveal_r", [0.045, h, rev_d], Vec3::new(w * 0.5 + 0.022, 0.0, rev_z), Quat::IDENTITY, &spec.sill_mat);
+    }
 
-    // Outer frame (left, right, top, bottom)
-    push_box_xf(&mut frame_parts, "wf_l", [fw, h, 0.08], Vec3::new(-w * 0.5 + fw * 0.5, 0.0, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
-    push_box_xf(&mut frame_parts, "wf_r", [fw, h, 0.08], Vec3::new(w * 0.5 - fw * 0.5, 0.0, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
-    push_box_xf(&mut frame_parts, "wf_t", [w, fw, 0.08], Vec3::new(0.0, h * 0.5 - fw * 0.5, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
-    push_box_xf(&mut frame_parts, "wf_b", [w, fw, 0.08], Vec3::new(0.0, -h * 0.5 + fw * 0.5, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
+    // Outer frame (left, right, top, bottom) cleanly separated in Z from mullions & glass (zero z-fighting!)
+    let frame_z = -rd * 0.18;
+    let mullion_z = -rd * 0.22;
+    let glass_z = -rd * 0.36;
+    push_box_xf(&mut frame_parts, "wf_l", [fw, h, 0.08], Vec3::new(-w * 0.5 + fw * 0.5, 0.0, frame_z), Quat::IDENTITY, &spec.frame_mat);
+    push_box_xf(&mut frame_parts, "wf_r", [fw, h, 0.08], Vec3::new(w * 0.5 - fw * 0.5, 0.0, frame_z), Quat::IDENTITY, &spec.frame_mat);
+    push_box_xf(&mut frame_parts, "wf_t", [w - fw * 2.0, fw, 0.08], Vec3::new(0.0, h * 0.5 - fw * 0.5, frame_z), Quat::IDENTITY, &spec.frame_mat);
+    push_box_xf(&mut frame_parts, "wf_b", [w - fw * 2.0, fw, 0.08], Vec3::new(0.0, -h * 0.5 + fw * 0.5, frame_z), Quat::IDENTITY, &spec.frame_mat);
 
     // Arched surround for ArchedMediterranean
     if matches!(spec.style, WindowStyle::ArchedMediterranean) {
@@ -368,29 +437,38 @@ pub fn generate_window_m65(preset_id: &str, spec: &WindowSpec) -> GeneratedCompo
             normal: [0.0, 0.0, 1.0],
         };
         let prof = [[-0.045, -0.04], [0.045, -0.04], [0.045, 0.04], [-0.045, 0.04]];
-        sill_parts.push((sweep_profile_along_curve_m65("win_arch", &prof, &arc, 12, &[], &spec.sill_mat), Mat4::IDENTITY));
+        sill_parts.push((sweep_profile_along_curve_m65("win_arch", &prof, &arc, if high_detail { 12 } else { 7 }, &[], &spec.sill_mat), Mat4::IDENTITY));
     }
 
     // Mullions & transoms
-    let cols = spec.mullion_cols.max(1) as usize;
-    let rows = spec.mullion_rows.max(1) as usize;
-    for c in 1..cols {
-        let x = -w * 0.5 + (w * c as f32 / cols as f32);
-        push_box_xf(&mut frame_parts, "mullion_v", [0.032, h - fw * 2.0, 0.05], Vec3::new(x, 0.0, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
-    }
-    for r in 1..rows {
-        let y = -h * 0.5 + (h * r as f32 / rows as f32);
-        push_box_xf(&mut frame_parts, "transom_h", [w - fw * 2.0, 0.03, 0.05], Vec3::new(0.0, y, -rd * 0.25), Quat::IDENTITY, &spec.frame_mat);
+    if !matches!(lod, ComponentLodDetail::Low) {
+        let cols = spec.mullion_cols.max(1) as usize;
+        let rows = spec.mullion_rows.max(1) as usize;
+        for c in 1..cols {
+            let x = -w * 0.5 + (w * c as f32 / cols as f32);
+            push_box_xf(&mut frame_parts, "mullion_v", [0.032, h - fw * 2.0, 0.04], Vec3::new(x, 0.0, mullion_z), Quat::IDENTITY, &spec.frame_mat);
+        }
+        for r in 1..rows {
+            let y = -h * 0.5 + (h * r as f32 / rows as f32);
+            push_box_xf(&mut frame_parts, "transom_h", [w - fw * 2.0, 0.03, 0.04], Vec3::new(0.0, y, mullion_z), Quat::IDENTITY, &spec.frame_mat);
+        }
     }
 
-    // Glass pane
-    push_box_xf(&mut glass_parts, "window_glass", [w - fw * 2.0, h - fw * 2.0, 0.016], Vec3::new(0.0, 0.0, -rd * 0.25), Quat::IDENTITY, &spec.glass_mat);
+    // Glass pane: inset strictly inside inner frame & offset cleanly behind mullions (M67-D Activity 3)
+    push_box_xf(
+        &mut glass_parts,
+        "window_glass",
+        [(w - fw * 2.0 - 0.01).max(0.1), (h - fw * 2.0 - 0.01).max(0.1), 0.014],
+        Vec3::new(0.0, 0.0, glass_z),
+        Quat::IDENTITY,
+        &spec.glass_mat,
+    );
 
-    // Louvered shutters (persiane alla palermitana)
+    // Louvered shutters (persiane alla palermitana) — real slats at High LOD, simplified panel at Medium LOD
     if matches!(
         spec.style,
         WindowStyle::LouveredShuttersOpen | WindowStyle::LouveredShuttersClosed | WindowStyle::FrenchBalconyDoorWindow
-    ) {
+    ) && !matches!(lod, ComponentLodDetail::Low) {
         let sw = w * 0.5;
         let open_rad = if matches!(spec.style, WindowStyle::LouveredShuttersClosed) {
             5.0f32.to_radians()
@@ -399,32 +477,41 @@ pub fn generate_window_m65(preset_id: &str, spec: &WindowSpec) -> GeneratedCompo
         };
         let louver_count = ((h * 8.0) as usize).clamp(6, 16);
         for &side in &[-1.0f32, 1.0f32] {
-            let hinge = Vec3::new(side * w * 0.5, 0.0, rd * 0.35);
+            let hinge = Vec3::new(side * w * 0.5, 0.0, rd * 0.32);
             let rot = Quat::from_rotation_y(side * open_rad);
             let xf = Mat4::from_translation(hinge) * Mat4::from_quat(rot) * Mat4::from_translation(Vec3::new(-side * sw * 0.5, 0.0, 0.0));
-            // Stile & rail frame
-            shutter_parts.push((primitive_box("sh_stile_l", [0.05, h, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(-sw * 0.5 + 0.025, 0.0, 0.0))));
-            shutter_parts.push((primitive_box("sh_stile_r", [0.05, h, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(sw * 0.5 - 0.025, 0.0, 0.0))));
-            shutter_parts.push((primitive_box("sh_rail_t", [sw, 0.06, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(0.0, h * 0.5 - 0.03, 0.0))));
-            shutter_parts.push((primitive_box("sh_rail_b", [sw, 0.06, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(0.0, -h * 0.5 + 0.03, 0.0))));
-            // Angled louver slats!
-            let slat_pitch = (h - 0.14) / louver_count as f32;
-            let slat_rot = Quat::from_rotation_x(0.45);
-            for k in 0..louver_count {
-                let sy = -h * 0.5 + 0.07 + slat_pitch * (k as f32 + 0.5);
-                shutter_parts.push((
-                    primitive_box("slat", [sw - 0.10, 0.012, 0.042], &spec.shutter_mat),
-                    xf * Mat4::from_rotation_translation(slat_rot, Vec3::new(0.0, sy, 0.0)),
-                ));
+            if high_detail {
+                shutter_parts.push((primitive_box("sh_stile_l", [0.05, h, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(-sw * 0.5 + 0.025, 0.0, 0.0))));
+                shutter_parts.push((primitive_box("sh_stile_r", [0.05, h, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(sw * 0.5 - 0.025, 0.0, 0.0))));
+                shutter_parts.push((primitive_box("sh_rail_t", [sw, 0.06, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(0.0, h * 0.5 - 0.03, 0.0))));
+                shutter_parts.push((primitive_box("sh_rail_b", [sw, 0.06, 0.035], &spec.shutter_mat), xf * Mat4::from_translation(Vec3::new(0.0, -h * 0.5 + 0.03, 0.0))));
+                let slat_pitch = (h - 0.14) / louver_count as f32;
+                let slat_rot = Quat::from_rotation_x(0.45);
+                for k in 0..louver_count {
+                    let sy = -h * 0.5 + 0.07 + slat_pitch * (k as f32 + 0.5);
+                    shutter_parts.push((
+                        primitive_box("slat", [sw - 0.10, 0.012, 0.042], &spec.shutter_mat),
+                        xf * Mat4::from_rotation_translation(slat_rot, Vec3::new(0.0, sy, 0.0)),
+                    ));
+                }
+            } else {
+                // Medium LOD: single clean shutter panel preserving silhouette & material
+                shutter_parts.push((primitive_box("sh_lod_panel", [sw - 0.01, h, 0.035], &spec.shutter_mat), xf));
             }
         }
-    } else if matches!(spec.style, WindowStyle::RollingShutter) {
-        // Cassonetto + partially lowered rolling shutter slats
+    } else if matches!(spec.style, WindowStyle::RollingShutter) && !matches!(lod, ComponentLodDetail::Low) {
+        // Cassonetto + side guide rails + partially lowered rolling shutter slats + bottom bar
         push_box_xf(&mut shutter_parts, "roller_box", [w + 0.08, 0.24, 0.24], Vec3::new(0.0, h * 0.5 - 0.06, 0.04), Quat::IDENTITY, &spec.shutter_mat);
+        push_box_xf(&mut shutter_parts, "roller_guide_l", [0.035, h - 0.18, 0.04], Vec3::new(-w * 0.5 + 0.018, -0.09, 0.02), Quat::IDENTITY, &spec.frame_mat);
+        push_box_xf(&mut shutter_parts, "roller_guide_r", [0.035, h - 0.18, 0.04], Vec3::new(w * 0.5 - 0.018, -0.09, 0.02), Quat::IDENTITY, &spec.frame_mat);
         let dropped_h = h * 0.35;
-        for k in 0..7 {
-            let sy = h * 0.5 - 0.20 - k as f32 * (dropped_h / 7.0);
-            push_box_xf(&mut shutter_parts, "roller_slat", [w - 0.04, 0.038, 0.022], Vec3::new(0.0, sy, 0.02), Quat::IDENTITY, &spec.shutter_mat);
+        if high_detail {
+            for k in 0..7 {
+                let sy = h * 0.5 - 0.20 - k as f32 * (dropped_h / 7.0);
+                push_box_xf(&mut shutter_parts, "roller_slat", [w - 0.06, 0.038, 0.022], Vec3::new(0.0, sy, 0.02), Quat::IDENTITY, &spec.shutter_mat);
+            }
+        } else {
+            push_box_xf(&mut shutter_parts, "roller_lod_curtain", [w - 0.06, dropped_h, 0.022], Vec3::new(0.0, h * 0.5 - 0.18 - dropped_h * 0.5, 0.02), Quat::IDENTITY, &spec.shutter_mat);
         }
     }
 
@@ -490,18 +577,37 @@ impl Default for BalconySpec {
 }
 
 pub fn generate_balcony_m65(preset_id: &str, spec: &BalconySpec) -> GeneratedComponent {
+    generate_balcony_m65_lod(preset_id, spec, ComponentLodDetail::High)
+}
+
+pub fn generate_balcony_m65_lod(preset_id: &str, spec: &BalconySpec, lod: ComponentLodDetail) -> GeneratedComponent {
     let w = spec.width.max(1.2);
     let d = spec.depth.max(0.65);
     let t = spec.slab_thickness.clamp(0.12, 0.30);
     let rh = spec.railing_height.clamp(0.9, 1.3);
+    let high_detail = matches!(lod, ComponentLodDetail::High);
     let mut slab_parts = Vec::new();
     let mut rail_parts = Vec::new();
     let mut glass_parts = Vec::new();
 
-    // Molded slab (curved front or 3D beveled rectangular)
+    // Helper: front railing Z at any X (follows curved slab arc cleanly when curved_front == true!)
+    let inset = 0.05;
+    let fx = w * 0.5 - inset;
+    let fz_straight = d - inset;
+    let front_z_at = |x: f32| -> f32 {
+        if spec.curved_front {
+            let nx = (x / (w * 0.5)).clamp(-1.0, 1.0);
+            let sin_a = (1.0 - nx * nx).max(0.0).sqrt();
+            (d * 0.72 + d * 0.28 * sin_a - inset).max(0.12)
+        } else {
+            fz_straight
+        }
+    };
+
+    // Molded slab (curved front or 3D beveled rectangular) connected flush to facade z = 0
     if spec.curved_front {
         let mut poly = vec![[-w * 0.5, 0.0], [w * 0.5, 0.0]];
-        let segs = 10;
+        let segs = if high_detail { 12 } else { 8 };
         for i in 0..=segs {
             let a = (i as f32 / segs as f32) * std::f32::consts::PI;
             poly.push([(w * 0.5) * a.cos(), d * 0.72 + d * 0.28 * a.sin()]);
@@ -512,66 +618,88 @@ pub fn generate_balcony_m65(preset_id: &str, spec: &BalconySpec) -> GeneratedCom
         ));
     } else {
         slab_parts.push((
-            bevel_box_3d("balcony_slab", [w, t, d], 0.025, 2, &spec.slab_mat),
+            bevel_box_3d("balcony_slab", [w, t, d], 0.025, if high_detail { 2 } else { 1 }, &spec.slab_mat),
             Mat4::from_translation(Vec3::new(0.0, -t * 0.5, d * 0.5)),
         ));
-        // Lower decorative drip cornice under slab
-        slab_parts.push((
-            bevel_box_3d("slab_molding", [w - 0.08, 0.06, d - 0.06], 0.012, 1, &spec.slab_mat),
-            Mat4::from_translation(Vec3::new(0.0, -t - 0.03, d * 0.47)),
-        ));
+        if high_detail {
+            slab_parts.push((
+                bevel_box_3d("slab_molding", [w - 0.08, 0.06, d - 0.06], 0.012, 1, &spec.slab_mat),
+                Mat4::from_translation(Vec3::new(0.0, -t - 0.03, d * 0.47)),
+            ));
+        }
     }
 
-    // Structural stone/iron corbels (mensole) underneath slab
+    // Structural stone/iron corbels (mensole) flush with facade z = 0.0 underneath slab
     let corbels = spec.corbel_count.max(2) as usize;
     for i in 0..corbels {
         let frac = if corbels == 1 { 0.5 } else { i as f32 / (corbels - 1) as f32 };
         let cx = -w * 0.40 + w * 0.80 * frac;
+        let c_end_z = (front_z_at(cx) * 0.90).max(0.35);
         let corbel_curve = Curve3D::CubicBezier {
-            p0: [cx, -t - 0.42, 0.02],
-            p1: [cx, -t - 0.32, d * 0.35],
-            p2: [cx, -t - 0.08, d * 0.65],
-            p3: [cx, -t - 0.02, d * 0.88],
+            p0: [cx, -t - 0.42, 0.0],
+            p1: [cx, -t - 0.32, c_end_z * 0.40],
+            p2: [cx, -t - 0.08, c_end_z * 0.75],
+            p3: [cx, -t - 0.02, c_end_z],
         };
         let cprof = [[-0.065, -0.06], [0.065, -0.06], [0.065, 0.06], [-0.065, 0.06]];
         slab_parts.push((
-            sweep_profile_along_curve_m65("corbel", &cprof, &corbel_curve, 8, &[1.2, 1.0, 0.75], &spec.slab_mat),
+            sweep_profile_along_curve_m65("corbel", &cprof, &corbel_curve, if high_detail { 8 } else { 5 }, &[1.2, 1.0, 0.75], &spec.slab_mat),
             Mat4::IDENTITY,
         ));
     }
 
-    // Top handrail + bottom rail (front + left + right)
-    let inset = 0.05;
-    let fx = w * 0.5 - inset;
-    let fz = d - inset;
-    push_box_xf(&mut rail_parts, "handrail_front", [w - inset * 2.0, 0.045, 0.055], Vec3::new(0.0, rh, fz), Quat::IDENTITY, &spec.railing_mat);
-    push_box_xf(&mut rail_parts, "handrail_l", [0.055, 0.045, d - inset], Vec3::new(-fx, rh, d * 0.5), Quat::IDENTITY, &spec.railing_mat);
-    push_box_xf(&mut rail_parts, "handrail_r", [0.055, 0.045, d - inset], Vec3::new(fx, rh, d * 0.5), Quat::IDENTITY, &spec.railing_mat);
-    push_box_xf(&mut rail_parts, "botrail_front", [w - inset * 2.0, 0.03, 0.035], Vec3::new(0.0, 0.09, fz), Quat::IDENTITY, &spec.railing_mat);
+    // Side handrails (left + right, connecting cleanly from facade z = 0 to front corner z)
+    let side_z_end = front_z_at(fx);
+    push_box_xf(&mut rail_parts, "handrail_l", [0.055, 0.045, side_z_end], Vec3::new(-fx, rh, side_z_end * 0.5), Quat::IDENTITY, &spec.railing_mat);
+    push_box_xf(&mut rail_parts, "handrail_r", [0.055, 0.045, side_z_end], Vec3::new(fx, rh, side_z_end * 0.5), Quat::IDENTITY, &spec.railing_mat);
+
+    // Front handrail + bottom rail (curved sweep when curved_front == true, beveled bar otherwise!)
+    if spec.curved_front {
+        let arc_pts_top: Vec<[f32; 3]> = (0..=10)
+            .map(|i| {
+                let x = -fx + 2.0 * fx * (i as f32 / 10.0);
+                [x, rh, front_z_at(x)]
+            })
+            .collect();
+        let arc_pts_bot: Vec<[f32; 3]> = (0..=10)
+            .map(|i| {
+                let x = -fx + 2.0 * fx * (i as f32 / 10.0);
+                [x, 0.09, front_z_at(x)]
+            })
+            .collect();
+        let hr_prof = [[-0.028, -0.022], [0.028, -0.022], [0.028, 0.022], [-0.028, 0.022]];
+        let br_prof = [[-0.018, -0.015], [0.018, -0.015], [0.018, 0.015], [-0.018, 0.015]];
+        rail_parts.push((sweep_profile_along_curve_m65("handrail_curved", &hr_prof, &Curve3D::Polyline { points: arc_pts_top }, 10, &[], &spec.railing_mat), Mat4::IDENTITY));
+        rail_parts.push((sweep_profile_along_curve_m65("botrail_curved", &br_prof, &Curve3D::Polyline { points: arc_pts_bot }, 10, &[], &spec.railing_mat), Mat4::IDENTITY));
+    } else {
+        push_box_xf(&mut rail_parts, "handrail_front", [w - inset * 2.0, 0.045, 0.055], Vec3::new(0.0, rh, fz_straight), Quat::IDENTITY, &spec.railing_mat);
+        push_box_xf(&mut rail_parts, "botrail_front", [w - inset * 2.0, 0.03, 0.035], Vec3::new(0.0, 0.09, fz_straight), Quat::IDENTITY, &spec.railing_mat);
+    }
 
     match spec.railing_style {
         RailingStyle::ModernGlassPanel => {
-            push_box_xf(&mut glass_parts, "glass_front", [w - 0.16, rh - 0.14, 0.018], Vec3::new(0.0, 0.08 + (rh - 0.14) * 0.5, fz), Quat::IDENTITY, &spec.glass_mat);
-            push_box_xf(&mut glass_parts, "glass_l", [0.018, rh - 0.14, d - 0.12], Vec3::new(-fx, 0.08 + (rh - 0.14) * 0.5, d * 0.5), Quat::IDENTITY, &spec.glass_mat);
-            push_box_xf(&mut glass_parts, "glass_r", [0.018, rh - 0.14, d - 0.12], Vec3::new(fx, 0.08 + (rh - 0.14) * 0.5, d * 0.5), Quat::IDENTITY, &spec.glass_mat);
+            push_box_xf(&mut glass_parts, "glass_front", [w - 0.16, rh - 0.14, 0.018], Vec3::new(0.0, 0.08 + (rh - 0.14) * 0.5, front_z_at(0.0)), Quat::IDENTITY, &spec.glass_mat);
+            push_box_xf(&mut glass_parts, "glass_l", [0.018, rh - 0.14, side_z_end - 0.08], Vec3::new(-fx, 0.08 + (rh - 0.14) * 0.5, side_z_end * 0.5), Quat::IDENTITY, &spec.glass_mat);
+            push_box_xf(&mut glass_parts, "glass_r", [0.018, rh - 0.14, side_z_end - 0.08], Vec3::new(fx, 0.08 + (rh - 0.14) * 0.5, side_z_end * 0.5), Quat::IDENTITY, &spec.glass_mat);
             for &px in &[-fx, 0.0, fx] {
-                push_box_xf(&mut rail_parts, "post", [0.045, rh, 0.045], Vec3::new(px, rh * 0.5, fz), Quat::IDENTITY, &spec.railing_mat);
+                push_box_xf(&mut rail_parts, "post", [0.045, rh, 0.045], Vec3::new(px, rh * 0.5, front_z_at(px)), Quat::IDENTITY, &spec.railing_mat);
             }
         }
         RailingStyle::StoneBalustrade => {
-            let n = ((w / 0.24) as usize).clamp(5, 16);
+            let n = if high_detail { ((w / 0.24) as usize).clamp(5, 16) } else { 5 };
             let prof = [[0.06, 0.0], [0.045, 0.12], [0.07, 0.35], [0.038, 0.65], [0.055, rh - 0.10]];
-            let baluster = revolve_profile_m65("stone_baluster", &prof, 10, &spec.slab_mat);
+            let baluster = revolve_profile_m65("stone_baluster", &prof, if high_detail { 10 } else { 6 }, &spec.slab_mat);
             for i in 0..=n {
                 let x = -fx + (2.0 * fx) * (i as f32 / n as f32);
-                slab_parts.push((baluster.clone(), Mat4::from_translation(Vec3::new(x, 0.05, fz))));
+                slab_parts.push((baluster.clone(), Mat4::from_translation(Vec3::new(x, 0.05, front_z_at(x)))));
             }
         }
         RailingStyle::WroughtIronScroll | RailingStyle::BaroqueBellyIron | RailingStyle::VerticalMinimalIron => {
-            let bars = ((w / 0.14) as usize).clamp(8, 28);
+            let bars = if high_detail { ((w / 0.14) as usize).clamp(8, 28) } else { ((w / 0.28) as usize).clamp(5, 12) };
             for i in 0..=bars {
                 let x = -fx + (2.0 * fx) * (i as f32 / bars as f32);
-                if matches!(spec.railing_style, RailingStyle::BaroqueBellyIron) {
+                let fz = front_z_at(x);
+                if matches!(spec.railing_style, RailingStyle::BaroqueBellyIron) && high_detail {
                     let belly = Curve3D::CubicBezier {
                         p0: [x, 0.08, fz],
                         p1: [x, rh * 0.32, fz + 0.14],
@@ -585,18 +713,19 @@ pub fn generate_balcony_m65(preset_id: &str, spec: &BalconySpec) -> GeneratedCom
                 }
             }
             // Side balusters
-            let sbars = ((d / 0.15) as usize).clamp(4, 12);
+            let sbars = if high_detail { ((side_z_end / 0.15) as usize).clamp(4, 12) } else { 3 };
             for i in 1..sbars {
-                let z = d * (i as f32 / sbars as f32);
+                let z = side_z_end * (i as f32 / sbars as f32);
                 push_box_xf(&mut rail_parts, "side_bar_l", [0.022, rh, 0.022], Vec3::new(-fx, rh * 0.5, z), Quat::IDENTITY, &spec.railing_mat);
                 push_box_xf(&mut rail_parts, "side_bar_r", [0.022, rh, 0.022], Vec3::new(fx, rh * 0.5, z), Quat::IDENTITY, &spec.railing_mat);
             }
-            // Decorative wrought-iron S-scrolls via Curve3D + Sweep (WS056)
-            if matches!(spec.railing_style, RailingStyle::WroughtIronScroll | RailingStyle::BaroqueBellyIron) {
+            // Decorative wrought-iron S-scrolls + circular rings via native Curve3D + Sweep (High LOD)
+            if high_detail && matches!(spec.railing_style, RailingStyle::WroughtIronScroll | RailingStyle::BaroqueBellyIron) {
                 let scrolls = ((w / 0.55) as usize).clamp(2, 6);
                 let sprof = [[-0.009, -0.009], [0.009, -0.009], [0.009, 0.009], [-0.009, 0.009]];
                 for s in 0..scrolls {
                     let sx = -fx + 0.25 + (2.0 * fx - 0.50) * (s as f32 / scrolls.max(1) as f32);
+                    let fz = front_z_at(sx);
                     let scroll = Curve3D::CubicBezier {
                         p0: [sx - 0.14, 0.22, fz],
                         p1: [sx + 0.18, 0.38, fz],
@@ -604,6 +733,14 @@ pub fn generate_balcony_m65(preset_id: &str, spec: &BalconySpec) -> GeneratedCom
                         p3: [sx + 0.14, rh - 0.14, fz],
                     };
                     rail_parts.push((sweep_profile_along_curve_m65("iron_scroll", &sprof, &scroll, 8, &[], &spec.railing_mat), Mat4::IDENTITY));
+                    let ring = Curve3D::CircularArc {
+                        center: [sx, rh * 0.52, fz],
+                        radius: 0.095,
+                        start_angle_rad: 0.0,
+                        end_angle_rad: std::f32::consts::TAU,
+                        normal: [0.0, 0.0, 1.0],
+                    };
+                    rail_parts.push((sweep_profile_along_curve_m65("iron_ring", &sprof, &ring, 10, &[], &spec.railing_mat), Mat4::IDENTITY));
                 }
             }
         }
@@ -614,11 +751,12 @@ pub fn generate_balcony_m65(preset_id: &str, spec: &BalconySpec) -> GeneratedCom
     if !rail_parts.is_empty() { parts.push(merge_mat_group("balcony_railing_grp", &spec.railing_mat, &rail_parts)); }
     if !glass_parts.is_empty() { parts.push(merge_mat_group("balcony_glass_grp", &spec.glass_mat, &glass_parts)); }
 
+    let fz_col = front_z_at(0.0);
     let colliders = vec![
         ComponentColliderBox { label: "balcony_floor".into(), center: [0.0, -t * 0.5, d * 0.5], half_extents: [w * 0.5, t * 0.5, d * 0.5], walkable: true, blocking: true },
-        ComponentColliderBox { label: "railing_front".into(), center: [0.0, rh * 0.5, fz], half_extents: [w * 0.5, rh * 0.5, 0.05], walkable: false, blocking: true },
-        ComponentColliderBox { label: "railing_left".into(), center: [-fx, rh * 0.5, d * 0.5], half_extents: [0.05, rh * 0.5, d * 0.5], walkable: false, blocking: true },
-        ComponentColliderBox { label: "railing_right".into(), center: [fx, rh * 0.5, d * 0.5], half_extents: [0.05, rh * 0.5, d * 0.5], walkable: false, blocking: true },
+        ComponentColliderBox { label: "railing_front".into(), center: [0.0, rh * 0.5, fz_col], half_extents: [w * 0.5, rh * 0.5, 0.05], walkable: false, blocking: true },
+        ComponentColliderBox { label: "railing_left".into(), center: [-fx, rh * 0.5, side_z_end * 0.5], half_extents: [0.05, rh * 0.5, side_z_end * 0.5], walkable: false, blocking: true },
+        ComponentColliderBox { label: "railing_right".into(), center: [fx, rh * 0.5, side_z_end * 0.5], half_extents: [0.05, rh * 0.5, side_z_end * 0.5], walkable: false, blocking: true },
     ];
 
     GeneratedComponent::from_parts(preset_id, "Balcony", parts, colliders, [0.0, 0.0, 0.0], [w, rh + t + 0.45, d])
@@ -1162,5 +1300,76 @@ mod tests {
         assert!(bal.total_triangles > 100 && bal.colliders.len() == 4);
         let st = generate_staircase_m65("stair_test", &StaircaseSpec::default());
         assert!(st.total_triangles > 100 && st.colliders.len() == 16);
+    }
+
+    #[test]
+    fn test_m67d_component_families_lod_geometry_and_overlap() {
+        use crate::dragon_geo_native::inspect_mesh_quality;
+
+        // 1. Doors: ModernFlush + ArchedPortone at High & Medium LOD + per-leaf collider clearance
+        let d_mod_hi = generate_door_m65_lod("door_modern", &DoorSpec { style: DoorStyle::ModernFlush, open_angle_deg: 0.0, ..DoorSpec::default() }, ComponentLodDetail::High);
+        let d_mod_med = generate_door_m65_lod("door_modern", &DoorSpec { style: DoorStyle::ModernFlush, open_angle_deg: 0.0, ..DoorSpec::default() }, ComponentLodDetail::Medium);
+        assert!(d_mod_med.total_triangles < d_mod_hi.total_triangles, "Modern door Medium LOD must simplify");
+
+        let d_arch_closed = generate_door_m65_lod("door_arched", &DoorSpec { style: DoorStyle::ArchedPortone, width: 1.8, height: 2.9, open_angle_deg: 0.0, ..DoorSpec::default() }, ComponentLodDetail::High);
+        let d_arch_open = generate_door_m65_lod("door_arched", &DoorSpec { style: DoorStyle::ArchedPortone, width: 1.8, height: 2.9, open_angle_deg: 90.0, ..DoorSpec::default() }, ComponentLodDetail::High);
+        let d_arch_med = generate_door_m65_lod("door_arched", &DoorSpec { style: DoorStyle::ArchedPortone, width: 1.8, height: 2.9, open_angle_deg: 0.0, ..DoorSpec::default() }, ComponentLodDetail::Medium);
+        assert!(d_arch_med.total_triangles < d_arch_closed.total_triangles, "Arched door Medium LOD must simplify");
+        assert!(d_arch_closed.colliders.iter().any(|c| c.label == "door_leaf_0") && d_arch_closed.colliders.iter().any(|c| c.label == "door_leaf_1"));
+        // Verify doorway center (0, 1.0, 0) is blocked when closed and clear when open 90 deg
+        let blocks_center = |cols: &[ComponentColliderBox]| -> bool {
+            cols.iter().any(|c| {
+                c.blocking
+                    && (0.0 - c.center[0]).abs() <= c.half_extents[0]
+                    && (1.0 - c.center[1]).abs() <= c.half_extents[1]
+                    && (0.0 - c.center[2]).abs() <= c.half_extents[2]
+            })
+        };
+        assert!(blocks_center(&d_arch_closed.colliders), "Closed arched door must block doorway center");
+        assert!(!blocks_center(&d_arch_open.colliders), "Open arched door must clear doorway center");
+
+        // 2. Windows: LouveredShuttersOpen + RollingShutter at High & Medium LOD + zero glass/frame Z-overlap
+        let w_luv_hi = generate_window_m65_lod("win_louver", &WindowSpec { style: WindowStyle::LouveredShuttersOpen, ..WindowSpec::default() }, ComponentLodDetail::High);
+        let w_luv_med = generate_window_m65_lod("win_louver", &WindowSpec { style: WindowStyle::LouveredShuttersOpen, ..WindowSpec::default() }, ComponentLodDetail::Medium);
+        assert!(w_luv_med.total_triangles < w_luv_hi.total_triangles, "Louvered window Medium LOD must simplify slats");
+
+        let w_rol_hi = generate_window_m65_lod("win_rolling", &WindowSpec { style: WindowStyle::RollingShutter, ..WindowSpec::default() }, ComponentLodDetail::High);
+        let w_rol_med = generate_window_m65_lod("win_rolling", &WindowSpec { style: WindowStyle::RollingShutter, ..WindowSpec::default() }, ComponentLodDetail::Medium);
+        assert!(w_rol_med.total_triangles < w_rol_hi.total_triangles, "Rolling shutter Medium LOD must simplify");
+
+        // Verify glass Z max is strictly behind frame/mullion Z center (no z-fighting overlap)
+        let (_, frame_m) = w_luv_hi.parts.iter().find(|(m, _)| m == "mat_wood_oak").unwrap();
+        let (_, glass_m) = w_luv_hi.parts.iter().find(|(m, _)| m == "mat_glass_clear").unwrap();
+        let glass_max_z = glass_m.vertices.iter().map(|v| v.position[2]).fold(f32::NEG_INFINITY, f32::max);
+        let frame_avg_z = frame_m.vertices.iter().map(|v| v.position[2]).sum::<f32>() / frame_m.vertices.len() as f32;
+        assert!(glass_max_z < frame_avg_z, "Window glass ({glass_max_z}) must sit behind frame ({frame_avg_z})");
+
+        // 3. Balconies: Rectangular WroughtIronScroll + Curved front + BaroqueBellyIron at High & Medium LOD
+        let b_rect_hi = generate_balcony_m65_lod("bal_rect", &BalconySpec { railing_style: RailingStyle::WroughtIronScroll, curved_front: false, ..BalconySpec::default() }, ComponentLodDetail::High);
+        let b_rect_med = generate_balcony_m65_lod("bal_rect", &BalconySpec { railing_style: RailingStyle::WroughtIronScroll, curved_front: false, ..BalconySpec::default() }, ComponentLodDetail::Medium);
+        assert!(b_rect_med.total_triangles < b_rect_hi.total_triangles, "Balcony Medium LOD must simplify");
+
+        let b_curv_hi = generate_balcony_m65_lod("bal_curved", &BalconySpec { railing_style: RailingStyle::BaroqueBellyIron, curved_front: true, ..BalconySpec::default() }, ComponentLodDetail::High);
+        let b_curv_med = generate_balcony_m65_lod("bal_curved", &BalconySpec { railing_style: RailingStyle::BaroqueBellyIron, curved_front: true, ..BalconySpec::default() }, ComponentLodDetail::Medium);
+        assert!(b_curv_med.total_triangles < b_curv_hi.total_triangles, "Curved balcony Medium LOD must simplify");
+
+        // Verify every generated mesh part across all 6 variants has 0 NaN, 0 degenerates, finite UVs
+        for comp in [&d_mod_hi, &d_arch_closed, &w_luv_hi, &w_rol_hi, &b_rect_hi, &b_curv_hi] {
+            for (mat, mesh) in &comp.parts {
+                let q = inspect_mesh_quality(mesh);
+                assert_eq!(q.non_finite_vertices, 0, "{} ({}) has NaN", comp.preset_id, mat);
+                assert_eq!(q.degenerate_triangles, 0, "{} ({}) has degenerates", comp.preset_id, mat);
+                assert!(mesh.vertices.iter().all(|v| v.uv[0].is_finite() && v.uv[1].is_finite()));
+            }
+        }
+        println!(
+            "[M67-D] Component families LOD verified: door_mod({}->{}), door_arch({}->{}), win_louver({}->{}), win_roll({}->{}), bal_rect({}->{}), bal_curved({}->{})",
+            d_mod_hi.total_triangles, d_mod_med.total_triangles,
+            d_arch_closed.total_triangles, d_arch_med.total_triangles,
+            w_luv_hi.total_triangles, w_luv_med.total_triangles,
+            w_rol_hi.total_triangles, w_rol_med.total_triangles,
+            b_rect_hi.total_triangles, b_rect_med.total_triangles,
+            b_curv_hi.total_triangles, b_curv_med.total_triangles,
+        );
     }
 }

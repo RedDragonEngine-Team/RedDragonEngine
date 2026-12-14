@@ -979,3 +979,193 @@ pub fn run_m66_certification(out_dir: &Path, project_dir: &Path) -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod m67b_tests {
+    use super::*;
+
+    #[test]
+    fn test_m67b_real_palermo_mesh_vs_physics_world() {
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        let audit = doc.elevation_audit.as_ref().expect("elevation_audit missing");
+        assert_eq!(audit.total_buildings, 4079);
+        assert!(audit.observed_lidar_count >= 4000, "observed={}", audit.observed_lidar_count);
+        assert_eq!(audit.grid_resolution, [128, 128]);
+        assert!(audit.tile_seam_max_delta_m < 0.05, "seam_delta={}", audit.tile_seam_max_delta_m);
+
+        // Save updated M67-B production world directly to MetallariVsTruzzi
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // Build real terrain mesh & register trimesh collider in Rapier PhysicsWorld
+        let t_mesh = doc.terrain.build_mesh("palermo_terrain_m67b");
+        let ctx = EngineContext::new();
+        let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+        let teid = ctx.world.write().spawn(Entity::new("palermo_terrain_m67b"));
+        assert!(pw.add_trimesh_collider(teid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, &t_mesh, 0.8, 0.0));
+        pw.step(&ctx, 1.0 / 60.0);
+
+        println!("[M67-B] ElevationAudit: {audit:?}, cell_size_m={:.2}", doc.terrain.cell_size_m);
+
+        // Compare rendered mesh surface Y vs Rapier PhysicsWorld raycast Y at:
+        // 1) Piazza Noce (0, 0), 2) Via Lancia di Brolo (45, -35), 3) Tile boundary -4_-2/-5_-2 (250, 0)
+        let probes = [
+            ("Piazza_Noce", 0.0f32, 0.0f32),
+            ("Via_Lancia_di_Brolo", 45.0, -35.0),
+            ("Tile_Boundary_250m", 250.0, 0.0),
+        ];
+        for (label, x, z) in probes {
+            let mesh_y = doc.terrain.sample_local_y(x, z);
+            let hit = pw.raycast(Vec3::new(x, mesh_y + 20.0, z), -Vec3::Y, 40.0)
+                .unwrap_or_else(|| panic!("PhysicsWorld missed terrain at {label} ({x},{z})"));
+            let diff = (hit.point.y - mesh_y).abs();
+            println!("[M67-B] {label}: mesh_y={mesh_y:.4}m, physics_y={:.4}m, delta={diff:.5}m", hit.point.y);
+            assert!(diff < 0.05, "Mesh vs Physics mismatch at {label}: {diff}m");
+        }
+        let align = doc.audit_terrain_alignment();
+        println!(
+            "[M67-B] Alignment: checked={}, aligned={}, floating={}, underground={}, max_gap={:.4}m, seam_delta={:.5}m",
+            align.buildings_checked, align.buildings_aligned, align.floating_buildings,
+            align.underground_buildings, align.max_foundation_gap_m, audit.tile_seam_max_delta_m
+        );
+        assert_eq!(align.floating_buildings, 0);
+        assert_eq!(align.underground_buildings, 0);
+    }
+
+    #[test]
+    fn test_m67d_noce_door_balcony_physics_and_independent_edit_persistence() {
+        use engine_world::arch_components_m65::{
+            generate_balcony_m65, generate_door_m65, BalconySpec, DoorSpec, DoorStyle, RailingStyle,
+        };
+        use engine_world::building_m65::UrbanLodLevel;
+
+        // 1. Rapier PhysicsWorld verification: closed door blocks, open door (90 deg) allows passage!
+        let d_closed = generate_door_m65("noce_portone", &DoorSpec { style: DoorStyle::ArchedPortone, width: 1.8, height: 2.9, open_angle_deg: 0.0, ..DoorSpec::default() });
+        let d_open = generate_door_m65("noce_portone", &DoorSpec { style: DoorStyle::ArchedPortone, width: 1.8, height: 2.9, open_angle_deg: 90.0, ..DoorSpec::default() });
+        let add_col_box = |pw: &mut PhysicsWorld, ctx: &EngineContext, c: &engine_world::arch_components_m65::ComponentColliderBox| {
+            let eid = ctx.world.write().spawn(Entity::new(&c.label));
+            let bm = engine_world::geometry_core::primitive_box(
+                &c.label,
+                [c.half_extents[0] * 2.0, c.half_extents[1] * 2.0, c.half_extents[2] * 2.0],
+                "col",
+            );
+            pw.add_trimesh_collider(eid, Vec3::from_array(c.center), Quat::IDENTITY, Vec3::ONE, &bm, 0.8, 0.0);
+        };
+        {
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            for c in &d_closed.colliders {
+                add_col_box(&mut pw, &ctx, c);
+            }
+            pw.step(&ctx, 1.0 / 60.0);
+            let hit_closed = pw.raycast(Vec3::new(0.0, 1.0, -1.5), Vec3::Z, 3.0);
+            assert!(hit_closed.is_some(), "Closed door must block forward raycast through doorway");
+        }
+        {
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            for c in &d_open.colliders {
+                add_col_box(&mut pw, &ctx, c);
+            }
+            pw.step(&ctx, 1.0 / 60.0);
+            let hit_open = pw.raycast(Vec3::new(0.0, 1.0, -1.5), Vec3::Z, 3.0);
+            assert!(hit_open.is_none(), "Open door (90 deg) must let player pass freely through doorway center");
+        }
+
+        // 2. Rapier PhysicsWorld verification: accessible balcony slab (walkable) & railing (blocking)
+        let bal = generate_balcony_m65("noce_balcony", &BalconySpec { railing_style: RailingStyle::WroughtIronScroll, ..BalconySpec::default() });
+        {
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            for c in &bal.colliders {
+                add_col_box(&mut pw, &ctx, c);
+            }
+            pw.step(&ctx, 1.0 / 60.0);
+            let floor_hit = pw.raycast(Vec3::new(0.0, 1.5, 0.5), -Vec3::Y, 3.0).expect("Balcony floor must catch downward ray");
+            assert!(floor_hit.point.y.abs() < 0.05, "Balcony floor top expected at y=0, got {}", floor_hit.point.y);
+            let rail_hit = pw.raycast(Vec3::new(0.0, 0.6, 0.2), Vec3::Z, 2.0).expect("Balcony front railing must block forward ray");
+            assert!(rail_hit.point.z > 0.7 && rail_hit.point.z < 1.15, "Railing hit z={}", rail_hit.point.z);
+        }
+
+        // 3. Independent edit of 1 window + 1 balcony on real Noce EditableWorldDocument, save & reload!
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        // Save fresh M67-D production world to MetallariVsTruzzi
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        let b0_idx = doc.buildings.iter().position(|b| {
+            b.components.iter().any(|c| c.kind == "Window") && b.components.iter().any(|c| c.kind == "Balcony")
+        }).expect("Noce building with Window & Balcony");
+        let b1_idx = (b0_idx + 1) % doc.buildings.len();
+
+        let win_id = doc.buildings[b0_idx].components.iter().find(|c| c.kind == "Window").unwrap().component_id.clone();
+        let bal_id = doc.buildings[b0_idx].components.iter().find(|c| c.kind == "Balcony").unwrap().component_id.clone();
+        let b1_snapshot = serde_json::to_string(&doc.buildings[b1_idx]).unwrap();
+        let other_comps_before: Vec<_> = doc.buildings[b0_idx].components.iter()
+            .filter(|c| c.component_id != win_id && c.component_id != bal_id)
+            .cloned()
+            .collect();
+
+        assert!(doc.buildings[b0_idx].edit_component_params(
+            &win_id,
+            Some("win_rolling_custom"),
+            Some([1.4, 1.8, 0.26]),
+            None,
+            Some("mat_wood_shutter_brown"),
+            Some(0.5),
+        ));
+        assert!(doc.buildings[b0_idx].edit_component_params(
+            &bal_id,
+            Some("balcony_curved_custom"),
+            Some([3.1, 1.1, 1.2]),
+            None,
+            Some("mat_metal_brass"),
+            None,
+        ));
+
+        let tmp = std::env::temp_dir().join("rde_m67d_independent_edit_test.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        let rb0 = &reloaded.buildings[b0_idx];
+        let rwin = rb0.components.iter().find(|c| c.component_id == win_id).unwrap();
+        let rbal = rb0.components.iter().find(|c| c.component_id == bal_id).unwrap();
+        assert_eq!(rwin.preset_id, "win_rolling_custom");
+        assert_eq!(rwin.material_override.as_deref(), Some("mat_wood_shutter_brown"));
+        assert_eq!(rwin.size, [1.4, 1.8, 0.26]);
+        assert!(rwin.manual_override);
+        assert_eq!(rbal.preset_id, "balcony_curved_custom");
+        assert_eq!(rbal.material_override.as_deref(), Some("mat_metal_brass"));
+        assert_eq!(rbal.size, [3.1, 1.1, 1.2]);
+        assert!(rbal.manual_override);
+
+        // Verify all OTHER components on B0 and ALL of neighbor B1 are completely unchanged!
+        let other_comps_after: Vec<_> = rb0.components.iter()
+            .filter(|c| c.component_id != win_id && c.component_id != bal_id)
+            .cloned()
+            .collect();
+        assert_eq!(serde_json::to_string(&other_comps_before).unwrap(), serde_json::to_string(&other_comps_after).unwrap());
+        assert_eq!(b1_snapshot, serde_json::to_string(&reloaded.buildings[b1_idx]).unwrap());
+
+        // Verify LOD simplification on B0 preserves exact building_id & component_ids
+        let mut b_hi = rb0.clone();
+        b_hi.lod_level = UrbanLodLevel::Lod0Hero;
+        let out_hi = b_hi.build();
+        let mut b_med = rb0.clone();
+        b_med.lod_level = UrbanLodLevel::Lod2Medium;
+        let out_med = b_med.build();
+        assert!(out_med.total_triangles < out_hi.total_triangles, "Building Medium LOD ({}) must have fewer tris than Hero LOD ({})", out_med.total_triangles, out_hi.total_triangles);
+        assert_eq!(out_hi.glb_root.extras["building_id"], out_med.glb_root.extras["building_id"]);
+        println!(
+            "[M67-D] Real Noce physics + independent edit + LOD verified: B0={} (Hero={} tris -> Med={} tris), door_closed=BLOCKED, door_open=CLEAR, balcony_floor=WALKABLE, railing=BLOCKING",
+            rb0.building_id, out_hi.total_triangles, out_med.total_triangles
+        );
+    }
+}

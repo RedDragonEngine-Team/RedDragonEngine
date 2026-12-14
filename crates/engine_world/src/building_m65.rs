@@ -3,9 +3,10 @@
 //! Style Profiles & Dragon Interior Accessibility.
 
 use crate::arch_components_m65::{
-    generate_balcony_m65, generate_door_m65, generate_staircase_m65, generate_urban_detail_m65,
-    generate_window_m65, BalconySpec, ComponentColliderBox, DoorSpec, DoorStyle, MultiPartMesh,
-    RailingStyle, StaircaseKind, StaircaseSpec, UrbanDetailKind, WindowSpec, WindowStyle,
+    generate_balcony_m65_lod, generate_door_m65_lod, generate_staircase_m65,
+    generate_urban_detail_m65, generate_window_m65_lod, BalconySpec, ComponentColliderBox,
+    ComponentLodDetail, DoorSpec, DoorStyle, MultiPartMesh, RailingStyle, StaircaseKind,
+    StaircaseSpec, UrbanDetailKind, WindowSpec, WindowStyle,
 };
 use crate::geometry_core::primitive_box;
 use crate::geometry_m65::{
@@ -594,6 +595,38 @@ impl BuildingM65 {
         false
     }
 
+    /// Independent component parameter mutation preserving logical ownership & override across regeneration (M67-D Activity 5–6).
+    pub fn edit_component_params(
+        &mut self,
+        component_id: &str,
+        preset_id: Option<&str>,
+        size: Option<[f32; 3]>,
+        local_pos: Option<[f32; 3]>,
+        material_override: Option<&str>,
+        open_state: Option<f32>,
+    ) -> bool {
+        if let Some(c) = self.components.iter_mut().find(|c| c.component_id == component_id) {
+            if let Some(p) = preset_id {
+                c.preset_id = p.to_string();
+            }
+            if let Some(s) = size {
+                c.size = s;
+            }
+            if let Some(pos) = local_pos {
+                c.local_pos = pos;
+            }
+            if let Some(mat) = material_override {
+                c.material_override = Some(mat.to_string());
+            }
+            if let Some(op) = open_state {
+                c.open_state = op.clamp(0.0, 1.0);
+            }
+            c.manual_override = true;
+            return true;
+        }
+        false
+    }
+
     pub fn set_door_open_state(&mut self, open_0_to_1: f32) -> usize {
         let mut count = 0;
         for c in &mut self.components {
@@ -696,9 +729,10 @@ impl BuildingM65 {
             match c.kind.as_str() {
                 "Foundation" => {
                     let mat = c.material_override.as_deref().unwrap_or(&self.ground_material);
-                    let m = extrude_polygon_with_holes(&c.component_id, &self.footprint_local, &[], 0.6, 0.5, mat);
+                    let skirt_h = c.size[1].clamp(0.6, 5.0);
+                    let m = extrude_polygon_with_holes(&c.component_id, &self.footprint_local, &[], skirt_h, 0.5, mat);
                     comp_node.mesh_parts.push((mat.into(), m.clone()));
-                    push_part(mat, m, Mat4::from_translation(Vec3::new(0.0, -0.6, 0.0)));
+                    push_part(mat, m, Mat4::from_translation(Vec3::new(0.0, -skirt_h, 0.0)));
                 }
                 "ExternalWalls" => {
                     let mat = c.material_override.as_deref().unwrap_or(&self.wall_material);
@@ -739,8 +773,25 @@ impl BuildingM65 {
                     }
                 }
                 "EntranceDoor" => {
+                    let comp_lod = match self.lod_level {
+                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        _ => ComponentLodDetail::Low,
+                    };
+                    let pl = c.preset_id.to_lowercase();
+                    let style = if pl.contains("modern") {
+                        DoorStyle::ModernFlush
+                    } else if pl.contains("arched") {
+                        DoorStyle::ArchedPortone
+                    } else if pl.contains("shop") {
+                        DoorStyle::ShopEntranceGlazed
+                    } else if matches!(self.archetype, BuildingArchetypeM65::ModernOffice | BuildingArchetypeM65::IndustrialWarehouse) {
+                        DoorStyle::ModernFlush
+                    } else {
+                        DoorStyle::PalermoPortone
+                    };
                     let mut spec = DoorSpec {
-                        style: DoorStyle::PalermoPortone,
+                        style,
                         width: c.size[0],
                         height: c.size[1],
                         wall_depth: c.size[2],
@@ -750,7 +801,7 @@ impl BuildingM65 {
                     if let Some(ref mo) = c.material_override {
                         spec.leaf_mat = mo.clone();
                     }
-                    let gen = generate_door_m65(&c.preset_id, &spec);
+                    let gen = generate_door_m65_lod(&c.preset_id, &spec, comp_lod);
                     for (mname, mesh) in gen.parts {
                         comp_node.mesh_parts.push((mname.clone(), mesh.clone()));
                         push_part(&mname, mesh, xf);
@@ -767,6 +818,11 @@ impl BuildingM65 {
                     }
                 }
                 "Storefront" => {
+                    let comp_lod = match self.lod_level {
+                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        _ => ComponentLodDetail::Low,
+                    };
                     let mut spec = WindowSpec {
                         style: WindowStyle::StorefrontDisplay,
                         width: c.size[0],
@@ -781,7 +837,7 @@ impl BuildingM65 {
                     if let Some(ref mo) = c.material_override {
                         spec.frame_mat = mo.clone();
                     }
-                    let gen = generate_window_m65(&c.preset_id, &spec);
+                    let gen = generate_window_m65_lod(&c.preset_id, &spec, comp_lod);
                     let sf_xf = xf * Mat4::from_translation(Vec3::new(0.0, c.size[1] * 0.5, 0.0));
                     for (mname, mesh) in gen.parts {
                         comp_node.mesh_parts.push((mname.clone(), mesh.clone()));
@@ -796,9 +852,26 @@ impl BuildingM65 {
                     }
                 }
                 "Window" => {
-                    if detailed {
+                    let comp_lod = match self.lod_level {
+                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        _ => ComponentLodDetail::Low,
+                    };
+                    if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
+                        let pl = c.preset_id.to_lowercase();
+                        let style = if pl.contains("rolling") {
+                            WindowStyle::RollingShutter
+                        } else if pl.contains("arched") {
+                            WindowStyle::ArchedMediterranean
+                        } else if pl.contains("french") {
+                            WindowStyle::FrenchBalconyDoorWindow
+                        } else if matches!(self.archetype, BuildingArchetypeM65::NoceCondominio) && (c.floor_index % 2 == 1) {
+                            WindowStyle::RollingShutter
+                        } else {
+                            WindowStyle::LouveredShuttersOpen
+                        };
                         let mut spec = WindowSpec {
-                            style: if c.preset_id.contains("french") { WindowStyle::FrenchBalconyDoorWindow } else { WindowStyle::LouveredShuttersOpen },
+                            style,
                             width: c.size[0],
                             height: c.size[1],
                             recess_depth: c.size[2],
@@ -808,7 +881,7 @@ impl BuildingM65 {
                         if let Some(ref mo) = c.material_override {
                             spec.shutter_mat = mo.clone();
                         }
-                        let gen = generate_window_m65(&c.preset_id, &spec);
+                        let gen = generate_window_m65_lod(&c.preset_id, &spec, comp_lod);
                         for (mname, mesh) in gen.parts {
                             comp_node.mesh_parts.push((mname.clone(), mesh.clone()));
                             push_part(&mname, mesh, xf);
@@ -821,23 +894,40 @@ impl BuildingM65 {
                     }
                 }
                 "Balcony" => {
-                    if detailed {
-                        let style = match self.archetype {
-                            BuildingArchetypeM65::PalermoHistoricMediterranean | BuildingArchetypeM65::PalermoLibertyVilla => RailingStyle::BaroqueBellyIron,
-                            BuildingArchetypeM65::ModernOffice => RailingStyle::ModernGlassPanel,
-                            _ => RailingStyle::WroughtIronScroll,
+                    let comp_lod = match self.lod_level {
+                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        _ => ComponentLodDetail::Low,
+                    };
+                    if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
+                        let pl = c.preset_id.to_lowercase();
+                        let style = if pl.contains("baroque") {
+                            RailingStyle::BaroqueBellyIron
+                        } else if pl.contains("glass") {
+                            RailingStyle::ModernGlassPanel
+                        } else if pl.contains("stone") {
+                            RailingStyle::StoneBalustrade
+                        } else {
+                            match self.archetype {
+                                BuildingArchetypeM65::PalermoHistoricMediterranean | BuildingArchetypeM65::PalermoLibertyVilla => RailingStyle::BaroqueBellyIron,
+                                BuildingArchetypeM65::ModernOffice => RailingStyle::ModernGlassPanel,
+                                _ => RailingStyle::WroughtIronScroll,
+                            }
                         };
+                        let curved = pl.contains("curved")
+                            || matches!(self.archetype, BuildingArchetypeM65::PalermoLibertyVilla);
                         let mut spec = BalconySpec {
                             width: c.size[0],
                             depth: c.size[2],
                             railing_height: c.size[1],
                             railing_style: style,
+                            curved_front: curved,
                             ..BalconySpec::default()
                         };
                         if let Some(ref mo) = c.material_override {
                             spec.railing_mat = mo.clone();
                         }
-                        let gen = generate_balcony_m65(&c.preset_id, &spec);
+                        let gen = generate_balcony_m65_lod(&c.preset_id, &spec, comp_lod);
                         for (mname, mesh) in gen.parts {
                             comp_node.mesh_parts.push((mname.clone(), mesh.clone()));
                             push_part(&mname, mesh, xf);

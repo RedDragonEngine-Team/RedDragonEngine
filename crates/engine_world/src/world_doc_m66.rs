@@ -23,6 +23,28 @@ use std::path::Path;
 // 1. CONTINUOUS TERRAIN SURFACE & ALIGNMENT AUDITOR (WS046–WS061 & §16)
 // ============================================================================
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ElevationProvenance {
+    ObservedLidar,
+    InterpolatedFromNeighbors,
+    ProvisionalSynthetic,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ElevationAuditSummary {
+    pub total_buildings: usize,
+    pub observed_lidar_count: usize,
+    pub interpolated_count: usize,
+    pub synthetic_count: usize,
+    pub unknown_count: usize,
+    pub origin_elevation_m: f32,
+    pub grid_resolution: [usize; 2],
+    pub cell_size_m: f32,
+    pub max_slope_foundation_skirt_m: f32,
+    pub tile_seam_max_delta_m: f32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TerrainSurfaceM66 {
     pub origin_xz: [f64; 2],
@@ -47,6 +69,68 @@ impl TerrainSurfaceM66 {
             heights: vec![0.0; grid_w.max(2) * grid_d.max(2)],
             user_deltas: HashMap::new(),
         }
+    }
+
+    /// Fits a continuous high-resolution ground surface from observed LiDAR building elevations (`g`),
+    /// using the exact production ramp anchored at `origin_elevation_m` (`y = 0.0` at Piazza Noce `r <= 22m`,
+    /// ramping smoothly to `(g - origin_elevation_m) * 0.35` beyond `57m` — matching `urban_tile_importer`).
+    pub fn fit_from_observed_elevations(
+        origin_xz: [f64; 2],
+        samples_world_xz_g: &[([f64; 2], f32)],
+        origin_elevation_m: f32,
+        span_m: f32,
+        cells: usize,
+    ) -> Self {
+        let n = cells.clamp(16, 128);
+        let cell_size = (span_m / (n - 1) as f32).max(2.0);
+        let mut t = Self::flat(origin_xz, cell_size, n, n, origin_elevation_m);
+        if samples_world_xz_g.is_empty() {
+            return t;
+        }
+        let half = span_m * 0.5;
+        // Build coarse spatial hash (50m buckets) for fast O(1) IDW lookup across all 4,057 observed points
+        let mut buckets: HashMap<(i32, i32), Vec<(f64, f64, f32)>> = HashMap::new();
+        for &(xz, g) in samples_world_xz_g {
+            let bx = (xz[0] / 50.0).floor() as i32;
+            let bz = (xz[1] / 50.0).floor() as i32;
+            buckets.entry((bx, bz)).or_default().push((xz[0], xz[1], g));
+        }
+        for iz in 0..n {
+            for ix in 0..n {
+                let lx = -half + ix as f32 * cell_size;
+                let lz = -half + iz as f32 * cell_size;
+                let dist = lx.hypot(lz);
+                let fade = ((dist - 22.0) / 35.0).clamp(0.0, 1.0) * 0.35;
+                let idx = iz * n + ix;
+                if fade <= 1e-5 {
+                    t.heights[idx] = 0.0;
+                    continue;
+                }
+                let wx = origin_xz[0] + lx as f64;
+                let wz = origin_xz[1] + lz as f64;
+                let bx = (wx / 50.0).floor() as i32;
+                let bz = (wz / 50.0).floor() as i32;
+                let mut num = 0.0f64;
+                let mut den = 0.0f64;
+                for dbz in -2..=2 {
+                    for dbx in -2..=2 {
+                        if let Some(pts) = buckets.get(&(bx + dbx, bz + dbz)) {
+                            for &(px, pz, g) in pts {
+                                let d2 = (px - wx).powi(2) + (pz - wz).powi(2) + 25.0;
+                                if d2 < 22500.0 {
+                                    let w = 1.0 / d2;
+                                    num += w * (g - origin_elevation_m) as f64;
+                                    den += w;
+                                }
+                            }
+                        }
+                    }
+                }
+                let raw_rel = if den > 1e-9 { (num / den) as f32 } else { 0.0 };
+                t.heights[idx] = (raw_rel * fade).clamp(-12.0, 12.0);
+            }
+        }
+        t
     }
 
     /// Fits a continuous ground surface from real Palermo building ground elevations (`g`).
@@ -260,6 +344,8 @@ pub struct EditableWorldDocument {
     pub reconciliation: PalermoReconciliationReport,
     /// Layer B: Procedural world (migrated Noce & priority buildings + editable roads + continuous terrain)
     pub terrain: TerrainSurfaceM66,
+    #[serde(default)]
+    pub elevation_audit: Option<ElevationAuditSummary>,
     pub buildings: Vec<BuildingM65>,
     pub roads: Vec<EditableRoadM66>,
     /// Layer C: Persistent User & AI Overrides (always survives regeneration!)
@@ -314,22 +400,27 @@ impl EditableWorldDocument {
         let mut all_buildings: Vec<BuildingM65> = Vec::new();
         let mut all_roads: Vec<EditableRoadM66> = Vec::new();
         let mut seen_ids: HashSet<String> = HashSet::new();
+        let mut observed_g_samples: Vec<([f64; 2], f32)> = Vec::new();
+        let mut observed_g_by_id: HashMap<String, f32> = HashMap::new();
 
         for (ti, tp) in noce_tile_paths.iter().enumerate() {
             let tkey = tp.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("noce_{ti}"));
             let lod = if tkey.contains("-4_-2") { UrbanLodLevel::Lod0Hero } else { UrbanLodLevel::Lod1Near };
-            if let Ok(mut bs) = migrate_palermo_tile_buildings(tp, lod, None) {
-                for b in bs.drain(..) {
-                    let mut b = b;
-                    if !seen_ids.insert(b.building_id.clone()) {
-                        b.building_id = format!("{}_{}", b.building_id, ti);
-                        seen_ids.insert(b.building_id.clone());
-                    }
-                    all_buildings.push(b);
-                }
-            }
             if let Ok(raw_str) = std::fs::read_to_string(tp) {
                 if let Ok(tile) = serde_json::from_str::<crate::palermo_m65::PalermoTileRaw>(&raw_str) {
+                    for b_raw in &tile.buildings {
+                        if let Some(gv) = b_raw.g {
+                            if gv.is_finite() && gv > 0.5 && gv < 500.0 && b_raw.p.len() >= 6 {
+                                let n = b_raw.p.len() / 2;
+                                let cx = (0..n).map(|k| b_raw.p[k * 2] as f64).sum::<f64>() / n as f64;
+                                let cz = (0..n).map(|k| b_raw.p[k * 2 + 1] as f64).sum::<f64>() / n as f64;
+                                observed_g_samples.push(([cx, cz], gv));
+                                if !b_raw.id.is_empty() {
+                                    observed_g_by_id.insert(b_raw.id.clone(), gv);
+                                }
+                            }
+                        }
+                    }
                     for (ri, r) in tile.roads.iter().enumerate() {
                         if r.p.len() < 4 {
                             continue;
@@ -356,6 +447,16 @@ impl EditableWorldDocument {
                             manual_override: false,
                         });
                     }
+                }
+            }
+            if let Ok(mut bs) = migrate_palermo_tile_buildings(tp, lod, None) {
+                for b in bs.drain(..) {
+                    let mut b = b;
+                    if !seen_ids.insert(b.building_id.clone()) {
+                        b.building_id = format!("{}_{}", b.building_id, ti);
+                        seen_ids.insert(b.building_id.clone());
+                    }
+                    all_buildings.push(b);
                 }
             }
         }
@@ -394,15 +495,50 @@ impl EditableWorldDocument {
             da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
         });
 
-        // Fit continuous Palermo terrain surface anchored at Piazza Noce `y = 0.0` (zero floating roads/buildings!)
-        let terrain = TerrainSurfaceM66::flat(origin_xz, 28.0, 64, 64, 0.0);
+        // Fit continuous 128x128 (~11m cell) Palermo terrain from ALL observed LiDAR `g` samples
+        // anchored smoothly to Piazza Noce `origin_elevation_m` (`y = 0.0` at Piazza Noce, matching `urban_tile_importer`)!
+        let terrain = TerrainSurfaceM66::fit_from_observed_elevations(
+            origin_xz,
+            &observed_g_samples,
+            base_elev,
+            1408.0,
+            128,
+        );
+        let mut observed_cnt = 0usize;
+        let mut interpolated_cnt = 0usize;
+        let mut max_skirt = 0.6f32;
+
         for (idx, b) in all_buildings.iter_mut().enumerate() {
             let lx = (b.geo_origin_xz[0] - origin_xz[0]) as f32;
             let lz = (b.geo_origin_xz[1] - origin_xz[1]) as f32;
-            let dist = (lx * lx + lz * lz).sqrt();
-            let ty = terrain.sample_local_y(lx, lz);
-            b.ground_elevation_y = ty;
-            b.local_translation = [lx, ty, lz];
+            let dist = lx.hypot(lz);
+            // Sample terrain across centroid + all footprint vertices to compute slope & foundation skirt (M67-B §3)
+            let center_y = terrain.sample_local_y(lx, lz);
+            let mut min_fy = center_y;
+            let mut max_fy = center_y;
+            for pt in &b.footprint_local {
+                let fy = terrain.sample_local_y(lx + pt[0], lz + pt[1]);
+                min_fy = min_fy.min(fy);
+                max_fy = max_fy.max(fy);
+            }
+            // Place ground floor at centroid/threshold elevation `center_y` and extend foundation skirt
+            // below the lowest downhill footprint corner (`min_fy`) so zero corners float and zero entrances are buried!
+            let downhill_drop = (center_y - min_fy).max(0.0);
+            let skirt_h = (downhill_drop + 0.65).clamp(0.60, 5.0);
+            max_skirt = max_skirt.max(skirt_h);
+            b.ground_elevation_y = center_y;
+            b.local_translation = [lx, center_y, lz];
+            let has_obs = observed_g_by_id.contains_key(&b.source_id);
+            if has_obs {
+                observed_cnt += 1;
+            } else {
+                interpolated_cnt += 1;
+            }
+            b.manual_overrides.insert(
+                "elevation_provenance".into(),
+                serde_json::json!(if has_obs { "ObservedLidar" } else { "InterpolatedFromNeighbors" }),
+            );
+            b.manual_overrides.insert("foundation_skirt_m".into(), serde_json::json!(skirt_h));
             b.lod_level = if dist <= 115.0 {
                 UrbanLodLevel::Lod0Hero
             } else if dist <= 260.0 {
@@ -422,16 +558,43 @@ impl EditableWorldDocument {
                 };
                 b.regenerate_hierarchy();
             }
+            // Adapt foundation component height to cover local slope so zero corners float
+            if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                fcomp.size[1] = skirt_h;
+                fcomp.local_pos[1] = -skirt_h * 0.5;
+            }
         }
+        // Align road vertical profiles cleanly to continuous terrain (+0.08m matching `urban_tile_importer`)
         for r in &mut all_roads {
             for p in &mut r.control_points {
                 let lx = (p[0] as f64 - origin_xz[0]) as f32;
                 let lz = (p[2] as f64 - origin_xz[1]) as f32;
                 p[0] = lx;
-                p[1] = terrain.sample_local_y(lx, lz) + 0.02;
+                p[1] = terrain.sample_local_y(lx, lz) + 0.08;
                 p[2] = lz;
             }
         }
+
+        // Verify tile seam continuity across -4_-2 / -5_-2 boundary (x = 250m)
+        let mut seam_max_delta = 0.0f32;
+        for iz in -5..=5 {
+            let z = iz as f32 * 20.0;
+            let y_left = terrain.sample_local_y(249.95, z);
+            let y_right = terrain.sample_local_y(250.05, z);
+            seam_max_delta = seam_max_delta.max((y_right - y_left).abs());
+        }
+        let elevation_audit = Some(ElevationAuditSummary {
+            total_buildings: all_buildings.len(),
+            observed_lidar_count: observed_cnt,
+            interpolated_count: interpolated_cnt,
+            synthetic_count: 0,
+            unknown_count: 0,
+            origin_elevation_m: base_elev,
+            grid_resolution: [terrain.grid_w, terrain.grid_d],
+            cell_size_m: terrain.cell_size_m,
+            max_slope_foundation_skirt_m: max_skirt,
+            tile_seam_max_delta_m: seam_max_delta,
+        });
 
         Ok(Self {
             schema_version: 66,
@@ -441,6 +604,7 @@ impl EditableWorldDocument {
             source_inventory: inventory,
             reconciliation,
             terrain,
+            elevation_audit,
             buildings: all_buildings,
             roads: all_roads,
             overrides: UserWorldOverridesM66::default(),
@@ -460,9 +624,21 @@ impl EditableWorldDocument {
                 continue;
             }
             let ty = self.terrain.sample_local_y(b.local_translation[0], b.local_translation[2]);
+            let mut min_fy = ty;
+            for pt in &b.footprint_local {
+                min_fy = min_fy.min(self.terrain.sample_local_y(b.local_translation[0] + pt[0], b.local_translation[2] + pt[1]));
+            }
+            let skirt_h = b
+                .components
+                .iter()
+                .find(|c| c.kind == "Foundation")
+                .map(|c| c.size[1])
+                .unwrap_or(0.6);
             let diff = b.local_translation[1] - ty;
-            max_gap = max_gap.max(diff.abs());
-            if diff > 0.15 {
+            let foundation_bottom = b.local_translation[1] - skirt_h;
+            let corner_gap = (foundation_bottom - min_fy).max(0.0);
+            max_gap = max_gap.max(diff.abs()).max(corner_gap);
+            if diff > 0.15 || corner_gap > 0.05 {
                 floating += 1;
             } else if diff < -0.50 {
                 underground += 1;
@@ -608,6 +784,67 @@ impl EditableWorldDocument {
             yaw_rad: yaw,
             tile_key: "palermo_noce".into(),
         });
+    }
+
+    /// Incremental local terrain sculpt & alignment update (M67-B Activity 5):
+    /// modifies terrain within `radius_m` and re-aligns ONLY affected local buildings & roads
+    /// without regenerating the entire city!
+    pub fn sculpt_terrain_and_realign_local(
+        &mut self,
+        local_x: f32,
+        local_z: f32,
+        radius_m: f32,
+        delta_y: f32,
+    ) -> (usize, usize, usize) {
+        self.push_undo();
+        let mod_cells = self.terrain.sculpt_brush(local_x, local_z, radius_m, delta_y);
+        let r_ext = radius_m + 15.0;
+        let r2 = r_ext * r_ext;
+        let mut updated_buildings = 0usize;
+        for b in &mut self.buildings {
+            if self.overrides.deleted_buildings.contains(&b.building_id) {
+                continue;
+            }
+            let dx = b.local_translation[0] - local_x;
+            let dz = b.local_translation[2] - local_z;
+            if dx * dx + dz * dz <= r2 {
+                let center_y = self.terrain.sample_local_y(b.local_translation[0], b.local_translation[2]);
+                let mut min_fy = center_y;
+                for pt in &b.footprint_local {
+                    min_fy = min_fy.min(self.terrain.sample_local_y(b.local_translation[0] + pt[0], b.local_translation[2] + pt[1]));
+                }
+                let skirt_h = ((center_y - min_fy).max(0.0) + 0.65).clamp(0.60, 5.0);
+                b.local_translation[1] = center_y;
+                b.ground_elevation_y = center_y;
+                if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                    fcomp.size[1] = skirt_h;
+                    fcomp.local_pos[1] = -skirt_h * 0.5;
+                }
+                self.overrides.moved_buildings.insert(b.building_id.clone(), b.local_translation);
+                updated_buildings += 1;
+            }
+        }
+        let mut updated_roads = 0usize;
+        for r in &mut self.roads {
+            if self.overrides.deleted_roads.contains(&r.road_id) {
+                continue;
+            }
+            let mut touched = false;
+            for p in &mut r.control_points {
+                let dx = p[0] - local_x;
+                let dz = p[2] - local_z;
+                if dx * dx + dz * dz <= r2 {
+                    p[1] = self.terrain.sample_local_y(p[0], p[2]) + 0.08;
+                    touched = true;
+                }
+            }
+            if touched {
+                r.manual_override = true;
+                self.overrides.road_overrides.insert(r.road_id.clone(), r.clone());
+                updated_roads += 1;
+            }
+        }
+        (mod_cells, updated_buildings, updated_roads)
     }
 
     /// Re-applies all persistent `UserWorldOverridesM66` after regeneration or reload (§8, §11).
@@ -854,6 +1091,7 @@ pub fn _verify_noce_roads_migration(tile_path: &Path) -> anyhow::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::building_m65::BuildingArchetypeM65;
 
     #[test]
     fn test_m66_editable_world_persistence_and_undo() {
@@ -893,6 +1131,7 @@ mod tests {
                 reconciliation_notes: vec![],
             },
             terrain,
+            elevation_audit: None,
             buildings: vec![b1, b2],
             roads: vec![],
             overrides: UserWorldOverridesM66::default(),
@@ -931,6 +1170,109 @@ mod tests {
         );
         let align = reloaded.audit_terrain_alignment();
         assert_eq!(align.floating_buildings, 0);
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_m67b_slope_foundations_curb_seam_and_local_terrain_edit() {
+        // 1. Build sloped observed terrain (5% grade along +X, level Piazza Noce at r <= 22m)
+        let origin = [-2458.0, -688.0];
+        let mut samples = Vec::new();
+        for ix in -10..=10 {
+            for iz in -10..=10 {
+                let lx = ix as f64 * 30.0;
+                let lz = iz as f64 * 30.0;
+                let g = 46.5 + (lx * 0.05) as f32; // real slope along X
+                samples.push(([origin[0] + lx, origin[1] + lz], g));
+            }
+        }
+        let terrain = TerrainSurfaceM66::fit_from_observed_elevations(origin, &samples, 46.5, 1408.0, 128);
+        // Verify Piazza Noce (0,0) is level at y = 0.0
+        assert!(terrain.sample_local_y(0.0, 0.0).abs() < 1e-4, "Piazza Noce must be level at y=0");
+        // Verify smooth continuity across tile boundary x = 250m (delta < 0.01m over 0.1m)
+        let seam_delta = (terrain.sample_local_y(250.05, 0.0) - terrain.sample_local_y(249.95, 0.0)).abs();
+        assert!(seam_delta < 0.01, "Tile seam discontinuity too high: {seam_delta}m");
+
+        // 2. Verify rendered terrain mesh vertex Y matches sample_local_y at grid nodes
+        let t_mesh = terrain.build_mesh("m67b_terrain");
+        let mut max_mesh_err = 0.0f32;
+        for v in t_mesh.vertices.iter().step_by(17) {
+            let sy = terrain.sample_local_y(v.position[0], v.position[2]);
+            max_mesh_err = max_mesh_err.max((v.position[1] - sy).abs());
+        }
+        assert!(max_mesh_err < 1e-3, "Terrain mesh vertex Y diverged from sampler: {max_mesh_err}m");
+
+        // 3. Verify sloped building foundation skirt covers entire footprint slope (no floating corner)
+        let mut b_slope = BuildingM65::rectangular("B_SLOPE", 14.0, 10.0, 4, crate::building_m65::BuildingArchetypeM65::NoceCondominio, 11);
+        b_slope.local_translation = [120.0, terrain.sample_local_y(113.0, 0.0), 0.0];
+        let min_fy = terrain.sample_local_y(113.0, 0.0).min(terrain.sample_local_y(127.0, 0.0));
+        let max_fy = terrain.sample_local_y(113.0, 0.0).max(terrain.sample_local_y(127.0, 0.0));
+        let skirt = (max_fy - min_fy) + 0.65;
+        if let Some(f) = b_slope.components.iter_mut().find(|c| c.kind == "Foundation") {
+            f.size[1] = skirt;
+        }
+        let built = b_slope.build();
+        let mesh_min_y = built.material_parts.iter().map(|(_, m)| m.aabb().min.y).fold(f32::INFINITY, f32::min) + b_slope.local_translation[1];
+        assert!(mesh_min_y <= min_fy - 0.5, "Foundation skirt must extend below lowest terrain corner");
+
+        // 4. Verify road curb step & continuous elevation alignment
+        let road = EditableRoadM66 {
+            road_id: "r_lancia".into(),
+            street_name: "Via Lancia di Brolo".into(),
+            tile_key: "-5_-2".into(),
+            control_points: vec![
+                [60.0, terrain.sample_local_y(60.0, -20.0) + 0.08, -20.0],
+                [100.0, terrain.sample_local_y(100.0, -20.0) + 0.08, -20.0],
+                [140.0, terrain.sample_local_y(140.0, -20.0) + 0.08, -20.0],
+            ],
+            cross_section: RoadCrossSectionM65::default(),
+            manual_override: false,
+        };
+        let r_built = road.build();
+        assert_eq!(r_built.seam_gaps_detected, 0);
+        assert!((road.cross_section.curb_height_m - 0.14).abs() < 0.01);
+
+        // 5. Verify incremental local terrain sculpt updates ONLY local building/road & persists across save/reload
+        let b_far = BuildingM65::rectangular("B_FAR", 10.0, 8.0, 3, crate::building_m65::BuildingArchetypeM65::CasaBassa, 22);
+        let mut doc = EditableWorldDocument {
+            schema_version: 66,
+            world_name: "M67B_Test".into(),
+            active_style_profile: RenderStyleProfile::Realistic,
+            revision: 1,
+            source_inventory: PalermoDatasetInventory {
+                data_dir: "test".into(),
+                palermo_tiles_count: 8,
+                total_buildings: 2,
+                total_roads: 1,
+                noce_root_tiles_count: 8,
+                noce_buildings: 2,
+                noce_roads: 1,
+                osm_district_sources: vec![],
+                scan_elapsed_ms: 1,
+                sample_tiles: vec![],
+            },
+            reconciliation: PalermoReconciliationReport {
+                m60_historical_buildings: 0, m60_historical_roads: 0, m60_historical_tiles: 0,
+                m66_actual_palermo_tiles: 8, m66_actual_palermo_buildings: 2, m66_actual_palermo_roads: 1,
+                m66_actual_noce_tiles: 8, m66_actual_noce_buildings: 2, m66_actual_noce_roads: 1,
+                building_delta_vs_m60: 0, road_delta_vs_m60: 0, reconciliation_notes: vec![],
+            },
+            terrain,
+            elevation_audit: None,
+            buildings: vec![b_slope, b_far],
+            roads: vec![road],
+            overrides: UserWorldOverridesM66::default(),
+            undo_stack: vec![],
+            redo_stack: vec![],
+        };
+        let (cells, ub, ur) = doc.sculpt_terrain_and_realign_local(120.0, 0.0, 25.0, 0.45);
+        assert!(cells > 0 && ub == 1 && ur == 1, "Expected local update only: cells={cells} ub={ub} ur={ur}");
+        let tmp = std::env::temp_dir().join("rde_m67b_local_sculpt.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let loaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        assert!((loaded.terrain.sample_local_y(120.0, 0.0) - doc.terrain.sample_local_y(120.0, 0.0)).abs() < 1e-4);
+        assert!(loaded.overrides.moved_buildings.contains_key("B_SLOPE"));
+        assert!(!loaded.overrides.moved_buildings.contains_key("B_FAR"));
         let _ = std::fs::remove_file(&tmp);
     }
 }
