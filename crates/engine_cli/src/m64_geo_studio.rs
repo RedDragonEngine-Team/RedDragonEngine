@@ -28,11 +28,12 @@ use engine_world::dragon_geo_native::{
 };
 use engine_world::geometry_m65::{
     bevel_box_3d, export_scene_to_glb, inspect_glb_roundtrip, merge_transformed_meshes,
-    GlbPbrMaterial,
+    repair_mesh_advanced, GlbPbrMaterial,
 };
 use engine_world::road_urban_m65::{
     build_intersection_m65, build_road_ultimate_m65, RoadCrossSectionM65,
 };
+use engine_world::world_doc_m66::EditableWorldDocument;
 use engine_world::geometry_core::{primitive_box, primitive_cylinder, GeometryModifier};
 use engine_world::geometry_kernel::EditableMesh;
 use engine_world::procedural_graph::{GeoNodeOp, GeometryGraph, GeometryGraphCache};
@@ -113,6 +114,7 @@ pub struct McpGeoSession {
     pub edit_meshes: HashMap<String, EditableMesh>,
     pub buildings: HashMap<String, BuildingHierarchyRoot>,
     pub buildings_m65: HashMap<String, BuildingM65>,
+    pub world_m66: Option<EditableWorldDocument>,
     pub groups: HashMap<String, Vec<String>>,
     pub parents: HashMap<String, String>,
     pub pivots: HashMap<String, [f32; 3]>,
@@ -172,7 +174,17 @@ impl McpGeoSession {
                     { "name": "m65.road.create", "description": "Generate continuous DragonRoad Ultimate spline with curbs, sidewalks, parking and traffic graph", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "points": {"type": "array"}, "lanes": {"type": "integer"} }, "required": ["name"] } },
                     { "name": "m65.road.intersection", "description": "Generate M65 4-way intersection or roundabout with crosswalks and signage", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "arm_width": {"type": "number"}, "roundabout": {"type": "boolean"} }, "required": ["name"] } },
                     { "name": "m65.geometry.bevel3d", "description": "Generate true 3D beveled/filleted solid", "inputSchema": { "type": "object", "properties": { "name": {"type": "string"}, "w": {"type": "number"}, "h": {"type": "number"}, "d": {"type": "number"}, "bevel": {"type": "number"}, "segments": {"type": "integer"} }, "required": ["name"] } },
-                    { "name": "m65.presets.list", "description": "List parametric architectural and urban presets from the 270-preset catalog", "inputSchema": { "type": "object", "properties": { "category": {"type": "string"} } } }
+                    { "name": "m65.presets.list", "description": "List parametric architectural and urban presets from the 270-preset catalog", "inputSchema": { "type": "object", "properties": { "category": {"type": "string"} } } },
+                    { "name": "m66.world.load", "description": "Load EditableWorldDocument from disk path", "inputSchema": { "type": "object", "properties": { "path": {"type": "string"} }, "required": ["path"] } },
+                    { "name": "m66.world.search", "description": "Search buildings & roads in Palermo production world by ID, name, street, tile or archetype", "inputSchema": { "type": "object", "properties": { "query": {"type": "string"}, "limit": {"type": "integer"} }, "required": ["query"] } },
+                    { "name": "m66.world.inspect_building", "description": "Inspect full hierarchy, components, overrides & terrain alignment of a Palermo building", "inputSchema": { "type": "object", "properties": { "building_id": {"type": "string"} }, "required": ["building_id"] } },
+                    { "name": "m66.world.edit_building", "description": "Edit window material, add floor, or move a single building in the production world", "inputSchema": { "type": "object", "properties": { "building_id": {"type": "string"}, "op": {"type": "string"}, "component_id": {"type": "string"}, "material": {"type": "string"}, "dx": {"type": "number"}, "dz": {"type": "number"} }, "required": ["building_id", "op"] } },
+                    { "name": "m66.world.duplicate_building", "description": "Duplicate a building with a new stable ID & offset", "inputSchema": { "type": "object", "properties": { "building_id": {"type": "string"}, "new_id": {"type": "string"}, "dx": {"type": "number"}, "dz": {"type": "number"} }, "required": ["building_id", "new_id"] } },
+                    { "name": "m66.world.delete_building", "description": "Persistently delete a building from the production world", "inputSchema": { "type": "object", "properties": { "building_id": {"type": "string"} }, "required": ["building_id"] } },
+                    { "name": "m66.world.edit_road", "description": "Edit road spline control points & lane width and rebuild traffic graph", "inputSchema": { "type": "object", "properties": { "road_id": {"type": "string"}, "lane_width": {"type": "number"}, "points": {"type": "array"} }, "required": ["road_id"] } },
+                    { "name": "m66.world.sculpt_terrain", "description": "Sculpt Palermo continuous terrain surface with persistent user delta", "inputSchema": { "type": "object", "properties": { "x": {"type": "number"}, "z": {"type": "number"}, "radius": {"type": "number"}, "delta_y": {"type": "number"} }, "required": ["x", "z", "delta_y"] } },
+                    { "name": "m66.world.place_object", "description": "Place persistent urban furniture object in the production world", "inputSchema": { "type": "object", "properties": { "object_id": {"type": "string"}, "kind": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"} }, "required": ["object_id"] } },
+                    { "name": "m66.world.save_or_undo", "description": "Save production world to disk or perform atomic undo/redo", "inputSchema": { "type": "object", "properties": { "action": {"type": "string"}, "path": {"type": "string"} }, "required": ["action"] } }
                 ]
             })),
             "tools/call" => {
@@ -564,7 +576,9 @@ impl McpGeoSession {
                 };
                 let gen = generate_door_m65(name, &spec);
                 let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
-                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                let mut merged = merge_transformed_meshes(name, &items);
+                repair_mesh_advanced(&mut merged);
+                self.meshes.insert(name.to_string(), merged);
                 Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "materials": gen.parts.len(), "colliders": gen.colliders.len() }))
             }
             "m65.component.window" => {
@@ -578,7 +592,9 @@ impl McpGeoSession {
                 };
                 let gen = generate_window_m65(name, &spec);
                 let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
-                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                let mut merged = merge_transformed_meshes(name, &items);
+                repair_mesh_advanced(&mut merged);
+                self.meshes.insert(name.to_string(), merged);
                 Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "materials": gen.parts.len() }))
             }
             "m65.component.balcony" => {
@@ -598,7 +614,9 @@ impl McpGeoSession {
                 };
                 let gen = generate_balcony_m65(name, &spec);
                 let items: Vec<(MeshData, Mat4)> = gen.parts.iter().map(|(_, m)| (m.clone(), Mat4::IDENTITY)).collect();
-                self.meshes.insert(name.to_string(), merge_transformed_meshes(name, &items));
+                let mut merged = merge_transformed_meshes(name, &items);
+                repair_mesh_advanced(&mut merged);
+                self.meshes.insert(name.to_string(), merged);
                 Ok(json!({ "revision": self.revision, "name": name, "triangles": gen.total_triangles, "colliders": gen.colliders.len() }))
             }
             "m65.component.staircase" => {
@@ -672,6 +690,129 @@ impl McpGeoSession {
                 let all = build_270_architectural_preset_catalog();
                 let filtered: Vec<_> = all.into_iter().filter(|p| cat.map(|c| p.category == c).unwrap_or(true)).collect();
                 Ok(json!({ "total": filtered.len(), "sample_ids": filtered.iter().take(15).map(|p| &p.id).collect::<Vec<_>>() }))
+            }
+            "m66.world.load" => {
+                let path = args.get("path").and_then(|v| v.as_str()).ok_or("Missing path")?;
+                let doc = EditableWorldDocument::load_from_disk(Path::new(path)).map_err(|e| e.to_string())?;
+                let active = doc.active_building_count();
+                let roads = doc.roads.len();
+                let tiles = doc.source_inventory.palermo_tiles_count;
+                self.world_m66 = Some(doc);
+                Ok(json!({ "revision": self.revision, "loaded_path": path, "active_buildings": active, "roads": roads, "indexed_tiles": tiles }))
+            }
+            "m66.world.search" => {
+                let doc = self.world_m66.as_ref().ok_or("No M66 world loaded")?;
+                let q = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                let lim = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+                let hits = doc.search(q, lim);
+                Ok(json!({ "query": q, "hit_count": hits.len(), "hits": hits }))
+            }
+            "m66.world.inspect_building" => {
+                let doc = self.world_m66.as_ref().ok_or("No M66 world loaded")?;
+                let bid = args.get("building_id").and_then(|v| v.as_str()).ok_or("Missing building_id")?;
+                let b = doc.buildings.iter().find(|b| b.building_id == bid).ok_or_else(|| format!("Building {bid} not found"))?;
+                let first_win = b.components.iter().find(|c| c.kind == "Window").map(|c| c.component_id.clone());
+                Ok(json!({
+                    "building_id": b.building_id,
+                    "display_name": b.display_name,
+                    "tile_key": b.tile_key,
+                    "floors": b.floors,
+                    "archetype": format!("{:?}", b.archetype),
+                    "accessibility": format!("{:?}", b.accessibility),
+                    "component_count": b.components.len(),
+                    "sample_window_id": first_win,
+                    "local_translation": b.local_translation,
+                    "provenance_footprint": format!("{:?}", b.provenance_footprint)
+                }))
+            }
+            "m66.world.edit_building" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let bid = args.get("building_id").and_then(|v| v.as_str()).ok_or("Missing building_id")?;
+                let op = args.get("op").and_then(|v| v.as_str()).unwrap_or("add_floor");
+                match op {
+                    "edit_window_mat" => {
+                        let cid = args.get("component_id").and_then(|v| v.as_str()).unwrap_or("");
+                        let mat = args.get("material").and_then(|v| v.as_str()).unwrap_or("mat_wood_shutter_brown");
+                        let ok = doc.edit_building_component_material(bid, cid, mat);
+                        Ok(json!({ "world_rev": doc.revision, "building_id": bid, "component_id": cid, "edited": ok }))
+                    }
+                    "add_floor" => {
+                        let fl = doc.add_building_floor(bid).ok_or("Building not found")?;
+                        Ok(json!({ "world_rev": doc.revision, "building_id": bid, "new_floors": fl }))
+                    }
+                    "move" => {
+                        let dx = args.get("dx").and_then(|v| v.as_f64()).unwrap_or(1.5) as f32;
+                        let dz = args.get("dz").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                        let ok = doc.move_building(bid, [dx, 0.0, dz]);
+                        Ok(json!({ "world_rev": doc.revision, "building_id": bid, "moved": ok }))
+                    }
+                    _ => Err(format!("Unsupported edit_building op: {op}")),
+                }
+            }
+            "m66.world.duplicate_building" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let bid = args.get("building_id").and_then(|v| v.as_str()).ok_or("Missing building_id")?;
+                let nid = args.get("new_id").and_then(|v| v.as_str()).ok_or("Missing new_id")?;
+                let dx = args.get("dx").and_then(|v| v.as_f64()).unwrap_or(18.0) as f32;
+                let dz = args.get("dz").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let ok = doc.duplicate_building(bid, nid, [dx, 0.0, dz]);
+                Ok(json!({ "world_rev": doc.revision, "duplicated": ok, "new_id": nid, "active_buildings": doc.active_building_count() }))
+            }
+            "m66.world.delete_building" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let bid = args.get("building_id").and_then(|v| v.as_str()).ok_or("Missing building_id")?;
+                let ok = doc.delete_building(bid);
+                Ok(json!({ "world_rev": doc.revision, "deleted": ok, "active_buildings": doc.active_building_count() }))
+            }
+            "m66.world.edit_road" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let rid = args.get("road_id").and_then(|v| v.as_str()).ok_or("Missing road_id")?;
+                let lw = args.get("lane_width").and_then(|v| v.as_f64()).map(|v| v as f32);
+                let pts = args
+                    .get("points")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|p| Some([p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32, p.get(2)?.as_f64()? as f32]))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|v| v.len() >= 2)
+                    .unwrap_or_else(|| vec![[0.0, 0.0, 0.0], [15.0, 0.1, 4.0], [32.0, 0.0, 1.0]]);
+                let ok = doc.edit_road_spline(rid, pts, lw);
+                Ok(json!({ "world_rev": doc.revision, "road_id": rid, "edited": ok }))
+            }
+            "m66.world.sculpt_terrain" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let z = args.get("z").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let r = args.get("radius").and_then(|v| v.as_f64()).unwrap_or(15.0) as f32;
+                let dy = args.get("delta_y").and_then(|v| v.as_f64()).unwrap_or(0.35) as f32;
+                let mod_cells = doc.terrain.sculpt_brush(x, z, r, dy);
+                doc.revision += 1;
+                Ok(json!({ "world_rev": doc.revision, "modified_cells": mod_cells, "sample_y": doc.terrain.sample_local_y(x, z) }))
+            }
+            "m66.world.place_object" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let oid = args.get("object_id").and_then(|v| v.as_str()).unwrap_or("urban_lamp_mcp");
+                let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
+                let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let z = args.get("z").and_then(|v| v.as_f64()).unwrap_or(2.0) as f32;
+                doc.place_urban_object(oid, engine_world::arch_components_m65::UrbanDetailKind::PalermoHistoricLamp, [x, y, z], 0.0);
+                Ok(json!({ "world_rev": doc.revision, "object_id": oid, "placed_total": doc.overrides.placed_objects.len() }))
+            }
+            "m66.world.save_or_undo" => {
+                let doc = self.world_m66.as_mut().ok_or("No M66 world loaded")?;
+                let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("undo");
+                match action {
+                    "save" => {
+                        let p = args.get("path").and_then(|v| v.as_str()).ok_or("Missing save path")?;
+                        doc.save_to_disk(Path::new(p)).map_err(|e| e.to_string())?;
+                        Ok(json!({ "world_rev": doc.revision, "saved": p }))
+                    }
+                    "undo" => Ok(json!({ "undone": doc.undo(), "world_rev": doc.revision })),
+                    "redo" => Ok(json!({ "redone": doc.redo(), "world_rev": doc.revision })),
+                    _ => Err(format!("Unsupported action: {action}")),
+                }
             }
             _ => Err(format!("Unknown tool: {tool}")),
         }

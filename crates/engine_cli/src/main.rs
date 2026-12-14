@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! `engine-cli`: Full AI-Native Command-Line Interface, MCP Stdio/HTTP Server & One-Click Client Setup.
 //! Connects seamlessly with Google Antigravity, Claude Code, OpenAI Codex, LM Studio, Ollama, and Unsloth.
 
@@ -24,6 +25,7 @@ mod m63_studio;
 mod m63_ui_studio;
 mod m64_geo_studio;
 mod m65_studio;
+mod m66_studio;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -469,6 +471,13 @@ enum Commands {
     /// Mandato 65: DragonCity Ultimate, Advanced Native Geometry & Full Palermo Reconstruction Certification.
     CertifyM65 {
         #[arg(long, default_value = "D:\\Storage\\Project\\Engine MC\\rde-m65-evidence\\m65_run")]
+        out_dir: PathBuf,
+        #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
+        project: PathBuf,
+    },
+    /// Mandato 66: DragonCity Palermo Production World & Fully Editable Open World Certification.
+    CertifyM66 {
+        #[arg(long, default_value = "D:\\Storage\\Project\\Engine MC\\rde-m66-evidence")]
         out_dir: PathBuf,
         #[arg(long, default_value = "projects\\MetallariVsTruzzi")]
         project: PathBuf,
@@ -1423,6 +1432,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::CertifyM65 { out_dir, project } => {
             m65_studio::run_m65_certification(&out_dir, &project)?;
+        }
+        Commands::CertifyM66 { out_dir, project } => {
+            m66_studio::run_m66_certification(&out_dir, &project)?;
         }
         Commands::McpServer => {
             m64_geo_studio::run_mcp_stdio_server()?;
