@@ -307,6 +307,10 @@ pub struct FootPlacementIkSolver {
     pub smoothed_hover_drop_y: f32,
     #[serde(skip)]
     pub step_absorb_timer_s: f32,
+    #[serde(skip)]
+    pub landing_drop_m: f32,
+    #[serde(skip)]
+    pub landing_remaining_s: f32,
 }
 
 impl FootPlacementIkSolver {
@@ -391,6 +395,8 @@ impl FootPlacementIkSolver {
             pelvis_velocity_y: 0.0,
             smoothed_hover_drop_y: 0.0,
             step_absorb_timer_s: 0.0,
+            landing_drop_m: 0.0,
+            landing_remaining_s: 0.0,
         }
     }
 
@@ -434,10 +440,10 @@ impl FootPlacementIkSolver {
         }
         let target_compress = ((imp / 10.0).clamp(0.15, 1.0) * max_compress_m.clamp(0.02, 0.20))
             .min(self.max_pelvis_drop_m);
-        // Inject smooth downward velocity rather than teleporting pelvis_offset_y in 1 frame.
-        self.pelvis_velocity_y = self
-            .pelvis_velocity_y
-            .min(-(target_compress * 7.5).clamp(0.25, self.profile.pelvis_step_max_speed_m_s));
+        // A short-lived target lets the existing acceleration-limited solver
+        // absorb impact and recover without a velocity discontinuity.
+        self.landing_drop_m = target_compress;
+        self.landing_remaining_s = 0.20;
         self.step_absorb_timer_s = self.step_absorb_timer_s.max(0.22);
     }
 
@@ -538,7 +544,14 @@ impl FootPlacementIkSolver {
                     stance = leg.locked_world_xz.is_some();
                 }
                 let drift = (target - ankle).with_y(0.0);
-                stance &= drift.length() <= 0.20 && leg.release_remaining_s <= 0.0;
+                // A sprint can advance more than 20 cm per tick at 30 Hz.
+                // Keep a reachable support through compression up to the normal lock limit.
+                let drift_limit = if self.landing_remaining_s > 0.0 {
+                    self.profile.max_lock_drift_m
+                } else {
+                    0.20
+                };
+                stance &= drift.length() <= drift_limit && leg.release_remaining_s <= 0.0;
             }
             contacts.push(FootGroundContact {
                 ground_y: gy,
@@ -593,6 +606,7 @@ impl FootPlacementIkSolver {
         let decay_alpha = exp_smooth_alpha(12.0, dt_clamped);
         if !grounded || !self.enabled || ik_weight <= 1e-3 || !ik_weight.is_finite() {
             self.last_actor_y = None;
+            self.landing_remaining_s = 0.0;
             self.step_absorb_timer_s = 0.0;
             self.smoothed_hover_drop_y += (0.0 - self.smoothed_hover_drop_y) * decay_alpha;
             let max_spd = self.profile.pelvis_max_speed_m_s.max(0.15);
@@ -661,6 +675,7 @@ impl FootPlacementIkSolver {
         //    plus reach-guaranteed pelvis drop for slopes/steps so planted legs never over-extend.
         let mut lowest_delta = 0.0_f32;
         let mut reach_drop_needed = 0.0_f32;
+        let mut support_ceiling = f32::INFINITY;
         let mut min_foot_float = f32::INFINITY;
         let mut anim_foot_positions = Vec::with_capacity(self.legs.len());
         let leg_smooth_alpha = exp_smooth_alpha(18.0, dt);
@@ -697,6 +712,14 @@ impl FootPlacementIkSolver {
                     .locked_world_xz
                     .unwrap_or([anim_foot.x, anim_foot.z]);
                 let target_pt = Vec3::new(anchor_xz[0], c.ground_y + leg_sole_h, anchor_xz[1]);
+                // A fixed anchor also limits how fast the pelvis can recover
+                // from a crouch. Filtering the target alone lags behind rising hips.
+                if leg.locked_world_xz.is_some() {
+                    let horizontal_sq = (p_hip - target_pt).with_y(0.0).length_squared();
+                    let reach_sq = l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * leg.chain.min_bend_rad.cos();
+                    let height = (reach_sq - horizontal_sq).max(0.0).sqrt();
+                    support_ceiling = support_ceiling.min(target_pt.y + height - p_hip.y);
+                }
                 if p_hip.distance(target_pt) > safe_reach {
                     let horiz_sq = (target_pt.x - p_hip.x).powi(2) + (target_pt.z - p_hip.z).powi(2);
                     let max_vert = (safe_reach * safe_reach - horiz_sq).max(0.0).sqrt();
@@ -731,7 +754,13 @@ impl FootPlacementIkSolver {
             self.smoothed_hover_drop_y += (0.0 - self.smoothed_hover_drop_y) * hover_alpha;
         }
 
-        let combined_drop = (lowest_delta + self.smoothed_hover_drop_y).min(reach_drop_needed);
+        let mut combined_drop = (lowest_delta + self.smoothed_hover_drop_y).min(reach_drop_needed);
+        if self.landing_remaining_s > 0.0 {
+            // Share the drop with ground adaptation instead of adding it twice.
+            let weight = smoothstep01((self.landing_remaining_s / 0.13).min(1.0));
+            combined_drop = combined_drop.min(-self.landing_drop_m * weight);
+            self.landing_remaining_s = (self.landing_remaining_s - dt_clamped).max(0.0);
+        }
         let target_pelvis =
             combined_drop.clamp(-self.max_pelvis_drop_m, 0.06) * ik_weight;
         let max_spd = if self.step_absorb_timer_s > 0.0 || reach_drop_needed < self.pelvis_offset_y - 0.004 {
@@ -743,6 +772,12 @@ impl FootPlacementIkSolver {
             .clamp(-max_spd, max_spd);
         let max_dv = self.profile.pelvis_max_accel_m_s2.max(1.0) * dt_clamped;
         self.pelvis_velocity_y += (desired_vel - self.pelvis_velocity_y).clamp(-max_dv, max_dv);
+        if ik_weight >= 0.8 && support_ceiling.is_finite() {
+            // Contact is a unilateral constraint on the filtered velocity.
+            // Retain the speed budget even if the target is out of reach.
+            let limit = (support_ceiling - self.pelvis_offset_y) / dt_clamped;
+            self.pelvis_velocity_y = self.pelvis_velocity_y.min(limit.max(-max_spd));
+        }
         self.pelvis_offset_y = (self.pelvis_offset_y + self.pelvis_velocity_y * dt_clamped)
             .clamp(-self.max_pelvis_drop_m, self.max_step_lift_m);
         if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
@@ -819,7 +854,13 @@ impl FootPlacementIkSolver {
                 leg.release_remaining_s = (leg.release_remaining_s - dt).max(0.0);
                 let rem_ratio = (leg.release_remaining_s / leg.release_total_s.max(1e-4)).clamp(0.0, 1.0);
                 release_blend_w = smoothstep01(rem_ratio);
-                let requested = last.lerp(animated, alpha);
+                // Keep support through yaw release without reacquiring a lock.
+                // A new contact during release starts at the animated foot.
+                let requested = if c.stance_phase {
+                    leg.prev_solved_stance_xz.map(glam::Vec2::from_array).unwrap_or(animated)
+                } else {
+                    last.lerp(animated, alpha)
+                };
                 if let Some(speed) = leg.release_speed_m_s {
                     let step = (speed * dt).max(0.0);
                     let delta = requested - last;
@@ -835,7 +876,25 @@ impl FootPlacementIkSolver {
                 if leg.locked_world_xz.is_none() {
                     leg.locked_actor_yaw_rad = Some(actor_yaw_rad);
                 }
-                glam::Vec2::from_array(*leg.locked_world_xz.get_or_insert(animated.to_array()))
+                // On first plant choose the closest reachable point on the ground
+                // disk, before fixing XZ. Never drag an existing anchor with the hip.
+                let anchor = leg.locked_world_xz.get_or_insert_with(|| {
+                    let knee = refreshed_mats[leg.chain.mid_idx].w_axis.truncate();
+                    let a = anim_hip.distance(knee);
+                    let b = knee.distance(anim_foot);
+                    let reach_sq = a * a + b * b + 2.0 * a * b * leg.chain.min_bend_rad.cos();
+                    let goal_xz = leg.prev_solved_stance_xz.unwrap_or(animated.to_array());
+                    let plane = anim_foot.with_y(c.ground_y + leg.bind_ankle_height_m * rig_scale);
+                    let normal = c.ground_normal.try_normalize().unwrap_or(Vec3::Y);
+                    let height = (anim_hip - plane).dot(normal);
+                    let center = anim_hip - normal * height;
+                    let delta = Vec3::new(goal_xz[0] - plane.x, 0.0, goal_xz[1] - plane.z);
+                    let goal = plane + delta.with_y(-delta.dot(normal) / normal.y.max(0.1));
+                    let radius = (reach_sq - height * height).max(0.0).sqrt();
+                    let point = center + (goal - center).clamp_length_max(radius);
+                    [point.x, point.z]
+                });
+                glam::Vec2::from_array(*anchor)
             } else {
                 leg.locked_actor_yaw_rad = None;
                 animated
@@ -848,14 +907,21 @@ impl FootPlacementIkSolver {
             let signed_clearance =
                 anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h;
             let raw_clearance = signed_clearance.max(0.0);
-            let anim_clearance = if planted {
+            let anim_clearance = if c.stance_phase {
                 0.0
             } else if releasing {
                 raw_clearance * (1.0 - release_blend_w)
             } else {
                 raw_clearance
             };
-            let target_y = c.ground_y + leg_sole_h + anim_clearance;
+            // Ground samples are taken at the anchor (or animated foot).
+            // Re-evaluate the local tangent plane when acquisition or release shifts XZ.
+            let query = held.unwrap_or(animated);
+            let n = c.ground_normal;
+            let slope_delta = if n.y > 0.1 {
+                -(n.x * (tx - query.x) + n.z * (tz - query.y)) / n.y
+            } else { 0.0 };
+            let target_y = c.ground_y + slope_delta + leg_sole_h + anim_clearance;
             let target_world = Vec3::new(tx, target_y, tz);
             let actor_pole = (actor_rot * leg.pole_local_dir).normalize_or_zero();
             let pelvis_pole = (pelvis_fwd_xz + Vec3::Y * leg.pole_local_dir.y).normalize_or_zero();
@@ -893,7 +959,7 @@ impl FootPlacementIkSolver {
             // Full IK during stance, smooth progressive weight decay during release (zero pop!),
             // and strict anti-penetration floor clamp during swing whenever clearance < 0.
             let full_w = (ik_weight * 1.25).clamp(0.0, 1.0);
-            let leg_weight = if planted {
+            let leg_weight = if c.stance_phase {
                 full_w
             } else if releasing {
                 let base_rel = full_w * release_blend_w;
@@ -921,7 +987,7 @@ impl FootPlacementIkSolver {
                 target_foot_rot,
                 leg_weight,
             );
-            if planted {
+            if c.stance_phase {
                 let cur_xz = [solved_end.x, solved_end.z];
                 if let Some(prev_xz) = leg.prev_solved_stance_xz {
                     let slip = glam::Vec2::new(cur_xz[0] - prev_xz[0], cur_xz[1] - prev_xz[1]).length();
@@ -1610,6 +1676,8 @@ pub fn create_quadruped_creature_skeleton() -> (Skeleton, FootPlacementIkSolver)
         pelvis_velocity_y: 0.0,
         smoothed_hover_drop_y: 0.0,
         step_absorb_timer_s: 0.0,
+        landing_drop_m: 0.0,
+        landing_remaining_s: 0.0,
     };
     (skel, solver)
 }

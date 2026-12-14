@@ -9,7 +9,7 @@ use engine_animation::procedural_ik::{
     DirectionalTurnWarpConfig, FootGroundContact, FootPlacementIkSolver, StrideWarpConfig,
 };
 use engine_animation::root_motion::{
-    compute_clip_natural_stride_speed, lock_root_bone_in_place, lock_root_bone_with_vertical_limit,
+    compute_clip_natural_stride_speed, lock_root_bone_in_place, blend_locomotion_pose,
 };
 use engine_animation::runtime_graph::{
     resolve_directional_turn_clip, resolve_jump_landing_state, DirectionalTurnProfile,
@@ -239,15 +239,22 @@ fn load_rig_and_locomotion_clips(name: &str, rel_glb: &str) -> Option<LoadedRig>
 }
 
 #[derive(Clone, Copy)]
-enum SurfaceKind {
+enum SurfaceKind<'a> {
+    Palermo(&'a engine_world::world_doc_m66::TerrainSurfaceM66),
     Flat,
     Slope { grade: f32 },
     Step { step_z: f32, step_h: f32 },
     MovingPlatform { vel_xz: Vec2 },
 }
 
-fn sample_surface(kind: SurfaceKind, _x: f32, z: f32) -> (f32, Vec3) {
+fn sample_surface(kind: SurfaceKind<'_>, x: f32, z: f32) -> (f32, Vec3) {
     match kind {
+        SurfaceKind::Palermo(terrain) => {
+            let y = |x, z| terrain.sample_local_y(x, z);
+            let normal = Vec3::new(y(x - 0.1, z) - y(x + 0.1, z), 0.2,
+                                   y(x, z - 0.1) - y(x, z + 0.1)).normalize();
+            (y(x, z), normal)
+        }
         SurfaceKind::Flat | SurfaceKind::MovingPlatform { .. } => (0.0, Vec3::Y),
         SurfaceKind::Slope { grade } => {
             let y = z * grade;
@@ -1013,6 +1020,14 @@ struct A02Metrics {
     penetration_samples_mm: Vec<f32>,
     stance_dist_samples_mm: Vec<f32>,
     speed_errors_pct: Vec<f32>,
+    clip_step_mm: f32,
+    root_correction_mm: f32,
+    ik_offset_mm: f32,
+    contact_step_mm: f32,
+    gap_ms: f32,
+    contact_stance: usize,
+    contact_slip_samples: usize,
+    impacts: Vec<f32>,
     pelvis_steps_mm: Vec<f32>,
     pelvis_vel_m_s: Vec<f32>,
     pelvis_accel_m_s2: Vec<f32>,
@@ -1029,7 +1044,7 @@ struct A02Metrics {
 impl A02Metrics {
     fn summary_line(&self) -> String {
         format!(
-            "{:<26} | slipP95={:5.2}mm | penP95={:4.2}mm | distP95={:5.2}mm | pelvP95={:5.1}mm pelvMax={:5.1}mm | vMax={:4.2}m/s aMax={:5.1}m/s2 | spdErr={:4.1}% | st={} air={} land={} premLock={} | NaN={} | cpu={:5.1}us",
+            "{:<26} | slipP95={:5.2}mm | penP95={:4.2}mm | distP95={:5.2}mm | pelvP95={:5.1}mm pelvMax={:5.1}mm | vMax={:4.2}m/s aMax={:5.1}m/s2 | spdErr={:4.1}% | st={} air={} land={} premLock={} | contact={:.2} clipStep={:.1} blendRootOff={:.1} ikOff={:.1} D50/99/max={:.2}/{:.2}/{:.2} gapMs={:.1} | NaN={} | cpu={:5.1}us",
             self.name,
             percentile(&self.slip_samples_mm, 0.95),
             percentile(&self.penetration_samples_mm, 0.95),
@@ -1043,6 +1058,10 @@ impl A02Metrics {
             self.airborne_samples,
             self.landing_samples,
             self.premature_locks,
+            self.contact_step_mm, self.clip_step_mm, self.root_correction_mm, self.ik_offset_mm,
+            percentile(&self.stance_dist_samples_mm, 0.5),
+            percentile(&self.stance_dist_samples_mm, 0.99),
+            percentile(&self.stance_dist_samples_mm, 1.0), self.gap_ms,
             self.nan_count,
             self.avg_cpu_us,
         )
@@ -1080,6 +1099,9 @@ fn run_a02_physics_scenario(
     cam.position = start_pos + Vec3::new(0.0, 2.0, -4.5);
     cam.target = start_pos + Vec3::new(0.0, 1.0, 0.0);
 
+    let mut last_clip: Option<(&AnimationClip, f32)> = None;
+    let mut gaps = vec![0.0_f32; fik.legs.len()];
+    let mut previous_pre_ik: Option<Vec<BoneTransform>> = None;
     let mut prev_grounded = ctrl.grounded;
     let mut landing_elapsed_s = 10.0_f32;
     let mut contact_time_s: Option<f32> = None;
@@ -1114,6 +1136,7 @@ fn run_a02_physics_scenario(
         if !prev_grounded && ctrl.grounded {
             landing_elapsed_s = 0.0;
             contact_time_s = Some(t);
+            metrics.impacts.push(ctrl.last_landing_impact_speed);
             fik.trigger_landing_compression(ctrl.last_landing_impact_speed, 0.11);
         } else if ctrl.grounded {
             landing_elapsed_s = (landing_elapsed_s + dt).min(10.0);
@@ -1183,7 +1206,7 @@ fn run_a02_physics_scenario(
 
         let xfade = jump_decision.map_or(0.16, |d| d.blend_duration_s);
         if rig.clips.contains_key(target_state) && sm.current_state != target_state {
-            sm.transition_to_phase_matched(target_state, xfade, &rig.clips, prev_pose.as_deref());
+            sm.transition_to_phase_matched(target_state, xfade, &rig.clips, previous_pre_ik.as_deref());
         }
 
         let clip = rig
@@ -1219,41 +1242,28 @@ fn run_a02_physics_scenario(
         };
         let mut pose = Vec::with_capacity(skel.bones.len());
         clip.sample_pose_cyclic_into(sample_t, skel, &mut pose, 0.08);
-        if sm.blend_from_state.is_some() || sm.blend_from_pose.is_some() {
-            sm.blend_elapsed += dt;
-            let raw_alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01)).clamp(0.0, 1.0);
-            let alpha = sm.blend_alpha();
-            if raw_alpha < 1.0 {
-                if let Some(ref snap) = sm.blend_from_pose {
-                    for (dst, src) in pose.iter_mut().zip(snap.iter()) {
-                        *dst = src.lerp(*dst, alpha);
-                    }
-                } else if let Some(ref prev_st) = sm.blend_from_state {
-                    if let Some(pclip) = rig.clips.get(prev_st) {
-                        let pt = if pclip.looping && pclip.duration > 0.0 {
-                            (sm.blend_from_time + sm.blend_elapsed) % pclip.duration.max(0.01)
-                        } else {
-                            (sm.blend_from_time + sm.blend_elapsed).min(pclip.duration.max(0.01))
-                        };
-                        let mut p_from = Vec::with_capacity(skel.bones.len());
-                        pclip.sample_pose_cyclic_into(pt, skel, &mut p_from, 0.08);
-                        for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
-                            *dst = src.lerp(*dst, alpha);
-                        }
-                    }
-                }
-            } else {
-                sm.blend_from_state = None;
-                sm.blend_from_pose = None;
+        let hip = fik.pelvis_idx.expect("missing pelvis");
+        // Only the hip ancestry is needed for the unwarped clip height.
+        let mut point = pose[hip].translation;
+        let mut parent = skel.bones[hip].parent;
+        while let Some(index) = parent {
+            point = pose[index].to_mat4().transform_point3(point);
+            parent = skel.bones[index].parent;
+        }
+        let raw_y = skel.root_transform.transform_point3(point).y * rig.rig_scale;
+        if let Some((state, last)) = &last_clip {
+            if std::ptr::eq(*state, clip) {
+                metrics.clip_step_mm = metrics.clip_step_mm.max((raw_y - last).abs() * 1000.0);
             }
         }
-        lock_root_bone_with_vertical_limit(
-            skel,
-            &mut pose,
-            true,
-            !ctrl.grounded || jump_decision.is_some(),
-            Some(0.18),
+        last_clip = Some((clip, raw_y));
+        let outgoing = sm.blend_from_state.as_ref().and_then(|s| rig.clips.get(s));
+        blend_locomotion_pose(
+            skel, &mut pose, &mut sm, outgoing, previous_pre_ik.as_deref(),
+            !ctrl.grounded || jump_decision.is_some(), dt,
         );
+        previous_pre_ik.get_or_insert_with(Vec::new).clone_from(&pose);
+        engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
 
         if ctrl.grounded && (sl.contains("walk") || sl.contains("run") || sl.contains("sprint") || sl.contains("strafe")) {
             let local_travel = (actor_rot.inverse() * Vec3::new(delta.x, 0.0, delta.z))
@@ -1316,7 +1326,7 @@ fn run_a02_physics_scenario(
             rig.rig_scale,
             ctrl.grounded,
             &contacts,
-            if ctrl.grounded { 0.95 } else { 0.0 },
+            if ctrl.grounded { 0.92 } else { 0.0 },
             dt,
         );
 
@@ -1330,9 +1340,15 @@ fn run_a02_physics_scenario(
             // Measure pelvis in model space (relative to physics capsule root) during airborne/landing
             // so ballistic capsule trajectory isn't conflated with skeletal animation pops.
             let py = final_wm[p_idx].w_axis.y - ctrl.position.y;
+            let pre_ik = wm[p_idx].w_axis.y - ctrl.position.y;
+            metrics.root_correction_mm = metrics.root_correction_mm.max((raw_y - pre_ik).abs() * 1000.0);
+            metrics.ik_offset_mm = metrics.ik_offset_mm.max((py - pre_ik).abs() * 1000.0);
             if let Some(prev_py) = prev_pelvis_y {
                 let step_m = (py - prev_py).abs();
                 let vel_y = (py - prev_py) / dt;
+                if contact_time_s.is_some_and(|ct| t - ct <= 0.55) {
+                    metrics.contact_step_mm = metrics.contact_step_mm.max(step_m * 1000.0);
+                }
                 metrics.pelvis_steps_mm.push(step_m * 1000.0);
                 metrics.pelvis_vel_m_s.push(vel_y.abs());
                 if let Some(pv) = prev_pelvis_vel_y {
@@ -1358,7 +1374,16 @@ fn run_a02_physics_scenario(
                 let (gy, _) = sample_surface(surface, foot_w.x, foot_w.z);
                 let sole_h = leg.bind_ankle_height_m * rig.rig_scale;
                 let signed_dist = foot_w.y - (gy + sole_h);
-                if contacts[li].stance_phase && fik.legs[li].locked_world_xz.is_some() {
+                // Use the pre-solve stance decision even if the solver released its anchor.
+                gaps[li] = if contacts[li].stance_phase && signed_dist > 0.005 {
+                    gaps[li] + dt * 1000.0
+                } else { 0.0 };
+                metrics.gap_ms = metrics.gap_ms.max(gaps[li]);
+                if contacts[li].stance_phase {
+                    if contact_time_s.is_some_and(|ct| t - ct <= 0.55) {
+                        metrics.contact_stance += 1;
+                        metrics.contact_slip_samples += usize::from(prev_foot_world[li].is_some());
+                    }
                     metrics.stance_samples += 1;
                     metrics.stance_dist_samples_mm.push(signed_dist.abs() * 1000.0);
                     metrics.penetration_samples_mm.push((-signed_dist).max(0.0) * 1000.0);
@@ -1372,6 +1397,7 @@ fn run_a02_physics_scenario(
                 }
             }
         } else {
+            gaps.fill(0.0);
             metrics.airborne_samples += 1;
             if fik.legs.iter().any(|l| l.locked_world_xz.is_some()) {
                 metrics.premature_locks += 1;
@@ -1515,6 +1541,157 @@ fn a02_advanced_locomotion_lorenzo_suite() {
     }
 }
 
+fn combo(rig: &LoadedRig, hz: f32) -> A02Metrics {
+    run_a02_physics_scenario(
+        rig,
+        &format!("{}:Combo", rig.name),
+        hz,
+        4.2,
+        SurfaceKind::Flat,
+        Vec3::ZERO,
+        0.0,
+        |t, c, _| {
+            if t < 1.2 {
+                c.walk_speed = 1.6;
+                (
+                    PlayerInput {
+                        forward: 1.0,
+                        ..Default::default()
+                    },
+                    false,
+                )
+            } else if t < 2.4 {
+                c.walk_speed = 4.5;
+                (
+                    PlayerInput {
+                        forward: 1.0,
+                        jump: (1.35..1.55).contains(&t),
+                        ..Default::default()
+                    },
+                    false,
+                )
+            } else {
+                c.walk_speed = 1.6;
+                (
+                    PlayerInput {
+                        forward: -1.0,
+                        ..Default::default()
+                    },
+                    false,
+                )
+            }
+        },
+    )
+}
+
+#[test]
+fn a02_bis_landings() {
+    let mut failures = Vec::new();
+    for (name, path) in [
+        ("Nicolo_Boss", "Nicolo/Nicolo_Boss.glb"),
+        ("Lorenzo", "Lorenzo/Lorenzo_Meshy75.glb"),
+    ] {
+        let rig = load_rig_and_locomotion_clips(
+            name,
+            &format!("projects/MetallariVsTruzzi/Content/Characters/{path}"),
+        )
+        .unwrap();
+        for hz in [60., 30., 120.] {
+            let mut cases = vec![combo(&rig, hz)];
+            for case in [
+                "Idle", "Walk", "Run", "Sprint", "Light", "Normal", "Hard", "Uphill", "Downhill",
+                "Stop", "Turn90", "Pivot180", "Repeat",
+            ] {
+                let surface = match case {
+                    "Uphill" => SurfaceKind::Slope { grade: 0.18 },
+                    "Downhill" => SurfaceKind::Slope { grade: -0.18 },
+                    _ => SurfaceKind::Flat,
+                };
+                cases.push(run_a02_physics_scenario(
+                    &rig,
+                    &format!("{name}:{case}"),
+                    hz,
+                    3.2,
+                    surface,
+                    Vec3::ZERO,
+                    0.0,
+                    |t, c, _| {
+                        c.walk_speed =
+                            if matches!(case, "Run" | "Sprint") && (0.35..2.2).contains(&t) {
+                                4.5
+                            } else {
+                                1.6
+                            };
+                        c.jump_speed = match case {
+                            "Light" => 3.6,
+                            "Hard" => 10.5,
+                            _ => 6.8,
+                        };
+                        let after = t >= 1.45;
+                        let forward = match case {
+                            "Idle" | "Light" | "Normal" | "Hard" => 0.0,
+                            "Stop" | "Turn90" if after => 0.0,
+                            "Sprint" | "Run" if t >= 2.5 => 0.0,
+                            "Pivot180" if after => -1.0,
+                            _ => 1.0,
+                        };
+                        (
+                            PlayerInput {
+                                forward,
+                                right: if case == "Turn90" && after { 1.0 } else { 0.0 },
+                                sprint: case == "Sprint" && (0.35..2.2).contains(&t),
+                                jump: (0.8..0.9).contains(&t)
+                                    || (case == "Repeat" && (1.42..1.55).contains(&t)),
+                                ..Default::default()
+                            },
+                            false,
+                        )
+                    },
+                ));
+            }
+            for m in cases {
+                println!(
+                    "{} support={} slipN={} contactSlipN={}",
+                    m.summary_line(),
+                    m.contact_stance,
+                    m.slip_samples_mm.len(),
+                    m.contact_slip_samples
+                );
+                let profile = JumpLandingProfile::default();
+                let valid = m.impacts.iter().any(|&v| {
+                    if m.name.contains(":Light") {
+                        (1.5..profile.light_landing_max_speed_m_s).contains(&v)
+                    } else if m.name.contains(":Normal") {
+                        (profile.light_landing_max_speed_m_s..profile.hard_landing_min_speed_m_s)
+                            .contains(&v)
+                    } else if m.name.contains(":Hard") {
+                        v >= profile.hard_landing_min_speed_m_s
+                    } else {
+                        v >= 1.5
+                    }
+                });
+                if !valid
+                    || (m.name.contains(":Repeat") && m.impacts.len() < 2)
+                    || m.contact_stance == 0
+                    || m.stance_samples == 0
+                    || m.slip_samples_mm.is_empty()
+                    || m.landing_samples == 0
+                    || m.airborne_samples == 0
+                    || m.premature_locks + m.nan_count > 0
+                    || percentile(&m.slip_samples_mm, 0.95) >= 5.0
+                    || percentile(&m.penetration_samples_mm, 0.95) >= 3.0
+                    || percentile(&m.speed_errors_pct, 0.50) >= 3.0
+                    || percentile(&m.stance_dist_samples_mm, 0.95) > 5.0
+                    || percentile(&m.pelvis_steps_mm, 1.0) > 1500.0 / hz
+                {
+                    failures.push(m.name);
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
 #[test]
 fn a02_multi_rig_jump_landing_turn_suite() {
     let rigs = [
@@ -1534,33 +1711,16 @@ fn a02_multi_rig_jump_landing_turn_suite() {
     let mut count = 0usize;
     for (name, path) in rigs {
         let Some(rig) = load_rig_and_locomotion_clips(name, path) else { continue };
-        let m = run_a02_physics_scenario(
-            &rig,
-            &format!("{name}:Combo"),
-            60.0,
-            4.2,
-            SurfaceKind::Flat,
-            Vec3::ZERO,
-            0.0,
-            |t, c, _| {
-                if t < 1.2 {
-                    c.walk_speed = 1.6;
-                    (PlayerInput { forward: 1.0, ..Default::default() }, false)
-                } else if t < 2.4 {
-                    c.walk_speed = 4.5;
-                    (PlayerInput { forward: 1.0, jump: (1.35..1.55).contains(&t), ..Default::default() }, false)
-                } else {
-                    c.walk_speed = 1.6;
-                    (PlayerInput { forward: -1.0, ..Default::default() }, false)
-                }
-            },
-        );
+        let m = combo(&rig, 60.0);
         println!("{}", m.summary_line());
         assert_eq!(m.nan_count, 0, "{} had NaNs", m.name);
         assert_eq!(m.premature_locks, 0, "{} had premature locks", m.name);
         assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0, "{} slip P95 >= 5mm", m.name);
         assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0, "{} pen P95 >= 3mm", m.name);
         assert!(m.airborne_samples > 5 && m.landing_samples > 0 && m.stance_samples > 10);
+        assert!(m.contact_stance > 0 && !m.slip_samples_mm.is_empty());
+        assert!(percentile(&m.pelvis_steps_mm, 1.0) <= 25.0);
+        assert!(percentile(&m.stance_dist_samples_mm, 1.0) <= 5.0);
         count += 1;
     }
     assert!(count >= 11, "Expected 11 rigs validated, got {count}");
@@ -1606,7 +1766,7 @@ fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
         "Palermo_Lorenzo_Smoke",
         60.0,
         1.5,
-        SurfaceKind::Flat,
+        SurfaceKind::Palermo(&doc.terrain),
         Vec3::new(0.0, gy, 0.0),
         0.0,
         |t, c, _| {
@@ -1632,6 +1792,7 @@ fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
     );
     assert_eq!(m.nan_count, 0);
     assert_eq!(m.premature_locks, 0);
+    assert!(m.contact_stance > 0 && !m.slip_samples_mm.is_empty());
     assert!(percentile(&m.slip_samples_mm, 0.95) < 5.0);
     assert!(percentile(&m.penetration_samples_mm, 0.95) < 3.0);
 }

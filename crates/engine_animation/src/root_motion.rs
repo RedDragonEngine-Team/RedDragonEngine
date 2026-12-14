@@ -243,6 +243,67 @@ pub fn lock_root_bone_with_vertical_limit(
 }
 
 // ============================================================================
+/// Blend in controller-relative space. Capture the last evaluated pose before IK
+/// so an interrupted jump never imports ballistic Y or reapplies pelvis compression.
+/// Returns the outgoing sample time and weight of the destination for morph tracks.
+pub fn blend_locomotion_pose(
+    skeleton: &Skeleton,
+    pose: &mut [BoneTransform],
+    sm: &mut crate::AnimStateMachine,
+    outgoing: Option<&AnimationClip>,
+    previous_pre_ik: Option<&[BoneTransform]>,
+    strict_y: bool,
+    dt: f32,
+) -> Option<(f32, f32)> {
+    lock_root_bone_with_vertical_limit(skeleton, pose, true, strict_y, Some(0.18));
+    if sm.blend_from_state.is_none() && sm.blend_from_pose.is_none() {
+        return None;
+    }
+    let from_jump = matches!(
+        sm.blend_from_state.as_deref(),
+        Some(
+            "Jump"
+                | "Jumping"
+                | "JumpApex"
+                | "JumpDown"
+                | "FallingToLanding"
+                | "Landing"
+                | "LandSoft"
+                | "HardLanding"
+        )
+    );
+    if sm.blend_elapsed == 0.0 && (strict_y || from_jump) && sm.blend_from_pose.is_none() {
+        sm.blend_from_pose = previous_pre_ik.map(<[_]>::to_vec);
+    }
+    sm.blend_elapsed += dt;
+    let alpha = sm.blend_alpha();
+    if alpha >= 1.0 {
+        sm.blend_from_state = None;
+        sm.blend_from_pose = None;
+        return None;
+    }
+    let time = outgoing.map(|clip| {
+        let t = sm.blend_from_time + sm.blend_elapsed;
+        if clip.looping && clip.duration > 0.0 {
+            t % clip.duration
+        } else {
+            t.min(clip.duration)
+        }
+    });
+    let mut sampled = Vec::new();
+    let source = if let Some(snapshot) = &sm.blend_from_pose {
+        snapshot
+    } else {
+        outgoing?.sample_pose_cyclic_into(time?, skeleton, &mut sampled, 0.08);
+        lock_root_bone_with_vertical_limit(skeleton, &mut sampled, true, from_jump, Some(0.18));
+        &sampled
+    };
+    for (dst, src) in pose.iter_mut().zip(source) {
+        *dst = src.lerp(*dst, alpha);
+    }
+    time.map(|t| (t, alpha))
+}
+
 // MOTION WARPING (MELEE LUNGES, PARKOUR VAULTS/MANTLES, CONTEXTUAL ALIGNMENT)
 // ============================================================================
 

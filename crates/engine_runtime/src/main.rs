@@ -1330,9 +1330,9 @@ impl StandaloneGame {
                                 }
                             }
                         }
-                        player_foot_ik = Some(
-                            engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel),
-                        );
+                        let mut solver = engine_animation::procedural_ik::FootPlacementIkSolver::from_humanoid_skeleton(&skel);
+                        solver.calibrate_sole_heights_from_mesh_min_y(&skel, min_y);
+                        player_foot_ik = Some(solver);
                         remy_skel = Some(skel);
                         remy_sm = Some(sm);
                     }
@@ -3391,46 +3391,14 @@ impl ApplicationHandler for StandaloneGame {
                                 let mut pose = Vec::with_capacity(skel.bones.len());
                                 clip.sample_pose_cyclic_into(sample_t, skel, &mut pose, 0.08);
                                 let morph_tracks = self.remy_morph_tracks.get(&clip.name);
-                                let mut morph_blend = None;
-                                if let Some(ref prev_st) = sm.blend_from_state {
-                                    sm.blend_elapsed += dt;
-                                    let raw_alpha = (sm.blend_elapsed / sm.blend_duration.max(0.01))
-                                        .clamp(0.0, 1.0);
-                                    let alpha = sm.blend_alpha();
-                                    if raw_alpha < 1.0 {
-                                        if let Some(pclip) = self.remy_clips.get(prev_st) {
-                                            let pt = if pclip.looping && pclip.duration > 0.0 {
-                                                (sm.blend_from_time + sm.blend_elapsed)
-                                                    % pclip.duration
-                                            } else {
-                                                (sm.blend_from_time + sm.blend_elapsed)
-                                                    .min(pclip.duration)
-                                            };
-                                            let mut p_from = Vec::with_capacity(skel.bones.len());
-                                            pclip.sample_pose_cyclic_into(pt, skel, &mut p_from, 0.08);
-                                            morph_blend = Some((
-                                                self.remy_morph_tracks.get(&pclip.name),
-                                                pt,
-                                                alpha,
-                                            ));
-                                            for (dst, src) in pose.iter_mut().zip(p_from.iter()) {
-                                                *dst = src.lerp(*dst, alpha);
-                                            }
-                                        }
-                                    } else {
-                                        sm.blend_from_state = None;
-                                        sm.blend_from_pose = None;
-                                    }
-                                }
-                                let lock_y_strict = !self.player_ctrl.grounded || jump_decision.is_some();
-                                engine_animation::root_motion::lock_root_bone_with_vertical_limit(
-                                    skel,
-                                    &mut pose,
-                                    true,
-                                    lock_y_strict,
-                                    Some(0.18),
-                                );
-
+                                let outgoing = sm.blend_from_state.as_ref().and_then(|s| self.remy_clips.get(s));
+                                let morph_blend = engine_animation::root_motion::blend_locomotion_pose(
+                                    skel, &mut pose, sm, outgoing, self.prev_player_pose.as_deref(),
+                                    !self.player_ctrl.grounded || jump_decision.is_some(), dt,
+                                ).and_then(|(pt, alpha)| Some((
+                                    self.remy_morph_tracks.get(&outgoing?.name), pt, alpha,
+                                )));
+                                self.prev_player_pose = Some(pose.clone());
                                 engine_animation::player_skin::preserve_limb_lengths(skel, &mut pose);
                                 // Directional/zonal upper-body spring hit recoil on Lorenzo in character space (`M35/M61`)
                                 if let Some(ref sess) = self.m50_session {
@@ -3529,8 +3497,14 @@ impl ApplicationHandler for StandaloneGame {
                                     } else {
                                         0.0
                                     };
-                                    self.smoothed_foot_ik_weight +=
-                                        (target_ik_w - self.smoothed_foot_ik_weight) * (dt * 10.0).clamp(0.0, 1.0);
+                                    // Airborne reset cleared the anchors. Restore support immediately
+                                    // on confirmed landing and keep the weight through recovery.
+                                    if self.player_ctrl.grounded && jump_decision.is_some() {
+                                        self.smoothed_foot_ik_weight = target_ik_w;
+                                    } else {
+                                        self.smoothed_foot_ik_weight +=
+                                            (target_ik_w - self.smoothed_foot_ik_weight) * (dt * 10.0).clamp(0.0, 1.0);
+                                    }
                                     if !suppress_ik && self.physics.metrics().total_colliders > 0 && self.smoothed_foot_ik_weight > 0.01 {
                                         let actor_world = glam::Mat4::from_scale_rotation_translation(
                                             Vec3::splat(rig_scl),
@@ -3698,7 +3672,6 @@ impl ApplicationHandler for StandaloneGame {
                                     skel,
                                     &mut pose,
                                 );
-                                self.prev_player_pose = Some(pose.clone());
                                 if used_m50_weapons {
                                     let globals = skel.compute_global_bone_matrices(&pose);
                                     let player_mat = glam::Mat4::from_scale_rotation_translation(

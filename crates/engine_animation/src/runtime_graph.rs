@@ -571,7 +571,8 @@ impl Default for JumpLandingProfile {
             light_recovery_s: 0.12,
             normal_recovery_s: 0.22,
             hard_recovery_s: 0.36,
-            takeoff_blend_s: 0.07,
+            // Allow the uphill/downhill pelvis correction to unwind during takeoff.
+            takeoff_blend_s: 0.10,
             apex_blend_s: 0.12,
             descending_blend_s: 0.11,
             landing_blend_s: 0.07,
