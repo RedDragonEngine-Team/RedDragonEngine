@@ -1426,7 +1426,7 @@ impl EditorApp {
                 }
 
                 if !driving_active {
-                    if self.action_rpg.enabled {
+                    if self.action_rpg.enabled && self.m50_session.is_none() {
                         self.step_action_rpg_combat(dt);
                     }
                     // Generic World-Space Contextual Interaction Detection (Weapons, Vehicles, NPCs, Doors, Objects)
@@ -2257,9 +2257,14 @@ impl EditorApp {
             }
 
             if !driving_active {
-                let player_can_act = !self.action_rpg.enabled
-                    || (self.action_rpg.combat_ctrl.life_state.can_act()
-                        && !self.action_rpg.protagonist_hit_reaction.blocks_movement());
+                let m50_blocks_move = self
+                    .m50_session
+                    .as_ref()
+                    .is_some_and(|s| s.player_hit_reaction.blocks_movement());
+                let player_can_act = !m50_blocks_move
+                    && (!self.action_rpg.enabled
+                        || (self.action_rpg.combat_ctrl.life_state.can_act()
+                            && !self.action_rpg.protagonist_hit_reaction.blocks_movement()));
                 self.sync_character_blueprint_to_controller();
                 let raw_fwd = if player_can_act {
                     (self.keys_held.contains(&KeyCode::KeyW) as i32
