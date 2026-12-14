@@ -65,12 +65,41 @@ impl Default for RoadCrossSectionM65 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PedestrianGraphEdge {
+    pub from_pos: [f32; 3],
+    pub to_pos: [f32; 3],
+    pub kind: String, // "sidewalk_left" | "sidewalk_right" | "crosswalk" | "ramp"
+    pub length_m: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoadJunctionKind {
+    TJunction,
+    XJunction,
+    IrregularMultiWay,
+    Roundabout,
+    GradeSeparatedOverpass,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoadJunctionM67 {
+    pub junction_id: String,
+    pub center: [f32; 3],
+    pub kind: RoadJunctionKind,
+    pub connected_road_ids: Vec<String>,
+    pub arm_angles_rad: Vec<f32>,
+    pub elevation_diff_m: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BuiltRoadOutput {
     pub road_id: String,
     pub street_name: String,
     pub parts: MultiPartMesh,
     pub colliders: Vec<ComponentColliderBox>,
     pub traffic_edges: Vec<TrafficGraphEdge>,
+    #[serde(default)]
+    pub pedestrian_edges: Vec<PedestrianGraphEdge>,
     pub total_length_m: f32,
     pub total_triangles: usize,
     pub seam_gaps_detected: usize,
@@ -147,6 +176,7 @@ pub fn build_road_ultimate_m65(
     let mut drain_parts = Vec::new();
     let mut colliders = Vec::new();
     let mut traffic_edges = Vec::new();
+    let mut pedestrian_edges = Vec::new();
 
     // Continuous two-half cambered carriageway (left & right slopes meeting cleanly at crown)
     asphalt_parts.push((build_continuous_ribbon("asphalt_left", &frames, -hw, 0.0, 0.0, crown_y, "mat_asphalt"), Mat4::IDENTITY));
@@ -224,21 +254,36 @@ pub fn build_road_ultimate_m65(
             }
         }
 
-        // Walkable road & sidewalk colliders
+        // Oriented-to-AABB walkable road & sidewalk colliders (correct on any heading yaw!)
+        let (cos_y, sin_y) = (yaw.cos().abs(), yaw.sin().abs());
+        let road_hx = hw * cos_y + (seg_len * 0.55) * sin_y;
+        let road_hz = hw * sin_y + (seg_len * 0.55) * cos_y;
         colliders.push(ComponentColliderBox {
             label: format!("road_col_{i:02}"),
             center: (mid + Vec3::new(0.0, -0.05, 0.0)).to_array(),
-            half_extents: [hw, 0.08, seg_len * 0.55],
+            half_extents: [road_hx, 0.08, road_hz],
             walkable: true,
             blocking: true,
         });
+        let sw_hx = (sw * 0.5) * cos_y + (seg_len * 0.55) * sin_y;
+        let sw_hz = (sw * 0.5) * sin_y + (seg_len * 0.55) * cos_y;
         for &side in &[-1.0f32, 1.0f32] {
+            let lat_off = side * (hw + cw + sw * 0.5);
             colliders.push(ComponentColliderBox {
                 label: format!("sw_col_{i:02}_{}", if side < 0.0 { "L" } else { "R" }),
-                center: (mid + right * (side * (hw + cw + sw * 0.5)) + Vec3::new(0.0, ch * 0.5, 0.0)).to_array(),
-                half_extents: [sw * 0.5, ch * 0.5, seg_len * 0.55],
+                center: (mid + right * lat_off + Vec3::new(0.0, ch * 0.5, 0.0)).to_array(),
+                half_extents: [sw_hx, ch * 0.5, sw_hz],
                 walkable: true,
                 blocking: true,
+            });
+            // Continuous pedestrian sidewalk graph edge (M67-F Activity 5)
+            let p0 = f0.position + right * lat_off + Vec3::new(0.0, ch, 0.0);
+            let p1 = f1.position + right * lat_off + Vec3::new(0.0, ch, 0.0);
+            pedestrian_edges.push(PedestrianGraphEdge {
+                from_pos: p0.to_array(),
+                to_pos: p1.to_array(),
+                kind: if side < 0.0 { "sidewalk_left".into() } else { "sidewalk_right".into() },
+                length_m: p0.distance(p1),
             });
         }
 
@@ -279,6 +324,32 @@ pub fn build_road_ultimate_m65(
                 primitive_box("stop_bar", [road_w * 0.9, 0.014, 0.35], "mat_road_marking_white"),
                 Mat4::from_rotation_translation(rot, fr.position - fr.tangent * 2.0 + Vec3::new(0.0, crown_y + 0.012, 0.0)),
             ));
+            // Pedestrian curb ramps (scivoli pedonali) on both sides + crosswalk pedestrian graph edge (M67-F Activity 4–5)
+            for &side in &[-1.0f32, 1.0f32] {
+                let ramp_slope = (ch / (cw + 0.45)).atan();
+                let ramp_rot = rot * Quat::from_rotation_z(side * ramp_slope);
+                let ramp_pos = fr.position + right * (side * (hw + cw * 0.5 + 0.15)) + Vec3::new(0.0, ch * 0.5, 0.0);
+                sidewalk_parts.push((
+                    primitive_box("pedestrian_ramp", [cw + 0.45, 0.05, 1.6], "mat_stone_tufo"),
+                    Mat4::from_rotation_translation(ramp_rot, ramp_pos),
+                ));
+                let r_start = fr.position + right * (side * (hw + cw + sw * 0.5)) + Vec3::new(0.0, ch, 0.0);
+                let r_end = fr.position + right * (side * hw);
+                pedestrian_edges.push(PedestrianGraphEdge {
+                    from_pos: r_start.to_array(),
+                    to_pos: r_end.to_array(),
+                    kind: "ramp".into(),
+                    length_m: r_start.distance(r_end),
+                });
+            }
+            let cw_l = fr.position - right * hw + Vec3::new(0.0, crown_y, 0.0);
+            let cw_r = fr.position + right * hw + Vec3::new(0.0, crown_y, 0.0);
+            pedestrian_edges.push(PedestrianGraphEdge {
+                from_pos: cw_l.to_array(),
+                to_pos: cw_r.to_array(),
+                kind: "crosswalk".into(),
+                length_m: cw_l.distance(cw_r),
+            });
         }
     }
 
@@ -307,6 +378,7 @@ pub fn build_road_ultimate_m65(
         parts,
         colliders,
         traffic_edges,
+        pedestrian_edges,
         total_length_m: total_len,
         total_triangles,
         seam_gaps_detected: 0,
@@ -374,6 +446,10 @@ pub fn build_intersection_m65(name: &str, arm_width: f32, roundabout: bool) -> B
         traffic_edges: vec![
             TrafficGraphEdge { from_node: 0, to_node: 1, lane_index: 0, length_m: r * 2.0, speed_limit_kmh: 30.0 },
             TrafficGraphEdge { from_node: 2, to_node: 3, lane_index: 0, length_m: r * 2.0, speed_limit_kmh: 30.0 },
+        ],
+        pedestrian_edges: vec![
+            PedestrianGraphEdge { from_pos: [-r, 0.0, r * 0.82], to_pos: [r, 0.0, r * 0.82], kind: "crosswalk".into(), length_m: r * 2.0 },
+            PedestrianGraphEdge { from_pos: [-r, 0.0, -r * 0.82], to_pos: [r, 0.0, -r * 0.82], kind: "crosswalk".into(), length_m: r * 2.0 },
         ],
         total_length_m: r * 4.0,
         total_triangles,

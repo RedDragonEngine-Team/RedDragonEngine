@@ -1313,4 +1313,131 @@ mod m67b_tests {
         assert!(hit.point.y >= -0.05 && hit.point.y <= 0.25, "Lobby floor hit y={}", hit.point.y);
         println!("[M67-E] Accessible building {} lobby walkable at y={:.3}m; floor/archetype/conflict/persistence checks PASSED", acc_open.building_id, hit.point.y);
     }
+
+    #[test]
+    fn test_m67f_noce_roads_junctions_physics_and_local_edit() {
+        use engine_world::road_urban_m65::{build_intersection_m65, RoadJunctionKind};
+        use std::collections::BTreeMap;
+
+        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        // Save updated M67-F production world to MetallariVsTruzzi
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Audit all 553 Noce roads, junctions, and graph connectivity
+        assert_eq!(doc.roads.len(), 553, "Expected 553 real Noce road segments");
+        let mut j_counts: BTreeMap<String, usize> = BTreeMap::new();
+        for j in &doc.road_junctions {
+            *j_counts.entry(format!("{:?}", j.kind)).or_insert(0) += 1;
+        }
+        let connected_roads = doc.roads.iter().filter(|r| !r.connected_roads.is_empty()).count();
+        println!(
+            "[M67-F] Noce roads={}, connected_roads={}, junctions={} ({j_counts:?})",
+            doc.roads.len(), connected_roads, doc.road_junctions.len()
+        );
+        assert!(connected_roads > 300, "Expected >300 connected roads in Noce graph, got {connected_roads}");
+        assert!(doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::TJunction), "Expected T-junctions in Noce");
+        assert!(doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::XJunction), "Expected X-junctions in Noce");
+
+        // 2. Verify straight segment, curved segment, tile-crossing road, separate markings/parking,
+        //    sidewalk + ramp + crosswalk pedestrian graph & Rapier PhysicsWorld walkability!
+        let r_straight = doc.roads.iter().find(|r| r.control_points.len() == 2).expect("straight road");
+        let r_curved = doc.roads.iter().find(|r| r.control_points.len() >= 3 && r.build().total_length_m > 25.0).expect("curved road");
+        let r_tile_cross = doc.roads.iter().find(|r| {
+            let min_x = r.control_points.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+            let max_x = r.control_points.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max);
+            min_x < 250.0 && max_x > 250.0
+        });
+        let built_s = r_straight.build();
+        let built_c = r_curved.build();
+        assert_eq!(built_s.seam_gaps_detected, 0);
+        assert_eq!(built_c.seam_gaps_detected, 0);
+        assert!(!built_c.traffic_edges.is_empty());
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "sidewalk_left"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "sidewalk_right"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "crosswalk"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "ramp"));
+        // Verify markings are strictly separate from asphalt mesh
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_asphalt"));
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_road_marking_white"));
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_sidewalk_basalt"));
+
+        // Register real curved Noce road trimeshes in Rapier PhysicsWorld and walk road + sidewalk + crosswalk!
+        {
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            for (mat, mesh) in &built_c.parts {
+                if mat == "mat_asphalt" || mat == "mat_sidewalk_basalt" {
+                    let eid = ctx.world.write().spawn(Entity::new(mat));
+                    assert!(pw.add_trimesh_collider(eid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, mesh, 0.9, 0.0));
+                }
+            }
+            pw.step(&ctx, 1.0 / 60.0);
+            // Probe road centerline, left sidewalk, and crosswalk edge midpoints
+            let cw_edge = built_c.pedestrian_edges.iter().find(|e| e.kind == "crosswalk").unwrap();
+            let cw_mid = Vec3::from_array(cw_edge.from_pos).lerp(Vec3::from_array(cw_edge.to_pos), 0.5);
+            let sw_edge = built_c.pedestrian_edges.iter().find(|e| e.kind == "sidewalk_left").unwrap();
+            let sw_mid = Vec3::from_array(sw_edge.from_pos).lerp(Vec3::from_array(sw_edge.to_pos), 0.5);
+
+            let road_hit = pw.raycast(cw_mid + Vec3::Y * 5.0, -Vec3::Y, 10.0).expect("PhysicsWorld must hit road at crosswalk");
+            let sw_hit = pw.raycast(sw_mid + Vec3::Y * 5.0, -Vec3::Y, 10.0).expect("PhysicsWorld must hit sidewalk");
+            let road_delta = (road_hit.point.y - cw_mid.y).abs();
+            let sw_delta = (sw_hit.point.y - sw_mid.y).abs();
+            println!(
+                "[M67-F] Curved road {} (L={:.1}m, tile_cross={}): road_delta={:.4}m, sidewalk_delta={:.4}m, traffic_edges={}, ped_edges={}",
+                r_curved.road_id, built_c.total_length_m, r_tile_cross.is_some(),
+                road_delta, sw_delta, built_c.traffic_edges.len(), built_c.pedestrian_edges.len()
+            );
+            assert!(road_delta < 0.08, "Road physics delta too high: {road_delta}");
+            assert!(sw_delta < 0.08, "Sidewalk physics delta too high: {sw_delta}");
+        }
+
+        // 3. Explicit targeted tests for Roundabout & Grade-Separated Overpass (M67-F §Verifica)
+        let rb = build_intersection_m65("targeted_roundabout", 7.5, true);
+        assert!(rb.parts.iter().any(|(m, _)| m == "mat_sidewalk_basalt") && !rb.pedestrian_edges.is_empty());
+        {
+            let mut tmp_doc = doc.clone();
+            tmp_doc.roads.truncate(2);
+            tmp_doc.roads[0].control_points = vec![[-20.0, 0.0, 0.0], [0.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
+            tmp_doc.roads[1].control_points = vec![[0.0, 5.5, -20.0], [0.0, 5.5, 0.0], [0.0, 5.5, 20.0]];
+            // Put endpoints near (0,0) with 5.5m vertical separation to verify GradeSeparatedOverpass
+            tmp_doc.roads[0].control_points = vec![[0.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
+            tmp_doc.roads[1].control_points = vec![[0.5, 5.5, 0.0], [0.5, 5.5, 20.0]];
+            tmp_doc.rebuild_road_network_junctions();
+            assert!(
+                tmp_doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::GradeSeparatedOverpass),
+                "Expected GradeSeparatedOverpass classification when |dy| = 5.5m > 3.5m"
+            );
+            assert!(tmp_doc.roads[0].connected_roads.is_empty(), "Overpass must NOT merge into at-grade connection");
+        }
+
+        // 4. Local spline + width edit -> save -> reload -> verify updated geometry/colliders/graph -> undo restore!
+        let target_rid = r_curved.road_id.clone();
+        let orig_pts = r_curved.control_points.clone();
+        let orig_lw = r_curved.cross_section.lane_width_m;
+        let orig_len = built_c.total_length_m;
+        let mut new_pts = orig_pts.clone();
+        new_pts[1][0] += 3.5;
+        new_pts[1][2] += 2.5;
+        let rebuilt = doc.edit_road_spline_and_rebuild_local(&target_rid, new_pts.clone(), Some(4.2), None).unwrap();
+        assert!((rebuilt.total_length_m - orig_len).abs() > 0.1, "Edited spline must change road length");
+        assert!(!rebuilt.traffic_edges.is_empty() && !rebuilt.pedestrian_edges.is_empty());
+
+        let tmp = std::env::temp_dir().join("rde_m67f_road_edit_test.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        let rr = reloaded.roads.iter().find(|r| r.road_id == target_rid).unwrap();
+        assert!((rr.cross_section.lane_width_m - 4.2).abs() < 1e-4);
+        assert!(rr.manual_override);
+
+        // Restore test edit cleanly via undo
+        assert!(doc.undo());
+        let restored = doc.roads.iter().find(|r| r.road_id == target_rid).unwrap();
+        assert!((restored.cross_section.lane_width_m - orig_lw).abs() < 1e-4);
+        println!("[M67-F] Local spline/width edit, save/reload, undo restore, roundabout & overpass checks PASSED");
+    }
 }

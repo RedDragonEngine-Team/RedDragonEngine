@@ -13,7 +13,10 @@ use crate::palermo_m65::{
     migrate_palermo_tile_buildings, migrate_palermo_tile_roads, scan_palermo_dataset,
     PalermoDatasetInventory,
 };
-use crate::road_urban_m65::{build_road_ultimate_m65, BuiltRoadOutput, RoadCrossSectionM65};
+use crate::road_urban_m65::{
+    build_road_ultimate_m65, BuiltRoadOutput, RoadCrossSectionM65, RoadJunctionKind,
+    RoadJunctionM67,
+};
 use engine_core::mesh::{MeshData, Vertex};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -274,6 +277,8 @@ pub struct EditableRoadM66 {
     pub control_points: Vec<[f32; 3]>,
     pub cross_section: RoadCrossSectionM65,
     pub manual_override: bool,
+    #[serde(default)]
+    pub connected_roads: Vec<String>,
 }
 
 impl EditableRoadM66 {
@@ -348,6 +353,8 @@ pub struct EditableWorldDocument {
     pub elevation_audit: Option<ElevationAuditSummary>,
     pub buildings: Vec<BuildingM65>,
     pub roads: Vec<EditableRoadM66>,
+    #[serde(default)]
+    pub road_junctions: Vec<RoadJunctionM67>,
     /// Layer C: Persistent User & AI Overrides (always survives regeneration!)
     pub overrides: UserWorldOverridesM66,
     /// Non-serialized atomic undo/redo stacks (WS029)
@@ -445,6 +452,7 @@ impl EditableWorldDocument {
                                 ..RoadCrossSectionM65::default()
                             },
                             manual_override: false,
+                            connected_roads: Vec::new(),
                         });
                     }
                 }
@@ -600,7 +608,7 @@ impl EditableWorldDocument {
             tile_seam_max_delta_m: seam_max_delta,
         });
 
-        Ok(Self {
+        let mut doc = Self {
             schema_version: 66,
             world_name: "Palermo_Production_M66".into(),
             active_style_profile: RenderStyleProfile::Realistic,
@@ -611,10 +619,13 @@ impl EditableWorldDocument {
             elevation_audit,
             buildings: all_buildings,
             roads: all_roads,
+            road_junctions: Vec::new(),
             overrides: UserWorldOverridesM66::default(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-        })
+        };
+        doc.rebuild_road_network_junctions();
+        Ok(doc)
     }
 
     /// Audits terrain alignment across all buildings (WS059–WS061).
@@ -790,19 +801,148 @@ impl EditableWorldDocument {
     }
 
     pub fn edit_road_spline(&mut self, road_id: &str, new_points: Vec<[f32; 3]>, new_lane_width: Option<f32>) -> bool {
-        if let Some(idx) = self.roads.iter().position(|r| r.road_id == road_id) {
-            self.push_undo();
-            self.roads[idx].control_points = new_points;
-            if let Some(lw) = new_lane_width {
-                self.roads[idx].cross_section.lane_width_m = lw.clamp(2.2, 5.0);
-            }
-            self.roads[idx].manual_override = true;
-            let cloned = self.roads[idx].clone();
-            self.overrides.road_overrides.insert(road_id.to_string(), cloned);
-            true
-        } else {
-            false
+        self.edit_road_spline_and_rebuild_local(road_id, new_points, new_lane_width, None).is_some()
+    }
+
+    /// Incremental local road spline / width / lane edit (M67-F Activity 5):
+    /// re-aligns ONLY the modified road to terrain, updates its cross-section, rebuilds its
+    /// geometry, colliders, TrafficGraphEdge & PedestrianGraphEdge, and refreshes local junction
+    /// connectivity without regenerating the rest of the city.
+    pub fn edit_road_spline_and_rebuild_local(
+        &mut self,
+        road_id: &str,
+        mut new_points: Vec<[f32; 3]>,
+        new_lane_width: Option<f32>,
+        new_lane_count: Option<usize>,
+    ) -> Option<BuiltRoadOutput> {
+        let idx = self.roads.iter().position(|r| r.road_id == road_id)?;
+        // Snapshot original road in overrides before push_undo so undo() restores pre-edit geometry & width!
+        if !self.overrides.road_overrides.contains_key(road_id) {
+            self.overrides.road_overrides.insert(road_id.to_string(), self.roads[idx].clone());
         }
+        self.push_undo();
+        for p in &mut new_points {
+            p[1] = self.terrain.sample_local_y(p[0], p[2]) + 0.08;
+        }
+        self.roads[idx].control_points = new_points;
+        if let Some(lw) = new_lane_width {
+            self.roads[idx].cross_section.lane_width_m = lw.clamp(2.2, 5.0);
+        }
+        if let Some(lc) = new_lane_count {
+            self.roads[idx].cross_section.lane_count = lc.clamp(1, 6);
+        }
+        self.roads[idx].manual_override = true;
+        let cloned = self.roads[idx].clone();
+        self.overrides.road_overrides.insert(road_id.to_string(), cloned);
+        self.rebuild_road_network_junctions();
+        Some(self.roads[idx].build())
+    }
+
+    /// Rebuilds the road network junction topology (T, X, Irregular, Roundabout, and
+    /// GradeSeparatedOverpass when `|dy| > 3.5m`) and populates `connected_roads` on every road (M67-F Activity 3 & 5).
+    pub fn rebuild_road_network_junctions(&mut self) -> usize {
+        for r in &mut self.roads {
+            r.connected_roads.clear();
+        }
+        let cell_m = 4.0f32;
+        // (road_idx, point, outgoing_angle_rad, is_roundabout_hint)
+        let mut buckets: HashMap<(i32, i32), Vec<(usize, [f32; 3], f32, bool)>> = HashMap::new();
+        for (ri, r) in self.roads.iter().enumerate() {
+            if r.control_points.len() < 2 {
+                continue;
+            }
+            let r_hint = r.cross_section.street_name.to_lowercase().contains("piazza")
+                || r.cross_section.street_name.to_lowercase().contains("rotatoria")
+                || r.cross_section.road_kind.to_lowercase().contains("roundabout");
+            let n = r.control_points.len();
+            let p0 = r.control_points[0];
+            let p1 = r.control_points[1];
+            let a0 = (p1[2] - p0[2]).atan2(p1[0] - p0[0]);
+            let k0 = ((p0[0] / cell_m).round() as i32, (p0[2] / cell_m).round() as i32);
+            buckets.entry(k0).or_default().push((ri, p0, a0, r_hint));
+
+            let pe = r.control_points[n - 1];
+            let pp = r.control_points[n - 2];
+            let ae = (pp[2] - pe[2]).atan2(pp[0] - pe[0]);
+            let ke = ((pe[0] / cell_m).round() as i32, (pe[2] / cell_m).round() as i32);
+            buckets.entry(ke).or_default().push((ri, pe, ae, r_hint));
+        }
+
+        let mut junctions = Vec::new();
+        let mut conn_pairs: Vec<(usize, usize)> = Vec::new();
+        let mut j_id = 0usize;
+        for (_cell, entries) in buckets {
+            if entries.len() < 2 {
+                continue;
+            }
+            let mut uniq_roads: Vec<usize> = Vec::new();
+            let mut angles: Vec<f32> = Vec::new();
+            let mut sum = [0.0f32; 3];
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            let mut any_rb = false;
+            for &(ri, pos, ang, rb) in &entries {
+                if !uniq_roads.contains(&ri) {
+                    uniq_roads.push(ri);
+                    angles.push(ang);
+                }
+                sum[0] += pos[0];
+                sum[1] += pos[1];
+                sum[2] += pos[2];
+                min_y = min_y.min(pos[1]);
+                max_y = max_y.max(pos[1]);
+                any_rb |= rb;
+            }
+            if uniq_roads.len() < 2 {
+                continue;
+            }
+            let elev_diff = (max_y - min_y).max(0.0);
+            let cnt = entries.len() as f32;
+            let center = [sum[0] / cnt, sum[1] / cnt, sum[2] / cnt];
+            let kind = if elev_diff > 3.5 {
+                RoadJunctionKind::GradeSeparatedOverpass
+            } else if any_rb && uniq_roads.len() >= 3 {
+                RoadJunctionKind::Roundabout
+            } else if uniq_roads.len() == 3 {
+                RoadJunctionKind::TJunction
+            } else if uniq_roads.len() == 4 {
+                RoadJunctionKind::XJunction
+            } else if uniq_roads.len() > 4 {
+                RoadJunctionKind::IrregularMultiWay
+            } else {
+                // 2-road continuation link (not a 3+ arm junction, still connect road graph!)
+                conn_pairs.push((uniq_roads[0], uniq_roads[1]));
+                continue;
+            };
+            if kind != RoadJunctionKind::GradeSeparatedOverpass {
+                for a in 0..uniq_roads.len() {
+                    for b in (a + 1)..uniq_roads.len() {
+                        conn_pairs.push((uniq_roads[a], uniq_roads[b]));
+                    }
+                }
+            }
+            j_id += 1;
+            junctions.push(RoadJunctionM67 {
+                junction_id: format!("JUNC_{j_id:04}"),
+                center,
+                kind,
+                connected_road_ids: uniq_roads.iter().map(|&i| self.roads[i].road_id.clone()).collect(),
+                arm_angles_rad: angles,
+                elevation_diff_m: elev_diff,
+            });
+        }
+        for (a, b) in conn_pairs {
+            let id_b = self.roads[b].road_id.clone();
+            let id_a = self.roads[a].road_id.clone();
+            if !self.roads[a].connected_roads.contains(&id_b) {
+                self.roads[a].connected_roads.push(id_b);
+            }
+            if !self.roads[b].connected_roads.contains(&id_a) {
+                self.roads[b].connected_roads.push(id_a);
+            }
+        }
+        self.road_junctions = junctions;
+        self.road_junctions.len()
     }
 
     pub fn place_urban_object(&mut self, object_id: &str, kind: UrbanDetailKind, pos: [f32; 3], yaw: f32) {
@@ -1286,6 +1426,7 @@ mod tests {
             elevation_audit: None,
             buildings: vec![b1, b2],
             roads: vec![],
+            road_junctions: vec![],
             overrides: UserWorldOverridesM66::default(),
             undo_stack: vec![],
             redo_stack: vec![],
@@ -1379,6 +1520,7 @@ mod tests {
             ],
             cross_section: RoadCrossSectionM65::default(),
             manual_override: false,
+            connected_roads: vec![],
         };
         let r_built = road.build();
         assert_eq!(r_built.seam_gaps_detected, 0);
@@ -1413,6 +1555,7 @@ mod tests {
             elevation_audit: None,
             buildings: vec![b_slope, b_far],
             roads: vec![road],
+            road_junctions: vec![],
             overrides: UserWorldOverridesM66::default(),
             undo_stack: vec![],
             redo_stack: vec![],
