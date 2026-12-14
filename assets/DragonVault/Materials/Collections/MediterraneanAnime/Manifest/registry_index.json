@@ -1,0 +1,1261 @@
+{
+    "schema_version":  1,
+    "collection_slug":  "mediterranean-anime",
+    "collection_version":  "1.0.0",
+    "categories":  {
+                       "Facades":  16,
+                       "Stone":  9,
+                       "Concrete":  3,
+                       "Roads":  10,
+                       "Sidewalks":  12,
+                       "Wood":  6,
+                       "Metals":  26,
+                       "Roofs":  8
+                   },
+    "materials":  [
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.mediterranean_cream_plaster",
+                          "legacy_id":  "fac001_mediterranean_cream_plaster",
+                          "display_name":  "FAC001 Mediterranean Cream Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac001_mediterranean_cream_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "cream",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.warm_white_plaster",
+                          "legacy_id":  "fac002_warm_white_plaster",
+                          "display_name":  "FAC002 Warm White Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac002_warm_white_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "warm",
+                                       "white",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.light_beige_plaster",
+                          "legacy_id":  "fac003_light_beige_plaster",
+                          "display_name":  "FAC003 Light Beige Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac003_light_beige_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "light",
+                                       "beige",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.sand_beige_plaster",
+                          "legacy_id":  "fac004_sand_beige_plaster",
+                          "display_name":  "FAC004 Sand Beige Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac004_sand_beige_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "sand",
+                                       "beige",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.sicilian_ochre_plaster",
+                          "legacy_id":  "fac005_sicilian_ochre_plaster",
+                          "display_name":  "FAC005 Sicilian Ochre Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac005_sicilian_ochre_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "sicilian",
+                                       "ochre",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.antique_rose_plaster",
+                          "legacy_id":  "fac006_antique_rose_plaster",
+                          "display_name":  "FAC006 Antique Rose Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac006_antique_rose_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "antique",
+                                       "rose",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.sage_green_plaster",
+                          "legacy_id":  "fac007_sage_green_plaster",
+                          "display_name":  "FAC007 Sage Green Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac007_sage_green_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "sage",
+                                       "green",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.light_grey_plaster",
+                          "legacy_id":  "fac008_light_grey_plaster",
+                          "display_name":  "FAC008 Light Grey Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac008_light_grey_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "light",
+                                       "grey",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.aged_cream_plaster",
+                          "legacy_id":  "fac009_aged_cream_plaster",
+                          "display_name":  "FAC009 Aged Cream Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac009_aged_cream_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "aged",
+                                       "cream",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.aged_white_plaster",
+                          "legacy_id":  "fac010_aged_white_plaster",
+                          "display_name":  "FAC010 Aged White Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac010_aged_white_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "aged",
+                                       "white",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.sun_faded_ochre_plaster",
+                          "legacy_id":  "fac011_sun_faded_ochre_plaster",
+                          "display_name":  "FAC011 Sun Faded Ochre Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac011_sun_faded_ochre_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "sun",
+                                       "faded",
+                                       "ochre",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.worn_grey_plaster",
+                          "legacy_id":  "fac012_worn_grey_plaster",
+                          "display_name":  "FAC012 Worn Grey Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac012_worn_grey_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "worn",
+                                       "grey",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.rough_plaster",
+                          "legacy_id":  "fac013_rough_plaster",
+                          "display_name":  "FAC013 Rough Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac013_rough_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "rough",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.granular_plaster",
+                          "legacy_id":  "fac014_granular_plaster",
+                          "display_name":  "FAC014 Granular Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac014_granular_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "granular",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.partially_peeling_plaster",
+                          "legacy_id":  "fac015_partially_peeling_plaster",
+                          "display_name":  "FAC015 Partially Peeling Plaster",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac015_partially_peeling_plaster.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "partially",
+                                       "peeling",
+                                       "plaster"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.facade.damaged_plaster_exposed_masonry",
+                          "legacy_id":  "fac016_damaged_plaster_exposed_masonry",
+                          "display_name":  "FAC016 Damaged Plaster Exposed Masonry",
+                          "category":  "Facades \u0026 Plaster",
+                          "category_folder":  "Facades",
+                          "material_json_path":  "Facades/fac016_damaged_plaster_exposed_masonry.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "facade",
+                                       "concrete",
+                                       "damaged",
+                                       "plaster",
+                                       "exposed",
+                                       "masonry"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.metal.black_painted_iron",
+                          "legacy_id":  "mtl001_black_painted_iron",
+                          "display_name":  "MTL001 Black Painted Iron",
+                          "category":  "Metals \u0026 Ironwork",
+                          "category_folder":  "Metals",
+                          "material_json_path":  "Metals/mtl001_black_painted_iron.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "metal",
+                                       "iron",
+                                       "black",
+                                       "painted"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.square_concrete_slabs",
+                          "legacy_id":  "pav001_square_concrete_slabs",
+                          "display_name":  "PAV001 Square Concrete Slabs",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav001_square_concrete_slabs.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "square",
+                                       "slabs"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.rectangular_concrete_slabs",
+                          "legacy_id":  "pav002_rectangular_concrete_slabs",
+                          "display_name":  "PAV002 Rectangular Concrete Slabs",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav002_rectangular_concrete_slabs.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "rectangular",
+                                       "slabs"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.worn_sidewalk_concrete",
+                          "legacy_id":  "pav003_worn_sidewalk_concrete",
+                          "display_name":  "PAV003 Worn Sidewalk Concrete",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav003_worn_sidewalk_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "worn"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.limestone_paving_slabs",
+                          "legacy_id":  "pav004_limestone_paving_slabs",
+                          "display_name":  "PAV004 Limestone Paving Slabs",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav004_limestone_paving_slabs.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "stone",
+                                       "limestone",
+                                       "paving",
+                                       "slabs"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.grey_stone_slabs",
+                          "legacy_id":  "pav005_grey_stone_slabs",
+                          "display_name":  "PAV005 Grey Stone Slabs",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav005_grey_stone_slabs.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "stone",
+                                       "grey",
+                                       "slabs"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.basole_sidewalk_paving",
+                          "legacy_id":  "pav006_basole_sidewalk_paving",
+                          "display_name":  "PAV006 Basole Sidewalk Paving",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav006_basole_sidewalk_paving.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "stone",
+                                       "basole",
+                                       "paving"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.reddish_outdoor_paving",
+                          "legacy_id":  "pav007_reddish_outdoor_paving",
+                          "display_name":  "PAV007 Reddish Outdoor Paving",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav007_reddish_outdoor_paving.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "reddish",
+                                       "outdoor",
+                                       "paving"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.decorative_piazza_paving",
+                          "legacy_id":  "pav008_decorative_piazza_paving",
+                          "display_name":  "PAV008 Decorative Piazza Paving",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav008_decorative_piazza_paving.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "decorative",
+                                       "piazza",
+                                       "paving"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.grey_interlocking_pavers",
+                          "legacy_id":  "pav009_grey_interlocking_pavers",
+                          "display_name":  "PAV009 Grey Interlocking Pavers",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav009_grey_interlocking_pavers.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "grey",
+                                       "interlocking",
+                                       "pavers"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.reddish_interlocking_pavers",
+                          "legacy_id":  "pav010_reddish_interlocking_pavers",
+                          "display_name":  "PAV010 Reddish Interlocking Pavers",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav010_reddish_interlocking_pavers.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "reddish",
+                                       "interlocking",
+                                       "pavers"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.damaged_urban_paving",
+                          "legacy_id":  "pav011_damaged_urban_paving",
+                          "display_name":  "PAV011 Damaged Urban Paving",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav011_damaged_urban_paving.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "damaged",
+                                       "urban",
+                                       "paving"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.sidewalk.curb_concrete",
+                          "legacy_id":  "pav012_curb_concrete",
+                          "display_name":  "PAV012 Curb Concrete",
+                          "category":  "Sidewalks \u0026 Paving",
+                          "category_folder":  "Sidewalks",
+                          "material_json_path":  "Sidewalks/pav012_curb_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "sidewalk",
+                                       "concrete",
+                                       "curb"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.dark_new_asphalt",
+                          "legacy_id":  "rds001_dark_new_asphalt",
+                          "display_name":  "RDS001 Dark New Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds001_dark_new_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "dark",
+                                       "new"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.grey_new_asphalt",
+                          "legacy_id":  "rds002_grey_new_asphalt",
+                          "display_name":  "RDS002 Grey New Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds002_grey_new_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "grey",
+                                       "new"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.worn_urban_asphalt",
+                          "legacy_id":  "rds003_worn_urban_asphalt",
+                          "display_name":  "RDS003 Worn Urban Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds003_worn_urban_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "worn",
+                                       "urban"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.sun_faded_asphalt",
+                          "legacy_id":  "rds004_sun_faded_asphalt",
+                          "display_name":  "RDS004 Sun Faded Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds004_sun_faded_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "sun",
+                                       "faded"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.granular_asphalt",
+                          "legacy_id":  "rds005_granular_asphalt",
+                          "display_name":  "RDS005 Granular Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds005_granular_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "granular"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.microcracked_asphalt",
+                          "legacy_id":  "rds006_microcracked_asphalt",
+                          "display_name":  "RDS006 Microcracked Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds006_microcracked_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "microcracked"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.damaged_asphalt",
+                          "legacy_id":  "rds007_damaged_asphalt",
+                          "display_name":  "RDS007 Damaged Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds007_damaged_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "damaged"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.patched_asphalt",
+                          "legacy_id":  "rds008_patched_asphalt",
+                          "display_name":  "RDS008 Patched Asphalt",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds008_patched_asphalt.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "asphalt",
+                                       "patched"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.urban_cobblestone_pave",
+                          "legacy_id":  "rds009_urban_cobblestone_pave",
+                          "display_name":  "RDS009 Urban Cobblestone Pave",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds009_urban_cobblestone_pave.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "stone",
+                                       "urban",
+                                       "cobblestone",
+                                       "pave"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.road.stone_basolato",
+                          "legacy_id":  "rds010_stone_basolato",
+                          "display_name":  "RDS010 Stone Basolato",
+                          "category":  "Roads \u0026 Asphalt",
+                          "category_folder":  "Roads",
+                          "material_json_path":  "Roads/rds010_stone_basolato.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "road",
+                                       "stone",
+                                       "basolato"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.traditional_sicilian_coppi",
+                          "legacy_id":  "rof001_traditional_sicilian_coppi",
+                          "display_name":  "ROF001 Traditional Sicilian Coppi",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof001_traditional_sicilian_coppi.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "traditional",
+                                       "sicilian",
+                                       "coppi"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.aged_terracotta_coppi",
+                          "legacy_id":  "rof002_aged_terracotta_coppi",
+                          "display_name":  "ROF002 Aged Terracotta Coppi",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof002_aged_terracotta_coppi.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "aged",
+                                       "terracotta",
+                                       "coppi"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.red_roof_tiles",
+                          "legacy_id":  "rof003_red_roof_tiles",
+                          "display_name":  "ROF003 Red Roof Tiles",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof003_red_roof_tiles.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "red",
+                                       "tiles"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.faded_roof_tiles",
+                          "legacy_id":  "rof004_faded_roof_tiles",
+                          "display_name":  "ROF004 Faded Roof Tiles",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof004_faded_roof_tiles.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "faded",
+                                       "tiles"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.flat_roof_concrete",
+                          "legacy_id":  "rof005_flat_roof_concrete",
+                          "display_name":  "ROF005 Flat Roof Concrete",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof005_flat_roof_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "concrete",
+                                       "flat"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.bituminous_membrane",
+                          "legacy_id":  "rof006_bituminous_membrane",
+                          "display_name":  "ROF006 Bituminous Membrane",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof006_bituminous_membrane.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "concrete",
+                                       "bituminous",
+                                       "membrane"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.terrace_terracotta_floor",
+                          "legacy_id":  "rof007_terrace_terracotta_floor",
+                          "display_name":  "ROF007 Terrace Terracotta Floor",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof007_terrace_terracotta_floor.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "terrace",
+                                       "terracotta",
+                                       "floor"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.roof.terrace_tiles",
+                          "legacy_id":  "rof008_terrace_tiles",
+                          "display_name":  "ROF008 Terrace Tiles",
+                          "category":  "Roofs \u0026 Terraces",
+                          "category_folder":  "Roofs",
+                          "material_json_path":  "Roofs/rof008_terrace_tiles.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "roof",
+                                       "ceramic",
+                                       "terrace",
+                                       "tiles"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.light_sicilian_limestone",
+                          "legacy_id":  "stn001_light_sicilian_limestone",
+                          "display_name":  "STN001 Light Sicilian Limestone",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn001_light_sicilian_limestone.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "light",
+                                       "sicilian",
+                                       "limestone"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.calcarenite_tuff_masonry",
+                          "legacy_id":  "stn002_calcarenite_tuff_masonry",
+                          "display_name":  "STN002 Calcarenite Tuff Masonry",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn002_calcarenite_tuff_masonry.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "tuff",
+                                       "calcarenite",
+                                       "masonry"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.light_travertine",
+                          "legacy_id":  "stn003_light_travertine",
+                          "display_name":  "STN003 Light Travertine",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn003_light_travertine.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "light",
+                                       "travertine"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.aged_travertine",
+                          "legacy_id":  "stn004_aged_travertine",
+                          "display_name":  "STN004 Aged Travertine",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn004_aged_travertine.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "aged",
+                                       "travertine"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.concrete.smooth_concrete",
+                          "legacy_id":  "stn005_smooth_concrete",
+                          "display_name":  "STN005 Smooth Concrete",
+                          "category":  "Concrete",
+                          "category_folder":  "Concrete",
+                          "material_json_path":  "Concrete/stn005_smooth_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "concrete",
+                                       "smooth"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.concrete.raw_concrete",
+                          "legacy_id":  "stn006_raw_concrete",
+                          "display_name":  "STN006 Raw Concrete",
+                          "category":  "Concrete",
+                          "category_folder":  "Concrete",
+                          "material_json_path":  "Concrete/stn006_raw_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "concrete",
+                                       "raw"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.concrete.worn_concrete",
+                          "legacy_id":  "stn007_worn_concrete",
+                          "display_name":  "STN007 Worn Concrete",
+                          "category":  "Concrete",
+                          "category_folder":  "Concrete",
+                          "material_json_path":  "Concrete/stn007_worn_concrete.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "concrete",
+                                       "worn"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.red_brick_masonry",
+                          "legacy_id":  "stn008_red_brick_masonry",
+                          "display_name":  "STN008 Red Brick Masonry",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn008_red_brick_masonry.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "brick",
+                                       "red",
+                                       "masonry"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.light_brick_masonry",
+                          "legacy_id":  "stn009_light_brick_masonry",
+                          "display_name":  "STN009 Light Brick Masonry",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn009_light_brick_masonry.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "brick",
+                                       "light",
+                                       "masonry"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.aged_brick_masonry",
+                          "legacy_id":  "stn010_aged_brick_masonry",
+                          "display_name":  "STN010 Aged Brick Masonry",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn010_aged_brick_masonry.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "brick",
+                                       "aged",
+                                       "masonry"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.terrazzo_graniglia",
+                          "legacy_id":  "stn011_terrazzo_graniglia",
+                          "display_name":  "STN011 Terrazzo Graniglia",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn011_terrazzo_graniglia.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "terrazzo",
+                                       "graniglia"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.stone.light_marble",
+                          "legacy_id":  "stn012_light_marble",
+                          "display_name":  "STN012 Light Marble",
+                          "category":  "Stone \u0026 Masonry",
+                          "category_folder":  "Stone",
+                          "material_json_path":  "Stone/stn012_light_marble.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "stone",
+                                       "marble",
+                                       "light"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.dark_walnut_wood",
+                          "legacy_id":  "wod001_dark_walnut_wood",
+                          "display_name":  "WOD001 Dark Walnut Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod001_dark_walnut_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "dark",
+                                       "walnut"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.medium_brown_wood",
+                          "legacy_id":  "wod002_medium_brown_wood",
+                          "display_name":  "WOD002 Medium Brown Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod002_medium_brown_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "medium",
+                                       "brown"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.light_oak_wood",
+                          "legacy_id":  "wod003_light_oak_wood",
+                          "display_name":  "WOD003 Light Oak Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod003_light_oak_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "light",
+                                       "oak"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.aged_natural_wood",
+                          "legacy_id":  "wod004_aged_natural_wood",
+                          "display_name":  "WOD004 Aged Natural Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod004_aged_natural_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "aged",
+                                       "natural"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.green_shutter_painted_wood",
+                          "legacy_id":  "wod005_green_shutter_painted_wood",
+                          "display_name":  "WOD005 Green Shutter Painted Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod005_green_shutter_painted_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "green",
+                                       "shutter",
+                                       "painted"
+                                   ]
+                      },
+                      {
+                          "content_id":  "dragonvault.material.mediterranean.wood.faded_green_painted_wood",
+                          "legacy_id":  "wod006_faded_green_painted_wood",
+                          "display_name":  "WOD006 Faded Green Painted Wood",
+                          "category":  "Wood \u0026 Shutters",
+                          "category_folder":  "Wood",
+                          "material_json_path":  "Wood/wod006_faded_green_painted_wood.mat.json",
+                          "tags":  [
+                                       "pbr_material_pack",
+                                       "dragonvault_collection",
+                                       "mediterranean",
+                                       "anime",
+                                       "architectural",
+                                       "wood",
+                                       "woodhard",
+                                       "faded",
+                                       "green",
+                                       "painted"
+                                   ]
+                      }
+                  ]
+}

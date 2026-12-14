@@ -1,0 +1,111 @@
+{
+    "id":  "a4295ecb-b64f-45e4-a771-8154a3ed3a05",
+    "name":  "dragonvault.material.mediterranean.metal.black_painted_iron",
+    "base_color":  [
+                       1.0,
+                       1.0,
+                       1.0,
+                       1.0
+                   ],
+    "linear_color_factors":  true,
+    "metallic":  0.08,
+    "roughness":  0.49,
+    "emissive":  [
+                     0.0,
+                     0.0,
+                     0.0
+                 ],
+    "emissive_strength":  0.0,
+    "ambient_occlusion":  1.0,
+    "opacity":  1.0,
+    "alpha_cutoff":  0.5,
+    "double_sided":  false,
+    "blend_mode":  "Opaque",
+    "shading_model":  "DefaultLit",
+    "parent_material":  null,
+    "albedo_texture":  "assets/DragonVault/Materials/Collections/MediterraneanAnime/Metals/mtl001_black_painted_iron_basecolor.png",
+    "normal_texture":  "assets/DragonVault/Materials/Collections/MediterraneanAnime/Metals/mtl001_black_painted_iron_normal.png",
+    "metallic_roughness_texture":  "assets/DragonVault/Materials/Collections/MediterraneanAnime/Metals/mtl001_black_painted_iron_orm.png",
+    "emissive_texture":  null,
+    "texture_samplers":  [
+                             null,
+                             null,
+                             null,
+                             null
+                         ],
+    "physical":  {
+                     "surface_type":  "Iron",
+                     "density_kg_m3":  7874.0,
+                     "friction":  0.5,
+                     "restitution":  0.25,
+                     "flammability":  0.0,
+                     "conductivity":  0.85,
+                     "penetration_resistance":  0.95,
+                     "viscosity":  0.0,
+                     "wetness":  0.0,
+                     "acoustic_tag":  "iron"
+                 },
+    "structural":  {
+                       "yield_strength_mpa":  210.0,
+                       "fracture_energy_j":  3200.0,
+                       "brittleness":  0.25,
+                       "energy_absorption":  0.3
+                   },
+    "retro_nearest_filter":  false,
+    "graph":  {
+                  "nodes":  [
+
+                            ],
+                  "links":  [
+
+                            ],
+                  "comments":  [
+
+                               ]
+              },
+    "pbr_ext":  {
+                    "normal_scale":  0.9,
+                    "occlusion_strength":  1.0,
+                    "occlusion_texture":  null,
+                    "clearcoat":  0.0,
+                    "clearcoat_roughness":  0.08,
+                    "transmission":  0.0,
+                    "ior":  1.5,
+                    "thickness":  0.0,
+                    "attenuation_color":  [
+                                              1.0,
+                                              1.0,
+                                              1.0
+                                          ],
+                    "attenuation_distance":  1000000.0,
+                    "anisotropy":  0.0,
+                    "anisotropy_rotation":  0.0,
+                    "sheen_color":  [
+                                        0.0,
+                                        0.0,
+                                        0.0
+                                    ],
+                    "sheen_roughness":  0.5,
+                    "iridescence":  0.0,
+                    "iridescence_ior":  1.3,
+                    "iridescence_thickness_nm":  400.0,
+                    "specular_factor":  1.0,
+                    "specular_color":  [
+                                           1.0,
+                                           1.0,
+                                           1.0
+                                       ],
+                    "detail_normal_texture":  null,
+                    "detail_normal_scale":  1.0,
+                    "is_user_local_asset":  false,
+                    "uv_offset":  [
+                                      0.0,
+                                      0.0
+                                  ],
+                    "uv_scale":  [
+                                     1.0,
+                                     1.0
+                                 ],
+                    "uv_rotation":  0.0
+                }
+}

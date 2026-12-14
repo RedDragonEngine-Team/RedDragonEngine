@@ -26,7 +26,46 @@ struct PackMaterial {
     double_sided: bool,
 }
 
+/// Discovers the root of the RedDragonEngine installation/checkout (honors `RDE_ENGINE_ROOT`).
+pub fn engine_root_dir() -> Option<PathBuf> {
+    if let Ok(env_root) = std::env::var("RDE_ENGINE_ROOT") {
+        let p = PathBuf::from(env_root.trim());
+        if p.join("assets/DragonVault/Materials").is_dir() || p.join("content/MaterialPacks").is_dir() {
+            return Some(p);
+        }
+    }
+    let exe = std::env::current_exe().ok();
+    let cwd = std::env::current_dir().ok();
+    let manifest_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .map(Path::to_path_buf);
+    exe.as_deref()
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .map(Path::to_path_buf)
+        .chain(cwd.into_iter().flat_map(|d| {
+            d.ancestors().take(4).map(Path::to_path_buf).collect::<Vec<_>>()
+        }))
+        .chain(manifest_root)
+        .find(|dir| {
+            dir.join("assets/DragonVault/Materials").is_dir()
+                || dir.join("content/MaterialPacks").is_dir()
+        })
+}
+
+pub fn engine_dragonvault_materials_dir() -> Option<PathBuf> {
+    let dir = engine_root_dir()?.join("assets/DragonVault/Materials");
+    dir.is_dir().then_some(dir)
+}
+
 pub fn engine_pack_dir() -> Option<PathBuf> {
+    if let Ok(env_root) = std::env::var("RDE_ENGINE_ROOT") {
+        let cand = PathBuf::from(env_root.trim()).join("content/MaterialPacks");
+        if cand.is_dir() {
+            return Some(cand);
+        }
+    }
     let exe = std::env::current_exe().ok();
     exe.as_deref()
         .into_iter()
@@ -46,8 +85,24 @@ pub fn engine_pack_dir() -> Option<PathBuf> {
         .find(|dir| dir.is_dir())
 }
 
-/// Recover a saved engine texture when the editor or project has moved.
+/// Recover a saved engine texture (MaterialPacks or DragonVault Materials) when the editor or project has moved.
 pub fn resolve_engine_texture(path: &Path) -> Option<PathBuf> {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    if let Some(idx) = normalized.find("DragonVault/Materials/") {
+        if let Some(dv_root) = engine_dragonvault_materials_dir() {
+            let suffix = &normalized[idx + "DragonVault/Materials/".len()..];
+            let cand = dv_root.join(suffix);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    if let Some(root) = engine_root_dir() {
+        let cand = root.join(path);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
     let mut parts = path.components();
     while let Some(part) = parts.next() {
         if part.as_os_str() == "MaterialPacks" {
@@ -151,11 +206,25 @@ mod tests {
                     let old_path = Path::new("PreviousInstall/content/MaterialPacks")
                         .join(dir.file_name().unwrap())
                         .join(path.file_name().unwrap());
-                    assert_eq!(resolve_engine_texture(&old_path).unwrap(), path);
-                }
-                count += 1;
+                assert_eq!(resolve_engine_texture(&old_path).unwrap(), path);
             }
+            count += 1;
         }
-        assert!(count > 0);
+    }
+    assert!(count > 0);
+    }
+
+    #[test]
+    fn resolves_dragonvault_collection_relative_paths() {
+        let Some(root) = engine_root_dir() else {
+            return;
+        };
+        let manifest_rel = Path::new("assets/DragonVault/Materials/collections.json");
+        if root.join(manifest_rel).is_file() {
+            let resolved = resolve_engine_texture(manifest_rel).unwrap();
+            assert!(resolved.is_file());
+            let relocated = Path::new("C:/OtherPc/Engine/assets/DragonVault/Materials/collections.json");
+            assert_eq!(resolve_engine_texture(relocated).unwrap(), resolved);
+        }
     }
 }

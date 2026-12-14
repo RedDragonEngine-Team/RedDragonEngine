@@ -513,6 +513,11 @@ enum Commands {
         #[command(subcommand)]
         action: vault_cmd::VaultAction,
     },
+    /// DragonVault versioned collection distribution (`assets list|install|verify|update`).
+    Assets {
+        #[command(subcommand)]
+        action: vault_cmd::AssetsAction,
+    },
     /// DragonFX Showcase 3.0 dynamic catalog & 14-environment launcher.
     Showcase {
         #[arg(long)]
@@ -1277,6 +1282,9 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::Vault { action } => {
             vault_cmd::run_vault_command(action)?;
+        }
+        Commands::Assets { action } => {
+            vault_cmd::run_assets_command(action)?;
         }
         Commands::Showcase { env, list } => {
             showcase_cmd::run_showcase(env.as_deref(), list)?;

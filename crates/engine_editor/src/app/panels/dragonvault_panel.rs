@@ -1541,6 +1541,18 @@ impl EditorApp {
                                                         format!("◈ Variante di: {}", base),
                                                     );
                                                 }
+                                                if meta.tags.iter().any(|t| t == "dragonvault_collection") {
+                                                    let installed = meta.external_refs.first().is_some_and(|r| {
+                                                        engine_core::material_packs::resolve_engine_texture(std::path::Path::new(r))
+                                                            .is_some_and(|p| p.is_file())
+                                                    });
+                                                    let (badge_col, badge_txt) = if installed {
+                                                        (Color32::from_rgb(96, 214, 146), "PBR Maps: BaseColor 2K · Normal 2K · ORM 1K [Pronte]")
+                                                    } else {
+                                                        (Color32::from_rgb(245, 178, 66), "Texture non scaricate: esegui `engine-cli assets install`")
+                                                    };
+                                                    ui.colored_label(badge_col, RichText::new(badge_txt).size(9.5));
+                                                }
                                             });
 
                                         ui.add_space(6.0);
@@ -1708,7 +1720,33 @@ impl EditorApp {
         }
 
         if let Some(meta) = variant_request {
-            if let Some(idx) = self.dragonvault_state.index.as_mut() {
+            if meta.tags.iter().any(|tag| tag == "dragonvault_collection") {
+                let n = self.dragonvault_state.index.as_ref().map_or(1, |i| i.len() + 1);
+                let base_slug = meta.id.rsplit('.').next().unwrap_or("material");
+                let vname = format!("{base_slug}_var_{n}");
+                match engine_assets::dragonvault_materials::create_variant_in_project(
+                    &meta,
+                    &self.current_project,
+                    &vname,
+                ) {
+                    Ok(mat) => {
+                        let mat_name = mat.name.clone();
+                        self.ctx.materials.write().insert(mat);
+                        let mut world = self.ctx.world.write();
+                        if let Some(id) = self
+                            .selected_entity
+                            .filter(|&id| world.get(id).is_some_and(|e| e.mesh.is_some()))
+                        {
+                            self.ctx.undo.write().push_snapshot(&world);
+                            world.get_mut(id).unwrap().material = Some(mat_name.clone());
+                        }
+                        drop(world);
+                        self.project_dirty = true;
+                        self.show_toast(format!("Creata variante editabile di progetto: {mat_name}"));
+                    }
+                    Err(e) => self.show_toast(format!("Variante DragonVault: {e:#}")),
+                }
+            } else if let Some(idx) = self.dragonvault_state.index.as_mut() {
                 let mut v = meta.clone();
                 let n = idx.len() + 1;
                 v.id = format!("project.variant.{}.v{}", meta.content_type, n);

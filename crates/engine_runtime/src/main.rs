@@ -2444,7 +2444,7 @@ impl ApplicationHandler for StandaloneGame {
                             if rel.exists() {
                                 return Some(rel);
                             }
-                            None
+                            engine_core::material_packs::resolve_engine_texture(&p)
                         };
                         let mut alb_opt = resolve_tex(&mat.albedo_texture);
                         let mut norm_opt = resolve_tex(&mat.normal_texture);

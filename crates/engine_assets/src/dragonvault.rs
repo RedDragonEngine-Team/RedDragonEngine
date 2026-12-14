@@ -32,7 +32,7 @@ pub enum ContentNamespace {
 impl ContentNamespace {
     pub fn from_prefix(prefix: &str) -> Self {
         match prefix {
-            "rde" | "official" => Self::Official,
+            "rde" | "official" | "dragonvault" => Self::Official,
             "user" | "local" => Self::User,
             "project" => Self::Project,
             "plugin" => Self::Plugin,
@@ -2089,6 +2089,9 @@ pub fn open_default_dragonvault(project_content_dir: Option<&Path>) -> Result<Dr
                 index.index_provider(&DirectoryContentProvider::official(folder))?;
             }
         }
+    }
+    if let Some(eng_root) = engine_core::material_packs::engine_root_dir() {
+        let _ = crate::dragonvault_collections::index_collections_into_vault(&mut index, &eng_root)?;
     }
     if let Some(proj_dir) = project_content_dir {
         if proj_dir.exists() {

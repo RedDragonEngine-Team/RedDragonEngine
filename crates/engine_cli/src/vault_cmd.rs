@@ -38,6 +38,187 @@ pub enum VaultAction {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// List official DragonVault versioned asset collections and install status.
+    Collections {
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+    },
+    /// Install a DragonVault asset collection by slug (e.g. `mediterranean-anime`).
+    InstallCollection {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        #[arg(long)]
+        offline_dir: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+    /// Verify SHA-256 integrity of a DragonVault asset collection.
+    VerifyCollection {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+    },
+    /// Update or repair a DragonVault asset collection from official releases.
+    UpdateCollection {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        #[arg(long)]
+        offline_dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum AssetsAction {
+    /// List available official DragonVault collections and local installation status.
+    List {
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+    },
+    /// Download and verify an official DragonVault asset collection into the engine or target directory.
+    Install {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        #[arg(long)]
+        offline_dir: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        force: bool,
+    },
+    /// Verify SHA-256 hashes and completeness of every material & texture in a collection.
+    Verify {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+    },
+    /// Update or repair missing/corrupt files in an installed collection.
+    Update {
+        collection: String,
+        #[arg(long)]
+        target_dir: Option<PathBuf>,
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+        #[arg(long)]
+        offline_dir: Option<PathBuf>,
+    },
+}
+
+fn resolve_target_root(target_dir: Option<PathBuf>) -> Result<PathBuf> {
+    if let Some(d) = target_dir {
+        return Ok(d);
+    }
+    engine_core::material_packs::engine_root_dir()
+        .or_else(|| std::env::current_dir().ok())
+        .ok_or_else(|| anyhow::anyhow!("Could not locate RedDragonEngine root directory"))
+}
+
+fn default_download_cache_dir() -> PathBuf {
+    engine_core::storage::derived_data_cache_dir().join("DragonVaultDownloads")
+}
+
+pub fn run_assets_command(action: AssetsAction) -> Result<()> {
+    use engine_assets::dragonvault_collections as dvc;
+    match action {
+        AssetsAction::List { target_dir } => {
+            let root = resolve_target_root(target_dir)?;
+            let cols = dvc::discover_collections(&root)?;
+            let items: Vec<_> = cols
+                .into_iter()
+                .map(|(summary, status)| {
+                    json!({
+                        "slug": summary.slug,
+                        "name": summary.name,
+                        "version": summary.version,
+                        "materials": summary.material_count,
+                        "textures": summary.texture_count,
+                        "size_mb": ((summary.total_texture_bytes as f64 / (1024.0 * 1024.0)) * 100.0).round() / 100.0,
+                        "installed_and_valid": status.complete_and_verified,
+                        "valid_materials": status.valid_materials,
+                        "valid_textures": status.valid_textures,
+                        "missing_count": status.missing_files.len(),
+                        "corrupt_count": status.corrupt_files.len(),
+                        "release_url": summary.release_url,
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::to_string_pretty(&json!({ "engine_root": root, "collections": items }))?);
+        }
+        AssetsAction::Install {
+            collection,
+            target_dir,
+            cache_dir,
+            offline_dir,
+            force,
+        } => {
+            let root = resolve_target_root(target_dir)?;
+            let cache = cache_dir.unwrap_or_else(default_download_cache_dir);
+            let rep = dvc::install_or_update_collection(
+                &root,
+                &collection,
+                &cache,
+                offline_dir.as_deref(),
+                force,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.complete_and_verified {
+                anyhow::bail!(
+                    "Collection '{}' installation incomplete: {} missing, {} corrupt",
+                    collection,
+                    rep.missing_files.len(),
+                    rep.corrupt_files.len()
+                );
+            }
+        }
+        AssetsAction::Verify {
+            collection,
+            target_dir,
+        } => {
+            let root = resolve_target_root(target_dir)?;
+            let rep = dvc::verify_collection(&root, &collection, true)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.complete_and_verified {
+                anyhow::bail!(
+                    "Collection '{}' verification failed: {} missing, {} corrupt",
+                    collection,
+                    rep.missing_files.len(),
+                    rep.corrupt_files.len()
+                );
+            }
+        }
+        AssetsAction::Update {
+            collection,
+            target_dir,
+            cache_dir,
+            offline_dir,
+        } => {
+            let root = resolve_target_root(target_dir)?;
+            let cache = cache_dir.unwrap_or_else(default_download_cache_dir);
+            let rep = dvc::install_or_update_collection(
+                &root,
+                &collection,
+                &cache,
+                offline_dir.as_deref(),
+                false,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.complete_and_verified {
+                anyhow::bail!(
+                    "Collection '{}' update incomplete: {} missing, {} corrupt",
+                    collection,
+                    rep.missing_files.len(),
+                    rep.corrupt_files.len()
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn run_vault_command(action: VaultAction) -> Result<()> {
@@ -223,6 +404,46 @@ pub fn run_vault_command(action: VaultAction) -> Result<()> {
             } else {
                 println!("{}", pretty);
             }
+        }
+        VaultAction::Collections { target_dir } => {
+            run_assets_command(AssetsAction::List { target_dir })?;
+        }
+        VaultAction::InstallCollection {
+            collection,
+            target_dir,
+            cache_dir,
+            offline_dir,
+            force,
+        } => {
+            run_assets_command(AssetsAction::Install {
+                collection,
+                target_dir,
+                cache_dir,
+                offline_dir,
+                force,
+            })?;
+        }
+        VaultAction::VerifyCollection {
+            collection,
+            target_dir,
+        } => {
+            run_assets_command(AssetsAction::Verify {
+                collection,
+                target_dir,
+            })?;
+        }
+        VaultAction::UpdateCollection {
+            collection,
+            target_dir,
+            cache_dir,
+            offline_dir,
+        } => {
+            run_assets_command(AssetsAction::Update {
+                collection,
+                target_dir,
+                cache_dir,
+                offline_dir,
+            })?;
         }
     }
     Ok(())

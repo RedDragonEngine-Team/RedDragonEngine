@@ -1111,19 +1111,26 @@ pub fn apply_project_material_libraries(
             let Ok(raw) = fs::read_to_string(mf) else {
                 continue;
             };
-            let Ok(mat) = serde_json::from_str::<Material>(&raw) else {
+            let Ok(mut mat) = serde_json::from_str::<Material>(&raw) else {
                 continue;
             };
-            // Verify portable relative texture paths exist under project_dir
-            for tex_opt in [
-                mat.albedo_texture.as_deref(),
-                mat.normal_texture.as_deref(),
-                mat.metallic_roughness_texture.as_deref(),
-                mat.emissive_texture.as_deref(),
+            // Verify portable relative texture paths exist under project_dir or engine DragonVault
+            for tex_slot in [
+                &mut mat.albedo_texture,
+                &mut mat.normal_texture,
+                &mut mat.metallic_roughness_texture,
+                &mut mat.emissive_texture,
             ] {
-                if let Some(rel) = tex_opt {
-                    if !project_dir.join(rel).is_file() && !Path::new(rel).is_file() {
-                        report.missing_texture_refs += 1;
+                if let Some(rel) = tex_slot.clone() {
+                    let p = Path::new(&rel);
+                    if !project_dir.join(p).is_file() && !p.is_file() {
+                        if let Some(resolved) =
+                            engine_core::material_packs::resolve_engine_texture(p)
+                        {
+                            *tex_slot = Some(resolved.to_string_lossy().replace('\\', "/"));
+                        } else {
+                            report.missing_texture_refs += 1;
+                        }
                     }
                 }
             }
@@ -1145,7 +1152,17 @@ pub fn apply_project_material_libraries(
             };
             report.libraries_loaded += 1;
             for (scene_mat_name, lib_mat_id) in &cfg.bindings {
-                let Some(src_mat) = loaded_lib_mats.get(lib_mat_id) else {
+                let fallback_dv = if loaded_lib_mats.contains_key(lib_mat_id) {
+                    None
+                } else if let Some(eng_root) = engine_core::material_packs::engine_root_dir() {
+                    crate::dragonvault_collections::load_collection_material(&eng_root, lib_mat_id)
+                        .ok()
+                        .flatten()
+                        .map(|(_, _, m)| m)
+                } else {
+                    None
+                };
+                let Some(src_mat) = loaded_lib_mats.get(lib_mat_id).or(fallback_dv.as_ref()) else {
                     continue;
                 };
                 if let Some(dst) = lib.get_mut(scene_mat_name) {

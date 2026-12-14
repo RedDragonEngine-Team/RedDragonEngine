@@ -30,6 +30,12 @@ assets/characters/zombie/*.fbx
 # Downloaded third-party open-source SVG icon packs (installed via tools/install_icon_packs.ps1)
 assets/icons/packs/
 
+# DragonVault large binary material textures & local caches (distributed via GitHub Releases / `engine-cli assets install`)
+assets/DragonVault/Materials/Collections/**/*.png
+assets/DragonVault/Materials/Collections/**/*.etex
+assets/DragonVault/Materials/Collections/**/*.zip
+assets/DragonVault/Materials/Collections/**/.installed_state.json
+
 # OS / IDE metadata
 .DS_Store
 Thumbs.db

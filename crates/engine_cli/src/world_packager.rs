@@ -313,8 +313,76 @@ pub fn package_project_world(
         serde_json::to_string(&custom_meshes)?,
     )?;
 
-    // 8. Package all materials (`game.materials.json`) with portable relative texture paths
-    let mut materials: Vec<Material> = ctx.materials.read().list().into_iter().cloned().collect();
+    // 8. Load Saved/materials/*.mat.json & selectively package materials actually used by scene/meshes/project (`game.materials.json`)
+    let mut used_mat_names: BTreeSet<String> = BTreeSet::new();
+    for ent in world_snap.entities.values() {
+        if let Some(ref mn) = ent.material {
+            used_mat_names.insert(mn.clone());
+        }
+    }
+    for md in custom_meshes.values() {
+        if !md.material_name.is_empty() {
+            used_mat_names.insert(md.material_name.clone());
+        }
+    }
+    let saved_mats_dir = saved_src.join("materials");
+    if let Ok(rd) = std::fs::read_dir(&saved_mats_dir) {
+        let mut libs = ctx.materials.write();
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|ext| ext == "json") {
+                if let Ok(raw) = std::fs::read_to_string(&p) {
+                    if let Ok(m) = serde_json::from_str::<Material>(&raw) {
+                        used_mat_names.insert(m.name.clone());
+                        libs.insert(m);
+                    }
+                }
+            }
+        }
+    }
+    let content_mats_dir = content_src.join("materials");
+    if content_mats_dir.is_dir() {
+        let mut stack = vec![content_mats_dir];
+        while let Some(d) = stack.pop() {
+            if let Ok(rd) = std::fs::read_dir(&d) {
+                for ent in rd.flatten() {
+                    let p = ent.path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else if let Some(fname) = p.file_name().and_then(|s| s.to_str()) {
+                        if fname.ends_with(".mat.json") {
+                            if let Ok(raw) = std::fs::read_to_string(&p) {
+                                if let Ok(m) = serde_json::from_str::<Material>(&raw) {
+                                    used_mat_names.insert(m.name);
+                                }
+                            }
+                        } else if fname == "material_bindings.json" {
+                            if let Ok(raw) = std::fs::read_to_string(&p) {
+                                if let Ok(cfg) = serde_json::from_str::<
+                                    engine_assets::dragon_material_pipeline::ProjectMaterialBindings,
+                                >(&raw)
+                                {
+                                    for (k, v) in cfg.bindings {
+                                        used_mat_names.insert(k);
+                                        used_mat_names.insert(v);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut materials: Vec<Material> = ctx
+        .materials
+        .read()
+        .list()
+        .into_iter()
+        .filter(|m| used_mat_names.contains(&m.name))
+        .cloned()
+        .collect();
     for m in &mut materials {
         for slot in [
             &mut m.albedo_texture,
@@ -327,12 +395,14 @@ pub fn package_project_world(
                 if tp.is_relative() && out_dir.join(tp).is_file() {
                     *slot = Some(tex_str.replace('\\', "/"));
                 } else {
-                    let candidate = if tp.is_relative() {
-                        project_dir.join(tp)
+                    let candidate_opt = if tp.is_relative() && project_dir.join(tp).is_file() {
+                        Some(project_dir.join(tp))
+                    } else if tp.is_file() {
+                        Some(tp.to_path_buf())
                     } else {
-                        tp.to_path_buf()
+                        engine_core::material_packs::resolve_engine_texture(tp)
                     };
-                    if candidate.is_file() {
+                    if let Some(candidate) = candidate_opt.filter(|c| c.is_file()) {
                         if let Ok(rel_c) = candidate.strip_prefix(&content_src) {
                             let rel_dst = PathBuf::from("Content").join(rel_c);
                             let dst = out_dir.join(&rel_dst);

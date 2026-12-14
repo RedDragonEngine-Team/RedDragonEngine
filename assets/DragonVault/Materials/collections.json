@@ -1,0 +1,17 @@
+{
+    "schema_version":  1,
+    "collections":  [
+                        {
+                            "slug":  "mediterranean-anime",
+                            "name":  "Mediterranean Anime Material Collection",
+                            "version":  "1.0.0",
+                            "manifest_path":  "Collections/MediterraneanAnime/Manifest/collection.json",
+                            "manifest_sha256":  "d5299705a64fe63561f1f81bdc983b0abba1978b4f55273c29ebaf113070ba78",
+                            "material_count":  65,
+                            "texture_count":  239,
+                            "total_texture_bytes":  1154795956,
+                            "distribution":  "github_release_archives",
+                            "release_url":  "https://github.com/RedDragonEngine-Team/RedDragonEngine/releases/tag/dragonvault-mediterranean-anime-v1.0.0"
+                        }
+                    ]
+}
