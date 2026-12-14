@@ -396,6 +396,8 @@ pub struct VulkanRenderer {
     pipeline_wireframe: vk::Pipeline,
     pipeline_vfx_alpha: vk::Pipeline,
     pipeline_vfx_additive: vk::Pipeline,
+    pipeline_vfx_overlay_alpha: vk::Pipeline,
+    pipeline_vfx_overlay_additive: vk::Pipeline,
     sky_pipeline_layout: vk::PipelineLayout,
     sky_pipeline: vk::Pipeline,
     mesh_cache: HashMap<String, GpuMesh>,
@@ -1471,6 +1473,13 @@ impl VulkanRenderer {
                 gpu_driven_pass.as_ref().map(|p| p.graphics_desc_layout),
                 pipeline_cache, false,
             )?;
+            let (pipeline_vfx_overlay_alpha, pipeline_vfx_overlay_additive) =
+                crate::vulkan_helpers::create_vfx_overlay_pipelines(
+                    &device,
+                    ui_overlay_render_pass,
+                    scene_pipeline_layout,
+                    pipeline_cache,
+                )?;
             let (sky_pipeline_layout, sky_pipeline) =
                 create_sky_pipeline(&device, render_pass, scene_desc_layout, pipeline_cache, false)?;
 
@@ -1607,6 +1616,8 @@ impl VulkanRenderer {
                 pipeline_wireframe,
                 pipeline_vfx_alpha,
                 pipeline_vfx_additive,
+                pipeline_vfx_overlay_alpha,
+                pipeline_vfx_overlay_additive,
                 sky_pipeline_layout,
                 sky_pipeline,
                 mesh_cache: HashMap::new(),

@@ -120,12 +120,15 @@ pub fn solve_two_bone_ik_chain(
     let desired_mid = p_root + dir * (l1 * cos_a) + bend_dir * (l1 * sin_a);
     let desired_end = p_root + dir * clamped_dist;
 
-    // 1. Rotate root bone (`UpLeg` / `Arm`) in world space so `(p_mid - p_root)` aligns with `(desired_mid - p_root)`
+    let orig_root_rot = poses[chain.root_idx].rotation;
+    let orig_mid_rot = poses[chain.mid_idx].rotation;
+
+    // 1. Solve full (weight = 1.0) Two-Bone IK so upper and mid joints stay strictly coplanar,
+    //    then slerp BOTH joints symmetrically by `w`.
     let cur_upper_dir = (p_mid - p_root).normalize_or_zero();
     let new_upper_dir = (desired_mid - p_root).normalize_or_zero();
     if cur_upper_dir.length_squared() > 0.25 && new_upper_dir.length_squared() > 0.25 {
-        let world_delta_root =
-            Quat::IDENTITY.slerp(Quat::from_rotation_arc(cur_upper_dir, new_upper_dir), w);
+        let world_delta_root = Quat::from_rotation_arc(cur_upper_dir, new_upper_dir);
         let parent_world_rot = skeleton.bones[chain.root_idx]
             .parent
             .map(|pi| extract_world_quat(world_mats[pi]))
@@ -140,11 +143,10 @@ pub fn solve_two_bone_ik_chain(
     world_mats = compute_world_bone_matrices(skeleton, poses, actor_world);
     let p_mid_after = world_mats[chain.mid_idx].transform_point3(Vec3::ZERO);
     let p_end_after = world_mats[chain.end_idx].transform_point3(Vec3::ZERO);
-    let blended_end = p_end.lerp(desired_end, w);
 
-    // 2. Rotate mid bone (`Leg` / `ForeArm`) so `(p_end_after - p_mid_after)` aligns with `(blended_end - p_mid_after)`
+    // 2. Rotate mid bone (`Leg` / `ForeArm`) so `(p_end_after - p_mid_after)` aligns with `(desired_end - p_mid_after)`
     let cur_lower_dir = (p_end_after - p_mid_after).normalize_or_zero();
-    let new_lower_dir = (blended_end - p_mid_after).normalize_or_zero();
+    let new_lower_dir = (desired_end - p_mid_after).normalize_or_zero();
     if cur_lower_dir.length_squared() > 0.25 && new_lower_dir.length_squared() > 0.25 {
         let world_delta_mid = Quat::from_rotation_arc(cur_lower_dir, new_lower_dir);
         let parent_mid_world_rot = skeleton.bones[chain.mid_idx]
@@ -155,6 +157,13 @@ pub fn solve_two_bone_ik_chain(
         let new_mid_world_rot = (world_delta_mid * cur_mid_world_rot).normalize();
         poses[chain.mid_idx].rotation =
             (parent_mid_world_rot.inverse() * new_mid_world_rot).normalize();
+    }
+
+    if w < 0.9999 {
+        let full_root_rot = poses[chain.root_idx].rotation;
+        let full_mid_rot = poses[chain.mid_idx].rotation;
+        poses[chain.root_idx].rotation = orig_root_rot.slerp(full_root_rot, w).normalize();
+        poses[chain.mid_idx].rotation = orig_mid_rot.slerp(full_mid_rot, w).normalize();
     }
 
     // 3. Optional end-effector world orientation (`Hand` grip rotation / `Foot` slope alignment)
@@ -349,6 +358,22 @@ impl FootPlacementIkSolver {
     ) {
         if !grounded || !self.enabled || ik_weight <= 1e-3 || !ik_weight.is_finite() {
             self.pelvis_offset_y += (0.0 - self.pelvis_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
+            if self.pelvis_offset_y.abs() > 1e-4 {
+                if let Some(p_idx) = self.pelvis_idx.filter(|&i| i < poses.len()) {
+                    let actor_world = Mat4::from_scale_rotation_translation(
+                        Vec3::splat(rig_scale),
+                        actor_rot,
+                        actor_pos,
+                    );
+                    apply_world_translation_offset_to_bone(
+                        skeleton,
+                        poses,
+                        actor_world,
+                        p_idx,
+                        Vec3::Y * self.pelvis_offset_y,
+                    );
+                }
+            }
             for leg in &mut self.legs {
                 leg.smoothed_offset_y +=
                     (0.0 - leg.smoothed_offset_y) * (dt * 12.0).clamp(0.0, 1.0);
@@ -391,10 +416,16 @@ impl FootPlacementIkSolver {
         }
 
         // 2. Smoothly adjust pelvis in world Y:
-        //    - Drop when both feet hover above ground (`min_foot_float > 0.004`)
-        //    - Gently lift when both feet sink below ground (`min_foot_float < -0.015`, preventing over-bent knees)
-        let anim_hover_drop = if min_foot_float.is_finite() && min_foot_float > 0.004 && min_foot_float < 0.24 {
-            -min_foot_float
+        //    - Only drop for animation hover when at least one foot is in stance (prevents pulling
+        //      airborne Run/Sprint flight frames down to the floor) and ramp smoothly at threshold.
+        let any_stance = contacts.iter().any(|c| c.stance_phase);
+        let anim_hover_drop = if any_stance
+            && min_foot_float.is_finite()
+            && min_foot_float > 0.004
+            && min_foot_float < 0.20
+        {
+            let ramp = (1.0 - ((min_foot_float - 0.12).max(0.0) / 0.08)).clamp(0.0, 1.0);
+            -min_foot_float * ramp
         } else if min_foot_float.is_finite() && min_foot_float < -0.015 && min_foot_float > -0.18 {
             (-min_foot_float - 0.015).min(0.06)
         } else {
@@ -418,6 +449,18 @@ impl FootPlacementIkSolver {
 
         // 3. Solve each leg's Two-Bone IK + Stance Lock + Ground Normal Ankle Alignment
         let refreshed_mats = compute_world_bone_matrices(skeleton, poses, actor_world);
+        let pelvis_fwd_xz = self
+            .pelvis_idx
+            .filter(|&pi| pi < refreshed_mats.len())
+            .map(|pi| {
+                let f = extract_world_quat(refreshed_mats[pi]) * Vec3::Z;
+                Vec3::new(f.x, 0.0, f.z).normalize_or_zero()
+            })
+            .filter(|v| v.length_squared() > 0.25)
+            .unwrap_or_else(|| {
+                let f = actor_rot * Vec3::Z;
+                Vec3::new(f.x, 0.0, f.z).normalize_or_zero()
+            });
         for (li, leg) in self.legs.iter_mut().enumerate() {
             let Some(c) = contacts.get(li) else { continue };
             let anim_foot = refreshed_mats[leg.chain.end_idx].transform_point3(Vec3::ZERO);
@@ -429,7 +472,7 @@ impl FootPlacementIkSolver {
             let held = leg.locked_world_xz.map(glam::Vec2::from_array);
             if let Some(anchor) = held {
                 let error = anchor.distance(animated);
-                if error > 1.0 {
+                if error > 1.8 {
                     leg.prev_solved_stance_xz = None;
                     leg.locked_world_xz = None;
                 } else if !c.stance_phase || error > 0.42 {
@@ -447,7 +490,7 @@ impl FootPlacementIkSolver {
                 if let Some(speed) = leg.release_speed_m_s {
                     let step = (speed * dt).max(0.0);
                     let delta = requested - last;
-                    if delta.length() > step && delta.length() < 1.0 {
+                    if delta.length() > step && delta.length() < 1.8 {
                         leg.release_remaining_s = leg.release_remaining_s.max(dt);
                         last + delta.normalize_or_zero() * step
                     } else {
@@ -464,20 +507,18 @@ impl FootPlacementIkSolver {
             let (tx, tz) = (horizontal.x, horizontal.y);
 
             // Preserve natural animated foot lift during swing phase relative to this leg's bind ankle height,
-            // clamping floor penetration and pinning planted feet flush on ground (Mandato 53 Fase 1.1: 0mm hover!).
+            // clamping floor penetration without adding artificial upward swing bumps.
             let leg_sole_h = leg.bind_ankle_height_m * rig_scale;
-            let raw_clearance =
-                (anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h).max(0.0);
-            let anim_clearance = if planted {
-                0.0
-            } else {
-                let phase = leg.release_remaining_s / 0.105;
-                raw_clearance.max(0.035 * (std::f32::consts::PI * phase).sin())
-            };
+            let signed_clearance =
+                anim_foot_positions[li].y + self.pelvis_offset_y - c.ground_y - leg_sole_h;
+            let raw_clearance = signed_clearance.max(0.0);
+            let anim_clearance = if planted { 0.0 } else { raw_clearance };
             let target_y = c.ground_y + leg_sole_h + anim_clearance;
             let target_world = Vec3::new(tx, target_y, tz);
-            let pole_world =
-                anim_hip.lerp(target_world, 0.5) + (actor_rot * leg.pole_local_dir) * 0.65;
+            let actor_pole = (actor_rot * leg.pole_local_dir).normalize_or_zero();
+            let pelvis_pole = (pelvis_fwd_xz + Vec3::Y * leg.pole_local_dir.y).normalize_or_zero();
+            let blended_pole = actor_pole.lerp(pelvis_pole, 0.55).normalize_or_zero();
+            let pole_world = anim_hip.lerp(target_world, 0.5) + blended_pole * 0.65;
 
             // A planted sole must not inherit the knee correction on level ground.
             let gn = c.ground_normal.normalize_or_zero();
@@ -493,10 +534,13 @@ impl FootPlacementIkSolver {
                 None
             };
 
+            // Only invoke 2-bone IK during swing if the foot would sink into geometry.
             let leg_weight = if planted || releasing {
                 (ik_weight * 1.25).clamp(0.0, 1.0)
+            } else if signed_clearance < -0.005 {
+                (ik_weight * 0.85).clamp(0.0, 1.0)
             } else {
-                ik_weight * 0.55
+                0.0
             };
             leg.last_target_world = target_world;
             leg.last_pole_world = pole_world;
@@ -645,10 +689,19 @@ pub fn apply_orientation_warping(
         return;
     }
     let n = skeleton.bones.len().min(poses.len());
+    let model_mats = skeleton.compute_global_bone_matrices(poses);
     for (name, share) in [("Hips", 0.45_f32), ("Spine", -0.25_f32), ("Spine1", -0.20_f32)] {
         if let Some(i) = skeleton.find_socket_bone(name).filter(|&idx| idx < n) {
-            let yaw_q = Quat::from_rotation_y(clamped * share);
-            poses[i].rotation = (yaw_q * poses[i].rotation).normalize();
+            let parent_rot = skeleton.bones[i]
+                .parent
+                .filter(|&p| p < model_mats.len())
+                .map(|p| extract_world_quat(model_mats[p]))
+                .unwrap_or(Quat::IDENTITY);
+            let local_up = (parent_rot.inverse() * Vec3::Y).normalize_or_zero();
+            if local_up.length_squared() > 0.25 {
+                let yaw_q = Quat::from_axis_angle(local_up, clamped * share);
+                poses[i].rotation = (yaw_q * poses[i].rotation).normalize();
+            }
         }
     }
 }
@@ -710,22 +763,43 @@ pub fn apply_twist_and_anatomical_constraints(skeleton: &Skeleton, poses: &mut [
         }
     }
 
-    // 2. Clavicle elevation coupling (smoothly shares 18% of large upper-arm elevation delta)
-    for (clav_name, arm_name) in [
-        ("LeftShoulder", "LeftArm"),
-        ("RightShoulder", "RightArm"),
+    // 2b. Model-space clavicle elevation coupling: only elevate subtly when upper arm rises ABOVE horizontal
+    //     (arm_dir.y > 0.15, overhead reach/uppercut), rotating in clavicle parent space around `arm_horiz x Y`.
+    //     Never triggers on lowered Idle/Walk/Run arms or horizontal hooks!
+    let global_mats = skeleton.compute_global_bone_matrices(poses);
+    for (clav_name, arm_name, forearm_name) in [
+        ("LeftShoulder", "LeftArm", "LeftForeArm"),
+        ("RightShoulder", "RightArm", "RightForeArm"),
     ] {
-        if let (Some(ci), Some(ai)) = (
+        if let (Some(ci), Some(ai), Some(fi)) = (
             skeleton.find_socket_bone(clav_name),
             skeleton.find_socket_bone(arm_name),
+            skeleton.find_socket_bone(forearm_name),
         ) {
-            if ci < n && ai < n {
-                let arm_delta = (skeleton.bones[ai].local_bind_pose.rotation.inverse() * poses[ai].rotation).normalize();
-                let (axis, angle) = shortest_axis_angle(arm_delta);
-                if axis.is_finite() && angle > 0.45 && angle < std::f32::consts::PI {
-                    let share = ((angle - 0.45) * 0.18).min(0.22);
-                    let clav_boost = Quat::from_axis_angle(axis, share);
-                    poses[ci].rotation = (poses[ci].rotation * clav_boost).normalize();
+            if ci < n && ai < n && fi < global_mats.len() {
+                let arm_pos = global_mats[ai].transform_point3(Vec3::ZERO);
+                let forearm_pos = global_mats[fi].transform_point3(Vec3::ZERO);
+                let arm_dir = (forearm_pos - arm_pos).normalize_or_zero();
+                if arm_dir.is_finite() && arm_dir.y > 0.15 {
+                    let elev_rad = ((arm_dir.y - 0.15) * 0.25).clamp(0.0, 0.21);
+                    let horiz = Vec3::new(arm_dir.x, 0.0, arm_dir.z).normalize_or_zero();
+                    let world_elev_axis = if horiz.length_squared() > 0.1 {
+                        horiz.cross(Vec3::Y).normalize_or_zero()
+                    } else {
+                        Vec3::Z
+                    };
+                    if world_elev_axis.length_squared() > 0.25 && elev_rad > 1e-4 {
+                        let parent_rot = skeleton.bones[ci]
+                            .parent
+                            .filter(|&p| p < global_mats.len())
+                            .map(|p| extract_world_quat(global_mats[p]))
+                            .unwrap_or(Quat::IDENTITY);
+                        let local_axis = (parent_rot.inverse() * world_elev_axis).normalize_or_zero();
+                        if local_axis.length_squared() > 0.25 {
+                            let clav_boost = Quat::from_axis_angle(local_axis, elev_rad);
+                            poses[ci].rotation = (clav_boost * poses[ci].rotation).normalize();
+                        }
+                    }
                 }
             }
         }
@@ -1338,5 +1412,108 @@ mod tests {
                 stats.p95_m
             );
         }
+    }
+
+    #[test]
+    fn phase1_clavicle_coupling_ignores_idle_arms_and_partial_two_bone_ik_stays_coplanar() {
+        // Skeleton with skewed LeftShoulder/RightShoulder vs Arm local frames (~113 deg Y twist),
+        // matching real Mixamo/Meshy glTF rigs like Lorenzo.
+        let arm_rel_rot = Quat::from_xyzw(0.027, -0.833, 0.076, 0.548).normalize();
+        let bones = vec![
+            Bone {
+                name: "Hips".into(),
+                parent: None,
+                local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.95, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "Spine".into(),
+                parent: Some(0),
+                local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.25, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightShoulder".into(),
+                parent: Some(1),
+                local_bind_pose: BoneTransform { translation: Vec3::new(-0.08, 0.25, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightArm".into(),
+                parent: Some(2),
+                local_bind_pose: BoneTransform {
+                    translation: Vec3::new(-0.12, 0.0, 0.0),
+                    rotation: arm_rel_rot,
+                    scale: Vec3::ONE,
+                },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightForeArm".into(),
+                parent: Some(3),
+                local_bind_pose: BoneTransform { translation: Vec3::new(0.0, 0.28, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightUpLeg".into(),
+                parent: Some(0),
+                local_bind_pose: BoneTransform { translation: Vec3::new(-0.1, -0.05, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightLeg".into(),
+                parent: Some(5),
+                local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.42, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+            Bone {
+                name: "RightFoot".into(),
+                parent: Some(6),
+                local_bind_pose: BoneTransform { translation: Vec3::new(0.0, -0.42, 0.0), ..Default::default() },
+                inverse_bind_matrix: Mat4::IDENTITY,
+            },
+        ];
+        let skel = Skeleton {
+            name: "TestSkewed".into(),
+            root_transform: Mat4::IDENTITY,
+            bones,
+        };
+        let mut poses: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+        // Rotate RightArm down to side (Idle): RightForeArm local +Y rotated in model space to -Y
+        let gm0 = skel.compute_global_bone_matrices(&poses);
+        let arm_dir0 = (gm0[4].transform_point3(Vec3::ZERO) - gm0[3].transform_point3(Vec3::ZERO)).normalize();
+        poses[3].rotation = (poses[3].rotation * Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_Y)).normalize();
+        let clav_before = poses[2].rotation;
+        apply_twist_and_anatomical_constraints(&skel, &mut poses);
+        assert!(
+            poses[2].rotation.angle_between(clav_before) < 1e-4,
+            "Idle arm at side must NOT trigger clavicle distortion (arm_dir0={arm_dir0:?})"
+        );
+
+        // Partial-weight Two-Bone IK (w=0.5) must stay strictly in the pole plane (+Z)
+        let mut leg_poses: Vec<BoneTransform> = skel.bones.iter().map(|b| b.local_bind_pose).collect();
+        let chain = TwoBoneChain {
+            root_idx: 5,
+            mid_idx: 6,
+            end_idx: 7,
+            min_bend_rad: 0.05,
+            max_bend_rad: 2.5,
+        };
+        let (mid_w, _) = solve_two_bone_ik_chain(
+            &skel,
+            &mut leg_poses,
+            Vec3::ZERO,
+            Quat::IDENTITY,
+            1.0,
+            chain,
+            Vec3::new(-0.1, 0.20, 0.05),
+            Vec3::new(-0.1, 0.55, 0.70),
+            None,
+            0.5,
+        );
+        assert!(
+            (mid_w.x - (-0.1)).abs() < 0.015 && mid_w.z > 0.0,
+            "Half-weight knee IK bent out of plane: {mid_w:?}"
+        );
     }
 }

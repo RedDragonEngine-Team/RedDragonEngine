@@ -595,6 +595,39 @@ pub fn import_binary_fbx_animation(
         v0 + (v1 - v0) * alpha
     };
 
+    // Unwrap +/-360 deg boundary jumps on a scalar angle curve before converting Euler triples to Quat.
+    let sample_unwrapped_deg = |cid: Option<i64>, t: f32, fallback: f32| -> f32 {
+        let Some(id) = cid else {
+            return fallback;
+        };
+        let Some(c) = curves.get(&id) else {
+            return fallback;
+        };
+        if c.times_s.is_empty() || c.values.is_empty() {
+            return fallback;
+        }
+        if t <= c.times_s[0] {
+            return c.values[0];
+        }
+        let last = c.times_s.len() - 1;
+        if t >= c.times_s[last] {
+            return c.values[last];
+        }
+        let idx = c.times_s.partition_point(|&x| x < t).saturating_sub(1);
+        let t0 = c.times_s[idx];
+        let t1 = c.times_s[idx + 1];
+        let v0 = c.values[idx];
+        let mut v1 = c.values[idx + 1];
+        let diff = v1 - v0;
+        if diff > 180.0 {
+            v1 -= 360.0 * ((diff + 180.0) / 360.0).floor();
+        } else if diff < -180.0 {
+            v1 += 360.0 * ((-diff + 180.0) / 360.0).floor();
+        }
+        let alpha = ((t - t0) / (t1 - t0).max(1e-6)).clamp(0.0, 1.0);
+        v0 + (v1 - v0) * alpha
+    };
+
     for (src_idx, &bid) in bone_order.iter().enumerate() {
         let b = &bones_by_id[&bid];
         let t_cn = bone_prop_to_cnode
@@ -644,6 +677,65 @@ pub fn import_binary_fbx_animation(
             .and_then(|id| cnode_axes.get(&id).copied())
             .unwrap_or([None, None, None]);
 
+        // Convert all rotation keyframes to hemisphere-continuous Quats FIRST so Euler +/-180 deg
+        // gimbal flips (e.g. Hook Punch.fbx, uppercut_right.fbx) interpolate via shortest-arc slerp.
+        let mut r_quats: Vec<(f32, Quat)> = Vec::new();
+        {
+            let mut r_ts: Vec<f32> = Vec::new();
+            for cid in r_axes.iter().flatten() {
+                if let Some(c) = curves.get(cid) {
+                    r_ts.extend_from_slice(&c.times_s);
+                }
+            }
+            if r_ts.is_empty() {
+                let q0 = (q_pre * fbx_euler_deg_to_quat(b.lcl_r, b.rotation_order) * q_post)
+                    .normalize();
+                r_quats.push((0.0, q0));
+            } else {
+                r_ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                r_ts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+                let mut prev_q: Option<Quat> = None;
+                for &rt in &r_ts {
+                    let raw_r_deg = [
+                        sample_unwrapped_deg(r_axes[0], rt, b.lcl_r[0]),
+                        sample_unwrapped_deg(r_axes[1], rt, b.lcl_r[1]),
+                        sample_unwrapped_deg(r_axes[2], rt, b.lcl_r[2]),
+                    ];
+                    let mut q = (q_pre
+                        * fbx_euler_deg_to_quat(raw_r_deg, b.rotation_order)
+                        * q_post)
+                        .normalize();
+                    if let Some(pq) = prev_q {
+                        if q.dot(pq) < 0.0 {
+                            q = -q;
+                        }
+                    }
+                    prev_q = Some(q);
+                    r_quats.push((rt, q));
+                }
+            }
+        }
+        let sample_rot_quat = |t: f32| -> Quat {
+            if r_quats.is_empty() {
+                return Quat::IDENTITY;
+            }
+            if t <= r_quats[0].0 {
+                return r_quats[0].1;
+            }
+            let last = r_quats.len() - 1;
+            if t >= r_quats[last].0 {
+                return r_quats[last].1;
+            }
+            let idx = r_quats.partition_point(|&(rt, _)| rt < t).saturating_sub(1);
+            let (t0, q0) = r_quats[idx];
+            let (t1, mut q1) = r_quats[idx + 1];
+            if q0.dot(q1) < 0.0 {
+                q1 = -q1;
+            }
+            let alpha = ((t - t0) / (t1 - t0).max(1e-6)).clamp(0.0, 1.0);
+            q0.slerp(q1, alpha).normalize()
+        };
+
         let mut kfs = Vec::with_capacity(ts.len());
         let mut first_xz: Option<[f32; 2]> = None;
         for &t in &ts {
@@ -655,18 +747,12 @@ pub fn import_binary_fbx_animation(
                 sample_curve(t_axes[1], t, b.lcl_t[1]),
                 sample_curve(t_axes[2], t, b.lcl_t[2]),
             ) * unit_scale;
-            let raw_r_deg = [
-                sample_curve(r_axes[0], t, b.lcl_r[0]),
-                sample_curve(r_axes[1], t, b.lcl_r[1]),
-                sample_curve(r_axes[2], t, b.lcl_r[2]),
-            ];
             let raw_s = Vec3::new(
                 sample_curve(s_axes[0], t, b.lcl_s[0]),
                 sample_curve(s_axes[1], t, b.lcl_s[1]),
                 sample_curve(s_axes[2], t, b.lcl_s[2]),
             );
-            let q =
-                (q_pre * fbx_euler_deg_to_quat(raw_r_deg, b.rotation_order) * q_post).normalize();
+            let q = sample_rot_quat(t);
             let final_t = raw_t;
             if is_hips {
                 if let Some(f) = first_xz {

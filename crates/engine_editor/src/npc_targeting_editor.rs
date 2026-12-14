@@ -102,6 +102,7 @@ impl Default for NpcTargetingEditorState {
                 velocity: Vec3::ZERO,
                 hurtbox_radius_m: 0.45,
                 hurtbox_height_m: 1.8,
+                facing_yaw_rad: None,
                 current_hp: hp,
                 max_hp: 100.0,
                 threat_score: threat,

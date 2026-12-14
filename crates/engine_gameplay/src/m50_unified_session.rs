@@ -154,6 +154,16 @@ struct ActiveDialogueUiState {
     pub template: DialoguePresentationTemplate,
 }
 
+/// World-space Tekken-style combat VFX burst emitted by `UnifiedGameplaySession::tick`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CombatVfxBurst {
+    pub preset: String,
+    pub position: Vec3,
+    pub impact_normal: Vec3,
+    pub scale: f32,
+    pub intensity: f32,
+}
+
 /// Frame output produced by `UnifiedGameplaySession::tick` for the host loop (PIE or Standalone).
 #[derive(Debug, Clone, Default)]
 pub struct UnifiedSessionFrameOutput {
@@ -164,6 +174,11 @@ pub struct UnifiedSessionFrameOutput {
     pub player_damage_taken: f32,
     pub audio_cues: Vec<String>,
     pub vfx_cues: Vec<(String, Vec3)>,
+    pub combat_vfx_bursts: Vec<CombatVfxBurst>,
+    pub hitstop_s: f32,
+    pub camera_shake: f32,
+    pub player_impulse_vel: Vec3,
+    pub player_separation_delta: Vec3,
     pub gameplay_blocked_by_ui: bool,
     pub locomotion_blocked_by_dialogue: bool,
     pub dialogue_camera_focus: Option<(Vec3, Vec3)>,
@@ -225,8 +240,14 @@ pub struct UnifiedGameplaySession {
     pub loaded_player_clips: Option<HashSet<String>>,
     pub active_attack_remaining_s: f32,
     pub player_flinch_remaining_s: f32,
+    pub player_hit_reaction: engine_animation::combat_reactions::HitReactionController,
+    pub player_last_hit_zone: crate::unified_combat::LocalizedHitZone,
+    pub player_reaction_seq: u64,
+    pub block_started_at_s: f32,
+    pub hitstop_remaining_s: f32,
     pub attack_animation: Option<(String, f32)>,
     pub pending_attack_audio: Option<String>,
+    pub pending_cast_vfx: Option<CombatVfxBurst>,
     pub combo_hits: u32,
     pub combo_decay_rem_s: f32,
     pub active_ability_banner: Option<(String, String, f32)>,
@@ -439,10 +460,17 @@ impl UnifiedGameplaySession {
         }
 
         // 3. Abilities (`Content/Data/abilities.json`)
-        let abilities: Vec<AttackData> = std::fs::read_to_string(data_dir.join("abilities.json"))
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let abilities: Vec<AttackData> = match std::fs::read_to_string(data_dir.join("abilities.json"))
+        {
+            Ok(s) => match serde_json::from_str(&s) {
+                Ok(parsed) => parsed,
+                Err(e) => {
+                    eprintln!("[UnifiedGameplaySession] Failed to parse abilities.json: {e}");
+                    Vec::new()
+                }
+            },
+            Err(_) => Vec::new(),
+        };
 
         // 4. Theme & DragonUiRuntime Screens (`Content/UI/*.ui.json`, `Saved/ui/*.ui.json`, `game.ui.json`)
         let mut theme = ThemeTokens::metal_anime();
@@ -1294,8 +1322,14 @@ impl UnifiedGameplaySession {
             loaded_player_clips: None,
             active_attack_remaining_s: 0.0,
             player_flinch_remaining_s: 0.0,
+            player_hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
+            player_last_hit_zone: crate::unified_combat::LocalizedHitZone::Torso,
+            player_reaction_seq: 0,
+            block_started_at_s: -10.0,
+            hitstop_remaining_s: 0.0,
             attack_animation: None,
             pending_attack_audio: None,
+            pending_cast_vfx: None,
             combo_hits: 0,
             combo_decay_rem_s: 0.0,
             active_ability_banner: None,
@@ -1548,6 +1582,9 @@ impl UnifiedGameplaySession {
                     } else {
                         Vec3::splat(wsm.spec.right_hand_socket.scale)
                     };
+                    we.class_name = "WeaponPickup".into();
+                    we.tags.insert("Weapon".into());
+                    we.tags.insert("NoCollision".into());
                     we.mesh = Some(mesh_n.clone());
                     we.material = Some(
                         wsm.spec
@@ -2341,6 +2378,18 @@ impl UnifiedGameplaySession {
         self.pending_attack_audio = ab.audio_tag.clone();
         self.attack_animation = Some((ab.animation_tag.clone(), self.active_attack_remaining_s));
         if ability_idx >= self.first_skill {
+            let cast_preset = ab
+                .vfx_tag
+                .clone()
+                .filter(|v| v.starts_with("NS_"))
+                .unwrap_or_else(|| "NS_Skill_MetalUppercut".to_string());
+            self.pending_cast_vfx = Some(CombatVfxBurst {
+                preset: cast_preset,
+                position: player_pos + Vec3::Y * 1.05 + fwd * 0.9,
+                impact_normal: -fwd,
+                scale: if ab.energy_cost >= 35.0 { 1.45 } else { 1.2 },
+                intensity: 1.35,
+            });
             let hint = format!("[{}]", ability_idx - self.first_skill + 1);
             self.trigger_special_ability_banner(ab.display_name.to_uppercase(), hint);
             let wq = self.build_world_query();
@@ -2422,11 +2471,15 @@ impl UnifiedGameplaySession {
     ) -> UnifiedSessionFrameOutput {
         let dt = dt_s.clamp(0.0, 0.1);
         self.player_flinch_remaining_s = (self.player_flinch_remaining_s - dt).max(0.0);
+        let _ = self.player_hit_reaction.tick(dt);
         self.playtime_s += dt as f64;
         self.last_known_player_pos = player_pos;
         self.last_known_player_yaw_deg = player_yaw_rad.to_degrees();
 
         let mut out = UnifiedSessionFrameOutput::default();
+        if let Some(cast_vfx) = self.pending_cast_vfx.take() {
+            out.combat_vfx_bursts.push(cast_vfx);
+        }
 
         // 1. Drain UI commands (`DragonUiRuntime` clicks, choices, drag-and-drop, hotbar clicks)
         let dialogue_was_open = self.active_dialogue_ui.is_some();
@@ -2805,6 +2858,13 @@ impl UnifiedGameplaySession {
                 }
             }
         }
+        let pre_tick_npc_pos: HashMap<NpcRuntimeId, (Vec3, bool)> = self
+            .npcs
+            .active_npcs
+            .iter()
+            .filter(|(_, n)| n.alive)
+            .map(|(&id, n)| (id, (n.position, n.grounded)))
+            .collect();
         self.npcs.tick(
             dt,
             self.player_actor_id,
@@ -2813,21 +2873,128 @@ impl UnifiedGameplaySession {
             self.navmesh.as_ref(),
             physics.as_deref_mut(),
         );
-        // Continuous ground snap for moving NPCs (`WS08`) across sidewalks, stairs and Piazza slopes
-        if let Some(phys) = physics.as_deref_mut() {
-            if phys.metrics().total_colliders > 0 {
-                for inst in self.npcs.active_npcs.values_mut() {
-                    if inst.alive {
-                        let origin = inst.position + Vec3::Y * 0.48;
-                        if let Some(hit) = phys.raycast_multi(origin, Vec3::NEG_Y, 0.96, inst.physics_entity)
-                            .into_iter().find(|h| h.normal.y >= 0.6)
-                        {
-                            let limit = 2.8 * dt;
-                            inst.position.y += (hit.point.y - inst.position.y).clamp(-limit, limit);
+        // Resolve ALL NPC movement, continuous knockback velocity, vertical launch gravity,
+        // wall collision & wall-slam damage through Rapier capsule sweep (`PhysicsWorld`).
+        let mut wall_slams: Vec<(Vec3, f32)> = Vec::new();
+        let mut wall_slam_kills: Vec<(String, bool, Vec3)> = Vec::new();
+        let has_rapier = physics.as_ref().is_some_and(|p| p.metrics().total_colliders > 0);
+        for (&rid, inst) in &mut self.npcs.active_npcs {
+            if !inst.alive {
+                inst.knockback_vel = Vec3::ZERO;
+                inst.vertical_vel = 0.0;
+                continue;
+            }
+            let (prev_pos, prev_grounded) = pre_tick_npc_pos
+                .get(&rid)
+                .copied()
+                .unwrap_or((inst.position, inst.grounded));
+            let ai_delta_xz = Vec3::new(inst.position.x - prev_pos.x, 0.0, inst.position.z - prev_pos.z);
+            let kb_delta_xz = Vec3::new(inst.knockback_vel.x, 0.0, inst.knockback_vel.z) * dt;
+            if !inst.grounded || inst.vertical_vel > 0.05 {
+                inst.vertical_vel = (inst.vertical_vel - 22.0 * dt).max(-28.0);
+            } else {
+                inst.vertical_vel = -0.35;
+            }
+            let total_disp = ai_delta_xz + kb_delta_xz + Vec3::Y * (inst.vertical_vel * dt);
+            if has_rapier {
+                if let Some(phys) = physics.as_deref_mut() {
+                    let cap_r = if inst.def.role == NpcRole::Boss { 0.42 } else { 0.34 };
+                    let res = phys.move_character_capsule_stateful(
+                        prev_pos,
+                        total_disp,
+                        cap_r,
+                        1.75,
+                        0.40,
+                        46.0,
+                        prev_grounded,
+                        dt,
+                        inst.physics_entity,
+                    );
+                    inst.position = res.position;
+                    inst.grounded = res.grounded;
+                    if (res.grounded && inst.vertical_vel < 0.0)
+                        || (res.hit_ceiling && inst.vertical_vel > 0.0)
+                    {
+                        inst.vertical_vel = 0.0;
+                    }
+                    let kb_speed = inst.knockback_vel.with_y(0.0).length();
+                    if res.hit_wall && kb_speed >= 4.2 && !inst.wall_slammed {
+                        inst.wall_slammed = true;
+                        let slam_dmg = (kb_speed * 1.4).clamp(6.0, 22.0);
+                        inst.current_hp = (inst.current_hp - slam_dmg).max(0.0);
+                        if inst.current_hp <= 0.0 {
+                            inst.alive = false;
+                            inst.behavior = CanonicalNpcBehavior::Dead;
+                            wall_slam_kills.push((
+                                inst.def.persistent_id.clone(),
+                                inst.def.role == NpcRole::Boss,
+                                inst.position,
+                            ));
+                        } else {
+                            inst.behavior = CanonicalNpcBehavior::Stagger;
+                            inst.behavior_timer_s = inst.behavior_timer_s.max(0.65);
+                        }
+                        let _ = inst.hit_reaction.apply_hit(
+                            inst.position,
+                            inst.yaw_deg.to_radians(),
+                            &engine_animation::combat_reactions::HitInfo {
+                                origin_world: inst.position + res.hit_normal,
+                                damage: slam_dmg,
+                                posture_damage: 38.0,
+                                knockback_force: 3.0,
+                                is_critical: false,
+                                is_lethal: !inst.alive,
+                            },
+                        );
+                        inst.last_hit_zone = crate::unified_combat::LocalizedHitZone::Torso;
+                        inst.reaction_seq = inst.reaction_seq.wrapping_add(1);
+                        inst.knockback_vel = (inst.knockback_vel * -0.22).with_y(0.0);
+                        wall_slams.push((res.position + Vec3::Y * 1.0, slam_dmg));
+                    } else if res.hit_wall && kb_speed > 0.4 {
+                        let wn = Vec3::new(res.hit_normal.x, 0.0, res.hit_normal.z).normalize_or_zero();
+                        let vn = inst.knockback_vel.dot(wn);
+                        if vn < 0.0 {
+                            inst.knockback_vel -= wn * vn * 1.15;
                         }
                     }
                 }
+            } else {
+                // Offline/headless fallback: integrate knockback & clamp against flat start floor
+                inst.position = prev_pos + total_disp;
+                if inst.position.y <= prev_pos.y && inst.vertical_vel <= 0.0 {
+                    inst.position.y = prev_pos.y;
+                    inst.vertical_vel = 0.0;
+                    inst.grounded = true;
+                }
             }
+            let friction = if inst.grounded { 7.5 } else { 2.2 };
+            inst.knockback_vel *= (1.0 - dt * friction).max(0.0);
+            if inst.knockback_vel.length_squared() < 1.5 {
+                inst.wall_slammed = false;
+            }
+        }
+        for (slam_pos, slam_dmg) in wall_slams {
+            self.record_floating_damage(slam_pos + Vec3::Y * 0.4, slam_dmg, false);
+            out.combat_vfx_bursts.push(CombatVfxBurst {
+                preset: "NS_Hit_LandingDust".into(),
+                position: slam_pos - Vec3::Y * 0.6,
+                impact_normal: Vec3::Y,
+                scale: 1.35,
+                intensity: 1.25,
+            });
+            out.combat_vfx_bursts.push(CombatVfxBurst {
+                preset: "NS_Debris_MetalSparks".into(),
+                position: slam_pos,
+                impact_normal: Vec3::Y,
+                scale: 1.15,
+                intensity: 1.2,
+            });
+            out.hitstop_s = out.hitstop_s.max(0.045);
+            out.camera_shake = out.camera_shake.max(0.22);
+            out.audio_cues.push("combat.wall_slam".into());
+        }
+        for (pid, is_boss, kpos) in wall_slam_kills {
+            self.notify_external_enemy_killed(&pid, if is_boss { 150 } else { 45 }, kpos);
         }
         {
             let mut world = ctx.world.write();
@@ -2958,33 +3125,31 @@ impl UnifiedGameplaySession {
             );
         }
 
-        // Mandato 53 Fase 1.4: Character-vs-character melee separation (prevents NPCs from
-        // clipping into the player or stacking on top of each other during combat!).
+        // Bidirectional character-vs-character capsule separation resolved safely via Rapier wall sweeps
         if run_internal_combat && !self.ui.blocks_gameplay_input() {
             let mut npc_ids: Vec<u64> = self.npcs.active_npcs.keys().copied().collect();
             npc_ids.sort_unstable();
+            let mut npc_nudges: HashMap<u64, Vec3> = HashMap::new();
             for &nid in &npc_ids {
-                if let Some(inst) = self.npcs.active_npcs.get_mut(&nid) {
+                if let Some(inst) = self.npcs.active_npcs.get(&nid) {
                     if !inst.alive {
                         continue;
                     }
-                    // Capsule-derived separation: prevents body clipping while always keeping
-                    // enemies comfortably inside unarmed fist/kick strike reach (1.2m..2.2m).
-                    let min_sep = if inst.def.role == NpcRole::Boss { 0.76 } else { 0.66 };
+                    let min_sep = if inst.def.role == NpcRole::Boss { 0.78 } else { 0.68 };
                     let delta = Vec3::new(inst.position.x - player_pos.x, 0.0, inst.position.z - player_pos.z);
                     let dist = delta.length();
                     if dist < min_sep && (inst.position.y - player_pos.y).abs() < 1.65 {
-                        let push = delta.try_normalize().unwrap_or(Vec3::X) * (min_sep - dist);
-                        inst.position.x += push.x;
-                        inst.position.z += push.z;
+                        let dir = delta.try_normalize().unwrap_or(Vec3::X);
+                        let overlap = min_sep - dist;
+                        *npc_nudges.entry(nid).or_default() += dir * (overlap * 0.55);
+                        out.player_separation_delta -= dir * (overlap * 0.45);
                     }
                 }
             }
             for i in 0..npc_ids.len() {
                 for j in (i + 1)..npc_ids.len() {
                     let (a_id, b_id) = (npc_ids[i], npc_ids[j]);
-                    let pair = self.npcs.active_npcs.get(&a_id).zip(self.npcs.active_npcs.get(&b_id));
-                    if let Some((a, b)) = pair {
+                    if let Some((a, b)) = self.npcs.active_npcs.get(&a_id).zip(self.npcs.active_npcs.get(&b_id)) {
                         if !a.alive || !b.alive {
                             continue;
                         }
@@ -2993,19 +3158,37 @@ impl UnifiedGameplaySession {
                         let min_pair = if a.def.role == NpcRole::Boss || b.def.role == NpcRole::Boss {
                             0.74
                         } else {
-                            0.62
+                            0.64
                         };
                         if dist < min_pair && (a.position.y - b.position.y).abs() < 1.65 {
-                            let half_push = d.try_normalize().unwrap_or(Vec3::Z) * (min_pair - dist) * 0.5;
-                            if let Some(am) = self.npcs.active_npcs.get_mut(&a_id) {
-                                am.position.x -= half_push.x;
-                                am.position.z -= half_push.z;
-                            }
-                            if let Some(bm) = self.npcs.active_npcs.get_mut(&b_id) {
-                                bm.position.x += half_push.x;
-                                bm.position.z += half_push.z;
-                            }
+                            let half_push = d.try_normalize().unwrap_or(Vec3::Z) * ((min_pair - dist) * 0.5);
+                            *npc_nudges.entry(a_id).or_default() -= half_push;
+                            *npc_nudges.entry(b_id).or_default() += half_push;
                         }
+                    }
+                }
+            }
+            for (nid, nudge) in npc_nudges {
+                if nudge.length_squared() < 1e-6 {
+                    continue;
+                }
+                if let Some(inst) = self.npcs.active_npcs.get_mut(&nid) {
+                    if let Some(phys) = physics.as_deref_mut().filter(|p| p.metrics().total_colliders > 0) {
+                        let cap_r = if inst.def.role == NpcRole::Boss { 0.42 } else { 0.34 };
+                        let res = phys.move_character_capsule_stateful(
+                            inst.position,
+                            nudge,
+                            cap_r,
+                            1.75,
+                            0.40,
+                            46.0,
+                            inst.grounded,
+                            dt.max(1.0 / 120.0),
+                            inst.physics_entity,
+                        );
+                        inst.position = res.position;
+                    } else {
+                        inst.position += nudge;
                     }
                 }
             }
@@ -3014,44 +3197,282 @@ impl UnifiedGameplaySession {
         self.skeletal_npcs
             .step_and_sync(&self.npcs, ctx, camera.position, dt);
 
+        let combat_allowed = !dialogue_was_open
+            && !gameplay_blocked
+            && !self.ui.blocks_gameplay_input()
+            && !self.dialogues.blocks_player_combat();
+        if run_internal_combat && combat_allowed {
+            let (dodge_pressed, block_held) = {
+                let di = ctx.dragon_input.read();
+                (
+                    di.is_pressed(InputContextKind::Gameplay, "Dodge"),
+                    di.is_held(InputContextKind::Gameplay, "Block"),
+                )
+            };
+            if self.ability_invuln_rem_s > 0.0 {
+                self.ability_invuln_rem_s = (self.ability_invuln_rem_s - dt).max(0.0);
+            }
+            if self.dodge_remaining_s > 0.0 {
+                self.dodge_remaining_s = (self.dodge_remaining_s - dt).max(0.0);
+            }
+            if dodge_pressed
+                && self.dodge_remaining_s <= 0.02
+                && !self.player_hit_reaction.blocks_movement()
+                && self.player_hp > 0.0
+            {
+                self.dodge_remaining_s = 0.42;
+                self.blocking_active = false;
+                let (mv_x, mv_y) = {
+                    let di = ctx.dragon_input.read();
+                    let ax = di.axis_2d(InputContextKind::Gameplay, "Move");
+                    (ax[0], ax[1])
+                };
+                self.dodge_clip_tag = if mv_y < -0.25 {
+                    "DodgeBack".into()
+                } else if mv_x < -0.35 {
+                    "DodgeLeft".into()
+                } else if mv_x > 0.35 {
+                    "DodgeRight".into()
+                } else {
+                    "DodgeRollForward".into()
+                };
+                let cam_fwd = (camera.target - camera.position).with_y(0.0).normalize_or_zero();
+                let cam_fwd = if cam_fwd.length_squared() > 0.05 {
+                    cam_fwd
+                } else {
+                    Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos())
+                };
+                let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
+                let wish = (cam_fwd * mv_y + cam_right * mv_x).normalize_or_zero();
+                let dodge_dir = if wish.length_squared() > 0.05 {
+                    wish
+                } else {
+                    Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos())
+                };
+                out.player_impulse_vel += dodge_dir * 7.8;
+                self.active_attack_remaining_s = 0.0;
+                self.attack_animation = None;
+                self.active_swept_window = None;
+                self.pending_align_yaw = None;
+                self.buffered_attack_kind = None;
+                out.audio_cues.push("locomotion.dodge".into());
+            }
+            let was_blocking = self.blocking_active;
+            self.blocking_active = block_held
+                && !self.player_hit_reaction.blocks_movement()
+                && self.player_hp > 0.0
+                && self.active_attack_remaining_s <= 0.0
+                && self.dodge_remaining_s <= 0.0;
+            if self.blocking_active && !was_blocking {
+                self.block_started_at_s = self.playtime_s as f32;
+            }
+        } else {
+            self.blocking_active = false;
+        }
+
         if run_internal_combat && !self.ui.blocks_gameplay_input() {
-            for (&rid, inst) in &mut self.npcs.active_npcs {
-                if self.player_hp > 0.0 && inst.strike_active()
+            let player_fwd = Vec3::new(player_yaw_rad.sin(), 0.0, player_yaw_rad.cos()).normalize_or_zero();
+            let mut parried_attackers: Vec<NpcRuntimeId> = Vec::new();
+            let mut active_strike_ids: Vec<NpcRuntimeId> = Vec::new();
+            for (&rid, inst) in &self.npcs.active_npcs {
+                if self.player_hp > 0.0
+                    && inst.strike_active()
                     && matches!(inst.def.role, NpcRole::Hostile | NpcRole::Boss)
                     && inst.position.distance(player_pos) <= inst.def.stats.attack_range_m + 0.15
-                    && (self.loaded_player_clips.is_none()
-                        || self.skeletal_npcs.strike_touches(rid, inst, player_pos))
                 {
-                    inst.attack_contact_spent = true;
-                    if self.dodge_remaining_s > 0.16 || self.ability_invuln_rem_s > 0.0 {
-                        self.floating_damage.push(FloatingDamageEntry {
-                            world_pos: player_pos + Vec3::Y * 1.9,
-                            velocity: Vec3::new(0.0, 0.9, 0.0),
-                            amount: 0,
-                            is_critical: false,
-                            age_s: 0.0,
-                            duration_s: 0.65,
-                        });
-                        out.audio_cues.push("locomotion.dodge".into());
-                    } else {
-                        let raw_dmg = (inst.def.stats.base_damage - self.player_defense * 0.3).max(2.0);
-                        let net_dmg = if self.blocking_active && self.player_energy >= 8.0 {
-                            self.player_energy = (self.player_energy - 10.0).max(0.0);
-                            out.audio_cues.push("combat.parry".into());
-                            (raw_dmg * 0.20).max(1.0)
-                        } else {
-                            if self.active_attack_remaining_s <= 0.0 && self.dodge_remaining_s <= 0.0 {
-                                self.player_flinch_remaining_s = 0.36;
+                    active_strike_ids.push(rid);
+                }
+            }
+            for rid in active_strike_ids {
+                let (inst_pos, inst_role, inst_dmg, inst_phys, inst_yaw) = {
+                    let Some(inst) = self.npcs.active_npcs.get(&rid) else { continue };
+                    (
+                        inst.position,
+                        inst.def.role,
+                        inst.def.stats.base_damage,
+                        inst.physics_entity,
+                        inst.yaw_deg.to_radians(),
+                    )
+                };
+                // Wall-obstruction check so enemies cannot punch through solid walls
+                if let Some(phys) = physics.as_deref_mut().filter(|p| p.metrics().total_colliders > 0) {
+                    let from = inst_pos + Vec3::Y * 1.15;
+                    let to = player_pos + Vec3::Y * 1.15;
+                    let dist = from.distance(to);
+                    if dist > 0.25 {
+                        let dir = (to - from) / dist;
+                        if let Some(hit) = phys.raycast_closest(from, dir, dist - 0.15, inst_phys) {
+                            if hit.distance < dist - 0.22 {
+                                continue;
                             }
-                            raw_dmg
-                        };
-                        self.player_hp = (self.player_hp - net_dmg).max(0.0);
-                        out.player_damage_taken += net_dmg;
-                        if inst.def.role == NpcRole::Boss && self.boss_phase == 3 {
-                            // Phase 3 heavy slam opens clear 1.5s counterattack recovery (`WS51`)
-                            self.boss_stagger_rem_s = 1.50;
                         }
                     }
+                }
+                let contact = {
+                    let Some(inst) = self.npcs.active_npcs.get(&rid) else { continue };
+                    if self.loaded_player_clips.is_some() {
+                        self.skeletal_npcs
+                            .strike_contact_info(rid, inst, player_pos, player_yaw_rad)
+                    } else {
+                        Some(crate::skeletal_npc_fleet::NpcStrikeContact {
+                            hit_point: player_pos + Vec3::Y * 1.15,
+                            hit_zone: crate::unified_combat::LocalizedHitZone::Torso,
+                            hit_direction: engine_animation::combat_reactions::compute_local_hit_direction(
+                                player_pos,
+                                player_yaw_rad,
+                                inst_pos,
+                            ),
+                        })
+                    }
+                };
+                let Some(contact) = contact else { continue };
+                if let Some(inst) = self.npcs.active_npcs.get_mut(&rid) {
+                    inst.attack_contact_spent = true;
+                }
+                let push_dir = (player_pos - inst_pos).with_y(0.0).normalize_or_zero();
+                let to_attacker = -push_dir;
+                let in_front_cone = to_attacker.dot(player_fwd) > -0.25;
+
+                if self.dodge_remaining_s > 0.16 || self.ability_invuln_rem_s > 0.0 {
+                    self.floating_damage.push(FloatingDamageEntry {
+                        world_pos: player_pos + Vec3::Y * 1.9,
+                        velocity: Vec3::new(0.0, 0.9, 0.0),
+                        amount: 0,
+                        is_critical: false,
+                        age_s: 0.0,
+                        duration_s: 0.65,
+                    });
+                    out.audio_cues.push("locomotion.dodge".into());
+                } else if self.blocking_active && in_front_cone && (self.playtime_s as f32 - self.block_started_at_s) <= 0.22 {
+                    // Timed Perfect Parry (`0.22s` startup window): 0 damage, energy gain, attacker Stagger!
+                    self.player_energy = (self.player_energy + 12.0).min(self.player_max_energy);
+                    self.floating_damage.push(FloatingDamageEntry {
+                        world_pos: contact.hit_point + Vec3::Y * 0.25,
+                        velocity: Vec3::new(0.0, 1.35, 0.0),
+                        amount: 0,
+                        is_critical: true,
+                        age_s: 0.0,
+                        duration_s: 0.75,
+                    });
+                    out.combat_vfx_bursts.push(CombatVfxBurst {
+                        preset: "NS_Anime_EnergyShield".into(),
+                        position: contact.hit_point,
+                        impact_normal: to_attacker,
+                        scale: 1.35,
+                        intensity: 1.5,
+                    });
+                    out.combat_vfx_bursts.push(CombatVfxBurst {
+                        preset: "NS_Debris_MetalSparks".into(),
+                        position: contact.hit_point,
+                        impact_normal: to_attacker,
+                        scale: 1.25,
+                        intensity: 1.4,
+                    });
+                    out.hitstop_s = out.hitstop_s.max(0.065);
+                    out.camera_shake = out.camera_shake.max(0.18);
+                    out.audio_cues.push("combat.parry".into());
+                    parried_attackers.push(rid);
+                } else if self.blocking_active && in_front_cone && self.player_energy >= 8.0 {
+                    // Guarded Block: 80% damage mitigation + guard pushback + guard VFX (or Guard Break at 0 energy)
+                    let raw_dmg = (inst_dmg - self.player_defense * 0.3).max(2.0);
+                    let net_dmg = (raw_dmg * 0.20).max(1.0);
+                    self.player_energy = (self.player_energy - 10.0).max(0.0);
+                    self.player_hp = (self.player_hp - net_dmg).max(0.0);
+                    out.player_damage_taken += net_dmg;
+                    out.player_impulse_vel += push_dir * 2.8;
+                    out.combat_vfx_bursts.push(CombatVfxBurst {
+                        preset: "NS_Anime_EnergyShield".into(),
+                        position: contact.hit_point,
+                        impact_normal: to_attacker,
+                        scale: 1.0,
+                        intensity: 1.15,
+                    });
+                    out.hitstop_s = out.hitstop_s.max(0.035);
+                    out.camera_shake = out.camera_shake.max(0.10);
+                    out.audio_cues.push("combat.block".into());
+                    if self.player_energy < 2.0 || self.player_hp <= 0.0 {
+                        // Guard break -> Stagger!
+                        self.blocking_active = false;
+                        let _ = self.player_hit_reaction.apply_hit(
+                            player_pos,
+                            player_yaw_rad,
+                            &engine_animation::combat_reactions::HitInfo {
+                                origin_world: contact.hit_point,
+                                damage: 30.0,
+                                posture_damage: 100.0,
+                                knockback_force: 4.5,
+                                is_critical: false,
+                                is_lethal: self.player_hp <= 0.0,
+                            },
+                        );
+                        self.player_last_hit_zone = contact.hit_zone;
+                        self.player_reaction_seq = self.player_reaction_seq.wrapping_add(1);
+                    }
+                    self.record_floating_damage(contact.hit_point, net_dmg, false);
+                } else {
+                    // Unguarded Hit on Player -> Directional/Zonal Hit Reaction + Physics Knockback + Tekken VFX
+                    let raw_dmg = (inst_dmg - self.player_defense * 0.3).max(2.0);
+                    let lethal = (self.player_hp - raw_dmg) <= 0.0;
+                    self.player_hp = (self.player_hp - raw_dmg).max(0.0);
+                    out.player_damage_taken += raw_dmg;
+                    let is_boss = inst_role == NpcRole::Boss;
+                    let kb_mag = if is_boss { 6.5 } else { 3.8 };
+                    out.player_impulse_vel += push_dir * kb_mag;
+                    if self.ability_invuln_rem_s <= 0.0 {
+                        let _ = self.player_hit_reaction.apply_hit(
+                            player_pos,
+                            player_yaw_rad,
+                            &engine_animation::combat_reactions::HitInfo {
+                                origin_world: inst_pos,
+                                damage: raw_dmg,
+                                posture_damage: if is_boss { 42.0 } else { 22.0 },
+                                knockback_force: kb_mag,
+                                is_critical: is_boss,
+                                is_lethal: lethal,
+                            },
+                        );
+                        self.player_last_hit_zone = contact.hit_zone;
+                        self.player_reaction_seq = self.player_reaction_seq.wrapping_add(1);
+                        self.player_flinch_remaining_s =
+                            self.player_hit_reaction.duration_s.max(0.32);
+                    }
+                    self.record_floating_damage(contact.hit_point, raw_dmg, is_boss);
+                    out.combat_vfx_bursts.push(CombatVfxBurst {
+                        preset: if is_boss { "NS_Hit_Shockwave".into() } else { "NS_Hit_Punch".into() },
+                        position: contact.hit_point,
+                        impact_normal: to_attacker,
+                        scale: if is_boss { 1.3 } else { 1.1 },
+                        intensity: if is_boss { 1.35 } else { 1.15 },
+                    });
+                    out.hitstop_s = out.hitstop_s.max(if is_boss { 0.065 } else { 0.045 });
+                    out.camera_shake = out.camera_shake.max(if is_boss { 0.34 } else { 0.22 });
+                    out.audio_cues.push("combat.player_hurt".into());
+                    if is_boss && self.boss_phase == 3 {
+                        self.boss_stagger_rem_s = 1.50;
+                    }
+                }
+                let _ = inst_yaw;
+            }
+            for prid in parried_attackers {
+                if let Some(inst) = self.npcs.active_npcs.get_mut(&prid) {
+                    let push = (inst.position - player_pos).with_y(0.0).normalize_or_zero();
+                    inst.knockback_vel = push * 5.5;
+                    inst.behavior = CanonicalNpcBehavior::Stagger;
+                    inst.behavior_timer_s = 1.25;
+                    let _ = inst.hit_reaction.apply_hit(
+                        inst.position,
+                        inst.yaw_deg.to_radians(),
+                        &engine_animation::combat_reactions::HitInfo {
+                            origin_world: player_pos,
+                            damage: 0.0,
+                            posture_damage: 100.0,
+                            knockback_force: 5.5,
+                            is_critical: true,
+                            is_lethal: false,
+                        },
+                    );
+                    inst.last_hit_zone = crate::unified_combat::LocalizedHitZone::Torso;
+                    inst.reaction_seq = inst.reaction_seq.wrapping_add(1);
                 }
             }
         }
@@ -3080,10 +3501,7 @@ impl UnifiedGameplaySession {
             &candidates,
             physics.as_deref_mut(),
         );
-        // The modal may have opened during this tick, after the input snapshot.
-        let combat_allowed = !dialogue_was_open && !gameplay_blocked
-            && !self.ui.blocks_gameplay_input()
-            && !self.dialogues.blocks_player_combat();
+        // Defensive Block/Dodge state was resolved immediately before enemy melee strikes above.
         if combat_allowed && lock_pressed {
             if self.targeting.hard_locked_target.is_some() {
                 self.targeting.hard_locked_target = None;
@@ -3108,8 +3526,6 @@ impl UnifiedGameplaySession {
                 play_instr_pressed,
                 drop_wpn_pressed,
                 kick_pressed,
-                dodge_pressed,
-                block_held,
             ) = {
                 let di = ctx.dragon_input.read();
                 (
@@ -3117,43 +3533,8 @@ impl UnifiedGameplaySession {
                     di.is_pressed(InputContextKind::Gameplay, "PlayInstrument"),
                     di.is_pressed(InputContextKind::Gameplay, "DropWeapon"),
                     di.is_pressed(InputContextKind::Gameplay, "KickAttack"),
-                    di.is_pressed(InputContextKind::Gameplay, "Dodge"),
-                    di.is_held(InputContextKind::Gameplay, "Block"),
                 )
             };
-            if self.ability_invuln_rem_s > 0.0 {
-                self.ability_invuln_rem_s = (self.ability_invuln_rem_s - dt).max(0.0);
-            }
-            self.blocking_active = block_held
-                && self.active_attack_remaining_s <= 0.0
-                && self.dodge_remaining_s <= 0.0;
-            if self.dodge_remaining_s > 0.0 {
-                self.dodge_remaining_s = (self.dodge_remaining_s - dt).max(0.0);
-            }
-            if dodge_pressed && self.dodge_remaining_s <= 0.02 {
-                self.dodge_remaining_s = 0.46;
-                self.blocking_active = false;
-                let (mv_x, mv_y) = {
-                    let di = ctx.dragon_input.read();
-                    let ax = di.axis_2d(InputContextKind::Gameplay, "Move");
-                    (ax[0], ax[1])
-                };
-                self.dodge_clip_tag = if mv_y < -0.25 {
-                    "DodgeBack".into()
-                } else if mv_x < -0.35 {
-                    "DodgeLeft".into()
-                } else if mv_x > 0.35 {
-                    "DodgeRight".into()
-                } else {
-                    "DodgeRollForward".into()
-                };
-                self.active_attack_remaining_s = 0.0;
-                self.attack_animation = None;
-                self.active_swept_window = None;
-                self.pending_align_yaw = None;
-                self.buffered_attack_kind = None;
-                out.audio_cues.push("jump".into());
-            }
             if self.combo_step_window_s > 0.0 {
                 self.combo_step_window_s = (self.combo_step_window_s - dt).max(0.0);
                 if self.combo_step_window_s <= 0.0 {
@@ -3357,7 +3738,7 @@ impl UnifiedGameplaySession {
                     dur,
                     kb,
                     lu,
-                    "mvt.heavy_punch",
+                    "sfx.combat.kick",
                     player_pos,
                     player_yaw_rad,
                 );
@@ -3374,8 +3755,22 @@ impl UnifiedGameplaySession {
                         player_pos,
                         player_yaw_rad,
                     );
-                } else {
-                    let _ = self.trigger_combat_attack(1, player_pos, player_yaw_rad);
+                } else if self.trigger_combat_attack(1, player_pos, player_yaw_rad).is_none() {
+                    let ab1 = &self.abilities[1];
+                    let cd = self.ability_cooldowns.get(&ab1.attack_id).copied().unwrap_or(0.0);
+                    if cd <= 0.01 && self.player_energy < ab1.energy_cost {
+                        self.launch_direct_melee_swing(
+                            "HeavyPunch",
+                            32.0,
+                            2.35,
+                            0.78,
+                            7.5,
+                            0.0,
+                            "mvt.heavy_punch",
+                            player_pos,
+                            player_yaw_rad,
+                        );
+                    }
                 }
             }
             for (idx, &trig) in ab_triggers.iter().enumerate() {
@@ -3465,18 +3860,84 @@ impl UnifiedGameplaySession {
                 }
                 let mut kills = Vec::new();
                 for h in hits {
+                    // Reject melee hits obstructed by a solid world wall between attacker & target
+                    let target_pos_opt = self.npcs.active_npcs.get(&h.target_id).map(|n| (n.position, n.physics_entity));
+                    if let (Some((t_pos, t_phys)), Some(phys)) = (
+                        target_pos_opt,
+                        physics.as_deref_mut().filter(|p| p.metrics().total_colliders > 0),
+                    ) {
+                        let from = player_pos + Vec3::Y * 1.15;
+                        let to = t_pos + Vec3::Y * 1.15;
+                        let dist = from.distance(to);
+                        if dist > 0.25 {
+                            let dir = (to - from) / dist;
+                            if let Some(wall_hit) = phys.raycast_closest(from, dir, dist - 0.15, t_phys) {
+                                if wall_hit.distance < dist - 0.22 {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
                     self.combo_decay_rem_s = 4.2;
                     self.record_floating_damage(h.hit_point, h.damage, h.is_critical);
+
+                    // Compute exact HitReactionController state BEFORE calling apply_damage_to_npc so
+                    // NPCs smoothly play Knockdown / Stagger / HitHeadLight / HitBody instead of hardcoded HitReaction!
+                    let mut desired_behavior = CanonicalNpcBehavior::HitReaction;
+                    let mut was_knockdown = false;
+                    if let Some(npc) = self.npcs.active_npcs.get_mut(&h.target_id) {
+                        let kb_horiz = h.knockback_velocity.with_y(0.0).length();
+                        let net_dmg = (h.damage - npc.def.stats.defense * 0.25).max(1.0);
+                        let will_die = (npc.current_hp - net_dmg) <= 0.0;
+                        let force_kd = matches!(
+                            h.reaction,
+                            HitReaction::Knockdown | HitReaction::LaunchAir
+                        ) && kb_horiz >= 8.5;
+                        npc.hit_reaction.apply_hit(
+                            npc.position,
+                            npc.yaw_deg.to_radians(),
+                            &engine_animation::combat_reactions::HitInfo {
+                                origin_world: player_pos,
+                                damage: net_dmg,
+                                posture_damage: if force_kd || h.is_critical { 48.0 } else { 22.0 },
+                                knockback_force: if force_kd { 13.0 } else { kb_horiz },
+                                is_critical: h.is_critical,
+                                is_lethal: will_die,
+                            },
+                        );
+                        npc.last_hit_zone = h.hit_zone;
+                        npc.reaction_seq = npc.reaction_seq.wrapping_add(1);
+                        use engine_animation::combat_reactions::ReactionPhase;
+                        desired_behavior = match npc.hit_reaction.phase {
+                            ReactionPhase::Defeated => CanonicalNpcBehavior::Dead,
+                            ReactionPhase::KnockdownFall
+                            | ReactionPhase::GroundedDown
+                            | ReactionPhase::GetUpSupine
+                            | ReactionPhase::GetUpProne => {
+                                was_knockdown = true;
+                                CanonicalNpcBehavior::Knockdown
+                            }
+                            ReactionPhase::Stagger => CanonicalNpcBehavior::Stagger,
+                            _ => CanonicalNpcBehavior::HitReaction,
+                        };
+                    }
+
                     let died = self.npcs.apply_damage_to_npc(
                         h.target_id,
                         self.player_actor_id,
                         player_pos,
                         h.damage,
-                        CanonicalNpcBehavior::HitReaction,
+                        desired_behavior,
                     );
                     if let Some(npc) = self.npcs.active_npcs.get_mut(&h.target_id) {
-                        npc.position +=
-                            Vec3::new(h.knockback_velocity.x, 0.0, h.knockback_velocity.z) * 0.08;
+                        // Feed continuous knockback & vertical launch into physics solver (zero teleport!)
+                        npc.knockback_vel = Vec3::new(h.knockback_velocity.x, 0.0, h.knockback_velocity.z);
+                        npc.vertical_vel = npc.vertical_vel.max(h.knockback_velocity.y);
+                        npc.wall_slammed = false;
+                        if npc.vertical_vel > 0.5 {
+                            npc.grounded = false;
+                        }
                         if died {
                             kills.push((
                                 npc.def.persistent_id.clone(),
@@ -3485,6 +3946,71 @@ impl UnifiedGameplaySession {
                             ));
                         }
                     }
+
+                    // Tekken-style layered Impact VFX, Hitstop, Camera Shake & Audio Feedback
+                    let is_kick = h.attack_id.contains("Kick") || h.attack_id.contains("kick");
+                    let is_weapon = h.attack_id.contains("Guitar") || h.attack_id.contains("guitar");
+                    let is_heavy = h.is_critical
+                        || h.hit_zone == crate::unified_combat::LocalizedHitZone::Head
+                        || win.knockback_speed >= 8.0
+                        || was_knockdown;
+                    let imp_norm = (player_pos - h.hit_point).with_y(0.15).normalize_or_zero();
+                    let vfx_preset = if is_weapon {
+                        "NS_Hit_Weapon"
+                    } else if is_heavy {
+                        "NS_Hit_Shockwave"
+                    } else if is_kick {
+                        "NS_Hit_Kick"
+                    } else {
+                        "NS_Hit_Punch"
+                    };
+                    out.combat_vfx_bursts.push(CombatVfxBurst {
+                        preset: vfx_preset.into(),
+                        position: h.hit_point,
+                        impact_normal: imp_norm,
+                        scale: if is_heavy { 1.35 } else if is_weapon { 1.25 } else { 1.0 },
+                        intensity: if is_heavy { 1.4 } else { 1.15 },
+                    });
+                    if is_heavy || is_weapon {
+                        out.combat_vfx_bursts.push(CombatVfxBurst {
+                            preset: if is_weapon { "NS_Debris_MetalSparks".into() } else { "NS_Hit_Energy".into() },
+                            position: h.hit_point,
+                            impact_normal: imp_norm,
+                            scale: 1.2,
+                            intensity: 1.3,
+                        });
+                    }
+                    if was_knockdown {
+                        out.combat_vfx_bursts.push(CombatVfxBurst {
+                            preset: "NS_Hit_LandingDust".into(),
+                            position: h.hit_point.with_y(player_pos.y + 0.08),
+                            impact_normal: Vec3::Y,
+                            scale: 1.35,
+                            intensity: 1.2,
+                        });
+                        out.audio_cues.push("combat.knockdown".into());
+                    }
+                    if died {
+                        out.combat_vfx_bursts.push(CombatVfxBurst {
+                            preset: "NS_Anime_Dissolve".into(),
+                            position: h.hit_point,
+                            impact_normal: Vec3::Y,
+                            scale: 1.2,
+                            intensity: 1.2,
+                        });
+                    }
+                    out.hitstop_s = out.hitstop_s.max(win.hitstop_s.max(if is_heavy { 0.065 } else { 0.032 }));
+                    out.camera_shake = out.camera_shake.max(win.camera_impulse.clamp(0.14, 0.45));
+                    out.audio_cues.push(
+                        if is_weapon {
+                            "combat.hit_weapon"
+                        } else if is_heavy {
+                            "combat.hit_heavy"
+                        } else {
+                            "combat.hit_light"
+                        }
+                        .into(),
+                    );
                 }
                 for (pid, is_boss, kpos) in kills {
                     self.notify_external_enemy_killed(&pid, if is_boss { 150 } else { 45 }, kpos);
@@ -4433,6 +4959,7 @@ impl UnifiedGameplaySession {
                 velocity: Vec3::ZERO,
                 hurtbox_radius_m: if ext.is_boss { 0.65 } else { 0.45 },
                 hurtbox_height_m: if ext.is_boss { 2.05 } else { 1.8 },
+                facing_yaw_rad: None,
                 current_hp: ext.hp,
                 max_hp: ext.max_hp,
                 threat_score: if ext.is_boss { 95.0 } else { 45.0 },
@@ -4467,6 +4994,7 @@ impl UnifiedGameplaySession {
                     velocity: inst.velocity,
                     hurtbox_radius_m: if is_boss { 0.65 } else { 0.45 },
                     hurtbox_height_m: if is_boss { 2.05 } else { 1.8 },
+                    facing_yaw_rad: Some(inst.yaw_deg.to_radians()),
                     current_hp: inst.current_hp,
                     max_hp: inst.def.stats.max_hp,
                     threat_score: if is_boss { 95.0 } else { 45.0 },
@@ -5408,5 +5936,276 @@ mod tests {
         sess.load_quicksave(&save_p).unwrap();
         let _ = std::fs::remove_file(&save_p);
         assert!(sess.protagonist_name.contains("Lorenzo"), "Loaded protagonist name stays migrated to Lorenzo");
+    }
+
+    #[test]
+    fn connected_combat_physics_knockback_wall_slam_parry_block_zones_and_tekken_vfx() {
+        use engine_animation::combat_reactions::ReactionPhase;
+        use engine_core::dragon_input::InputContextKind;
+        use engine_core::mesh::MeshData;
+        use engine_core::world::Entity;
+
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../projects")
+            .join(["Metallari", "VsTruzzi"].concat());
+        let ctx = EngineContext::new();
+        let mut phys = DragonPhysicsWorld::default();
+        ctx.insert_mesh("arena_floor", MeshData::cube(1.0));
+        ctx.insert_mesh("arena_wall", MeshData::cube(1.0));
+        {
+            let mut w = ctx.world.write();
+            let mut floor = Entity::new("ArenaFloor").with_mesh("arena_floor", "default");
+            floor.transform.position = Vec3::new(0.0, -0.5, 0.0);
+            floor.transform.scale = Vec3::new(60.0, 1.0, 60.0);
+            w.spawn(floor);
+
+            // Solid wall at z = +2.8 to verify wall collision, wall slam & wall-obstructed melee rejection
+            let mut wall = Entity::new("TestBrickWall").with_mesh("arena_wall", "default");
+            wall.transform.position = Vec3::new(0.0, 1.5, 2.8);
+            wall.transform.scale = Vec3::new(10.0, 3.0, 0.6);
+            w.spawn(wall);
+        }
+        phys.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
+
+        let mut sess = UnifiedGameplaySession::load_from_project_dir(&dir, &ctx, false);
+        sess.ensure_world_entities_spawned(&ctx, Some(&mut phys), false);
+        sess.loaded_player_clips = None; // Use deterministic headless sweep geometry
+        sess.player_energy = 100.0;
+
+        // Place a single hostile Truzzo cleanly in front of player against the z=+2.8 wall
+        let hostile_id = *sess
+            .npcs
+            .active_npcs
+            .iter()
+            .find(|(_, n)| n.def.role == NpcRole::Hostile)
+            .map(|(id, _)| id)
+            .expect("Must have hostile NPC");
+        for (&id, n) in &mut sess.npcs.active_npcs {
+            if id == hostile_id {
+                n.position = Vec3::new(0.0, 0.0, 1.45);
+                n.home_position = n.position;
+                n.current_hp = 500.0;
+                n.def.stats.max_hp = 500.0;
+                n.yaw_deg = 180.0;
+            } else {
+                n.alive = false;
+                n.position = Vec3::new(50.0, 0.0, 50.0);
+            }
+        }
+
+        let cam = Camera {
+            position: Vec3::new(0.0, 2.0, -4.5),
+            target: Vec3::new(0.0, 1.2, 1.5),
+            fov_degrees: 60.0,
+            ..Default::default()
+        };
+
+        // 1. Trigger heavy punch against hostile -> must emit Tekken VFX, hitstop, shake, continuous knockback & wall slam!
+        assert!(sess.trigger_combat_attack(1, Vec3::ZERO, 0.0).is_some());
+        let mut saw_vfx = false;
+        let mut saw_hitstop = false;
+        let mut saw_shake = false;
+        let mut saw_reaction = false;
+        for _ in 0..28 {
+            let out = sess.tick(
+                1.0 / 60.0,
+                Vec3::ZERO,
+                0.0,
+                &cam,
+                [1280.0, 720.0],
+                &ctx,
+                Some(&mut phys),
+                true,
+            );
+            if !out.combat_vfx_bursts.is_empty() {
+                saw_vfx = true;
+            }
+            if out.hitstop_s > 0.0 {
+                saw_hitstop = true;
+            }
+            if out.camera_shake > 0.0 {
+                saw_shake = true;
+            }
+            if sess.npcs.active_npcs[&hostile_id].hit_reaction.phase != ReactionPhase::None {
+                saw_reaction = true;
+            }
+        }
+        assert!(saw_vfx, "Heavy strike must emit Tekken CombatVfxBurst");
+        assert!(saw_hitstop, "Heavy strike must emit hitstop_s > 0");
+        assert!(saw_shake, "Heavy strike must emit camera_shake > 0");
+        assert!(saw_reaction, "Hostile must enter HitReactionController reaction phase");
+        assert!(
+            sess.npcs.active_npcs[&hostile_id].position.z < 2.55,
+            "Continuous knockback must respect solid wall at z=2.8 (pos.z={})",
+            sess.npcs.active_npcs[&hostile_id].position.z
+        );
+
+        // 2. Wall obstruction: put hostile on the FAR side of the wall (z=+3.8) -> melee MUST NOT hit through wall
+        let hp_before_wall = sess.npcs.active_npcs[&hostile_id].current_hp;
+        sess.npcs.active_npcs.get_mut(&hostile_id).unwrap().position = Vec3::new(0.0, 0.0, 3.8);
+        sess.ability_cooldowns.clear();
+        let _ = sess.trigger_combat_attack(0, Vec3::ZERO, 0.0);
+        for _ in 0..20 {
+            sess.tick(
+                1.0 / 60.0,
+                Vec3::ZERO,
+                0.0,
+                &cam,
+                [1280.0, 720.0],
+                &ctx,
+                Some(&mut phys),
+                true,
+            );
+        }
+        assert_eq!(
+            sess.npcs.active_npcs[&hostile_id].current_hp,
+            hp_before_wall,
+            "Melee swing must NOT hit enemies through a solid wall"
+        );
+
+        // 3. Directional Dodge -> emits real world velocity impulse in player_impulse_vel
+        {
+            let mut di = ctx.dragon_input.write();
+            di.begin_frame();
+            di.set_axis_2d("Move", [-1.0, 0.0]);
+            di.feed_digital_action("Dodge", true, 0.12);
+        }
+        let dodge_out = sess.tick(
+            1.0 / 60.0,
+            Vec3::ZERO,
+            0.0,
+            &cam,
+            [1280.0, 720.0],
+            &ctx,
+            Some(&mut phys),
+            true,
+        );
+        assert!(
+            dodge_out.player_impulse_vel.length() > 5.0,
+            "Dodge must emit directional velocity impulse (got {:?})",
+            dodge_out.player_impulse_vel
+        );
+        assert_eq!(sess.dodge_clip_tag, "DodgeLeft");
+
+        // 4. Perfect Parry & Unguarded Player Hit Reaction
+        sess.dodge_remaining_s = 0.0;
+        {
+            let n = sess.npcs.active_npcs.get_mut(&hostile_id).unwrap();
+            n.position = Vec3::new(0.0, 0.0, 1.15);
+            n.behavior = CanonicalNpcBehavior::Attack;
+            n.behavior_timer_s = crate::dragon_npc::NPC_STRIKE_DURATION - 0.30;
+            n.attack_contact_spent = false;
+            n.hit_reaction = Default::default();
+        }
+        {
+            let mut di = ctx.dragon_input.write();
+            di.begin_frame();
+            di.feed_digital_action("Dodge", false, 0.0);
+            di.feed_digital_action("Block", true, 0.12);
+        }
+        let hp_pre_parry = sess.player_hp;
+        let parry_out = sess.tick(
+            1.0 / 60.0,
+            Vec3::ZERO,
+            0.0,
+            &cam,
+            [1280.0, 720.0],
+            &ctx,
+            Some(&mut phys),
+            true,
+        );
+        assert_eq!(sess.player_hp, hp_pre_parry, "Perfect parry must deal 0 damage");
+        assert!(
+            parry_out
+                .combat_vfx_bursts
+                .iter()
+                .any(|b| b.preset == "NS_Anime_EnergyShield"),
+            "Perfect parry must emit NS_Anime_EnergyShield VFX"
+        );
+        assert_eq!(
+            sess.npcs.active_npcs[&hostile_id].behavior,
+            CanonicalNpcBehavior::Stagger,
+            "Perfect parry must stagger the attacker"
+        );
+
+        // Unguarded hit from hostile -> deals damage, sets player_hit_reaction, knockback & VFX
+        {
+            let n = sess.npcs.active_npcs.get_mut(&hostile_id).unwrap();
+            n.position = Vec3::new(0.0, 0.0, 1.05);
+            n.knockback_vel = Vec3::ZERO;
+            n.behavior = CanonicalNpcBehavior::Attack;
+            n.behavior_timer_s = crate::dragon_npc::NPC_STRIKE_DURATION - 0.30;
+            n.attack_contact_spent = false;
+            n.hit_reaction = Default::default();
+        }
+        {
+            let mut di = ctx.dragon_input.write();
+            di.begin_frame();
+            di.feed_digital_action("Block", false, 0.12);
+        }
+        sess.blocking_active = false;
+        let hurt_out = sess.tick(
+            1.0 / 60.0,
+            Vec3::ZERO,
+            0.0,
+            &cam,
+            [1280.0, 720.0],
+            &ctx,
+            Some(&mut phys),
+            true,
+        );
+        let dbg_npc = &sess.npcs.active_npcs[&hostile_id];
+        assert!(
+            hurt_out.player_damage_taken > 0.0,
+            "hurt_out dealt 0 dmg! pos={:?} alive={} behavior={:?} timer={:.3} strike_active={} spent={} range={:.2} block={} dodge={:.3} invuln={:.3} kb={:?}",
+            dbg_npc.position,
+            dbg_npc.alive,
+            dbg_npc.behavior,
+            dbg_npc.behavior_timer_s,
+            dbg_npc.strike_active(),
+            dbg_npc.attack_contact_spent,
+            dbg_npc.def.stats.attack_range_m,
+            sess.blocking_active,
+            sess.dodge_remaining_s,
+            sess.ability_invuln_rem_s,
+            dbg_npc.knockback_vel
+        );
+        assert!(hurt_out.player_impulse_vel.length() > 1.5, "Enemy hit must knock player back");
+        assert_ne!(sess.player_hit_reaction.phase, ReactionPhase::None);
+        assert!(!hurt_out.combat_vfx_bursts.is_empty());
+
+        // 5. Lethal wall slam -> sets Defeated reaction + emits wall_slam audio/VFX + advances quest kills
+        let xp_before_slam = sess.player_xp;
+        {
+            let n = sess.npcs.active_npcs.get_mut(&hostile_id).unwrap();
+            n.position = Vec3::new(0.0, 0.0, 2.05);
+            n.current_hp = 5.0;
+            n.alive = true;
+            n.knockback_vel = Vec3::new(0.0, 0.0, 12.0);
+            n.wall_slammed = false;
+            n.hit_reaction = Default::default();
+        }
+        let mut saw_slam_kill_cue = false;
+        for _ in 0..8 {
+            let slam_out = sess.tick(
+                1.0 / 60.0,
+                Vec3::ZERO,
+                0.0,
+                &cam,
+                [1280.0, 720.0],
+                &ctx,
+                Some(&mut phys),
+                true,
+            );
+            if slam_out.audio_cues.iter().any(|c| c == "combat.wall_slam") {
+                saw_slam_kill_cue = true;
+            }
+        }
+        let slain_npc = &sess.npcs.active_npcs[&hostile_id];
+        assert!(!slain_npc.alive, "Lethal wall slam must defeat low-HP NPC");
+        assert_eq!(slain_npc.hit_reaction.phase, ReactionPhase::Defeated);
+        assert!(saw_slam_kill_cue, "Wall slam must emit combat.wall_slam audio");
+        assert!(sess.player_xp > xp_before_slam, "Lethal wall slam must award XP/kill notification");
+        let _ = InputContextKind::Gameplay;
     }
 }

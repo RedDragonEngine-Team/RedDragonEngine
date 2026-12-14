@@ -150,6 +150,8 @@ pub struct TargetCandidateInput {
     pub velocity: Vec3,
     pub hurtbox_radius_m: f32,
     pub hurtbox_height_m: f32,
+    #[serde(default)]
+    pub facing_yaw_rad: Option<f32>,
     pub current_hp: f32,
     pub max_hp: f32,
     pub threat_score: f32,
@@ -256,6 +258,8 @@ pub struct SweptHitEvent {
     pub target_id: TargetableId,
     pub attack_id: String,
     pub hit_point: Vec3,
+    pub hit_zone: crate::unified_combat::LocalizedHitZone,
+    pub hit_direction: engine_animation::combat_reactions::HitDirection,
     pub damage: f32,
     pub is_critical: bool,
     pub reaction: HitReaction,
@@ -376,30 +380,75 @@ impl SweptAttackWindow {
             let body_radius = t.hurtbox_radius_m.max(0.0);
             let combined_r = self.weapon_radius_m + body_radius;
             let half_axis = (t.hurtbox_height_m * 0.5 - body_radius).max(0.0);
-            let distance = |a, b| vertical_axis_distance(hurt_center, half_axis, a, b);
 
-            // Check distance to current blade segment AND swept tip motion segment
-            let d_blade = distance(socket_start, socket_tip);
-            let d_sweep = distance(prev_tip, socket_tip).min(distance(prev_base, socket_start));
+            // Find closest distance AND actual strike contact point across current blade & swept tip/base segments.
+            let (d_blade, pt_blade) =
+                closest_vertical_axis_contact(hurt_center, half_axis, socket_start, socket_tip);
+            let (d_sweep_tip, pt_tip) =
+                closest_vertical_axis_contact(hurt_center, half_axis, prev_tip, socket_tip);
+            let (d_sweep_base, pt_base) =
+                closest_vertical_axis_contact(hurt_center, half_axis, prev_base, socket_start);
 
-            if d_blade.min(d_sweep) <= combined_r {
+            let (best_dist, mut best_pt) = if d_blade <= d_sweep_tip && d_blade <= d_sweep_base {
+                (d_blade, pt_blade)
+            } else if d_sweep_tip <= d_sweep_base {
+                (d_sweep_tip, pt_tip)
+            } else {
+                (d_sweep_base, pt_base)
+            };
+
+            if best_dist <= combined_r {
                 self.hit_timestamps.insert(t.id, self.elapsed_s);
                 *combo_counter += 1;
-                let is_crit = (*combo_counter % 5 == 0) && self.crit_chance_01 > 0.0;
-                let dmg = if is_crit {
-                    self.base_damage * self.crit_multiplier
+                if !best_pt.is_finite() {
+                    best_pt = hurt_center;
+                }
+                let y_rel = (best_pt.y - t.position.y).max(0.0);
+                let hit_zone = if y_rel >= 1.38 {
+                    crate::unified_combat::LocalizedHitZone::Head
+                } else if y_rel >= 0.78 {
+                    crate::unified_combat::LocalizedHitZone::Torso
                 } else {
-                    self.base_damage
+                    crate::unified_combat::LocalizedHitZone::Legs
                 };
+                let headshot_mult = if hit_zone == crate::unified_combat::LocalizedHitZone::Head {
+                    1.25
+                } else {
+                    1.0
+                };
+                let is_crit = ((*combo_counter % 5 == 0)
+                    || hit_zone == crate::unified_combat::LocalizedHitZone::Head)
+                    && self.crit_chance_01 > 0.0;
+                let dmg = if is_crit {
+                    self.base_damage * self.crit_multiplier * headshot_mult
+                } else {
+                    self.base_damage * headshot_mult
+                };
+                let target_to_attacker = (socket_start - t.position).with_y(0.0);
+                let target_approx_yaw = t.facing_yaw_rad.unwrap_or_else(|| {
+                    if target_to_attacker.length_squared() > 1e-4 {
+                        target_to_attacker.x.atan2(target_to_attacker.z)
+                    } else {
+                        attacker_forward.x.atan2(attacker_forward.z) + std::f32::consts::PI
+                    }
+                });
+                let hit_direction = engine_animation::combat_reactions::compute_local_hit_direction(
+                    t.position,
+                    target_approx_yaw,
+                    best_pt,
+                );
                 let push_dir = (t.position - socket_start)
+                    .with_y(0.0)
                     .try_normalize()
-                    .unwrap_or_else(|| attacker_forward.normalize_or_zero());
+                    .unwrap_or_else(|| attacker_forward.with_y(0.0).normalize_or_zero());
                 let kb = push_dir * self.knockback_speed + Vec3::Y * self.launch_up_speed;
                 out.push(SweptHitEvent {
                     attacker_id: self.attacker_id,
                     target_id: t.id,
                     attack_id: self.attack_id.clone(),
-                    hit_point: hurt_center,
+                    hit_point: best_pt,
+                    hit_zone,
+                    hit_direction,
                     damage: dmg,
                     is_critical: is_crit,
                     reaction: self.reaction,
@@ -417,18 +466,28 @@ impl SweptAttackWindow {
     }
 }
 
-// A vertical capsule's closest point is either inside its axis (horizontal
-// projection) or at one of the two caps. Include degenerate strike segments.
-fn vertical_axis_distance(center: Vec3, half: f32, a: Vec3, b: Vec3) -> f32 {
+fn closest_vertical_axis_contact(center: Vec3, half: f32, a: Vec3, b: Vec3) -> (f32, Vec3) {
     let flat = Vec3::new(1.0, 0.0, 1.0);
     let v = (b - a) * flat;
     let t = ((center - a).dot(v) / v.length_squared().max(1e-12)).clamp(0.0, 1.0);
     let p = a.lerp(b, t);
     if (p.y - center.y).abs() <= half {
-        return ((p - center) * flat).length();
+        return (((p - center) * flat).length(), p);
     }
-    point_to_segment_dist(center + Vec3::Y * half, a, b)
-        .min(point_to_segment_dist(center - Vec3::Y * half, a, b))
+    let (d_top, p_top) = point_to_segment_closest(center + Vec3::Y * half, a, b);
+    let (d_bot, p_bot) = point_to_segment_closest(center - Vec3::Y * half, a, b);
+    if d_top <= d_bot {
+        (d_top, p_top)
+    } else {
+        (d_bot, p_bot)
+    }
+}
+
+// A vertical capsule's closest point is either inside its axis (horizontal
+// projection) or at one of the two caps. Include degenerate strike segments.
+#[cfg(test)]
+fn vertical_axis_distance(center: Vec3, half: f32, a: Vec3, b: Vec3) -> f32 {
+    closest_vertical_axis_contact(center, half, a, b).0
 }
 
 #[test]
@@ -440,13 +499,18 @@ fn swept_strike_checks_full_capsule_and_misses_above_it() {
 }
 
 fn point_to_segment_dist(p: Vec3, a: Vec3, b: Vec3) -> f32 {
+    point_to_segment_closest(p, a, b).0
+}
+
+fn point_to_segment_closest(p: Vec3, a: Vec3, b: Vec3) -> (f32, Vec3) {
     let ab = b - a;
     let len2 = ab.length_squared();
     if len2 <= 1e-6 {
-        return p.distance(a);
+        return (p.distance(a), a);
     }
     let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
-    p.distance(a + ab * t)
+    let closest = a + ab * t;
+    (p.distance(closest), closest)
 }
 
 // ============================================================================
@@ -781,7 +845,7 @@ impl DragonTargetingSystem {
 
         let mut affected = Vec::new();
         let mut center = caster_pos;
-        let mut radius_m = 1.0f32;
+        let radius_m;
 
         let filter_ok = |c: &TargetCandidateInput| -> bool {
             if !c.alive {
@@ -1097,6 +1161,7 @@ mod tests {
             velocity: Vec3::ZERO,
             hurtbox_radius_m: 0.45,
             hurtbox_height_m: 1.8,
+            facing_yaw_rad: None,
             current_hp: hp,
             max_hp: 100.0,
             threat_score: 60.0,

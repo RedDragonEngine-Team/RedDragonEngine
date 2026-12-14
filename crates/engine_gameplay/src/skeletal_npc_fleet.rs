@@ -33,8 +33,15 @@ pub struct NpcModelTemplate {
     pub clips: HashMap<String, AnimationClip>,
     pub raw_height_m: f32,
     pub ground_min_y: f32,
+    pub bind_foot_clearance_m: f32,
     pub natural_walk_speed: f32,
     pub natural_run_speed: f32,
+}
+
+pub struct NpcStrikeContact {
+    pub hit_point: Vec3,
+    pub hit_zone: crate::unified_combat::LocalizedHitZone,
+    pub hit_direction: engine_animation::combat_reactions::HitDirection,
 }
 
 pub struct ActiveSkeletalNpcRig {
@@ -52,6 +59,8 @@ pub struct ActiveSkeletalNpcRig {
     pub attack_variant: u32,
     pub was_attacking: bool,
     pub dead_elapsed: f32,
+    pub smoothed_pelvis_y: f32,
+    pub last_reaction_seq: u64,
     pub lod_counter: u32,
     pub skin_mats: Vec<Mat4>,
     pub pose_buf: Vec<BoneTransform>,
@@ -266,8 +275,15 @@ impl SkeletalNpcFleet {
             ("PunchHookRight", "EngineMixamo/Hook Punch.fbx", false),
             ("HeavyAttack", "EngineMixamo/Illegal Elbow Punch.fbx", false),
             ("KickFront", "Salvo/front_kick.fbx", false),
-            ("HitBody", "EngineMixamo/Light Hit To Head.fbx", false),
+            ("HitBody", "Salvo/hit_react_body.fbx", false),
+            ("HitHeadLight", "EngineMixamo/Light Hit To Head.fbx", false),
             ("HitHeavy", "EngineMixamo/Head Hit.fbx", false),
+            ("HitHeadHeavy", "EngineMixamo/Head Hit.fbx", false),
+            ("HitStaggerBack", "Salvo/stagger_backward.fbx", false),
+            ("HitStunned", "EngineMixamo/Stunned.fbx", true),
+            ("KnockdownFall", "Salvo/knockdown_fall.fbx", false),
+            ("GetUpFloor", "Salvo/get_up_from_floor.fbx", false),
+            ("BlockCenter", "EngineMixamo/Center Block.fbx", true),
             ("Death", "EngineMixamo/Dying.fbx", false),
             ("Dodge", "Salvo/dodge_back.fbx", false),
             ("DialogueGesture", "Salvo/talk_animate_hands.fbx", true),
@@ -367,6 +383,25 @@ impl SkeletalNpcFleet {
             })
             .unwrap_or(4.30);
 
+        let bind_poses: Vec<BoneTransform> =
+            skeleton.bones.iter().map(|b| b.local_bind_pose).collect();
+        let bind_globals = skeleton.compute_global_bone_matrices(&bind_poses);
+        let mut min_bind_foot_y = f32::INFINITY;
+        for (bi, bone) in skeleton.bones.iter().enumerate() {
+            let nl = bone.name.to_ascii_lowercase();
+            if nl.contains("foot") || nl.contains("toe") || nl.contains("ankle") {
+                let fy = bind_globals[bi].w_axis.y;
+                if fy.is_finite() {
+                    min_bind_foot_y = min_bind_foot_y.min(fy);
+                }
+            }
+        }
+        let bind_foot_clearance_m = if min_bind_foot_y.is_finite() {
+            (min_bind_foot_y - min_y).clamp(0.0, 0.14)
+        } else {
+            0.04
+        };
+
         self.templates.insert(
             key.clone(),
             NpcModelTemplate {
@@ -377,6 +412,7 @@ impl SkeletalNpcFleet {
                 clips,
                 raw_height_m,
                 ground_min_y: min_y,
+                bind_foot_clearance_m,
                 natural_walk_speed,
                 natural_run_speed,
             },
@@ -454,6 +490,9 @@ impl SkeletalNpcFleet {
                     child.class_name = "SkeletalCharacterPart".into();
                     child.persistent = false;
                     child.parent = Some(root_id);
+                    child.tags.insert("CharacterVisual".into());
+                    child.tags.insert("NoCollision".into());
+                    child.tags.insert("SkeletalCharacterPart".into());
                     world.spawn(child);
                 }
                 parts.push((mesh_key, p_tpl.base_mesh.clone()));
@@ -516,6 +555,8 @@ impl SkeletalNpcFleet {
                 attack_variant: 0,
                 was_attacking: false,
                 dead_elapsed: 0.0,
+                smoothed_pelvis_y: 0.0,
+                last_reaction_seq: 0,
                 lod_counter: 0,
                 skin_mats,
                 pose_buf: init_pose.clone(),
@@ -572,18 +613,27 @@ impl SkeletalNpcFleet {
             rig.was_attacking = is_attacking;
 
             let desired_state = select_npc_clip_state(inst, rig.attack_variant, &tpl.clips);
-            if desired_state != rig.current_state && tpl.clips.contains_key(desired_state) {
+            let new_hit_triggered = inst.reaction_seq != rig.last_reaction_seq;
+            if new_hit_triggered {
+                rig.last_reaction_seq = inst.reaction_seq;
+            }
+            if (desired_state != rig.current_state || new_hit_triggered) && tpl.clips.contains_key(desired_state) {
                 rig.prev_state = Some(rig.current_state.clone());
                 rig.prev_time = rig.anim_time;
                 rig.current_state = desired_state.to_string();
-                rig.anim_time = idle_phase(inst.runtime_id, desired_state, &tpl.clips);
+                rig.anim_time = if new_hit_triggered {
+                    0.0
+                } else {
+                    idle_phase(inst.runtime_id, desired_state, &tpl.clips)
+                };
                 rig.blend_elapsed = 0.0;
-                rig.blend_duration = if is_attacking || !inst.alive { 0.10 } else { 0.18 };
+                rig.blend_duration = if new_hit_triggered || is_attacking || !inst.alive { 0.08 } else { 0.18 };
             }
 
             rig.lod_counter = rig.lod_counter.wrapping_add(1);
             let dist = inst.position.distance(camera_pos);
-            let stride = if dist < 18.0 || is_attacking || !inst.alive {
+            let in_reaction = inst.hit_reaction.phase != engine_animation::combat_reactions::ReactionPhase::None;
+            let stride = if dist < 18.0 || is_attacking || !inst.alive || in_reaction {
                 1
             } else if dist < 38.0 {
                 2
@@ -614,21 +664,32 @@ impl SkeletalNpcFleet {
                 continue;
             };
             if is_attacking {
-                let phase = 1.0 - inst.behavior_timer_s / crate::dragon_npc::NPC_STRIKE_DURATION;
+                let phase =
+                    (1.0 - inst.behavior_timer_s / crate::dragon_npc::NPC_STRIKE_DURATION).clamp(0.0, 1.0);
                 let (start, end) = match rig.current_state.as_str() {
                     "KickFront" => (0.67, 1.76),
                     "PunchJabLeft" => (0.12, 0.91),
                     "PunchHookRight" => (0.04, 0.88),
+                    "HeavyAttack" => (0.12, 1.05_f32.min(clip.duration)),
                     _ => (0.0, clip.duration),
                 };
                 rig.anim_time = (start + (end - start) * phase).min(clip.duration);
+            } else if matches!(
+                inst.hit_reaction.phase,
+                engine_animation::combat_reactions::ReactionPhase::GetUpSupine
+                    | engine_animation::combat_reactions::ReactionPhase::GetUpProne
+            ) {
+                let get_up_t = (inst.hit_reaction.elapsed_s
+                    / inst.hit_reaction.duration_s.max(0.1))
+                .clamp(0.0, 1.0);
+                rig.anim_time = get_up_t * clip.duration.max(0.0);
             }
             let sample_t = if clip.looping && clip.duration > 0.0 {
                 rig.anim_time % clip.duration
             } else {
                 rig.anim_time.min(clip.duration.max(0.0))
             };
-            clip.sample_pose_into(sample_t, &tpl.skeleton, &mut rig.pose_buf);
+            clip.sample_pose_cyclic_into(sample_t, &tpl.skeleton, &mut rig.pose_buf, 0.08);
 
             if let Some(ref prev_st) = rig.prev_state {
                 if let Some(pclip) = tpl.clips.get(prev_st) {
@@ -638,7 +699,7 @@ impl SkeletalNpcFleet {
                     } else {
                         (rig.prev_time + rig.blend_elapsed).min(pclip.duration.max(0.0))
                     };
-                    pclip.sample_pose_into(pt, &tpl.skeleton, &mut rig.prev_pose_buf);
+                    pclip.sample_pose_cyclic_into(pt, &tpl.skeleton, &mut rig.prev_pose_buf, 0.08);
                     for (dst, src) in rig.pose_buf.iter_mut().zip(rig.prev_pose_buf.iter()) {
                         *dst = src.lerp(*dst, alpha);
                     }
@@ -655,8 +716,40 @@ impl SkeletalNpcFleet {
             // thigh/shin/arm stretching & compression during Mixamo/FBX crossfades!).
             engine_animation::player_skin::preserve_limb_lengths(&tpl.skeleton, &mut rig.pose_buf);
 
-            // Ground-plant alive NPCs by shifting pelvis Y so lowest foot never hovers or sinks into pavement.
-            if inst.alive {
+            // Apply directional/zonal physical animation spring recoil in character space onto Spine/Spine1/Head
+            if inst.hit_reaction.spring_pitch_rad.abs() + inst.hit_reaction.spring_roll_rad.abs() > 0.004 {
+                let mut recoil_bones = [(0usize, 0.0f32); 3];
+                let mut rc = 0usize;
+                for (bname, w) in [("Spine", 0.55_f32), ("Spine1", 0.45), ("Head", 0.35)] {
+                    if let Some(bi) = tpl.skeleton.find_socket_bone(bname).filter(|&i| i < rig.pose_buf.len()) {
+                        recoil_bones[rc] = (bi, w);
+                        rc += 1;
+                    }
+                }
+                inst.hit_reaction.apply_actor_space_recoil(
+                    &tpl.skeleton,
+                    &mut rig.pose_buf,
+                    &recoil_bones[..rc],
+                );
+            }
+
+            // Smooth ground-plant alive standing NPCs (skip while flat on ground or dead; smoothly blend back during GetUp).
+            let hard_down = matches!(
+                inst.hit_reaction.phase,
+                engine_animation::combat_reactions::ReactionPhase::KnockdownFall
+                    | engine_animation::combat_reactions::ReactionPhase::GroundedDown
+                    | engine_animation::combat_reactions::ReactionPhase::Defeated
+            );
+            let getup_blend = if matches!(
+                inst.hit_reaction.phase,
+                engine_animation::combat_reactions::ReactionPhase::GetUpSupine
+                    | engine_animation::combat_reactions::ReactionPhase::GetUpProne
+            ) {
+                (inst.hit_reaction.elapsed_s / inst.hit_reaction.duration_s.max(0.1)).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if inst.alive && !hard_down {
                 let globals = tpl.skeleton.compute_global_bone_matrices(&rig.pose_buf);
                 let mut min_foot_y = f32::INFINITY;
                 for (bi, bone) in tpl.skeleton.bones.iter().enumerate() {
@@ -669,20 +762,25 @@ impl SkeletalNpcFleet {
                     }
                 }
                 if min_foot_y.is_finite() {
-                    let target_foot_y = tpl.ground_min_y + 0.04;
-                    let delta_y = (target_foot_y - min_foot_y).clamp(-0.22, 0.22);
-                    if delta_y.abs() > 0.004 {
+                    let target_foot_y = tpl.ground_min_y + tpl.bind_foot_clearance_m;
+                    let target_delta_y =
+                        ((target_foot_y - min_foot_y) * getup_blend).clamp(-0.22, 0.22);
+                    let interp = (dt * 16.0).clamp(0.0, 1.0);
+                    rig.smoothed_pelvis_y += (target_delta_y - rig.smoothed_pelvis_y) * interp;
+                    if rig.smoothed_pelvis_y.abs() > 0.004 {
                         if let Some(pelvis_idx) = engine_animation::root_motion::find_pelvis_or_root_bone(&tpl.skeleton) {
                             engine_animation::procedural_ik::apply_world_translation_offset_to_bone(
                                 &tpl.skeleton,
                                 &mut rig.pose_buf,
                                 glam::Mat4::IDENTITY,
                                 pelvis_idx,
-                                Vec3::Y * delta_y,
+                                Vec3::Y * rig.smoothed_pelvis_y,
                             );
                         }
                     }
                 }
+            } else {
+                rig.smoothed_pelvis_y += (0.0 - rig.smoothed_pelvis_y) * (dt * 12.0).clamp(0.0, 1.0);
             }
             engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
                 &tpl.skeleton,
@@ -696,26 +794,56 @@ impl SkeletalNpcFleet {
         }
     }
 
-    pub fn strike_touches(&self, id: u64, inst: &NpcRuntimeInstance, player: Vec3) -> bool {
-        let Some(rig) = self.rigs.get(&id) else { return false };
-        let Some(tpl) = self.templates.get(&rig.template_key) else { return false };
+    pub fn strike_contact_info(
+        &self,
+        id: u64,
+        inst: &NpcRuntimeInstance,
+        player: Vec3,
+        player_yaw: f32,
+    ) -> Option<NpcStrikeContact> {
+        let rig = self.rigs.get(&id)?;
+        let tpl = self.templates.get(&rig.template_key)?;
         let joints: &[&str] = match rig.current_state.as_str() {
             "KickFront" => &["rightfoot", "leftfoot"],
-            "HeavyAttack" => &["rightforearm", "leftforearm"],
+            "HeavyAttack" => &["rightforearm", "leftforearm", "righthand"],
             "PunchHookRight" => &["righthand"],
             "PunchJabLeft" => &["lefthand"],
-            _ => return false,
+            _ => return None,
         };
         let globals = tpl.skeleton.compute_global_bone_matrices(&rig.pose_buf);
         let rotation = Quat::from_rotation_y(inst.yaw_deg.to_radians());
-        tpl.skeleton.bones.iter().enumerate().any(|(i, b)| {
+        for (i, b) in tpl.skeleton.bones.iter().enumerate() {
             if !joints.iter().any(|j| b.name.to_ascii_lowercase().ends_with(j)) {
-                return false;
+                continue;
             }
             let local = globals[i].w_axis.truncate() - Vec3::Y * tpl.ground_min_y;
-            let p = inst.position + rotation * (local * rig.rig_scale) - player;
-            (p - Vec3::Y * p.y.clamp(0.34, 1.52)).length() <= 0.49
-        })
+            let limb_world = inst.position + rotation * (local * rig.rig_scale);
+            let rel = limb_world - player;
+            if (rel - Vec3::Y * rel.y.clamp(0.34, 1.56)).length() <= 0.56 {
+                let hit_zone = if rel.y >= 1.32 {
+                    crate::unified_combat::LocalizedHitZone::Head
+                } else if rel.y >= 0.72 {
+                    crate::unified_combat::LocalizedHitZone::Torso
+                } else {
+                    crate::unified_combat::LocalizedHitZone::Legs
+                };
+                let hit_direction = engine_animation::combat_reactions::compute_local_hit_direction(
+                    player,
+                    player_yaw,
+                    limb_world,
+                );
+                return Some(NpcStrikeContact {
+                    hit_point: limb_world,
+                    hit_zone,
+                    hit_direction,
+                });
+            }
+        }
+        None
+    }
+
+    pub fn strike_touches(&self, id: u64, inst: &NpcRuntimeInstance, player: Vec3) -> bool {
+        self.strike_contact_info(id, inst, player, 0.0).is_some()
     }
 
     pub fn skin_queue_items(&self) -> impl Iterator<Item = (&str, &Arc<MeshData>, &[Mat4])> {
@@ -746,14 +874,40 @@ fn select_npc_clip_state<'a>(
 ) -> &'a str {
     let has = |k: &str| clips.contains_key(k);
     match inst.behavior {
-        CanonicalNpcBehavior::Dead | CanonicalNpcBehavior::Knockdown => {
+        CanonicalNpcBehavior::Dead => {
             if has("Death") { "Death" } else { "Idle" }
         }
+        CanonicalNpcBehavior::Knockdown => {
+            use engine_animation::combat_reactions::ReactionPhase;
+            match inst.hit_reaction.phase {
+                ReactionPhase::GetUpSupine | ReactionPhase::GetUpProne => {
+                    if has("GetUpFloor") { "GetUpFloor" } else if has("HitBody") { "HitBody" } else { "Idle" }
+                }
+                _ => {
+                    if has("KnockdownFall") { "KnockdownFall" } else if has("Death") { "Death" } else { "Idle" }
+                }
+            }
+        }
         CanonicalNpcBehavior::HitReaction | CanonicalNpcBehavior::Stagger => {
-            if inst.behavior == CanonicalNpcBehavior::Stagger && has("HitHeavy") {
-                "HitHeavy"
+            use crate::unified_combat::LocalizedHitZone;
+            if inst.behavior == CanonicalNpcBehavior::Stagger {
+                if inst.last_hit_zone == LocalizedHitZone::Head && has("HitHeadHeavy") {
+                    "HitHeadHeavy"
+                } else if has("HitStaggerBack") {
+                    "HitStaggerBack"
+                } else if has("HitHeavy") {
+                    "HitHeavy"
+                } else if has("HitBody") {
+                    "HitBody"
+                } else {
+                    "Idle"
+                }
+            } else if inst.last_hit_zone == LocalizedHitZone::Head && has("HitHeadLight") {
+                "HitHeadLight"
             } else if has("HitBody") {
                 "HitBody"
+            } else if has("HitHeadLight") {
+                "HitHeadLight"
             } else {
                 "Idle"
             }
@@ -923,6 +1077,7 @@ mod tests {
                 clips,
                 raw_height_m: 1.8,
                 ground_min_y: 0.0,
+                bind_foot_clearance_m: 0.04,
                 natural_walk_speed: 1.5,
                 natural_run_speed: 4.2,
             },

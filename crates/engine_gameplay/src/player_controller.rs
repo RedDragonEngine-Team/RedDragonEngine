@@ -112,6 +112,9 @@ pub struct PlayerController {
     pub max_turn_rate_deg_s: f32,
     #[serde(default)]
     pub strafe_lock_yaw: Option<f32>,
+    /// External physical impulse velocity (combat knockback + directional dodge lunge) resolved via capsule sweep.
+    #[serde(default)]
+    pub external_velocity: Vec3,
 }
 
 fn default_true_flag() -> bool {
@@ -132,7 +135,7 @@ fn camera_relative_wish(cam_forward: Vec3, forward: f32, right: f32) -> Vec3 {
     if cam_fwd.length_squared() < 0.01 {
         cam_fwd = -Vec3::Z;
     }
-    let cam_right = Vec3::Y.cross(cam_fwd).normalize_or_zero();
+    let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
     cam_fwd * forward + cam_right * right
 }
 
@@ -219,6 +222,7 @@ impl Default for PlayerController {
             ground_decel: 44.0,
             max_turn_rate_deg_s: 640.0,
             strafe_lock_yaw: None,
+            external_velocity: Vec3::ZERO,
         }
     }
 }
@@ -380,6 +384,14 @@ impl PlayerController {
 
         // Frame-rate independent fixed-substep horizontal & vertical ballistic jump integration (§2.5)
         let total_dt = dt.clamp(0.0, 0.10);
+        if self.external_velocity.length_squared() > 1e-5 {
+            horiz_move += Vec3::new(self.external_velocity.x, 0.0, self.external_velocity.z);
+            let decay = if self.grounded { 7.5 } else { 2.5 };
+            self.external_velocity *= (1.0 - total_dt * decay).clamp(0.0, 1.0);
+            if self.external_velocity.length_squared() < 1e-4 {
+                self.external_velocity = Vec3::ZERO;
+            }
+        }
         let jump_just_pressed = input.jump && !self.prev_jump_held;
         self.prev_jump_held = input.jump;
         self.last_fall_damage = 0.0;
@@ -559,8 +571,9 @@ mod tests {
     use crate::collision::{CharacterCollider, ObstacleBox};
 
     #[test]
-    fn camera_relative_right_input_uses_positive_world_x_for_positive_z_forward() {
-        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::X);
+    fn camera_relative_right_input_uses_rh_screen_right_for_camera_forward() {
+        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::NEG_X);
+        assert_eq!(camera_relative_wish(Vec3::NEG_Z, 0.0, 1.0), Vec3::X);
         assert_eq!(camera_relative_wish(Vec3::Z, 1.0, 0.0), Vec3::Z);
         assert_eq!(camera_relative_wish(Vec3::ZERO, 1.0, 0.0), Vec3::NEG_Z);
     }

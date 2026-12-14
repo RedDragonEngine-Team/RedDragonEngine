@@ -130,12 +130,20 @@ impl EditorApp {
                     let mut max_y = f32::NEG_INFINITY;
                     let mut parts = Vec::new();
                     for mut mesh in bundle.meshes {
+                        engine_animation::skinning::repair_humanoid_torso_shoulder_weights(
+                            &mut mesh,
+                            &bundle.skeletons[0],
+                        );
                         if separate_hands {
                             engine_animation::player_skin::separate_hands_from_legs(
                                 &mut mesh, &bundle.skeletons[0],
                             );
                         }
-                        engine_animation::player_skin::smooth_weights(&mut mesh, smoothing);
+                        engine_animation::player_skin::relax_long_garment_cross_leg_weights(
+                            &mut mesh,
+                            &bundle.skeletons[0],
+                        );
+                        engine_animation::player_skin::smooth_weights(&mut mesh, smoothing.min(2));
                         let aabb = mesh.aabb();
                         min_y = min_y.min(aabb.min.y);
                         max_y = max_y.max(aabb.max.y);

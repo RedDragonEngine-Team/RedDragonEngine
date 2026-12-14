@@ -484,9 +484,46 @@ pub fn retarget_clip(
             if v_src.length() > 1e-3 && v_dst.length() > 1e-3 {
                 let dir_s = v_src.normalize();
                 let dir_d = v_dst.normalize();
-                if dir_d.dot(dir_s) > -0.98 {
-                    r_align[di] = Quat::from_rotation_arc(dir_d, dir_s).normalize();
+                let mut align_q = if dir_d.dot(dir_s) <= -0.98 {
+                    let ortho = dir_d.any_orthogonal_vector().normalize_or_zero();
+                    if ortho.length_squared() > 0.5 {
+                        Quat::from_axis_angle(ortho, std::f32::consts::PI)
+                    } else {
+                        Quat::IDENTITY
+                    }
+                } else {
+                    Quat::from_rotation_arc(dir_d, dir_s).normalize()
+                };
+                if dir_d.dot(dir_s) < 0.26 {
+                    if let Some((sgc, dgc)) = src
+                        .bones
+                        .iter()
+                        .enumerate()
+                        .find(|(_, sb)| sb.parent == Some(sc))
+                        .and_then(|(sgc, _)| {
+                            let &dgc = profile.bone_map.get(&sgc)?;
+                            (dst.bones.get(dgc)?.parent == Some(dc)).then_some((sgc, dgc))
+                        })
+                    {
+                        let v_src_child = p_src_bind[sgc] - p_src_bind[sc];
+                        let v_dst_child = p_dst_bind[dgc] - p_dst_bind[dc];
+                        let n_src = dir_s.cross(v_src_child);
+                        let n_dst = (align_q * dir_d).cross(align_q * v_dst_child);
+                        if n_src.length() > 1e-3 && n_dst.length() > 1e-3 {
+                            let ns = n_src.normalize();
+                            let nd = n_dst.normalize();
+                            let twist = if nd.dot(ns) < -0.999 {
+                                Quat::from_axis_angle(dir_s, std::f32::consts::PI)
+                            } else {
+                                Quat::from_rotation_arc(nd, ns)
+                            };
+                            if twist.is_finite() {
+                                align_q = (twist * align_q).normalize();
+                            }
+                        }
+                    }
                 }
+                r_align[di] = align_q;
             }
         } else if mapped_children.is_empty() {
             // Leaf limb joints without mapped finger/toe children (e.g. 24-bone `LeftHand`/`RightHand`)
@@ -673,15 +710,22 @@ fn preserve_planted_foot_contacts(
     let mut target_pose = Vec::new();
     let mut leg_keys: HashMap<usize, Vec<Keyframe>> = HashMap::new();
     let mut legs_with_contact = HashSet::new();
-    for &(_, _, _, thigh, shin, _) in &feet {
+    for &(_, _, _, thigh, shin, foot) in &feet {
         leg_keys.entry(thigh).or_default();
         leg_keys.entry(shin).or_default();
+        leg_keys.entry(foot).or_default();
     }
     const CONTACT_HEIGHT_TOLERANCE_M: f32 = 0.08;
     const CONTACT_SPEED_TOLERANCE_MPS: f32 = 0.20;
     const VELOCITY_SAMPLE_DELTA_S: f32 = 0.05;
 
-    for &time in &sample_times {
+    // Pass 1: Evaluate raw contact confidence per (foot_idx, time_idx) and feather across +/-2 frames
+    // to eliminate 1-frame baked foot-IK pops when transitioning between stance and swing.
+    let num_t = sample_times.len();
+    let num_f = feet.len();
+    let mut raw_weights = vec![vec![0.0_f32; num_t]; num_f];
+    let mut source_offsets = vec![vec![Vec3::ZERO; num_t]; num_f];
+    for (ti, &time) in sample_times.iter().enumerate() {
         source_clip.sample_pose_into(time, source, &mut current_source_pose);
         source_clip.sample_pose_into(
             (time - VELOCITY_SAMPLE_DELTA_S).max(0.0),
@@ -696,31 +740,72 @@ fn preserve_planted_foot_contacts(
         let current_source_globals = source.compute_global_bone_matrices(&current_source_pose);
         let previous_source_globals = source.compute_global_bone_matrices(&previous_source_pose);
         let next_source_globals = source.compute_global_bone_matrices(&next_source_pose);
-
-        retargeted.sample_pose_into(time, target, &mut target_pose);
-        for &(source_foot, _, _, target_thigh, target_shin, target_foot) in &feet {
+        let sample_span = ((time + VELOCITY_SAMPLE_DELTA_S).min(source_clip.duration)
+            - (time - VELOCITY_SAMPLE_DELTA_S).max(0.0))
+        .max(1e-4);
+        for (fi, &(source_foot, _, _, _, _, _)) in feet.iter().enumerate() {
             let source_bind = source_bind_globals[source_foot].w_axis.truncate();
             let source_current = current_source_globals[source_foot].w_axis.truncate();
             let source_previous = previous_source_globals[source_foot].w_axis.truncate();
             let source_next = next_source_globals[source_foot].w_axis.truncate();
-            let sample_span = ((time + VELOCITY_SAMPLE_DELTA_S).min(source_clip.duration)
-                - (time - VELOCITY_SAMPLE_DELTA_S).max(0.0))
-            .max(1e-4);
             let speed_mps = source_previous.distance(source_next) / sample_span;
             let near_bind_height = (source_current.y - source_bind.y).abs();
-            if near_bind_height > CONTACT_HEIGHT_TOLERANCE_M
-                || speed_mps > CONTACT_SPEED_TOLERANCE_MPS
+            source_offsets[fi][ti] = source_current - source_bind;
+            if near_bind_height <= CONTACT_HEIGHT_TOLERANCE_M
+                && speed_mps <= CONTACT_SPEED_TOLERANCE_MPS
             {
+                let h_score = 1.0 - (near_bind_height / CONTACT_HEIGHT_TOLERANCE_M).clamp(0.0, 1.0);
+                let s_score = 1.0 - (speed_mps / CONTACT_SPEED_TOLERANCE_MPS).clamp(0.0, 1.0);
+                raw_weights[fi][ti] = (h_score.min(s_score) * 2.0).clamp(0.0, 1.0);
+            }
+        }
+    }
+    let mut smooth_weights = raw_weights.clone();
+    for fi in 0..num_f {
+        for ti in 0..num_t {
+            let mut sum = 0.0_f32;
+            let mut wsum = 0.0_f32;
+            for (k_off, k_w) in [(-2isize, 0.15_f32), (-1, 0.22), (0, 0.26), (1, 0.22), (2, 0.15)] {
+                let idx = (ti as isize + k_off).clamp(0, (num_t as isize) - 1) as usize;
+                sum += raw_weights[fi][idx] * k_w;
+                wsum += k_w;
+            }
+            smooth_weights[fi][ti] = if wsum > 0.0 { sum / wsum } else { 0.0 };
+        }
+    }
+
+    // Pass 2: Solve feathered 2-bone leg IK preserving the target foot's authored orientation.
+    for (ti, &time) in sample_times.iter().enumerate() {
+        retargeted.sample_pose_into(time, target, &mut target_pose);
+        for (fi, &(_, _, _, target_thigh, target_shin, target_foot)) in feet.iter().enumerate() {
+            let contact_w = smooth_weights[fi][ti];
+            if contact_w <= 0.02 {
                 continue;
             }
-            legs_with_contact.insert((target_thigh, target_shin));
+            legs_with_contact.insert((target_thigh, target_shin, target_foot));
 
-            let source_delta = source_current - source_bind;
+            let source_delta = source_offsets[fi][ti];
             let desired_target = target_bind_globals[target_foot].w_axis.truncate()
                 + source_delta * profile.root_height_scale;
             let globals = target.compute_global_bone_matrices(&target_pose);
-            let knee = globals[target_shin].w_axis.truncate();
-            let pole = knee;
+            let thigh_p = globals[target_thigh].w_axis.truncate();
+            let raw_knee = globals[target_shin].w_axis.truncate();
+            let leg_dir = (globals[target_foot].w_axis.truncate() - thigh_p).normalize_or_zero();
+            let knee = if leg_dir.length_squared() > 0.5
+                && (raw_knee - thigh_p).cross(leg_dir).length() < 0.025
+            {
+                // Straight-leg fallback: bend forward (+Z) rather than letting any_orthogonal_vector pop sideways
+                let perp_fwd = (Vec3::Z - leg_dir * leg_dir.dot(Vec3::Z)).normalize_or_zero();
+                let pole_dir = if perp_fwd.length_squared() > 0.1 {
+                    perp_fwd
+                } else {
+                    leg_dir.any_orthogonal_vector().normalize_or_zero()
+                };
+                (thigh_p + raw_knee) * 0.5 + pole_dir * 0.35
+            } else {
+                raw_knee
+            };
+            let orig_foot_rot = globals[target_foot].to_scale_rotation_translation().1.normalize();
             crate::procedural_ik::solve_two_bone_ik_chain(
                 target,
                 &mut target_pose,
@@ -735,9 +820,9 @@ fn preserve_planted_foot_contacts(
                     max_bend_rad: 2.9,
                 },
                 desired_target,
-                pole,
-                None,
-                1.0,
+                knee,
+                Some(orig_foot_rot),
+                contact_w,
             );
         }
         for (&bone_index, keys) in &mut leg_keys {
@@ -750,7 +835,7 @@ fn preserve_planted_foot_contacts(
 
     let ik_bones: HashSet<_> = legs_with_contact
         .into_iter()
-        .flat_map(|(thigh, shin)| [thigh, shin])
+        .flat_map(|(thigh, shin, foot)| [thigh, shin, foot])
         .collect();
     for (bone_index, keys) in leg_keys {
         if ik_bones.contains(&bone_index) {

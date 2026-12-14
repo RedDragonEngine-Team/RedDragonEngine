@@ -48,15 +48,44 @@ impl CharacterCollider {
             if !ent.active || ent.light.is_some() {
                 continue;
             }
-            if ent.name == "Floor_Terrain"
+            let mut ancestor_excluded = false;
+            let mut cur_parent = ent.parent;
+            let mut depth = 0usize;
+            while let Some(pid) = cur_parent {
+                if let Some(pe) = world.entities.get(&pid) {
+                    if !pe.active
+                        || pe.tags.contains("CharacterRoot")
+                        || pe.tags.contains("CharacterVisual")
+                        || pe.tags.contains("NoCollision")
+                        || pe.tags.contains("Dead")
+                    {
+                        ancestor_excluded = true;
+                        break;
+                    }
+                    cur_parent = pe.parent;
+                } else {
+                    break;
+                }
+                depth += 1;
+                if depth > 64 {
+                    break;
+                }
+            }
+            if ancestor_excluded
+                || ent.name == "Floor_Terrain"
                 || ent.name == "Arena_Floor"
                 || ent.name.contains("Sponza")
                 || ent.class_name == "PlayerStart"
                 || ent.class_name == "NiagaraActor"
+                || ent.class_name == "SkeletalCharacterPart"
                 || ent.tags.contains("PlayerStart")
                 || ent.tags.contains("NiagaraVFX")
                 || ent.tags.contains("CharacterRoot")
                 || ent.tags.contains("CharacterVisual")
+                || ent.tags.contains("RemyPart")
+                || ent.tags.contains("SkeletalCharacterPart")
+                || ent.tags.contains("M50DynamicActor")
+                || ent.tags.contains("Weapon")
                 || ent.tags.contains("Dead")
                 || ent.tags.contains("NoCollision")
                 || ent.tags.contains("Light")

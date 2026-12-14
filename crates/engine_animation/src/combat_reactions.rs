@@ -74,7 +74,8 @@ pub fn compute_local_hit_direction(
         };
     }
     let fwd = Vec3::new(target_yaw_rad.sin(), 0.0, target_yaw_rad.cos());
-    let right = Vec3::new(target_yaw_rad.cos(), 0.0, -target_yaw_rad.sin());
+    // In Mixamo/right-handed character space (`+Z` forward, `+Y` up), `+X` is skeletal Left and `-X` is skeletal Right (`fwd.cross(Y)`).
+    let right = Vec3::new(-target_yaw_rad.cos(), 0.0, target_yaw_rad.sin());
     let flat = Vec3::new(delta.x, 0.0, delta.z).normalize_or_zero();
     let f_dot = flat.dot(fwd);
     let r_dot = flat.dot(right);
@@ -283,6 +284,42 @@ impl HitReactionController {
         )
     }
 
+    /// Applies hit recoil in character/actor space regardless of per-bone Mixamo local rest twist,
+    /// keeping front/back/left/right bends anatomically accurate on upper spine & head bones.
+    pub fn apply_actor_space_recoil(
+        &self,
+        skeleton: &crate::Skeleton,
+        poses: &mut [crate::BoneTransform],
+        weighted_bones: &[(usize, f32)],
+    ) {
+        if (self.spring_pitch_rad.abs() + self.spring_roll_rad.abs()) <= 1e-4 {
+            return;
+        }
+        for &(bi, weight) in weighted_bones {
+            if bi >= poses.len() || bi >= skeleton.bones.len() || weight.abs() <= 1e-4 {
+                continue;
+            }
+            let globals = skeleton.compute_global_bone_matrices(poses);
+            let parent_rot = skeleton.bones[bi]
+                .parent
+                .and_then(|pi| globals.get(pi))
+                .map(|m| Quat::from_mat4(m).normalize())
+                .filter(|q| q.is_finite())
+                .unwrap_or(Quat::IDENTITY);
+            let q_actor = Quat::from_euler(
+                glam::EulerRot::XYZ,
+                self.spring_pitch_rad * weight,
+                0.0,
+                self.spring_roll_rad * weight,
+            );
+            let q_local = parent_rot.conjugate() * q_actor * parent_rot;
+            let next_rot = (q_local * poses[bi].rotation).normalize();
+            if next_rot.is_finite() {
+                poses[bi].rotation = next_rot;
+            }
+        }
+    }
+
     pub fn blocks_movement(&self) -> bool {
         matches!(
             self.phase,
@@ -380,6 +417,30 @@ mod tests {
         // Hit from behind
         let dir = compute_local_hit_direction(Vec3::ZERO, 0.0, Vec3::new(0.0, 0.0, -3.0));
         assert_eq!(dir, HitDirection::Back);
+
+        // Mixamo skeletal Right is `-X` at `yaw = 0`, and recoil leans away toward `+X` (`spring_roll_rad < 0`)
+        let dir_r = compute_local_hit_direction(Vec3::ZERO, 0.0, Vec3::new(-2.0, 1.0, 0.0));
+        assert_eq!(dir_r, HitDirection::Right);
+        let mut hrc_side = HitReactionController::default();
+        hrc_side.apply_hit(
+            Vec3::ZERO,
+            0.0,
+            &HitInfo {
+                origin_world: Vec3::new(-2.0, 1.0, 0.0),
+                damage: 20.0,
+                posture_damage: 10.0,
+                knockback_force: 2.0,
+                is_critical: false,
+                is_lethal: false,
+            },
+        );
+        let _ = hrc_side.tick(0.02);
+        let leaned_up = hrc_side.spine_recoil_quat() * Vec3::Y;
+        assert!(
+            leaned_up.x > 0.01,
+            "Hit on skeletal Right (-X) must recoil away toward +X, got {:?}",
+            leaned_up
+        );
 
         // Light hit -> Flinch + physical spring recoil
         let inten = hrc.apply_hit(

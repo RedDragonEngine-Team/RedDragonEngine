@@ -660,7 +660,8 @@ impl VulkanRenderer {
         if self.skinning_mode != SkinningMode::Gpu && morph_weights.is_empty() {
             if let Some(limiter) = limiter {
                 if let Some(out) = self.pending_skin_vertices(name, data.vertices.len()) {
-                    engine_animation::skin_vertices_into(data, matrices, out);
+                    // Use volume-preserving Dual Quaternion Skinning instead of LBS so joints never candy-wrapper collapse!
+                    engine_animation::skinning::skin_vertices_dqs_into(data, matrices, out);
                     limiter.apply(out);
                     return true;
                 }

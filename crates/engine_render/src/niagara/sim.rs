@@ -1477,20 +1477,29 @@ impl VfxController {
                                 }
                                 _ => vfx_shader_mode::SOFT_VOLUMETRIC,
                             };
-                            let r = cam_right * size;
-                            let u = if let Some(sf) = stretch
+                            let vdir = vel.normalize_or_zero();
+                            let (r, u) = if let Some(sf) = stretch
                                 .or((topo == EmitterRenderTopology::VelocityStreak
                                     || topo == EmitterRenderTopology::SpeedLineWedge)
                                     .then_some(2.6))
                             {
-                                let vdir = vel.normalize_or_zero();
                                 if vdir.length_squared() > 0.05 {
-                                    vdir * (size * sf)
+                                    let to_cam = (cam_pos - pos).normalize_or_zero();
+                                    let mut side = vdir.cross(to_cam);
+                                    if side.length_squared() < 1e-4 {
+                                        side = vdir.cross(cam_up);
+                                    }
+                                    let side = if side.length_squared() > 1e-4 {
+                                        side.normalize()
+                                    } else {
+                                        cam_right
+                                    };
+                                    (side * size, vdir * (size * sf))
                                 } else {
-                                    cam_up * size
+                                    (cam_right * size, cam_up * size)
                                 }
                             } else {
-                                cam_up * size
+                                (cam_right * size, cam_up * size)
                             };
                             let nrm = [
                                 shader_id,

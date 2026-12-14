@@ -527,6 +527,10 @@ impl Drop for VulkanRenderer {
             self.device
                 .destroy_pipeline(self.pipeline_vfx_additive, None);
             self.device
+                .destroy_pipeline(self.pipeline_vfx_overlay_alpha, None);
+            self.device
+                .destroy_pipeline(self.pipeline_vfx_overlay_additive, None);
+            self.device
                 .destroy_pipeline_layout(self.scene_pipeline_layout, None);
             self.device
                 .destroy_descriptor_pool(self.scene_desc_pool, None);

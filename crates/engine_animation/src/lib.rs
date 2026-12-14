@@ -241,6 +241,39 @@ impl AnimationClip {
             out_poses[bi] = self.sample_bone(bi, time, b.local_bind_pose);
         }
     }
+
+    /// Samples a pose with smooth cyclic boundary crossfading (`seam_blend_s`) when `self.looping`
+    /// is true so raw motion-capture takes never snap across the loop seam.
+    pub fn sample_pose_cyclic_into(
+        &self,
+        time: f32,
+        skeleton: &Skeleton,
+        out_poses: &mut Vec<BoneTransform>,
+        seam_blend_s: f32,
+    ) {
+        self.sample_pose_into(time, skeleton, out_poses);
+        if !self.looping || seam_blend_s <= 1e-4 || self.duration <= seam_blend_s * 3.0 {
+            return;
+        }
+        let t = time.rem_euclid(self.duration);
+        let seam_start = self.duration - seam_blend_s;
+        if t > seam_start {
+            let alpha = ((t - seam_start) / seam_blend_s).clamp(0.0, 1.0);
+            for (bi, b) in skeleton.bones.iter().enumerate() {
+                let start_tf = self.sample_bone(bi, 0.0, b.local_bind_pose);
+                // Preserve pelvis vertical/horizontal trajectory while smoothing rotations seamlessly.
+                let mut blended = out_poses[bi].lerp(start_tf, alpha);
+                if skeleton.bones[bi].parent.is_none()
+                    || b.name.to_ascii_lowercase().contains("hips")
+                    || b.name.to_ascii_lowercase().contains("pelvis")
+                {
+                    blended.translation.x = out_poses[bi].translation.x;
+                    blended.translation.z = out_poses[bi].translation.z;
+                }
+                out_poses[bi] = blended;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -307,6 +340,17 @@ impl AnimStateMachine {
         self.blend_elapsed = 0.0;
         self.blend_duration = blend_duration_s.max(0.01);
         self.current_time = start_time_s;
+    }
+
+    /// Transitions to `target_state` even if already active (used when re-triggering hit reactions).
+    pub fn restart_state(&mut self, target_state: impl Into<String>, blend_duration_s: f32) {
+        let tgt = target_state.into();
+        self.blend_from_state = Some(self.current_state.clone());
+        self.blend_from_time = self.current_time;
+        self.current_state = tgt;
+        self.blend_elapsed = 0.0;
+        self.blend_duration = blend_duration_s.max(0.01);
+        self.current_time = 0.0;
     }
 
     pub fn update(

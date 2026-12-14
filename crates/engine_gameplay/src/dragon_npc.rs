@@ -384,6 +384,15 @@ pub struct NpcRuntimeInstance {
     pub blackboard: Blackboard,
     pub active_anim_clip: String,
     pub custom_flags: BTreeMap<String, String>,
+
+    // Physics Knockback, Launch & Hit-Reaction State Machine (`M35/M61`)
+    pub knockback_vel: Vec3,
+    pub vertical_vel: f32,
+    pub grounded: bool,
+    pub wall_slammed: bool,
+    pub hit_reaction: engine_animation::combat_reactions::HitReactionController,
+    pub last_hit_zone: crate::unified_combat::LocalizedHitZone,
+    pub reaction_seq: u64,
 }
 
 /// Complete Faction, District Reputation & Individual Relationship Matrix (`WS40`).
@@ -655,6 +664,13 @@ impl DragonNpcRuntime {
                 blackboard: Blackboard::new(),
                 active_anim_clip: "Idle".into(),
                 custom_flags: flags,
+                knockback_vel: Vec3::ZERO,
+                vertical_vel: 0.0,
+                grounded: true,
+                wall_slammed: false,
+                hit_reaction: engine_animation::combat_reactions::HitReactionController::default(),
+                last_hit_zone: crate::unified_combat::LocalizedHitZone::Torso,
+                reaction_seq: 0,
                 def: final_def,
             },
         );
@@ -906,7 +922,10 @@ impl DragonNpcRuntime {
             }
 
             let dist_to_player = (self_pos - player_pos).with_y(0.0).length();
-            let (lod, anim_lod) = if self_target.is_some() || dist_to_player <= 32.0 {
+            let in_reaction = self.active_npcs[&rid].hit_reaction.phase
+                != engine_animation::combat_reactions::ReactionPhase::None
+                || self.active_npcs[&rid].knockback_vel.length_squared() > 0.05;
+            let (lod, anim_lod) = if self_target.is_some() || dist_to_player <= 32.0 || in_reaction {
                 (
                     NpcSimulationLod::L0FullCombat60Hz,
                     AnimationLodTier::FullSkeletonIk,
@@ -1017,10 +1036,63 @@ impl DragonNpcRuntime {
             npc.attack_cooldown_rem_s = (npc.attack_cooldown_rem_s - step_dt).max(0.0);
             npc.dodge_cooldown_rem_s = (npc.dodge_cooldown_rem_s - step_dt).max(0.0);
             npc.replan_cooldown_s = (npc.replan_cooldown_s - step_dt).max(0.0);
+            let _ = npc.hit_reaction.tick(step_dt);
+
+            {
+                use engine_animation::combat_reactions::ReactionPhase;
+                match npc.hit_reaction.phase {
+                    ReactionPhase::Defeated => {
+                        npc.behavior = CanonicalNpcBehavior::Dead;
+                        npc.velocity = Vec3::ZERO;
+                        continue;
+                    }
+                    ReactionPhase::KnockdownFall
+                    | ReactionPhase::GroundedDown
+                    | ReactionPhase::GetUpSupine
+                    | ReactionPhase::GetUpProne => {
+                        npc.behavior = CanonicalNpcBehavior::Knockdown;
+                        npc.velocity = Vec3::ZERO;
+                        npc.behavior_timer_s = npc.behavior_timer_s.max(0.10);
+                        continue;
+                    }
+                    ReactionPhase::Stagger => {
+                        npc.behavior = CanonicalNpcBehavior::Stagger;
+                        npc.velocity = Vec3::ZERO;
+                        npc.behavior_timer_s = npc.behavior_timer_s.max(0.08);
+                        continue;
+                    }
+                    ReactionPhase::Flinch => {
+                        npc.behavior = CanonicalNpcBehavior::HitReaction;
+                    }
+                    ReactionPhase::None => {
+                        if matches!(
+                            npc.behavior,
+                            CanonicalNpcBehavior::HitReaction
+                                | CanonicalNpcBehavior::Stagger
+                                | CanonicalNpcBehavior::Knockdown
+                        ) && npc.behavior_timer_s <= 0.0
+                        {
+                            npc.behavior = if npc.target_actor_id.is_some() {
+                                CanonicalNpcBehavior::Chase
+                            } else {
+                                CanonicalNpcBehavior::Idle
+                            };
+                        }
+                    }
+                }
+            }
 
             if npc.behavior == CanonicalNpcBehavior::Attack {
                 npc.behavior_timer_s -= step_dt;
-                npc.velocity = Vec3::ZERO;
+                let elapsed = NPC_STRIKE_DURATION - npc.behavior_timer_s;
+                // Subtle forward windup step so punches close the final 30-40cm gap instead of whiffing air
+                if elapsed <= 0.24 && dist_to_player > 0.92 {
+                    let fwd_to_p = (player_pos - npc.position).with_y(0.0).normalize_or_zero();
+                    npc.velocity = fwd_to_p * 1.55;
+                    npc.position += npc.velocity * step_dt;
+                } else {
+                    npc.velocity = Vec3::ZERO;
+                }
                 if npc.behavior_timer_s > 0.0 {
                     continue;
                 }
@@ -1032,8 +1104,9 @@ impl DragonNpcRuntime {
                     | CanonicalNpcBehavior::Stagger
                     | CanonicalNpcBehavior::Knockdown
             ) {
+                npc.velocity = Vec3::ZERO;
                 npc.behavior_timer_s -= step_dt;
-                if npc.behavior_timer_s > 0.0 {
+                if npc.behavior_timer_s > 0.0 || npc.hit_reaction.blocks_movement() {
                     continue;
                 }
             }
@@ -1109,10 +1182,15 @@ impl DragonNpcRuntime {
             } else if npc.target_actor_id.is_some() {
                 let flank_angle = ((rid % 8) as f32) * (std::f32::consts::TAU / 8.0);
                 let flank_dir = Vec3::new(flank_angle.cos(), 0.0, flank_angle.sin());
+                let effective_reach = npc.def.stats.attack_range_m.min(if npc.def.role == NpcRole::Boss {
+                    1.78
+                } else {
+                    1.48
+                });
                 if hp_ratio <= 0.18 && npc.def.role != NpcRole::Boss {
                     npc.behavior = CanonicalNpcBehavior::Retreat;
                     Some((npc.home_position, npc.def.stats.run_speed_m_s))
-                } else if dist_to_player <= npc.def.stats.attack_range_m {
+                } else if dist_to_player <= effective_reach {
                     if npc.attack_cooldown_rem_s <= 0.0
                         && (npc.def.role == NpcRole::Boss || active_attackers < 2)
                     {
@@ -1126,8 +1204,7 @@ impl DragonNpcRuntime {
                         None
                     } else {
                         npc.behavior = CanonicalNpcBehavior::Defend;
-                        let orbit_goal =
-                            player_pos + flank_dir * (npc.def.stats.attack_range_m + 0.55);
+                        let orbit_goal = player_pos + flank_dir * (effective_reach + 0.45);
                         if npc.position.distance(orbit_goal) > 0.75 {
                             Some((orbit_goal, npc.def.stats.walk_speed_m_s))
                         } else {
@@ -1137,7 +1214,7 @@ impl DragonNpcRuntime {
                 } else {
                     npc.behavior = CanonicalNpcBehavior::Chase;
                     let base_tgt = npc.last_known_target_pos.unwrap_or(player_pos);
-                    let ring_r = (npc.def.stats.attack_range_m * 0.80).clamp(0.65, 2.2);
+                    let ring_r = (effective_reach * 0.78).clamp(0.60, 1.55);
                     Some((
                         base_tgt + flank_dir * ring_r,
                         npc.def.stats.run_speed_m_s,
@@ -1597,13 +1674,14 @@ mod tests {
 }
 
 
-pub const NPC_STRIKE_DURATION: f32 = 0.68;
+pub const NPC_STRIKE_DURATION: f32 = 0.78;
 
 impl NpcRuntimeInstance {
     pub fn strike_active(&self) -> bool {
-        self.alive && !self.attack_contact_spent
+        self.alive
+            && !self.attack_contact_spent
             && self.behavior == CanonicalNpcBehavior::Attack
-            && (0.18..=0.46).contains(&(NPC_STRIKE_DURATION - self.behavior_timer_s))
+            && (0.24..=0.52).contains(&(NPC_STRIKE_DURATION - self.behavior_timer_s))
     }
 }
 

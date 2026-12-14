@@ -1065,10 +1065,36 @@ impl EditorApp {
                                 }
                             }
                             // Bridge edge-triggered gameplay & UI keys into `EngineContext.dragon_input`
+                            let (pie_lmb_press, pie_rmb_press) = if self.m50_session.is_some() {
+                                (
+                                    std::mem::take(&mut self.pie_lmb_attack_queued),
+                                    std::mem::take(&mut self.pie_rmb_attack_queued),
+                                )
+                            } else {
+                                (false, false)
+                            };
                             {
                                 let mut di = self.ctx.dragon_input.write();
                                 di.begin_frame();
                                 ui_ctx.input(|i| {
+                                    let mx = (i.key_down(egui::Key::D) as i32 - i.key_down(egui::Key::A) as i32) as f32;
+                                    let mz = (i.key_down(egui::Key::W) as i32 - i.key_down(egui::Key::S) as i32) as f32;
+                                    di.set_axis_2d("Move", [mx, mz]);
+                                    di.feed_digital_action(
+                                        "Attack",
+                                        pie_lmb_press || i.key_down(egui::Key::J),
+                                        0.12,
+                                    );
+                                    di.feed_digital_action(
+                                        "HeavyAttack",
+                                        pie_rmb_press || i.key_down(egui::Key::K),
+                                        0.12,
+                                    );
+                                    di.feed_digital_action(
+                                        "Block",
+                                        i.key_down(egui::Key::V) || i.modifiers.ctrl,
+                                        0.12,
+                                    );
                                     for (ekey, act) in [
                                         (egui::Key::E, "Interact"),
                                         (egui::Key::F, "Examine"),
@@ -1076,8 +1102,11 @@ impl EditorApp {
                                         (egui::Key::G, "PlayInstrument"),
                                         (egui::Key::X, "DropWeapon"),
                                         (egui::Key::C, "KickAttack"),
-                                        (egui::Key::V, "Block"),
                                         (egui::Key::Z, "Dodge"),
+                                        (egui::Key::Num1, "Ability1"),
+                                        (egui::Key::Num2, "Ability2"),
+                                        (egui::Key::Num3, "Ability3"),
+                                        (egui::Key::Num4, "Ability4"),
                                         (egui::Key::I, "Inventory"),
                                         (egui::Key::L, "QuestJournal"),
                                         (egui::Key::M, "Map"),
@@ -1184,7 +1213,7 @@ impl EditorApp {
                                 }
                             }
 
-                            let (frame_out, ui_blocks) = {
+                            let (frame_out, ui_blocks, pending_atk_sfx) = {
                                 let sess = self.m50_session.as_mut().unwrap();
                                 let run_skeletal_combat =
                                     !sess.npcs.active_npcs.is_empty() || self.zombie_enemies.is_empty();
@@ -1217,7 +1246,7 @@ impl EditorApp {
                                     &self.ctx,
                                     dt_pie,
                                 );
-                                (out, sess.ui.blocks_gameplay_input())
+                                (out, sess.ui.blocks_gameplay_input(), sess.pending_attack_audio.take())
                             };
 
                             if ui_blocks && self.pie_mouse_captured {
@@ -1230,6 +1259,93 @@ impl EditorApp {
                             } else if let Some(yaw) = frame_out.requested_player_yaw {
                                 self.player_ctrl.yaw = yaw;
                                 self.character_debug.motor.yaw_rad = yaw;
+                            }
+                            for burst in &frame_out.combat_vfx_bursts {
+                                let cam_n = (self.camera.position - burst.position).normalize_or_zero();
+                                let imp_n = if cam_n.length_squared() > 0.1 {
+                                    cam_n
+                                } else {
+                                    burst.impact_normal
+                                };
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    &burst.preset,
+                                    burst.position,
+                                    burst.scale.clamp(0.4, 3.0),
+                                    "CombatTekkenVfx",
+                                    Some(engine_render::niagara::NiagaraUserParams {
+                                        intensity: burst.intensity.clamp(0.4, 3.0),
+                                        impact_normal: imp_n,
+                                        ..Default::default()
+                                    }),
+                                );
+                            }
+                            for (preset, pos) in &frame_out.vfx_cues {
+                                let cam_n = (self.camera.position - *pos).normalize_or_zero();
+                                let _ = self.niagara.vfx.spawn_system_at_location(
+                                    preset,
+                                    *pos,
+                                    1.0,
+                                    "CombatVfxCue",
+                                    (cam_n.length_squared() > 0.1).then(|| engine_render::niagara::NiagaraUserParams {
+                                        impact_normal: cam_n,
+                                        ..Default::default()
+                                    }),
+                                );
+                            }
+                            if !frame_out.combat_vfx_bursts.is_empty() || !frame_out.vfx_cues.is_empty() {
+                                // Emit frame-0 burst particles immediately without 1-frame PIE lag
+                                self.niagara.update_with_camera(0.001, self.camera.position);
+                            }
+                            if frame_out.hitstop_s > 0.0 {
+                                self.action_rpg.melee.hitstop_remaining_s =
+                                    self.action_rpg.melee.hitstop_remaining_s.max(frame_out.hitstop_s);
+                            }
+                            if frame_out.camera_shake > 0.0 {
+                                self.camera.shake_intensity =
+                                    self.camera.shake_intensity.max(frame_out.camera_shake);
+                            }
+                            if frame_out.player_impulse_vel.length_squared() > 1e-4 {
+                                // Resolved cleanly via Rapier capsule sweep inside pie_loop::step_pie_and_simulation
+                                self.player_ctrl.external_velocity += frame_out.player_impulse_vel;
+                            }
+                            if frame_out.player_separation_delta.length_squared() > 1e-6 {
+                                let sep = frame_out.player_separation_delta;
+                                if self.physics.metrics().total_colliders > 0 {
+                                    let player_eid = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+                                    let res = self.physics.move_character_capsule_stateful(
+                                        self.character_debug.motor.position,
+                                        sep,
+                                        0.34,
+                                        1.78,
+                                        0.40,
+                                        46.0,
+                                        self.player_ctrl.grounded,
+                                        dt_pie.max(1.0 / 120.0),
+                                        player_eid,
+                                    );
+                                    self.character_debug.motor.position = res.position;
+                                    self.player_ctrl.position = res.position;
+                                } else {
+                                    self.player_ctrl.position += sep;
+                                    self.character_debug.motor.position += sep;
+                                }
+                            }
+                            let mut pie_audio_iter = pending_atk_sfx.into_iter().chain(frame_out.audio_cues.iter().cloned());
+                            for cue in &mut pie_audio_iter {
+                                let (patch, pitch) = if cue.contains("parry") {
+                                    (engine_audio::MetaSoundPatch::preset_surface_impact(engine_core::material::PhysicalSurfaceType::Metal), 1.55)
+                                } else if cue.contains("block") {
+                                    (engine_audio::MetaSoundPatch::preset_surface_impact(engine_core::material::PhysicalSurfaceType::Metal), 1.15)
+                                } else if cue.contains("heavy") || cue.contains("wall_slam") || cue.contains("knockdown") || cue.contains("scream") || cue.contains("growl") {
+                                    (engine_audio::MetaSoundPatch::preset_explosion(), 1.60)
+                                } else if cue.contains("guitar") {
+                                    (engine_audio::MetaSoundPatch::preset_surface_impact(engine_core::material::PhysicalSurfaceType::Metal), 0.92)
+                                } else if cue.contains("kick") || cue.contains("dodge") {
+                                    (engine_audio::MetaSoundPatch::preset_surface_impact(engine_core::material::PhysicalSurfaceType::Wood), 1.25)
+                                } else {
+                                    (engine_audio::MetaSoundPatch::preset_surface_impact(engine_core::material::PhysicalSurfaceType::Wood), 1.05)
+                                };
+                                let _ = self.audio_mixer.play_patch_pitched(&patch, &std::collections::HashMap::new(), 0.45, 0.45, pitch);
                             }
                         } else {
                             let enemy_hud: Vec<(u64, String, Vec3, f32, f32, bool)> = self

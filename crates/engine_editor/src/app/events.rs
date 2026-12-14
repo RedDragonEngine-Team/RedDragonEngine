@@ -1266,7 +1266,10 @@ impl ApplicationHandler for EditorApp {
                         &mut self.right_mouse_down,
                     );
                     if button == MouseButton::Right {
-                        // Right mouse remains the aim/guard input while captured.
+                        // In Action RPG / M50 PIE, RMB triggers Heavy Attack when pressed (Horror aims with RMB).
+                        if state == ElementState::Pressed && !self.horror_weapon_enabled {
+                            self.pie_rmb_attack_queued = true;
+                        }
                     } else if button == MouseButton::Left {
                         // PIE captures the cursor, but gameplay still needs the primary
                         // mouse button state for Action RPG attacks (LMB) and shooting.
@@ -1291,6 +1294,15 @@ impl ApplicationHandler for EditorApp {
                 }
                 if button == MouseButton::Right {
                     self.right_mouse_down = state == ElementState::Pressed;
+                    if self.pie_active
+                        && state == ElementState::Pressed
+                        && !self.horror_weapon_enabled
+                        && self.pointer_in_3d_viewport
+                        && !self.egui_ctx.wants_pointer_input()
+                    {
+                        self.pie_rmb_attack_queued = true;
+                        return;
+                    }
                 }
                 if button == MouseButton::Middle {
                     self.middle_mouse_down = state == ElementState::Pressed;

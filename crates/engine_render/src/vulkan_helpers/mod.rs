@@ -829,6 +829,113 @@ pub(crate) unsafe fn create_scene_pipelines(
     ))
 }
 
+/// Depth-test-disabled VFX overlay pipelines for compositing Niagara particles over the RTX frame
+/// inside `ui_overlay_render_pass` (reusing `scene_pipeline_layout` and `SCENE_WGSL`).
+pub(crate) unsafe fn create_vfx_overlay_pipelines(
+    device: &ash::Device,
+    overlay_render_pass: vk::RenderPass,
+    pipeline_layout: vk::PipelineLayout,
+    pipeline_cache: vk::PipelineCache,
+) -> Result<(vk::Pipeline, vk::Pipeline)> {
+    let vs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "vs_main", naga::ShaderStage::Vertex)?;
+    let fs_spv = compile_wgsl_to_spirv(SCENE_WGSL, "fs_main", naga::ShaderStage::Fragment)?;
+    let vs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&vs_spv), None)?;
+    let fs_mod =
+        device.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&fs_spv), None)?;
+    let stages = [
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::VERTEX)
+            .module(vs_mod)
+            .name(c"vs_main"),
+        vk::PipelineShaderStageCreateInfo::default()
+            .stage(vk::ShaderStageFlags::FRAGMENT)
+            .module(fs_mod)
+            .name(c"fs_main"),
+    ];
+    let binding = [vk::VertexInputBindingDescription::default()
+        .binding(0)
+        .stride(std::mem::size_of::<Vertex>() as u32)
+        .input_rate(vk::VertexInputRate::VERTEX)];
+    let attrs = [
+        vk::VertexInputAttributeDescription::default()
+            .location(0)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(0),
+        vk::VertexInputAttributeDescription::default()
+            .location(1)
+            .format(vk::Format::R32G32B32_SFLOAT)
+            .offset(12),
+        vk::VertexInputAttributeDescription::default()
+            .location(2)
+            .format(vk::Format::R32G32_SFLOAT)
+            .offset(24),
+        vk::VertexInputAttributeDescription::default()
+            .location(3)
+            .format(vk::Format::R32G32B32A32_SFLOAT)
+            .offset(32),
+    ];
+    let v_in = vk::PipelineVertexInputStateCreateInfo::default()
+        .vertex_binding_descriptions(&binding)
+        .vertex_attribute_descriptions(&attrs);
+    let ia = vk::PipelineInputAssemblyStateCreateInfo::default()
+        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+    let vp = vk::PipelineViewportStateCreateInfo::default()
+        .viewport_count(1)
+        .scissor_count(1);
+    let ms = vk::PipelineMultisampleStateCreateInfo::default()
+        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+    let rast = vk::PipelineRasterizationStateCreateInfo::default()
+        .polygon_mode(vk::PolygonMode::FILL)
+        .cull_mode(vk::CullModeFlags::NONE)
+        .front_face(vk::FrontFace::COUNTER_CLOCKWISE)
+        .line_width(1.0);
+    let depth_disabled = vk::PipelineDepthStencilStateCreateInfo::default()
+        .depth_test_enable(false)
+        .depth_write_enable(false);
+    let alpha_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+        .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+        .color_blend_op(vk::BlendOp::ADD)
+        .src_alpha_blend_factor(vk::BlendFactor::ONE)
+        .dst_alpha_blend_factor(vk::BlendFactor::ZERO)
+        .alpha_blend_op(vk::BlendOp::ADD)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let add_att = [vk::PipelineColorBlendAttachmentState::default()
+        .blend_enable(true)
+        .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+        .dst_color_blend_factor(vk::BlendFactor::ONE)
+        .color_blend_op(vk::BlendOp::ADD)
+        .src_alpha_blend_factor(vk::BlendFactor::ONE)
+        .dst_alpha_blend_factor(vk::BlendFactor::ONE)
+        .alpha_blend_op(vk::BlendOp::ADD)
+        .color_write_mask(vk::ColorComponentFlags::RGBA)];
+    let cb_alpha = vk::PipelineColorBlendStateCreateInfo::default().attachments(&alpha_att);
+    let cb_add = vk::PipelineColorBlendStateCreateInfo::default().attachments(&add_att);
+    let dyn_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
+    let ds = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dyn_states);
+    let info_alpha = vk::GraphicsPipelineCreateInfo::default()
+        .stages(&stages)
+        .vertex_input_state(&v_in)
+        .input_assembly_state(&ia)
+        .viewport_state(&vp)
+        .rasterization_state(&rast)
+        .multisample_state(&ms)
+        .depth_stencil_state(&depth_disabled)
+        .color_blend_state(&cb_alpha)
+        .dynamic_state(&ds)
+        .layout(pipeline_layout)
+        .render_pass(overlay_render_pass);
+    let info_add = info_alpha.color_blend_state(&cb_add);
+    let pipelines = device
+        .create_graphics_pipelines(pipeline_cache, &[info_alpha, info_add], None)
+        .map_err(|(_, e)| anyhow::anyhow!("RTX VFX overlay pipeline creation failed: {:?}", e))?;
+    device.destroy_shader_module(vs_mod, None);
+    device.destroy_shader_module(fs_mod, None);
+    Ok((pipelines[0], pipelines[1]))
+}
+
 /// Mandato 45 WS01: Adaptive Vertex-Only Depth Prepass + 100% Hardware Early-Z Opaque PBR Pipeline!
 /// - `hdr_depth_prepass`: Vertex-only (no fragment shader, zero color writes, `LESS`), fills Hi-Z depth buffer cleanly.
 /// - `hdr_fill_early_z`: Strips all `/*EARLY_Z_DISCARD*/ discard;` statements from `SCENE_WGSL` so SPIR-V emits ZERO

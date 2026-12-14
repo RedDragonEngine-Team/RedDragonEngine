@@ -3742,6 +3742,117 @@ impl VulkanRenderer {
                                 max_depth: 1.0,
                             };
                             self.device.cmd_set_viewport(cmd, 0, &[vp]);
+                            if !ssr_diagnostic
+                                && (particle_index_count > 0 || particle_add_index_count > 0)
+                            {
+                                let vx = output_viewport[0].max(0.0);
+                                let vy = output_viewport[1].max(0.0);
+                                let vw = output_viewport[2].clamp(1.0, self.extent.width as f32);
+                                let vh = output_viewport[3].clamp(1.0, self.extent.height as f32);
+                                let vfx_vp = vk::Viewport {
+                                    x: vx,
+                                    y: vy,
+                                    width: vw,
+                                    height: vh,
+                                    min_depth: 0.0,
+                                    max_depth: 1.0,
+                                };
+                                let sc_x = (vx.floor() as i32).clamp(0, self.extent.width as i32);
+                                let sc_y = (vy.floor() as i32).clamp(0, self.extent.height as i32);
+                                let sc_w = (vw.round() as u32).min(self.extent.width.saturating_sub(sc_x as u32)).max(1);
+                                let sc_h = (vh.round() as u32).min(self.extent.height.saturating_sub(sc_y as u32)).max(1);
+                                let vfx_sc = vk::Rect2D {
+                                    offset: vk::Offset2D { x: sc_x, y: sc_y },
+                                    extent: vk::Extent2D { width: sc_w, height: sc_h },
+                                };
+                                self.device.cmd_set_viewport(cmd, 0, &[vfx_vp]);
+                                self.device.cmd_set_scissor(cmd, 0, &[vfx_sc]);
+                                self.device.cmd_bind_descriptor_sets(
+                                    cmd,
+                                    vk::PipelineBindPoint::GRAPHICS,
+                                    self.scene_pipeline_layout,
+                                    0,
+                                    &[self.scene_desc_set],
+                                    &scene_dynamic_offsets,
+                                );
+                                if let Some(ref gdp) = self.gpu_driven_pass {
+                                    self.device.cmd_bind_descriptor_sets(
+                                        cmd,
+                                        vk::PipelineBindPoint::GRAPHICS,
+                                        self.scene_pipeline_layout,
+                                        1,
+                                        &[gdp.graphics_desc_set(slot)],
+                                        &[],
+                                    );
+                                }
+                                self.device.cmd_push_constants(
+                                    cmd,
+                                    self.scene_pipeline_layout,
+                                    vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                                    0,
+                                    bytemuck::bytes_of(&vfx_pc),
+                                );
+                                if let (Some(pvb), Some(pib)) = (
+                                    self.frames[slot].particle_vb.raw(),
+                                    self.frames[slot].particle_ib.raw(),
+                                ) {
+                                    if particle_index_count > 0 {
+                                        self.device.cmd_bind_pipeline(
+                                            cmd,
+                                            vk::PipelineBindPoint::GRAPHICS,
+                                            self.pipeline_vfx_overlay_alpha,
+                                        );
+                                        self.device.cmd_bind_vertex_buffers(cmd, 0, &[pvb], &[0]);
+                                        self.device.cmd_bind_index_buffer(
+                                            cmd,
+                                            pib,
+                                            0,
+                                            vk::IndexType::UINT32,
+                                        );
+                                        self.device.cmd_draw_indexed(
+                                            cmd,
+                                            particle_index_count,
+                                            1,
+                                            0,
+                                            0,
+                                            0,
+                                        );
+                                    }
+                                }
+                                if let (Some(avb), Some(aib)) = (
+                                    self.frames[slot].particle_add_vb.raw(),
+                                    self.frames[slot].particle_add_ib.raw(),
+                                ) {
+                                    if particle_add_index_count > 0 {
+                                        self.device.cmd_bind_pipeline(
+                                            cmd,
+                                            vk::PipelineBindPoint::GRAPHICS,
+                                            self.pipeline_vfx_overlay_additive,
+                                        );
+                                        self.device.cmd_bind_vertex_buffers(cmd, 0, &[avb], &[0]);
+                                        self.device.cmd_bind_index_buffer(
+                                            cmd,
+                                            aib,
+                                            0,
+                                            vk::IndexType::UINT32,
+                                        );
+                                        self.device.cmd_draw_indexed(
+                                            cmd,
+                                            particle_add_index_count,
+                                            1,
+                                            0,
+                                            0,
+                                            0,
+                                        );
+                                    }
+                                }
+                                self.device.cmd_set_viewport(cmd, 0, &[vp]);
+                                let full_sc = vk::Rect2D {
+                                    offset: vk::Offset2D { x: 0, y: 0 },
+                                    extent: self.extent,
+                                };
+                                self.device.cmd_set_scissor(cmd, 0, &[full_sc]);
+                            }
                             if !self.ui_scratch_draws.is_empty() {
                                 if let (Some(vb), Some(ib)) =
                                     (self.frames[slot].ui_vb.raw(), self.frames[slot].ui_ib.raw())

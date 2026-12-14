@@ -65,7 +65,10 @@ impl DualQuat {
     }
 
     pub fn normalize(self) -> Self {
-        let len = self.real.length().max(1e-6);
+        let len = self.real.length();
+        if !len.is_finite() || len <= 1e-6 {
+            return Self::IDENTITY;
+        }
         let inv = 1.0 / len;
         let r = self.real * inv;
         let d = self.dual * inv;
@@ -94,54 +97,121 @@ impl DualQuat {
     }
 }
 
-/// Volume-preserving Dual Quaternion Skinning (DQS) with antipodal hemisphere alignment.
-pub fn apply_dual_quaternion_skinning_vertices(
-    mesh: &MeshData,
-    skin_matrices: &[Mat4],
-) -> Vec<Vertex> {
+/// Zero-allocation volume-preserving Dual Quaternion Skinning (DQS) directly into `out`.
+pub fn skin_vertices_dqs_into(mesh: &MeshData, skin_matrices: &[Mat4], out: &mut [Vertex]) {
+    let n = out.len().min(mesh.vertices.len());
     if mesh.skin_weights.len() != mesh.vertices.len() || skin_matrices.is_empty() {
-        return mesh.vertices.clone();
+        out[..n].copy_from_slice(&mesh.vertices[..n]);
+        return;
     }
-    let dqs: Vec<DualQuat> = skin_matrices
+    let has_secondary = mesh.secondary_skin_weights.len() == mesh.vertices.len();
+    let dqs: Vec<(DualQuat, Vec3, bool)> = skin_matrices
         .iter()
-        .map(|&m| DualQuat::from_mat4(m))
+        .map(|&m| {
+            let det = m.determinant();
+            if m.is_finite() && det.is_finite() && det.abs() > 1e-6 {
+                let (s, rot, trans) = m.to_scale_rotation_translation();
+                let rigid_ok = s.is_finite()
+                    && rot.is_finite()
+                    && trans.is_finite()
+                    && s.min_element() > 0.05
+                    && s.max_element() < 2.0
+                    && (s.x - s.y).abs() < 0.08
+                    && (s.y - s.z).abs() < 0.08;
+                (
+                    DualQuat::from_rotation_translation(rot, trans),
+                    s,
+                    rigid_ok,
+                )
+            } else {
+                (DualQuat::IDENTITY, Vec3::ZERO, false)
+            }
+        })
         .collect();
-    let mut out = Vec::with_capacity(mesh.vertices.len());
 
-    for (v, sw) in mesh.vertices.iter().zip(mesh.skin_weights.iter()) {
+    for (vi, (dst, (v, sw))) in out[..n]
+        .iter_mut()
+        .zip(mesh.vertices[..n].iter().zip(mesh.skin_weights[..n].iter()))
+        .enumerate()
+    {
+        let sw2 = has_secondary.then(|| &mesh.secondary_skin_weights[vi]);
         let mut r_sum = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
         let mut d_sum = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
+        let mut s_sum = Vec3::ZERO;
+        let mut w_tot = 0.0_f32;
         let mut first_real: Option<Quat> = None;
+        let mut use_lbs_fallback = false;
 
-        for k in 0..4 {
-            let w = sw.weights[k];
-            if w <= 1e-5 {
-                continue;
-            }
-            let ji = (sw.joints[k] as usize).min(dqs.len() - 1);
-            let dq = dqs[ji];
-            // Antipodal sign alignment prevents shortest-path cancellation at 180° twists!
-            let sign = match first_real {
-                Some(ref r0) if r0.dot(dq.real) < 0.0 => -1.0,
-                None => {
-                    first_real = Some(dq.real);
-                    1.0
+        for slot in [Some(sw), sw2].into_iter().flatten() {
+            for k in 0..4 {
+                let w = slot.weights[k];
+                if w <= 1e-5 {
+                    continue;
                 }
-                _ => 1.0,
-            };
-            let ws = w * sign;
-            r_sum = Quat::from_xyzw(
-                r_sum.x + dq.real.x * ws,
-                r_sum.y + dq.real.y * ws,
-                r_sum.z + dq.real.z * ws,
-                r_sum.w + dq.real.w * ws,
-            );
-            d_sum = Quat::from_xyzw(
-                d_sum.x + dq.dual.x * ws,
-                d_sum.y + dq.dual.y * ws,
-                d_sum.z + dq.dual.z * ws,
-                d_sum.w + dq.dual.w * ws,
-            );
+                let ji = (slot.joints[k] as usize).min(dqs.len() - 1);
+                let (dq, sc, rigid_ok) = dqs[ji];
+                if !rigid_ok {
+                    use_lbs_fallback = true;
+                }
+                let sign = match first_real {
+                    Some(ref r0) if r0.dot(dq.real) < 0.0 => -1.0,
+                    None => {
+                        first_real = Some(dq.real);
+                        1.0
+                    }
+                    _ => 1.0,
+                };
+                let ws = w * sign;
+                r_sum = Quat::from_xyzw(
+                    r_sum.x + dq.real.x * ws,
+                    r_sum.y + dq.real.y * ws,
+                    r_sum.z + dq.real.z * ws,
+                    r_sum.w + dq.real.w * ws,
+                );
+                d_sum = Quat::from_xyzw(
+                    d_sum.x + dq.dual.x * ws,
+                    d_sum.y + dq.dual.y * ws,
+                    d_sum.z + dq.dual.z * ws,
+                    d_sum.w + dq.dual.w * ws,
+                );
+                s_sum += sc * w;
+                w_tot += w;
+            }
+        }
+
+        if use_lbs_fallback {
+            let mut m_sum = Mat4::ZERO;
+            let mut w_lbs = 0.0_f32;
+            for slot in [Some(sw), sw2].into_iter().flatten() {
+                for k in 0..4 {
+                    let w = slot.weights[k];
+                    if w > 1e-5 {
+                        let ji = (slot.joints[k] as usize).min(skin_matrices.len() - 1);
+                        m_sum += skin_matrices[ji] * w;
+                        w_lbs += w;
+                    }
+                }
+            }
+            if w_lbs > 1e-4 {
+                let inv_w = 1.0 / w_lbs;
+                let mat = m_sum * inv_w;
+                let pos = mat.transform_point3(Vec3::from_array(v.position));
+                let raw_n = mat.transform_vector3(Vec3::from_array(v.normal));
+                let norm = if raw_n.length_squared() > 1e-10 {
+                    raw_n.normalize()
+                } else {
+                    Vec3::Y
+                };
+                *dst = Vertex {
+                    position: pos.to_array(),
+                    normal: norm.to_array(),
+                    uv: v.uv,
+                    color: v.color,
+                };
+            } else {
+                *dst = *v;
+            }
+            continue;
         }
 
         let blended = if first_real.is_some() {
@@ -153,15 +223,34 @@ pub fn apply_dual_quaternion_skinning_vertices(
         } else {
             DualQuat::IDENTITY
         };
-        let pos = blended.transform_point(Vec3::from_array(v.position));
-        let norm = blended.transform_normal(Vec3::from_array(v.normal));
-        out.push(Vertex {
+        let scale = if w_tot > 1e-4 { s_sum / w_tot } else { Vec3::ONE };
+        let scaled_pos = Vec3::from_array(v.position) * scale;
+        let pos = blended.transform_point(scaled_pos);
+        let inv_scale_n = Vec3::new(
+            v.normal[0] / scale.x.abs().max(1e-4),
+            v.normal[1] / scale.y.abs().max(1e-4),
+            v.normal[2] / scale.z.abs().max(1e-4),
+        );
+        let norm = blended.transform_normal(inv_scale_n);
+        *dst = Vertex {
             position: pos.to_array(),
             normal: norm.to_array(),
             uv: v.uv,
             color: v.color,
-        });
+        };
     }
+}
+
+/// Volume-preserving Dual Quaternion Skinning (DQS) with antipodal hemisphere alignment.
+pub fn apply_dual_quaternion_skinning_vertices(
+    mesh: &MeshData,
+    skin_matrices: &[Mat4],
+) -> Vec<Vertex> {
+    if mesh.vertices.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![mesh.vertices[0]; mesh.vertices.len()];
+    skin_vertices_dqs_into(mesh, skin_matrices, &mut out);
     out
 }
 
@@ -316,7 +405,7 @@ pub fn repair_humanoid_torso_shoulder_weights(
             })
             .unwrap_or(3);
         sw.joints[min_slot] = bone_id;
-        sw.weights[min_slot] += add_w;
+        sw.weights[min_slot] = add_w;
     };
 
     let min_upper_chest_y = p_spine2.y - 0.05;
@@ -474,4 +563,51 @@ pub fn compute_skin_weight_heatmap_colors(
             [0.12 + 0.88 * r, 0.12 + 0.88 * g, 0.18 + 0.82 * b, 1.0]
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dqs_handles_zero_scale_bones_and_secondary_weights_without_nan() {
+        let mut mesh = MeshData::cube(1.0);
+        mesh.skin_weights = vec![
+            SkinWeight {
+                joints: [0, 1, 0, 0],
+                weights: [0.5, 0.5, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        // Include an 8-bone secondary influence on bone 2
+        mesh.secondary_skin_weights = vec![
+            SkinWeight {
+                joints: [2, 0, 0, 0],
+                weights: [0.25, 0.0, 0.0, 0.0],
+            };
+            mesh.vertices.len()
+        ];
+        // Normal rigid + 8-bone path
+        let mats_rigid = [
+            Mat4::IDENTITY,
+            Mat4::from_translation(Vec3::new(0.0, 0.5, 0.0)),
+            Mat4::from_translation(Vec3::new(0.4, 0.0, 0.0)),
+        ];
+        let out_rigid = apply_dual_quaternion_skinning_vertices(&mesh, &mats_rigid);
+        assert_eq!(out_rigid.len(), mesh.vertices.len());
+        assert!(out_rigid.iter().all(|v| {
+            v.position.iter().all(|f| f.is_finite()) && v.normal.iter().all(|f| f.is_finite())
+        }));
+
+        // Bone 1 scaled to zero (simulating hide_head_cockpit): must fall back to LBS cleanly without NaN/panic!
+        let mats_zero = [
+            Mat4::IDENTITY,
+            Mat4::from_scale_rotation_translation(Vec3::ZERO, Quat::IDENTITY, Vec3::new(0.0, 1.6, 0.0)),
+            Mat4::IDENTITY,
+        ];
+        let out_zero = apply_dual_quaternion_skinning_vertices(&mesh, &mats_zero);
+        assert!(out_zero.iter().all(|v| {
+            v.position.iter().all(|f| f.is_finite()) && v.normal.iter().all(|f| f.is_finite())
+        }));
+    }
 }

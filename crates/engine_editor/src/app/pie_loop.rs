@@ -35,7 +35,7 @@ fn camera_relative_wish(camera_forward: Vec3, forward: f32, right: f32) -> Vec3 
     if cam_fwd.length_squared() < 0.01 {
         cam_fwd = -Vec3::Z;
     }
-    let cam_right = Vec3::Y.cross(cam_fwd).normalize_or_zero();
+    let cam_right = cam_fwd.cross(Vec3::Y).normalize_or_zero();
     cam_fwd * forward + cam_right * right
 }
 
@@ -270,7 +270,17 @@ impl EditorApp {
     }
 
     /// Steps the entire per-frame PIE, Editor Camera, Physics, AI, Blueprints & Skeletal Skinning loop.
-    pub(crate) fn step_pie_and_simulation(&mut self, dt: f32) {
+    pub(crate) fn step_pie_and_simulation(&mut self, raw_dt: f32) {
+        let dt = if self.pie_active
+            && self.m50_session.is_some()
+            && self.action_rpg.melee.hitstop_remaining_s > 0.0
+        {
+            self.action_rpg.melee.hitstop_remaining_s =
+                (self.action_rpg.melee.hitstop_remaining_s - raw_dt).max(0.0);
+            raw_dt * 0.06
+        } else {
+            raw_dt
+        };
         let remake_inv_paused = (self.pie_active
             && self.horror_weapon_enabled
             && self.active_widget_name == "WBP_Inventory")
@@ -2465,6 +2475,17 @@ impl EditorApp {
                     Vec3::ZERO
                 };
                 let pending_root_motion = self.character_debug.pending_root_motion_delta;
+                let ext_kb = self.player_ctrl.external_velocity;
+                let motor_ext_vel = if dt > 1e-5 {
+                    kb_disp / dt + ext_kb
+                } else {
+                    ext_kb
+                };
+                let ext_fric = if self.character_debug.motor.grounded { 7.5 } else { 2.2 };
+                self.player_ctrl.external_velocity *= (1.0 - dt * ext_fric).max(0.0);
+                if self.player_ctrl.external_velocity.length_squared() < 0.0025 {
+                    self.player_ctrl.external_velocity = Vec3::ZERO;
+                }
                 {
                     // Single source of truth for character speeds so motor.profile can never desync
                     // from `player_ctrl.walk_speed` / `sprint_multiplier` across map loads or PIE restarts!
@@ -2503,11 +2524,7 @@ impl EditorApp {
                         dodge_pressed: self.action_rpg.enabled
                             && self.action_rpg.combat_ctrl.dodge_timer_s > 0.05
                             && motor.domain != MovementDomain::Dodging,
-                        external_knockback_velocity: if dt > 1e-5 {
-                            kb_disp / dt
-                        } else {
-                            Vec3::ZERO
-                        },
+                        external_knockback_velocity: motor_ext_vel,
                         ..Default::default()
                     };
                     motor.step_with_obstacles(
@@ -3237,7 +3254,7 @@ impl EditorApp {
                         .0,
                     )
                 });
-            self.niagara.update_with_camera(dt, self.camera.position);
+            self.niagara.update_with_camera(raw_dt, self.camera.position);
             if !self.niagara.vfx.cinematic_cues.is_empty() {
                 let cues = std::mem::take(&mut self.niagara.vfx.cinematic_cues);
                 for cue in cues {
@@ -4145,21 +4162,41 @@ impl EditorApp {
             }
 
             // Directional Hit Recoil & Articulated Ragdoll / Pose-Matched Get-Up (§7)
-            if self.action_rpg.enabled && !in_vehicle {
-                let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
-                if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
-                    // Distribute recoil across Spine/Spine1/Spine2 (0.35x each) instead of 3x stacking!
-                    let spine_q = Quat::IDENTITY.slerp(recoil_q, 0.35);
-                    let head_q = Quat::IDENTITY.slerp(recoil_q, 0.45);
-                    for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
-                        let q = match role {
-                            BoneRole::Spine => Some(spine_q),
-                            BoneRole::Neck | BoneRole::Head => Some(head_q),
-                            _ => None,
-                        };
-                        if let Some(rot_delta) = q {
-                            if let Some(p) = poses.get_mut(bi) {
-                                p.rotation = (p.rotation * rot_delta).normalize();
+            if !in_vehicle {
+                if let Some(ref sess) = self.m50_session {
+                    if sess.player_hit_reaction.spring_pitch_rad.abs()
+                        + sess.player_hit_reaction.spring_roll_rad.abs()
+                        > 0.004
+                    {
+                        let mut recoil_bones = Vec::new();
+                        for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
+                            match role {
+                                BoneRole::Spine => recoil_bones.push((bi, 0.35_f32)),
+                                BoneRole::Neck | BoneRole::Head => recoil_bones.push((bi, 0.45_f32)),
+                                _ => {}
+                            }
+                        }
+                        sess.player_hit_reaction.apply_actor_space_recoil(
+                            &self.mannequin_skel,
+                            &mut poses,
+                            &recoil_bones,
+                        );
+                    }
+                } else if self.action_rpg.enabled {
+                    let recoil_q = self.action_rpg.protagonist_hit_reaction.spine_recoil_quat();
+                    if recoil_q.angle_between(Quat::IDENTITY) > 0.002 {
+                        let spine_q = Quat::IDENTITY.slerp(recoil_q, 0.35);
+                        let head_q = Quat::IDENTITY.slerp(recoil_q, 0.45);
+                        for (bi, &role) in self.mannequin_bone_roles.iter().enumerate() {
+                            let q = match role {
+                                BoneRole::Spine => Some(spine_q),
+                                BoneRole::Neck | BoneRole::Head => Some(head_q),
+                                _ => None,
+                            };
+                            if let Some(rot_delta) = q {
+                                if let Some(p) = poses.get_mut(bi) {
+                                    p.rotation = (p.rotation * rot_delta).normalize();
+                                }
                             }
                         }
                     }
@@ -4418,6 +4455,10 @@ impl EditorApp {
             }
 
             engine_animation::player_skin::preserve_limb_lengths(&self.mannequin_skel, &mut poses);
+            engine_animation::procedural_ik::apply_twist_and_anatomical_constraints(
+                &self.mannequin_skel,
+                &mut poses,
+            );
             let skin_mats = self.mannequin_skel.compute_skin_matrices(&poses);
             if self.action_rpg.enabled {
                 self.action_rpg.socket_bone_globals =
@@ -4737,7 +4778,7 @@ impl EditorApp {
         } else {
             self.sequencer.update(dt, &mut self.camera, &self.ctx);
         }
-        self.camera.update_shake(dt);
+        self.camera.update_shake(raw_dt);
 
         // Optional Survival Horror Atmosphere flicker (runs ONLY during PIE when genre.survival_horror is active,
         // using O(1) indexed light lookups instead of locking & iterating all scene entities every frame!)
@@ -6131,8 +6172,9 @@ mod locomotion_input_basis_tests {
     use super::*;
 
     #[test]
-    fn camera_relative_right_input_uses_positive_world_x_for_positive_z_forward() {
-        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::X);
+    fn camera_relative_right_input_uses_rh_screen_right_for_camera_forward() {
+        assert_eq!(camera_relative_wish(Vec3::Z, 0.0, 1.0), Vec3::NEG_X);
+        assert_eq!(camera_relative_wish(Vec3::NEG_Z, 0.0, 1.0), Vec3::X);
         assert_eq!(camera_relative_wish(Vec3::Z, 1.0, 0.0), Vec3::Z);
         assert_eq!(camera_relative_wish(Vec3::ZERO, 1.0, 0.0), Vec3::NEG_Z);
     }

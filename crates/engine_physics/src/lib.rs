@@ -1518,13 +1518,41 @@ impl PhysicsWorld {
             if !ent.active {
                 continue;
             }
+            let mut ancestor_excluded = false;
+            let mut cur_parent = ent.parent;
+            let mut hops = 0usize;
+            while let Some(pid) = cur_parent {
+                if hops > 32 {
+                    break;
+                }
+                if let Some(pe) = world.entities.get(&pid) {
+                    if !pe.active
+                        || pe.tags.contains("CharacterRoot")
+                        || pe.tags.contains("CharacterVisual")
+                        || pe.tags.contains("NoCollision")
+                        || pe.tags.contains("Dead")
+                    {
+                        ancestor_excluded = true;
+                        break;
+                    }
+                    cur_parent = pe.parent;
+                } else {
+                    break;
+                }
+                hops += 1;
+            }
             if ent.light.is_some()
+                || ancestor_excluded
                 || ent.class_name == "PlayerStart"
                 || ent.class_name == "NiagaraActor"
+                || ent.class_name == "SkeletalCharacterPart"
                 || ent.tags.contains("PlayerStart")
                 || ent.tags.contains("NiagaraVFX")
                 || ent.tags.contains("CharacterRoot")
                 || ent.tags.contains("CharacterVisual")
+                || ent.tags.contains("SkeletalCharacterPart")
+                || ent.tags.contains("M50DynamicActor")
+                || ent.tags.contains("Weapon")
                 || ent.tags.contains("Dead")
                 || ent.tags.contains("NoCollision")
                 || ent.tags.contains("Light")
@@ -1553,7 +1581,17 @@ impl PhysicsWorld {
                 .as_deref()
                 .and_then(|name| materials.and_then(|library| library.get(name)));
 
-            if !ent.transform.position.is_finite() || !ent.transform.scale.is_finite() {
+            let world_tf = world.world_matrix(ent.id);
+            let (world_scale, world_rot, world_pos) = if ent.parent.is_some() {
+                world_tf.to_scale_rotation_translation()
+            } else {
+                (
+                    ent.transform.scale,
+                    ent.transform.rotation,
+                    ent.transform.position,
+                )
+            };
+            if !world_pos.is_finite() || !world_scale.is_finite() {
                 rep.invalid_transforms += 1;
                 continue;
             }
@@ -1570,7 +1608,7 @@ impl PhysicsWorld {
                 .get(&ent.id)
                 .is_some_and(|prior| {
                     !std::sync::Weak::ptr_eq(&prior.mesh, &source)
-                        || prior.scale != ent.transform.scale
+                        || prior.scale != world_scale
                         || prior.trimesh != trimesh
                 });
             let body_needs_rebuild = !self.has_body(ent.id)
@@ -1583,9 +1621,9 @@ impl PhysicsWorld {
                 let ok = if trimesh {
                     self.add_trimesh_collider(
                         ent.id,
-                        ent.transform.position,
-                        ent.transform.rotation,
-                        ent.transform.scale,
+                        world_pos,
+                        world_rot,
+                        world_scale,
                         mesh,
                         surface.map_or(0.75, |m| m.effective_friction()),
                         surface.map_or(0.05, |m| m.physical.restitution),
@@ -1599,9 +1637,9 @@ impl PhysicsWorld {
                     if let Some(material) = surface {
                         self.add_mesh_aabb_collider_with_material(
                             ent.id,
-                            ent.transform.position,
-                            ent.transform.rotation,
-                            ent.transform.scale,
+                            world_pos,
+                            world_rot,
+                            world_scale,
                             mesh.aabb(),
                             body_kind,
                             material,
@@ -1609,9 +1647,9 @@ impl PhysicsWorld {
                     } else {
                         self.add_mesh_aabb_collider(
                             ent.id,
-                            ent.transform.position,
-                            ent.transform.rotation,
-                            ent.transform.scale,
+                            world_pos,
+                            world_rot,
+                            world_scale,
                             mesh.aabb(),
                             body_kind,
                         );
@@ -1624,7 +1662,7 @@ impl PhysicsWorld {
                             ent.id,
                             StaticMeshSource {
                                 mesh: source,
-                                scale: ent.transform.scale,
+                                scale: world_scale,
                                 trimesh,
                             },
                         );
@@ -3028,7 +3066,7 @@ mod tests {
         let ctx = EngineContext::new();
         let mut physics = PhysicsWorld::default();
         ctx.insert_mesh("role_test_cube", MeshData::cube(1.0));
-        let (root_id, visual_id, wall_id) = {
+        let (root_id, visual_id, child_untagged_id, tagged_part_id, wall_id) = {
             let mut world = ctx.world.write();
             let root = world.spawn(
                 Entity::new("FighterRoot")
@@ -3040,8 +3078,18 @@ mod tests {
                     .with_mesh("role_test_cube", "default")
                     .with_tag("CharacterVisual"),
             );
+            let mut child_untagged = Entity::new("SkeletalChild")
+                .with_mesh("role_test_cube", "default");
+            child_untagged.parent = Some(root);
+            child_untagged.class_name = "SkeletalCharacterPart".into();
+            let child_untagged_id = world.spawn(child_untagged);
+            let tagged_part_id = world.spawn(
+                Entity::new("CharacterMesh_Part_0")
+                    .with_mesh("role_test_cube", "default")
+                    .with_tag("SkeletalCharacterPart"),
+            );
             let wall = world.spawn(Entity::new("StoneWall").with_mesh("role_test_cube", "default"));
-            (root, visual, wall)
+            (root, visual, child_untagged_id, tagged_part_id, wall)
         };
 
         physics.sync_world_static_colliders(&ctx.world.read(), &ctx.asset_registry.read());
@@ -3053,6 +3101,14 @@ mod tests {
         assert!(
             !physics.has_body(visual_id),
             "skeletal render parts must not become duplicate static colliders"
+        );
+        assert!(
+            !physics.has_body(child_untagged_id),
+            "children of CharacterRoot must never become static colliders at origin"
+        );
+        assert!(
+            !physics.has_body(tagged_part_id),
+            "SkeletalCharacterPart render meshes must never become static colliders"
         );
         assert!(
             physics.has_body(wall_id),

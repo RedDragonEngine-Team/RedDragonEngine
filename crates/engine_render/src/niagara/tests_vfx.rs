@@ -789,4 +789,45 @@ mod tests {
         native_pack.manifest.declarative_only = false;
         assert!(native_pack.validate_security(&reg).is_err());
     }
+
+    #[test]
+    fn tekken_hit_vfx_and_horizontal_speedlines_build_non_degenerate_additive_meshes_and_lights() {
+        let mut sys = crate::particles::NiagaraSystem::default();
+        for preset in ["NS_Hit_Punch", "NS_Hit_Shockwave", "NS_Anime_EnergyShield"] {
+            assert!(
+                sys.vfx
+                    .spawn_system_at_location(preset, Vec3::ZERO, 1.2, "TestTekken", None)
+                    .is_some(),
+                "Tekken preset '{preset}' must spawn cleanly"
+            );
+        }
+        sys.update_with_camera(1.0 / 60.0, Vec3::new(0.0, 1.5, 5.0));
+
+        // Ensure horizontal VelocityStreak / SpeedLineWedge quads along cam_right (+X) have non-zero area!
+        let cam_pos = Vec3::new(0.0, 1.5, 5.0);
+        let cam_right = Vec3::X;
+        let cam_up = Vec3::Y;
+        let (_alpha_mesh, add_mesh) =
+            sys.build_dual_vfx_meshes(cam_pos, cam_right, cam_up);
+        assert!(
+            !add_mesh.indices.is_empty() && add_mesh.vertices.len() >= 12,
+            "Tekken hit bursts must emit additive vertices"
+        );
+        for tri in add_mesh.indices.chunks_exact(3) {
+            let p0 = Vec3::from_array(add_mesh.vertices[tri[0] as usize].position);
+            let p1 = Vec3::from_array(add_mesh.vertices[tri[1] as usize].position);
+            let p2 = Vec3::from_array(add_mesh.vertices[tri[2] as usize].position);
+            let area2 = (p1 - p0).cross(p2 - p0).length();
+            assert!(
+                area2.is_finite() && area2 > 1e-6,
+                "Horizontal Tekken spark/wedge quad collapsed to zero area: {area2}"
+            );
+        }
+
+        let dyn_lights = sys.vfx.collect_dynamic_lights(0.05);
+        assert!(
+            !dyn_lights.is_empty(),
+            "Tekken impact flashes must emit dynamic point lights"
+        );
+    }
 }

@@ -234,7 +234,16 @@ impl StandaloneGame {
         }
         self.muzzle_flash_timer = 0.08;
 
-        // Raycast hit check against all alive Zombies
+        // Raycast hit check against all alive Zombies (respecting solid world wall occlusion!)
+        let wall_block_dist = if self.physics.metrics().total_colliders > 0 {
+            let player_eid = self.ctx.world.read().find_by_name("Remy_Player").map(|e| e.id);
+            self.physics
+                .raycast_closest(muzzle_pos, fwd, 35.0, player_eid)
+                .map(|h| h.distance)
+                .unwrap_or(35.0)
+        } else {
+            35.0
+        };
         let mut best_hit: Option<(usize, f32)> = None;
         {
             let w = self.ctx.world.read();
@@ -249,7 +258,10 @@ impl StandaloneGame {
                 let z_center = zpos + Vec3::new(0.0, 1.05, 0.0);
                 let to_z = z_center - muzzle_pos;
                 let proj = to_z.dot(fwd);
-                if proj > 0.2 && proj < best_hit.map(|(_, d)| d).unwrap_or(35.0) {
+                if proj > 0.2
+                    && proj <= wall_block_dist
+                    && proj < best_hit.map(|(_, d)| d).unwrap_or(35.0)
+                {
                     let perp_sq = (to_z - fwd * proj).length_squared();
                     if perp_sq <= 0.95 * 0.95 {
                         best_hit = Some((zi, proj));
@@ -259,18 +271,61 @@ impl StandaloneGame {
         }
 
         if let Some((zi, dist)) = best_hit {
-            let z = &mut self.zombies[zi];
-            z.hp = (z.hp - 34.0).max(0.0);
-            let zname = z.display_name.clone();
-            let rem_hp = z.hp;
-            let max_hp = z.max_hp;
-            let died = z.hp <= 0.0;
-            // Push zombie back slightly on impact
-            if let Some(e) = self.ctx.world.write().get_mut(z.entity_id) {
-                e.transform.position += fwd * 0.22;
+            let (z_ent, zname, rem_hp, max_hp, died) = {
+                let z = &mut self.zombies[zi];
+                z.hp = (z.hp - 34.0).max(0.0);
+                let died = z.hp <= 0.0;
+                (
+                    z.entity_id,
+                    z.display_name.clone(),
+                    z.hp,
+                    z.max_hp,
+                    died,
+                )
+            };
+            let hit_world = muzzle_pos + fwd * dist;
+            // Wall-aware capsule knockback sweep instead of blind teleport
+            let z_cur = self
+                .ctx
+                .world
+                .read()
+                .get(z_ent)
+                .map(|e| e.transform.position)
+                .unwrap_or(hit_world);
+            let z_pushed = if self.physics.metrics().total_colliders > 0 {
+                self.physics
+                    .move_character_capsule_stateful(
+                        z_cur,
+                        fwd * 0.28,
+                        0.34,
+                        1.75,
+                        0.40,
+                        46.0,
+                        true,
+                        1.0 / 60.0,
+                        Some(z_ent),
+                    )
+                    .position
+            } else {
+                z_cur + fwd * 0.28
+            };
+            if let Some(e) = self.ctx.world.write().get_mut(z_ent) {
+                e.transform.position = z_pushed;
             }
+            let _ = self.niagara.vfx.spawn_system_at_location(
+                "NS_Hit_Punch",
+                hit_world,
+                1.0,
+                "CombatPistolHit",
+                Some(engine_render::niagara::NiagaraUserParams {
+                    impact_normal: -fwd,
+                    intensity: 1.15,
+                    ..Default::default()
+                }),
+            );
             self.audio.play_surface_impact(PhysicalSurfaceType::Wood);
             if died {
+                let z = &mut self.zombies[zi];
                 z.alive = false;
                 z.death_time = 0.0;
                 self.show_toast(format!(
