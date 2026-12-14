@@ -196,7 +196,12 @@ pub fn skin_vertices_dqs_into(mesh: &MeshData, skin_matrices: &[Mat4], out: &mut
                 let inv_w = 1.0 / w_lbs;
                 let mat = m_sum * inv_w;
                 let pos = mat.transform_point3(Vec3::from_array(v.position));
-                let raw_n = mat.transform_vector3(Vec3::from_array(v.normal));
+                // Use cofactor matrix so normals remain valid under non-uniform or mirrored scales.
+                let x = mat.x_axis.truncate();
+                let y = mat.y_axis.truncate();
+                let z = mat.z_axis.truncate();
+                let cof = glam::Mat3::from_cols(y.cross(z), z.cross(x), x.cross(y));
+                let raw_n = cof * Vec3::from_array(v.normal);
                 let norm = if raw_n.length_squared() > 1e-10 {
                     raw_n.normalize()
                 } else {

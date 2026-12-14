@@ -578,6 +578,7 @@ pub fn retarget_clip(
         ancestors.reverse();
 
         let mut keyframes = Vec::with_capacity(src_kfs.len());
+        let mut prev_dst_rot: Option<Quat> = None;
         for kf in src_kfs {
             src_clip.sample_pose_into(kf.time, src, &mut src_pose_buf);
             let src_globals = src.compute_global_bone_matrices(&src_pose_buf);
@@ -599,11 +600,18 @@ pub fn retarget_clip(
                 }
             }
             let raw_dst_rot = g_dst_parent.inverse() * g_dst_desired;
-            let dst_rot = if raw_dst_rot.is_finite() && raw_dst_rot.length_squared() > 1e-8 {
+            let mut dst_rot = if raw_dst_rot.is_finite() && raw_dst_rot.length_squared() > 1e-8 {
                 raw_dst_rot.normalize()
             } else {
                 dst_bind.rotation
             };
+            // Enforce shortest-arc hemisphere continuity across consecutive keyframes to prevent slerp flips.
+            if let Some(pq) = prev_dst_rot {
+                if dst_rot.dot(pq) < 0.0 {
+                    dst_rot = -dst_rot;
+                }
+            }
+            prev_dst_rot = Some(dst_rot);
 
             // Imported armatures can sit above Hips. Convert the desired model-space
             // position through the animated parent exactly once, including its unit scale.
@@ -633,6 +641,22 @@ pub fn retarget_clip(
     }
 
     preserve_planted_foot_contacts(src_clip, src, dst, profile, &mut retargeted);
+    for kfs in retargeted.tracks.values_mut() {
+        let mut prev: Option<Quat> = None;
+        for kf in kfs.iter_mut() {
+            let mut q = kf.transform.rotation;
+            if q.is_finite() && q.length_squared() > 1e-8 {
+                q = q.normalize();
+                if let Some(pq) = prev {
+                    if q.dot(pq) < 0.0 {
+                        q = -q;
+                    }
+                }
+                kf.transform.rotation = q;
+                prev = Some(q);
+            }
+        }
+    }
     retargeted
 }
 

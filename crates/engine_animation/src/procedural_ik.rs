@@ -520,11 +520,12 @@ impl FootPlacementIkSolver {
             let blended_pole = actor_pole.lerp(pelvis_pole, 0.55).normalize_or_zero();
             let pole_world = anim_hip.lerp(target_world, 0.5) + blended_pole * 0.65;
 
-            // A planted sole must not inherit the knee correction on level ground.
+            // A planted sole must not inherit the knee correction on level ground, and
+            // releasing feet must preserve smooth orientation until IK weight fades out.
             let gn = c.ground_normal.normalize_or_zero();
-            let target_foot_rot = if planted {
+            let target_foot_rot = if planted || releasing {
                 let cur_foot_rot = extract_world_quat(refreshed_mats[leg.chain.end_idx]);
-                let slope_tilt = if gn.y > 0.0 && gn.y < 0.998 {
+                let slope_tilt = if planted && gn.y > 0.0 && gn.y < 0.998 {
                     Quat::from_rotation_arc(Vec3::Y, gn)
                 } else {
                     Quat::IDENTITY
