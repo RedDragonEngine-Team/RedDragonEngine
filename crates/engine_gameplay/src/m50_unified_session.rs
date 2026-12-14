@@ -2930,12 +2930,16 @@ impl UnifiedGameplaySession {
             if self.boss_stagger_rem_s > 0.0 {
                 inst.behavior = CanonicalNpcBehavior::Stagger;
             }
-            out.boss_status = Some((
-                inst.def.display_name.clone(),
-                inst.current_hp,
-                inst.def.stats.max_hp,
-                self.boss_phase,
-            ));
+            // Streaming a distant boss into the city is not an encounter.
+            if inst.target_actor_id.is_some() || self.targeting.hard_locked_target == Some(rid)
+            {
+                out.boss_status = Some((
+                    inst.def.display_name.clone(),
+                    inst.current_hp,
+                    inst.def.stats.max_hp,
+                    self.boss_phase,
+                ));
+            }
         }
         if let Some(boss_rid) = boss_intro_npc_id {
             self.boss_intro_triggered = true;
@@ -4571,7 +4575,7 @@ impl UnifiedGameplaySession {
                 continue;
             }
             let is_locked = locked_id == Some(c.id);
-            let head_world = c.position + Vec3::Y * (c.hurtbox_height_m + 0.36);
+            let head_world = c.position + Vec3::Y * (c.hurtbox_height_m + 0.12);
             let center_world = c.position + Vec3::Y * (c.hurtbox_height_m * 0.52);
             if let (Some(head_sp), Some(body_sp)) = (
                 camera.project_to_screen(head_world, vw, vh),
