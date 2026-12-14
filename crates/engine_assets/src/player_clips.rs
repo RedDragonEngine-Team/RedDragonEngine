@@ -60,17 +60,24 @@ pub fn classify_mixamo_clip_name(stem: &str) -> (&'static str, String, bool) {
         || lower.contains("jab")
         || lower.contains("boxing")
         || lower.contains("elbow")
+        || lower.contains("hook")
+        || lower.contains("cross_right")
+        || lower.contains("uppercut")
     {
         ("Melee — Punches", format!("anim.combat.{}", slug(&lower)), false)
     } else if lower.contains("kick") || lower.contains("takedown") || lower.contains("push") {
         ("Melee — Kicks & Grapples", format!("anim.combat.{}", slug(&lower)), false)
-    } else if lower.contains("sword") || lower.contains("jump attack") || lower.contains("slash") {
+    } else if lower.contains("sword") || lower.contains("attack") || lower.contains("slash") {
         ("Weapon Attacks", format!("anim.weapon.{}", slug(&lower)), false)
     } else if lower.contains("block") {
         ("Defense & Guard", format!("anim.defense.{}", slug(&lower)), true)
-    } else if lower.contains("hit") || lower.contains("stun") || lower.contains("dying") {
+    } else if ["hit", "stun", "dying", "death", "get_up", "knockdown", "stagger"]
+        .iter().any(|key| lower.contains(key)) {
         let loop_flag = lower.contains("stun");
         ("Hit Reactions & Death", format!("anim.react.{}", slug(&lower)), loop_flag)
+    } else if ["_run", "_sprint", "jog", "side step"].iter().any(|key| lower.contains(key)) {
+        let looping = !lower.contains("start_") && !lower.contains("stop_") && !lower.contains("side step");
+        ("Locomotion & Traversal", format!("anim.loco.{}", slug(&lower)), looping)
     } else if lower.contains("walk")
         || lower.contains("turn")
         || lower.contains("change direction")
@@ -79,13 +86,30 @@ pub fn classify_mixamo_clip_name(stem: &str) -> (&'static str, String, bool) {
     {
         let loop_flag = lower.contains("walk") || lower.contains("shimmy") || lower.contains("climb");
         ("Locomotion & Traversal", format!("anim.loco.{}", slug(&lower)), loop_flag)
-    } else if lower.contains("jump") || lower.contains("roll") || lower.contains("cartwheel") {
+    } else if ["jump", "roll", "cartwheel", "dodge", "landing", "land_soft"]
+        .iter().any(|key| lower.contains(key)) {
         ("Jump, Dodge & Acrobatics", format!("anim.acro.{}", slug(&lower)), false)
     } else if lower.contains("idle") || lower.contains("look") || lower.contains("sit") || lower.contains("stretch") {
         let loop_flag = lower.contains("idle") || lower.contains("sit");
         ("Idle & Ambient", format!("anim.idle.{}", slug(&lower)), loop_flag)
     } else {
         ("Interaction & Emotes", format!("anim.action.{}", slug(&lower)), false)
+    }
+}
+
+#[test]
+fn shared_optional_clips_are_searchable_with_correct_loop_modes() {
+    for (stem, group, loops) in [
+        ("Local_Salvo_run_sprint", "loco", true),
+        ("Local_Salvo_stop_from_run", "loco", false),
+        ("Local_Salvo_start_sprint", "loco", false),
+        ("Local_MixamoM56_Right Hook", "combat", false),
+        ("Local_Salvo_dodge_left", "acro", false),
+        ("Local_Salvo_knockdown_fall", "react", false),
+    ] {
+        let (_, tag, looping) = classify_mixamo_clip_name(stem);
+        assert!(tag.starts_with(&format!("anim.{group}.")), "{tag}");
+        assert_eq!(looping, loops, "{tag}");
     }
 }
 
