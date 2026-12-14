@@ -18,6 +18,7 @@ mod bench_ui;
 mod bench_vfx;
 mod bench_vulkan;
 mod bench_world_sim;
+mod certify_m62;
 mod blueprint_file;
 mod dragon_geometry;
 mod dragonscript_cmd;
@@ -428,6 +429,13 @@ enum Commands {
     ValidateWorldSim {
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+    /// Mandato 62: Run headless gameplay, skeleton, animation, combat, physics, AI & 1h soak certification.
+    CertifyM62 {
+        #[arg(long, default_value = "projects/MetallariVsTruzzi")]
+        project: PathBuf,
+        #[arg(long, default_value = "C:\\Users\\USER1\\Documents\\github\\rde-m62-evidence")]
+        out_dir: PathBuf,
     },
     /// DragonVault local-first content ecosystem commands (list, search, inspect, dependencies, validate, bench).
     Vault {
@@ -1359,6 +1367,9 @@ fn main() -> anyhow::Result<()> {
             exe_name,
         } => {
             world_packager::package_project_world(&project, &out, exe_name.as_deref())?;
+        }
+        Commands::CertifyM62 { project, out_dir } => {
+            certify_m62::run(&project, &out_dir)?;
         }
     }
     Ok(())
