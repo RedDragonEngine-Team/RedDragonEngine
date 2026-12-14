@@ -1,0 +1,625 @@
+{
+  "version": 1,
+  "clips": [
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Falling To Landing.fbx",
+      "source": "MixamoM56/Falling To Landing.fbx",
+      "sha256": "16213def67565009553a0cd06553dc8d463a987354840ca53154a898fa4bc802",
+      "fbx_version": 7700,
+      "roles": [
+        "FallingToLanding"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Hard Landing.fbx",
+      "source": "MixamoM56/Hard Landing.fbx",
+      "sha256": "6905298c31a50ff71b872b340b26fb64e57642e9010250e2c6b5beeb3be3d536",
+      "fbx_version": 7700,
+      "roles": [
+        "HardLanding"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Landing.fbx",
+      "source": "MixamoM56/Landing.fbx",
+      "sha256": "68a1773df7f9b5a409aa54e253281e11785d6a216d91e8390600e4951c892a3b",
+      "fbx_version": 7700,
+      "roles": [
+        "Landing"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Mutant Punch.fbx",
+      "source": "MixamoM56/Mutant Punch.fbx",
+      "sha256": "f997f329de2431bdc5ca5a7c52f00467eae74f40618081e564e25741c6c87fa8",
+      "fbx_version": 7700,
+      "roles": [
+        "MutantPunch"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Right Hook.fbx",
+      "source": "MixamoM56/Right Hook.fbx",
+      "sha256": "ba64671b9757e31bb057707462748865244babc48166e2f3e8ce69c67603b985",
+      "fbx_version": 7700,
+      "roles": [
+        "PunchHookRight",
+        "anim.combat.light_3"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Roll Kicking.fbx",
+      "source": "MixamoM56/Roll Kicking.fbx",
+      "sha256": "111a3e02c8828ef8787f2b6cf409b263ee7643d37c820d43d911b38cd13bb60d",
+      "fbx_version": 7700,
+      "roles": [
+        "KickRoll"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Side Kick.fbx",
+      "source": "MixamoM56/Side Kick.fbx",
+      "sha256": "c9a29bdb6bc5528b569be2943f0e49724aa37a2b5c5cd3ffbc40692f68607e75",
+      "fbx_version": 7700,
+      "roles": [
+        "KickSide"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Side Step.fbx",
+      "source": "MixamoM56/Side Step.fbx",
+      "sha256": "6d491110d70b17cf3a445124992e4d4884d484e399e7b9430a065eb558160aae",
+      "fbx_version": 7700,
+      "roles": [
+        "SideStep"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Slow Jog Backwards.fbx",
+      "source": "MixamoM56/Slow Jog Backwards.fbx",
+      "sha256": "95504f0f639fae65bf9eb2a11bb96946c9acb03fe0a684775785d12866faf3da",
+      "fbx_version": 7700,
+      "roles": [
+        "RunBack"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Strut Walking.fbx",
+      "source": "MixamoM56/Strut Walking.fbx",
+      "sha256": "95af288adfd08ac3c5a30fe5fb18808e8188ba14b1d56d8ba5f18fac294eb16f",
+      "fbx_version": 7700,
+      "roles": [
+        "WalkStandard",
+        "WalkStrut"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_MixamoM56_Walking Backwards.fbx",
+      "source": "MixamoM56/Walking Backwards.fbx",
+      "sha256": "d2746366aaad7f270386ddffaf4d36ccd1272c7da5a6085377e238d8fc8cf24d",
+      "fbx_version": 7700,
+      "roles": [
+        "WalkBack"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_body_punch_right.fbx",
+      "source": "Salvo/body_punch_right.fbx",
+      "sha256": "59d0656666e5251e6645f7aca959de486aea75f26625bcd372d58a99ddf49892",
+      "fbx_version": 7400,
+      "roles": [
+        "PunchBodyRight"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_cross_right.fbx",
+      "source": "Salvo/cross_right.fbx",
+      "sha256": "c6e9d6cec67567919b8c041eff21ec116523c6454b9145f28d34ed5756334170",
+      "fbx_version": 7400,
+      "roles": [
+        "PunchRight",
+        "PunchCrossRight",
+        "anim.combat.light_2"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_crouch_idle.fbx",
+      "source": "Salvo/crouch_idle.fbx",
+      "sha256": "946985d35e75c354fc13669a375861a49bcea41bca3815df2d8aecaf4c5be1e6",
+      "fbx_version": 7400,
+      "roles": [
+        "CrouchIdle"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_crouch_rise_up.fbx",
+      "source": "Salvo/crouch_rise_up.fbx",
+      "sha256": "162b6f03ab96a65975279087d99a481c029f33cdcb5eeb6e776211af4fe5a459",
+      "fbx_version": 7400,
+      "roles": [
+        "CrouchRise"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_crouch_walk_forward.fbx",
+      "source": "Salvo/crouch_walk_forward.fbx",
+      "sha256": "0a5bfc00257be386dba2e2a68b5ab323a8de0ddca398d87413d5a65ba1bc324f",
+      "fbx_version": 7400,
+      "roles": [
+        "CrouchWalk"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_dodge_back.fbx",
+      "source": "Salvo/dodge_back.fbx",
+      "sha256": "4752ff4036eca0efdf86f8449c613add6fd276d611c5e9f9b2dda00db01d98a8",
+      "fbx_version": 7400,
+      "roles": [
+        "DodgeBack"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_dodge_left.fbx",
+      "source": "Salvo/dodge_left.fbx",
+      "sha256": "62972b6bbf1087937aa0524c26ee9db557a4afa5a3616b055290f9bd9df08f9b",
+      "fbx_version": 7400,
+      "roles": [
+        "DodgeLeft"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_dodge_right.fbx",
+      "source": "Salvo/dodge_right.fbx",
+      "sha256": "1416b7063f9f5338d87e03cb6c21af50612aa0537dcb40f8e7800a18d5df1ca8",
+      "fbx_version": 7400,
+      "roles": [
+        "DodgeRight"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_front_kick.fbx",
+      "source": "Salvo/front_kick.fbx",
+      "sha256": "b1c3019843435a48db43709d5619595765ed0f01667c7eceef3209935f11fd22",
+      "fbx_version": 7400,
+      "roles": [
+        "KickRight",
+        "KickFront",
+        "anim.combat.kick_1"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_get_up_from_floor.fbx",
+      "source": "Salvo/get_up_from_floor.fbx",
+      "sha256": "1d5a8b8f277646df558b3b1e8c2c69367a1ad2dc161e847727509ea89a5c8a46",
+      "fbx_version": 7400,
+      "roles": [
+        "GetUpFloor"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_hit_react_body.fbx",
+      "source": "Salvo/hit_react_body.fbx",
+      "sha256": "2d297187ccde80b6ed4bc583d94195efdc302f20d178eac44b3dac3400188950",
+      "fbx_version": 7400,
+      "roles": [
+        "HitBody"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_hook_left.fbx",
+      "source": "Salvo/hook_left.fbx",
+      "sha256": "d99e338c7b28fc942cac79aaef0117b7a536d5e1ebd12088aa59fcc7bee0cacb",
+      "fbx_version": 7400,
+      "roles": [
+        "PunchHookLeft"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_idle_alert.fbx",
+      "source": "Salvo/idle_alert.fbx",
+      "sha256": "eb8c9b7c584a11326c6e45832fbb4dd84c90669b0d4bee4fbaf6cea50e724b16",
+      "fbx_version": 7400,
+      "roles": [
+        "IdleAlert",
+        "CombatIdle"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_knockdown_fall.fbx",
+      "source": "Salvo/knockdown_fall.fbx",
+      "sha256": "77c40ab36fe8ae1976f2ca8d61b5b1cefc82c6c80c6aa3bb5ee7503df82d2a2e",
+      "fbx_version": 7400,
+      "roles": [
+        "HitByCar",
+        "KnockdownFall"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_land_soft.fbx",
+      "source": "Salvo/land_soft.fbx",
+      "sha256": "3e62f4410ebae62c93d6983ae53f73a92c65265f3e7c7c0dac8a6cdf0274c47e",
+      "fbx_version": 7400,
+      "roles": [
+        "LandSoft"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_pick_up_object_floor.fbx",
+      "source": "Salvo/pick_up_object_floor.fbx",
+      "sha256": "1ad92c41082f72012d07bceb0e88282aed147f1b0a4265df6cb9d0323cc95bbd",
+      "fbx_version": 7400,
+      "roles": [
+        "WeaponPickup"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_roll_dodge_forward.fbx",
+      "source": "Salvo/roll_dodge_forward.fbx",
+      "sha256": "c0198848722b228b6d039cdbc0dfd47275bf396ba9e47352a66cbf26357a88e1",
+      "fbx_version": 7400,
+      "roles": [
+        "DodgeRollForward"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_roundhouse_kick_right.fbx",
+      "source": "Salvo/roundhouse_kick_right.fbx",
+      "sha256": "b750e694c08f5adf8154047abf694260236fe127975c626d9c5dde82228935a9",
+      "fbx_version": 7400,
+      "roles": [
+        "KickRoundhouse",
+        "anim.combat.kick_2"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_run_backward.fbx",
+      "source": "Salvo/run_backward.fbx",
+      "sha256": "f9b1963a32096255ae9873d72b262935f6a8e01c0fb3e1de8ac599c5b3e5a8c4",
+      "fbx_version": 7400,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_run_sprint.fbx",
+      "source": "Salvo/run_sprint.fbx",
+      "sha256": "4d6a8cd386ef7a23204426874051709c4890554494ae8473846c20f9ffcae4df",
+      "fbx_version": 7400,
+      "roles": [
+        "Run",
+        "Sprint",
+        "RunStairs",
+        "GuitarRun",
+        "DrunkRun"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_run_strafe_left.fbx",
+      "source": "Salvo/run_strafe_left.fbx",
+      "sha256": "9f8a2a316cd10f508db2647c821c0106443c94ff8d7afa8223a14b49c65d076c",
+      "fbx_version": 7400,
+      "roles": [
+        "RunStrafeL",
+        "GuitarStrafe"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_run_strafe_right.fbx",
+      "source": "Salvo/run_strafe_right.fbx",
+      "sha256": "47831e64e0dd333fca25ffb7bc6bdf3b1ef62554fc10815f5cde96807316ade1",
+      "fbx_version": 7400,
+      "roles": [
+        "RunStrafeR"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_side_kick_right.fbx",
+      "source": "Salvo/side_kick_right.fbx",
+      "sha256": "3468d367902ed4a31d9282d91cbb08441c24127dfe1c367be38f27af818176cd",
+      "fbx_version": 7400,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_spinning_kick.fbx",
+      "source": "Salvo/spinning_kick.fbx",
+      "sha256": "cde785b9be521e6c2a69188b8bb26d38f9d7d6ee14d10215c8cf1b3506b6247a",
+      "fbx_version": 7400,
+      "roles": [
+        "KickSpinning"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_stagger_backward.fbx",
+      "source": "Salvo/stagger_backward.fbx",
+      "sha256": "81ad36a88eb7456963824a5039cf569eb6a59ecd621bc0e81b8aeff27dcc461d",
+      "fbx_version": 7400,
+      "roles": [
+        "HitStaggerBack"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_start_sprint.fbx",
+      "source": "Salvo/start_sprint.fbx",
+      "sha256": "a4e2791bb2061e208c87ea0bfae088962a6aa6c6330cfae084a7a60a3ab4e2b8",
+      "fbx_version": 7400,
+      "roles": [
+        "SprintStart"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_stop_from_run.fbx",
+      "source": "Salvo/stop_from_run.fbx",
+      "sha256": "94a9871024647cbbdc229ec3d4dad7a3834c3ce1d003fbc85ec6839bd0beb634",
+      "fbx_version": 7400,
+      "roles": [
+        "WalkStop",
+        "RunStop"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sweep_kick.fbx",
+      "source": "Salvo/sweep_kick.fbx",
+      "sha256": "e219310f8618404adf00d3ba139a8389e988465700e5d178ab798e741702f241",
+      "fbx_version": 7400,
+      "roles": [
+        "KickSweep"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_combo_slash_thrust.fbx",
+      "source": "Salvo/sword_combo_slash_thrust.fbx",
+      "sha256": "3ec5f283697579324b20ef0198fac652867ba22547cae05ca3c81dfc4352301e",
+      "fbx_version": 7400,
+      "roles": [
+        "GuitarComboFinisher"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_draw_stance.fbx",
+      "source": "Salvo/sword_draw_stance.fbx",
+      "sha256": "6a257038d97e422fc6d2f5d24aa62d1e6cce75ea8e010ec45991aae7e91ce58a",
+      "fbx_version": 7400,
+      "roles": [
+        "WeaponDraw"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_overhead_strike.fbx",
+      "source": "Salvo/sword_overhead_strike.fbx",
+      "sha256": "2eae2e187149471a6839b9a153a2fdf7a4ff7fd6f2fde6b1f515920bac039079",
+      "fbx_version": 7400,
+      "roles": [
+        "GuitarVerticalSmash",
+        "anim.combat.guitar_smash"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_sheathe.fbx",
+      "source": "Salvo/sword_sheathe.fbx",
+      "sha256": "2fe8ccbf593ec7fe2ab91388f4a76f043cb21292c88855658612fc2de828fe94",
+      "fbx_version": 7400,
+      "roles": [
+        "WeaponSheathe"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_slash_diagonal_down.fbx",
+      "source": "Salvo/sword_slash_diagonal_down.fbx",
+      "sha256": "7080338668fd536a98894f989b09a546360e24bdcbdb497d14e8578eacb906c2",
+      "fbx_version": 7400,
+      "roles": [
+        "GuitarDiagonalSlash"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_sword_spinning_slash.fbx",
+      "source": "Salvo/sword_spinning_slash.fbx",
+      "sha256": "713ba42aafd05778fc34cb7c3cc764068f7be93d241ea74ff556cc895520ae63",
+      "fbx_version": 7400,
+      "roles": [
+        "GuitarSpinAttack",
+        "anim.combat.guitar_spin"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_talk_animate_hands.fbx",
+      "source": "Salvo/talk_animate_hands.fbx",
+      "sha256": "919555c4c50d5ab38137fb6812d4f235f67063b1449f8b39f869939a23030ba6",
+      "fbx_version": 7400,
+      "roles": [
+        "DialogueGesture"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_turn_180.fbx",
+      "source": "Salvo/turn_180.fbx",
+      "sha256": "e5d81aa643633369760c781879dcd7372dff4913e85fedef84051d6946f10d2c",
+      "fbx_version": 7400,
+      "roles": [
+        "Turn180"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_turn_left_90.fbx",
+      "source": "Salvo/turn_left_90.fbx",
+      "sha256": "3eac682704f293df37749bd03e4dfd8feac5b7e4028dc6a451938a5cd91daaf4",
+      "fbx_version": 7400,
+      "roles": [
+        "TurnLeft90",
+        "PivotLeft"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_uppercut_right.fbx",
+      "source": "Salvo/uppercut_right.fbx",
+      "sha256": "4b713faaaf3ce7e0b41c9f17e571d5da02938d607fee2862d3bdb1c16ae762ca",
+      "fbx_version": 7400,
+      "roles": [
+        "PunchUppercut",
+        "anim.combat.heavy_punch"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_walk_backward.fbx",
+      "source": "Salvo/walk_backward.fbx",
+      "sha256": "834514d37291ed3c3ddaa7e33bbb03630247afbf58c882f1c6e1cbfbbcea9d60",
+      "fbx_version": 7400,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_walk_strafe_left.fbx",
+      "source": "Salvo/walk_strafe_left.fbx",
+      "sha256": "8578c4a1548fd19fa5c85bdbb190dcff3770e2ada43d07f12ee3742557a400e5",
+      "fbx_version": 7400,
+      "roles": [
+        "WalkStrafeL"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Salvo_walk_strafe_right.fbx",
+      "source": "Salvo/walk_strafe_right.fbx",
+      "sha256": "e59eecca3f9606183d2d8ce9bb3a43de59fa81334756518c9edad76bb2000155",
+      "fbx_version": 7400,
+      "roles": [
+        "WalkStrafeR"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_01_017_dodge_B.fbx",
+      "source": "Mixamo/05_01_017_dodge_B.fbx",
+      "sha256": "fcf25ec3a224e6d769120f36177a4880285fd844509df9f200938e05349f2ba2",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_01_018_dodge_R.fbx",
+      "source": "Mixamo/05_01_018_dodge_R.fbx",
+      "sha256": "bd08729681d54021e71dfb05b1ba30cc535d19939a1b5a14219ff69b4adb2b0a",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_01_019_dodge_L.fbx",
+      "source": "Mixamo/05_01_019_dodge_L.fbx",
+      "sha256": "4c064d022199abddc802ec5d2ec3f04e4596ec6858114822b7224d895e815515",
+      "fbx_version": 7700,
+      "roles": [
+        "Dodge"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_02_012_fight chest pound.fbx",
+      "source": "Mixamo/05_02_012_fight chest pound.fbx",
+      "sha256": "f22cb21dfa7e90752d6ef31e1af694e070dc5e8a67a312896d15e0651202efcf",
+      "fbx_version": 7700,
+      "roles": [
+        "anim.combat.growl_roar"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_04_007_attack_02.fbx",
+      "source": "Mixamo/05_04_007_attack_02.fbx",
+      "sha256": "74275aae4e7a025fe0c2f0a55112d8d2c87058847d24cc65cdaa1b8ad68b6d63",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_05_04_008_attack_03.fbx",
+      "source": "Mixamo/05_04_008_attack_03.fbx",
+      "sha256": "2dacabf213e72bc7e58f8171fa36db26e6c3d81ff020dd133bf715a49fbe2f57",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_Guitar_Playing.fbx",
+      "source": "Mixamo/Guitar_Playing.fbx",
+      "sha256": "d5e36f3e06b1d13c5e64c2e3e918dbe2fcf03664aee523a8146bbc57aed73096",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_Jumping.fbx",
+      "source": "Mixamo/Jumping.fbx",
+      "sha256": "1065834f7ebde413c002c060f95ef1497b2f9bcba5dfa41054aab8fa09644c5e",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_Standing_Melee_Attack_Horizontal.fbx",
+      "source": "Mixamo/Standing_Melee_Attack_Horizontal.fbx",
+      "sha256": "46b51294fd15b65c1f72bd7b36f0d02ba8da87746aa532340861f493e4b8b8f9",
+      "fbx_version": 7700,
+      "roles": [
+        "GuitarLightSwing",
+        "anim.combat.guitar_sweep"
+      ],
+      "distribution": "local_only"
+    },
+    {
+      "relative_ref": "EngineMixamo/Local_Mixamo_Standing_React_Death_Backward.fbx",
+      "source": "Mixamo/Standing_React_Death_Backward.fbx",
+      "sha256": "6d581bb490bb69425eeb8e425a2d4dd3943214c4364224c1d28ad284fedbd739",
+      "fbx_version": 7700,
+      "roles": [],
+      "distribution": "local_only"
+    }
+  ]
+}

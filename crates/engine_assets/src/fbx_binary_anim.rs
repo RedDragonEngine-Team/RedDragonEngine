@@ -993,7 +993,12 @@ mod tests {
             let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Clip");
             let (src_skel, raw_clip, rep) =
                 import_binary_fbx_animation(&p, Some(stem), None).expect("import shared FBX");
-            assert_eq!(rep.fbx_version, 7700, "{:?} must be FBX 7700", p);
+            let expected_version = if entry.file_name.starts_with("Local_Salvo_") {
+                7400
+            } else {
+                7700
+            };
+            assert_eq!(rep.fbx_version, expected_version, "Unexpected FBX version for {:?}", p);
             assert!(
                 raw_clip.duration > 0.2 && !raw_clip.tracks.is_empty(),
                 "{:?} invalid duration/tracks",
