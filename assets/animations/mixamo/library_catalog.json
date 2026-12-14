@@ -14,7 +14,7 @@
       "suggested_tag": "anim.idle.arm_stretching"
     },
     {
-      "category": "Melee — Punches",
+      "category": "Melee \u2014 Punches",
       "duration_s": 1.7330000400543213,
       "fbx_version": 7700,
       "file_name": "Boxing.fbx",
@@ -79,7 +79,7 @@
       "suggested_tag": "anim.loco.climbing"
     },
     {
-      "category": "Melee — Kicks & Grapples",
+      "category": "Melee \u2014 Kicks & Grapples",
       "duration_s": 7.2170000076293945,
       "fbx_version": 7700,
       "file_name": "Double Leg Takedown - Attacker.fbx",
@@ -119,6 +119,19 @@
     },
     {
       "category": "Jump, Dodge & Acrobatics",
+      "duration_s": 1.0666667,
+      "fbx_version": 7700,
+      "file_name": "Falling To Landing.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Falling To Landing.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 474064,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.jump.falling_to_landing"
+    },
+    {
+      "category": "Jump, Dodge & Acrobatics",
       "duration_s": 2.132999897003174,
       "fbx_version": 7700,
       "file_name": "Falling To Roll.fbx",
@@ -131,7 +144,7 @@
       "suggested_tag": "anim.acro.falling_to_roll"
     },
     {
-      "category": "Melee — Kicks & Grapples",
+      "category": "Melee \u2014 Kicks & Grapples",
       "duration_s": 1.5,
       "fbx_version": 7700,
       "file_name": "Flying Kick.fbx",
@@ -183,6 +196,19 @@
       "suggested_tag": "anim.music.guitar_playing2"
     },
     {
+      "category": "Jump, Dodge & Acrobatics",
+      "duration_s": 2.0,
+      "fbx_version": 7700,
+      "file_name": "Hard Landing.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Hard Landing.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 672496,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.jump.hard_landing"
+    },
+    {
       "category": "Interaction & Emotes",
       "duration_s": 2.382999897003174,
       "fbx_version": 7700,
@@ -209,7 +235,7 @@
       "suggested_tag": "anim.react.head_hit"
     },
     {
-      "category": "Melee — Punches",
+      "category": "Melee \u2014 Punches",
       "duration_s": 2.1670000553131104,
       "fbx_version": 7700,
       "file_name": "Hook Punch.fbx",
@@ -248,7 +274,7 @@
       "suggested_tag": "anim.idle.idle2"
     },
     {
-      "category": "Melee — Punches",
+      "category": "Melee \u2014 Punches",
       "duration_s": 2.25,
       "fbx_version": 7700,
       "file_name": "Illegal Elbow Punch.fbx",
@@ -300,7 +326,7 @@
       "suggested_tag": "anim.acro.jumping_down"
     },
     {
-      "category": "Melee — Kicks & Grapples",
+      "category": "Melee \u2014 Kicks & Grapples",
       "duration_s": 4.132999897003174,
       "fbx_version": 7700,
       "file_name": "Kick To The Groin.fbx",
@@ -313,7 +339,20 @@
       "suggested_tag": "anim.combat.kick_to_the_groin"
     },
     {
-      "category": "Melee — Punches",
+      "category": "Jump, Dodge & Acrobatics",
+      "duration_s": 2.1,
+      "fbx_version": 7700,
+      "file_name": "Landing.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Landing.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 738368,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.jump.landing"
+    },
+    {
+      "category": "Melee \u2014 Punches",
       "duration_s": 1.8329999446868896,
       "fbx_version": 7700,
       "file_name": "Lead Jab.fbx",
@@ -365,6 +404,19 @@
       "suggested_tag": "anim.action.loser"
     },
     {
+      "category": "Melee \u2014 Punches",
+      "duration_s": 1.1,
+      "fbx_version": 7700,
+      "file_name": "Mutant Punch.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Mutant Punch.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 502064,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.combat.mutant_punch"
+    },
+    {
       "category": "Idle & Ambient",
       "duration_s": 6.267000198364258,
       "fbx_version": 7700,
@@ -391,7 +443,7 @@
       "suggested_tag": "anim.music.playing_drums"
     },
     {
-      "category": "Melee — Kicks & Grapples",
+      "category": "Melee \u2014 Kicks & Grapples",
       "duration_s": 1.7000000476837158,
       "fbx_version": 7700,
       "file_name": "Push.fbx",
@@ -402,6 +454,19 @@
       "source_bones": 65,
       "source_tracks": 52,
       "suggested_tag": "anim.combat.push"
+    },
+    {
+      "category": "Melee \u2014 Punches",
+      "duration_s": 1.1,
+      "fbx_version": 7700,
+      "file_name": "Right Hook.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Right Hook.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 487808,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.combat.right_hook"
     },
     {
       "category": "Locomotion & Traversal",
@@ -430,6 +495,19 @@
       "suggested_tag": "anim.loco.right_turn"
     },
     {
+      "category": "Melee \u2014 Kicks",
+      "duration_s": 2.25,
+      "fbx_version": 7700,
+      "file_name": "Roll Kicking.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Roll Kicking.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 623760,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.combat.roll_kicking"
+    },
+    {
       "category": "Locomotion & Traversal",
       "duration_s": 1.4670000076293945,
       "fbx_version": 7700,
@@ -441,6 +519,32 @@
       "source_bones": 65,
       "source_tracks": 52,
       "suggested_tag": "anim.loco.sad_walk"
+    },
+    {
+      "category": "Melee \u2014 Kicks",
+      "duration_s": 2.0,
+      "fbx_version": 7700,
+      "file_name": "Side Kick.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Side Kick.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 587520,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.combat.side_kick"
+    },
+    {
+      "category": "Locomotion & Traversal",
+      "duration_s": 1.45,
+      "fbx_version": 7700,
+      "file_name": "Side Step.fbx",
+      "looping": false,
+      "relative_ref": "EngineMixamo/Side Step.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 587824,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.locomotion.side_step"
     },
     {
       "category": "Music & Performance",
@@ -470,6 +574,19 @@
     },
     {
       "category": "Locomotion & Traversal",
+      "duration_s": 0.71666664,
+      "fbx_version": 7700,
+      "file_name": "Slow Jog Backwards.fbx",
+      "looping": true,
+      "relative_ref": "EngineMixamo/Slow Jog Backwards.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 378192,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.locomotion.slow_jog_backwards"
+    },
+    {
+      "category": "Locomotion & Traversal",
       "duration_s": 1.1670000553131104,
       "fbx_version": 7700,
       "file_name": "Standard Walk.fbx",
@@ -480,6 +597,19 @@
       "source_bones": 65,
       "source_tracks": 52,
       "suggested_tag": "anim.loco.standard_walk"
+    },
+    {
+      "category": "Locomotion & Traversal",
+      "duration_s": 1.4333333,
+      "fbx_version": 7700,
+      "file_name": "Strut Walking.fbx",
+      "looping": true,
+      "relative_ref": "EngineMixamo/Strut Walking.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 494288,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.locomotion.strut_walking"
     },
     {
       "category": "Hit Reactions & Death",
@@ -506,6 +636,19 @@
       "source_bones": 65,
       "source_tracks": 52,
       "suggested_tag": "anim.action.victory"
+    },
+    {
+      "category": "Locomotion & Traversal",
+      "duration_s": 1.2,
+      "fbx_version": 7700,
+      "file_name": "Walking Backwards.fbx",
+      "looping": true,
+      "relative_ref": "EngineMixamo/Walking Backwards.fbx",
+      "retargeted_24bone_tracks": 22,
+      "size_bytes": 534256,
+      "source_bones": 65,
+      "source_tracks": 52,
+      "suggested_tag": "anim.locomotion.walking_backwards"
     }
   ],
   "library": "RedDragonEngine Shared Mixamo Animation Library",
