@@ -243,6 +243,53 @@ pub fn selected(content: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     Ok(clips)
 }
 
+/// Certification profile distinguishing full-asset packaging from standby-aware headless runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ClipCertificationProfile {
+    FullAssetProfile,
+    AvailableAssetProfile,
+    StandbyFeatureProfile,
+}
+
+/// Structured audit of `player_clips.json` separating available, standby, and mandatory-missing clips.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct ClipAuditReport {
+    pub total_declared: usize,
+    pub available_tags: Vec<String>,
+    pub standby_tags: Vec<(String, String)>,
+    pub missing_mandatory_tags: Vec<(String, String)>,
+}
+
+/// Returns `true` for M56 Mixamo clips that are tracked in standby when absent on a second workstation.
+pub fn is_standby_m56_rel_path(rel: &Path) -> bool {
+    rel.components()
+        .next()
+        .and_then(|c| c.as_os_str().to_str())
+        .is_some_and(|first| first.eq_ignore_ascii_case("MixamoM56"))
+}
+
+/// Audits all declared clips in `content/Data/player_clips.json` without failing on standby M56 clips.
+pub fn audit_clips(content: &Path, profile: ClipCertificationProfile) -> Result<ClipAuditReport, String> {
+    let clips = declared(content)?;
+    let mut rep = ClipAuditReport {
+        total_declared: clips.len(),
+        ..Default::default()
+    };
+    for (tag, rel) in clips {
+        match resolve_clip_source(content, &rel) {
+            Ok(_) => rep.available_tags.push(tag),
+            Err(err) => {
+                if profile != ClipCertificationProfile::FullAssetProfile && is_standby_m56_rel_path(&rel) {
+                    rep.standby_tags.push((tag, rel.display().to_string()));
+                } else {
+                    rep.missing_mandatory_tags.push((tag, format!("{}: {err}", rel.display())));
+                }
+            }
+        }
+    }
+    Ok(rep)
+}
+
 /// Read declarations independently of file availability. Consumers must resolve
 /// each path before opening it. Packaging still uses the strict selected() API.
 pub fn declared(content: &Path) -> Result<BTreeMap<String, PathBuf>, String> {

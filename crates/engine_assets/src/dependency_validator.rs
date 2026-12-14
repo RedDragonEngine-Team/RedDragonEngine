@@ -79,6 +79,8 @@ impl DependencyValidationReport {
     }
 }
 
+pub use crate::player_clips::ClipCertificationProfile as AssetValidationProfile;
+
 pub struct AssetDependencyValidator;
 
 impl AssetDependencyValidator {
@@ -87,6 +89,18 @@ impl AssetDependencyValidator {
     /// In `standalone_mode = true`, ALL referenced files (including `EngineMixamo/*` clips and textures)
     /// MUST reside inside `root_dir` without reaching back into external engine source folders!
     pub fn validate_directory(root_dir: &Path, standalone_mode: bool) -> DependencyValidationReport {
+        Self::validate_directory_with_profile(
+            root_dir,
+            standalone_mode,
+            AssetValidationProfile::FullAssetProfile,
+        )
+    }
+
+    pub fn validate_directory_with_profile(
+        root_dir: &Path,
+        standalone_mode: bool,
+        profile: AssetValidationProfile,
+    ) -> DependencyValidationReport {
         let mut issues = Vec::new();
         let canonical_root = root_dir.canonicalize().unwrap_or_else(|_| root_dir.to_path_buf());
 
@@ -346,12 +360,21 @@ impl AssetDependencyValidator {
                         } else {
                             match player_clips::resolve_clip_source(&content_dir, &rel) {
                                 Ok(_) => verified_animations_count += 1,
-                                Err(e) => issues.push(DependencyIssue {
-                                    kind: DependencyKind::Animation,
-                                    severity: DependencySeverity::Mandatory,
-                                    asset_ref: format!("{tag} -> {}", rel.display()),
-                                    detail: e,
-                                }),
+                                Err(e) => {
+                                    let severity = if profile != AssetValidationProfile::FullAssetProfile
+                                        && player_clips::is_standby_m56_rel_path(&rel)
+                                    {
+                                        DependencySeverity::Optional
+                                    } else {
+                                        DependencySeverity::Mandatory
+                                    };
+                                    issues.push(DependencyIssue {
+                                        kind: DependencyKind::Animation,
+                                        severity,
+                                        asset_ref: format!("{tag} -> {}", rel.display()),
+                                        detail: e,
+                                    });
+                                }
                             }
                         }
                     }
