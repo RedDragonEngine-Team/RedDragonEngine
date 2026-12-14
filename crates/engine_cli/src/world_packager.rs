@@ -90,7 +90,30 @@ pub fn package_project_world(
     *ctx.world.write() = loaded_world;
 
     // 3. Hydrate procedural urban buildings, roads, roofs, sidewalks, Saved/materials & 3D static models
+    // WS03: Ensure canonical EditableWorldDocument (.rde_world.json) exists, is valid & up-to-date
+    // before copying Content/ into the standalone package!
+    if project_dir.join("Content/Data/palermo_tiles").is_dir()
+        || engine_world::world_doc_m66::EditableWorldDocument::find_project_world_path(project_dir)
+            .is_some()
+    {
+        let (doc_path, rebuilt, b_cnt, r_cnt) =
+            engine_world::world_doc_m66::EditableWorldDocument::ensure_project_world_up_to_date(
+                project_dir,
+                false,
+            )?;
+        eprintln!(
+            "[WorldPackager] Canonical EditableWorldDocument ready: {} (rebuilt={}, buildings={}, roads={})",
+            doc_path.display(),
+            rebuilt,
+            b_cnt,
+            r_cnt
+        );
+    }
     let hydrated = hydrate_procedural_urban_district(&ctx, project_dir);
+    let _dm_pkg = engine_assets::dragon_material_pipeline::apply_project_material_libraries(
+        &ctx,
+        project_dir,
+    );
 
     let content_src = project_dir.join("Content");
     if content_src.is_dir() {

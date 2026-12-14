@@ -30,13 +30,228 @@ pub enum RenderStyleProfile {
     Cinematic,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum UrbanLodLevel {
     Lod0Hero,
     Lod1Near,
     Lod2Medium,
     Lod3FarHlod,
     Lod4DistantSkyline,
+}
+
+impl UrbanLodLevel {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lod0Hero => "LOD0_Hero",
+            Self::Lod1Near => "LOD1_Near",
+            Self::Lod2Medium => "LOD2_Medium",
+            Self::Lod3FarHlod => "LOD3_Far",
+            Self::Lod4DistantSkyline => "LOD4_Skyline",
+        }
+    }
+}
+
+/// Mandato 67-I: Scalable urban quality tier (Iris Xe / RTX 3060 / RTX 5060 Ti).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UrbanQualityTier {
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+impl UrbanQualityTier {
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "low" | "iris_xe" => Some(Self::Low),
+            "medium" | "med" | "rtx3060" => Some(Self::Medium),
+            "high" | "rtx5060ti" => Some(Self::High),
+            "ultra" => Some(Self::Ultra),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+            Self::Ultra => "Ultra",
+        }
+    }
+
+    pub fn target_hardware_hint(self) -> &'static str {
+        match self {
+            Self::Low => "Intel Iris Xe / Integrated",
+            Self::Medium => "RTX 3060 / Mid-Range",
+            Self::High => "RTX 5060 Ti 1080p/1440p High",
+            Self::Ultra => "RTX 5060 Ti Ultra",
+        }
+    }
+
+    pub fn policy(self) -> UrbanLodPolicy {
+        match self {
+            Self::Low => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 38.0,
+                lod1_near_m: 90.0,
+                lod2_medium_m: 175.0,
+                lod3_far_m: 300.0,
+                hysteresis_m: 12.0,
+                max_materialized_buildings: 90,
+                max_roads: 40,
+                stream_radius_m: 220.0,
+                max_async_stream_jobs: 2,
+                main_thread_install_budget_ms: 3.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 0.75,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::Medium => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 55.0,
+                lod1_near_m: 130.0,
+                lod2_medium_m: 240.0,
+                lod3_far_m: 420.0,
+                hysteresis_m: 14.0,
+                max_materialized_buildings: 135,
+                max_roads: 55,
+                stream_radius_m: 280.0,
+                max_async_stream_jobs: 4,
+                main_thread_install_budget_ms: 4.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 0.90,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::High => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 68.0,
+                lod1_near_m: 155.0,
+                lod2_medium_m: 290.0,
+                lod3_far_m: 500.0,
+                hysteresis_m: 16.0,
+                max_materialized_buildings: 180,
+                max_roads: 65,
+                stream_radius_m: 320.0,
+                max_async_stream_jobs: 4,
+                main_thread_install_budget_ms: 4.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 1.0,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::Ultra => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 95.0,
+                lod1_near_m: 210.0,
+                lod2_medium_m: 380.0,
+                lod3_far_m: 650.0,
+                hysteresis_m: 18.0,
+                max_materialized_buildings: 260,
+                max_roads: 85,
+                stream_radius_m: 400.0,
+                max_async_stream_jobs: 6,
+                main_thread_install_budget_ms: 5.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod2Medium,
+                render_scale: 1.0,
+                animation_lod_strides: [1, 2, 4, 6],
+            },
+        }
+    }
+}
+
+/// Configurable LOD0–LOD4 distance policy with band hysteresis to eliminate popping/flickering.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct UrbanLodPolicy {
+    pub tier: UrbanQualityTier,
+    pub lod0_hero_m: f32,
+    pub lod1_near_m: f32,
+    pub lod2_medium_m: f32,
+    pub lod3_far_m: f32,
+    pub hysteresis_m: f32,
+    pub max_materialized_buildings: usize,
+    pub max_roads: usize,
+    pub stream_radius_m: f32,
+    pub max_async_stream_jobs: usize,
+    pub main_thread_install_budget_ms: f64,
+    pub shadow_cast_max_lod: UrbanLodLevel,
+    pub render_scale: f32,
+    pub animation_lod_strides: [u32; 4],
+}
+
+impl Default for UrbanLodPolicy {
+    fn default() -> Self {
+        UrbanQualityTier::High.policy()
+    }
+}
+
+impl UrbanLodPolicy {
+    /// Selects `UrbanLodLevel` with symmetric band hysteresis (`±hysteresis_m * 0.5`) so
+    /// walking back and forth across a threshold never causes LOD thrashing or popping.
+    pub fn select_lod(&self, dist_m: f32, prev: Option<UrbanLodLevel>) -> UrbanLodLevel {
+        let half_h = (self.hysteresis_m * 0.5).max(0.0);
+        let raw = if dist_m <= self.lod0_hero_m {
+            UrbanLodLevel::Lod0Hero
+        } else if dist_m <= self.lod1_near_m {
+            UrbanLodLevel::Lod1Near
+        } else if dist_m <= self.lod2_medium_m {
+            UrbanLodLevel::Lod2Medium
+        } else if dist_m <= self.lod3_far_m {
+            UrbanLodLevel::Lod3FarHlod
+        } else {
+            UrbanLodLevel::Lod4DistantSkyline
+        };
+        let Some(p) = prev else {
+            return raw;
+        };
+        if p == raw {
+            return p;
+        }
+        match p {
+            UrbanLodLevel::Lod0Hero => {
+                if dist_m <= self.lod0_hero_m + half_h {
+                    UrbanLodLevel::Lod0Hero
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod1Near => {
+                if raw == UrbanLodLevel::Lod0Hero && dist_m > self.lod0_hero_m - half_h {
+                    UrbanLodLevel::Lod1Near
+                } else if raw > UrbanLodLevel::Lod1Near && dist_m <= self.lod1_near_m + half_h {
+                    UrbanLodLevel::Lod1Near
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod2Medium => {
+                if raw < UrbanLodLevel::Lod2Medium && dist_m > self.lod1_near_m - half_h {
+                    UrbanLodLevel::Lod2Medium
+                } else if raw > UrbanLodLevel::Lod2Medium && dist_m <= self.lod2_medium_m + half_h {
+                    UrbanLodLevel::Lod2Medium
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod3FarHlod => {
+                if raw < UrbanLodLevel::Lod3FarHlod && dist_m > self.lod2_medium_m - half_h {
+                    UrbanLodLevel::Lod3FarHlod
+                } else if raw == UrbanLodLevel::Lod4DistantSkyline
+                    && dist_m <= self.lod3_far_m + half_h
+                {
+                    UrbanLodLevel::Lod3FarHlod
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod4DistantSkyline => {
+                if dist_m > self.lod3_far_m - half_h {
+                    UrbanLodLevel::Lod4DistantSkyline
+                } else {
+                    raw
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +335,10 @@ pub struct BuildingM65 {
     pub local_yaw_rad: f32,
     /// Local-space 2D polygon footprint around `(0, 0)` in meters (arbitrary concave supported).
     pub footprint_local: Vec<[f32; 2]>,
+    /// Per-edge flag marking party/shared walls touching adjacent buildings (M67-E):
+    /// openings, windows, storefronts, and balconies are never placed on shared walls.
+    #[serde(default)]
+    pub shared_wall_edges: Vec<bool>,
     pub floors: usize,
     pub ground_floor_h: f32,
     pub upper_floor_h: f32,
@@ -234,6 +453,7 @@ impl BuildingM65 {
             ground_elevation_y: ground_y,
             local_translation: [geo_origin_xz[0] as f32, ground_y, geo_origin_xz[1] as f32],
             local_yaw_rad: 0.0,
+            shared_wall_edges: vec![false; footprint_local.len()],
             footprint_local,
             floors: floors.clamp(1, 18),
             ground_floor_h: 3.8,
@@ -296,10 +516,44 @@ impl BuildingM65 {
         self.ground_floor_h + (self.floors.saturating_sub(1) as f32) * self.upper_floor_h
     }
 
+    pub fn is_edge_shared(&self, ei: usize) -> bool {
+        self.shared_wall_edges.get(ei).copied().unwrap_or(false)
+    }
+
+    /// Returns true if the 2D footprint polygon is genuinely concave (at least one reflex vertex).
+    pub fn is_concave_footprint(&self) -> bool {
+        let n = self.footprint_local.len();
+        if n < 4 {
+            return false;
+        }
+        let mut pos = 0usize;
+        let mut neg = 0usize;
+        for i in 0..n {
+            let a = Vec2::from_array(self.footprint_local[i]);
+            let b = Vec2::from_array(self.footprint_local[(i + 1) % n]);
+            let c = Vec2::from_array(self.footprint_local[(i + 2) % n]);
+            let e1 = b - a;
+            let e2 = c - b;
+            let cross = e1.x * e2.y - e1.y * e2.x;
+            if cross > 1e-3 {
+                pos += 1;
+            } else if cross < -1e-3 {
+                neg += 1;
+            }
+        }
+        pos > 0 && neg > 0
+    }
+
     /// Generates the complete per-building logical hierarchy (Foundation, Floors, Walls,
     /// Openings, Doors, Storefronts, Windows, Balconies, Cornices, Roof, Utilities, and Interiors),
-    /// preserving any manual component overrides!
+    /// preserving any compatible manual component overrides.
     pub fn regenerate_hierarchy(&mut self) {
+        let _ = self.regenerate_hierarchy_checked();
+    }
+
+    /// Checked regeneration returning explicit conflict diagnostics for any manual override
+    /// that became incompatible (e.g. a manual window on a removed floor) (M67-E Activity 5).
+    pub fn regenerate_hierarchy_checked(&mut self) -> Vec<String> {
         let preserved_manual: Vec<BuildingComponentM65> = self
             .components
             .iter()
@@ -309,6 +563,7 @@ impl BuildingM65 {
         self.components.clear();
         self.interior_rooms.clear();
         self.constraint_violations.clear();
+        let mut conflicts: Vec<String> = Vec::new();
 
         let root_id = format!("Root_{}", self.building_id);
         let (fmin, fmax) = self.footprint_bounds();
@@ -331,7 +586,7 @@ impl BuildingM65 {
             provenance: self.provenance_footprint,
         });
 
-        // Collect facade edges from arbitrary polygon footprint (WS067, WS070-075)
+        // Collect facade edges from arbitrary polygon footprint (WS067, WS070-075, M67-E)
         let n_edges = self.footprint_local.len();
         let has_ground_shop = matches!(
             self.archetype,
@@ -340,6 +595,45 @@ impl BuildingM65 {
                 | BuildingArchetypeM65::CommercialCorner
                 | BuildingArchetypeM65::PalermoHistoricMediterranean
         );
+
+        // Pick primary street-facing entrance edge: longest NON-shared edge >= 2.2m
+        let mut primary_ei: Option<usize> = None;
+        let mut primary_len = 0.0f32;
+        for ei in 0..n_edges {
+            if self.is_edge_shared(ei) {
+                continue;
+            }
+            let a = Vec2::from_array(self.footprint_local[ei]);
+            let b = Vec2::from_array(self.footprint_local[(ei + 1) % n_edges]);
+            let elen = (b - a).length();
+            if elen > primary_len {
+                primary_len = elen;
+                primary_ei = Some(ei);
+            }
+        }
+        let primary_ei = primary_ei.unwrap_or(0);
+
+        // Archetype-specific default presets (M67-E Activity 1 & 4 — avoids uniform historic village look!)
+        let door_preset = match self.archetype {
+            BuildingArchetypeM65::ModernOffice | BuildingArchetypeM65::IndustrialWarehouse => "door_01_modern_flush_v1",
+            BuildingArchetypeM65::CommercialCorner => "door_18_shop_glazed_v1",
+            BuildingArchetypeM65::PalermoHistoricMediterranean | BuildingArchetypeM65::PalermoLibertyVilla | BuildingArchetypeM65::CourtyardPalazzo => "door_12_arched_portone_v1",
+            BuildingArchetypeM65::NoceCondominio => if self.seed % 2 == 0 { "door_01_modern_flush_v1" } else { "door_07_palermo_portone_v1" },
+            _ => "door_07_palermo_portone_v1",
+        };
+        let win_preset = match self.archetype {
+            BuildingArchetypeM65::NoceCondominio => "window_22_rolling_shutter_v1",
+            BuildingArchetypeM65::ModernOffice | BuildingArchetypeM65::IndustrialWarehouse => "window_28_modern_aluminum_v1",
+            BuildingArchetypeM65::PalermoLibertyVilla => "window_09_arched_med_v1",
+            BuildingArchetypeM65::PalermoNovecentoResidential => if self.seed % 2 == 0 { "window_22_rolling_shutter_v1" } else { "window_14_louvered_open_v2" },
+            _ => "window_14_louvered_open_v2",
+        };
+        let bal_preset = match self.archetype {
+            BuildingArchetypeM65::PalermoLibertyVilla => "balcony_12_curved_baroque_v1",
+            BuildingArchetypeM65::PalermoHistoricMediterranean | BuildingArchetypeM65::CourtyardPalazzo => "balcony_08_baroque_iron_v1",
+            BuildingArchetypeM65::ModernOffice => "balcony_22_modern_glass_v1",
+            _ => "balcony_01_single_rect_v1",
+        };
 
         let mut y_cursor = 0.0f32;
         for fl in 0..self.floors {
@@ -362,8 +656,11 @@ impl BuildingM65 {
                 provenance: self.provenance_facade,
             });
 
-            // Place facade components along each sufficiently wide edge of the arbitrary polygon!
+            // Place facade components along each NON-shared sufficiently wide edge!
             for ei in 0..n_edges {
+                if self.is_edge_shared(ei) {
+                    continue;
+                }
                 let a = Vec2::from_array(self.footprint_local[ei]);
                 let b = Vec2::from_array(self.footprint_local[(ei + 1) % n_edges]);
                 let edge = b - a;
@@ -380,32 +677,39 @@ impl BuildingM65 {
                 if usable < 1.1 {
                     continue;
                 }
-                let bay_spacing = 2.8f32;
+                let bay_spacing = match self.archetype {
+                    BuildingArchetypeM65::ModernOffice => 2.6,
+                    BuildingArchetypeM65::PalermoHistoricMediterranean => 3.0,
+                    _ => 2.8,
+                };
                 let bays = ((usable / bay_spacing).floor() as usize).clamp(1, 10);
                 let step = usable / bays as f32;
+                let center_bi = bays / 2;
 
                 for bi in 0..bays {
                     let dist = margin + step * (bi as f32 + 0.5);
                     let pt = a + dir * dist + out_n * 0.04;
                     if fl == 0 {
-                        if ei == 0 && bi == 0 {
-                            // Main entrance portone
+                        if ei == primary_ei && bi == center_bi {
+                            // Main entrance portone centered on primary street facade
+                            let dw = (step - 0.35).clamp(1.10, 1.75);
                             self.components.push(BuildingComponentM65 {
                                 component_id: format!("{}_EntranceDoor_E{}_B{}", floor_id, ei, bi),
                                 parent_id: floor_id.clone(),
                                 floor_index: 0,
                                 kind: "EntranceDoor".into(),
-                                preset_id: "door_07_palermo_portone_v1".into(),
+                                preset_id: door_preset.into(),
                                 local_pos: [pt.x, y_cursor, pt.y],
                                 local_rot_yaw_rad: yaw,
-                                size: [1.45, 2.75, 0.35],
+                                size: [dw, 2.75, 0.35],
                                 material_override: None,
                                 open_state: 0.0,
                                 manual_override: false,
                                 provenance: self.provenance_facade,
                             });
-                        } else if has_ground_shop && step >= 2.2 {
+                        } else if has_ground_shop && step >= 2.2 && (ei == primary_ei || matches!(self.archetype, BuildingArchetypeM65::CommercialCorner)) {
                             // Ground-floor commercial storefront + awning
+                            let sfw = (step - 0.45).clamp(1.4, 2.6);
                             self.components.push(BuildingComponentM65 {
                                 component_id: format!("{}_Storefront_E{}_B{}", floor_id, ei, bi),
                                 parent_id: floor_id.clone(),
@@ -414,23 +718,24 @@ impl BuildingM65 {
                                 preset_id: "storefront_01_bar_pasticceria_v1".into(),
                                 local_pos: [pt.x, y_cursor, pt.y],
                                 local_rot_yaw_rad: yaw,
-                                size: [(step - 0.5).min(2.6), 2.8, 0.30],
+                                size: [sfw, 2.8, 0.30],
                                 material_override: None,
                                 open_state: 0.0,
                                 manual_override: false,
                                 provenance: self.provenance_facade,
                             });
                         } else {
-                            // Ground floor window
+                            // Ground floor window strictly within bay bounds
+                            let gw = (step - 0.40).clamp(0.85, 1.25);
                             self.components.push(BuildingComponentM65 {
                                 component_id: format!("{}_Window_E{}_B{}", floor_id, ei, bi),
                                 parent_id: floor_id.clone(),
                                 floor_index: 0,
                                 kind: "Window".into(),
-                                preset_id: "window_13_louvered_open_v1".into(),
+                                preset_id: win_preset.into(),
                                 local_pos: [pt.x, y_cursor + 1.8, pt.y],
                                 local_rot_yaw_rad: yaw,
-                                size: [1.15, 1.55, 0.24],
+                                size: [gw, 1.55, 0.24],
                                 material_override: None,
                                 open_state: 0.75,
                                 manual_override: false,
@@ -438,13 +743,20 @@ impl BuildingM65 {
                             });
                         }
                     } else {
-                        // Upper floor: balcony + French window on primary bays, shuttered window on others
-                        let place_balcony = (ei == 0 || ei == 2) && ((bi + fl) % 2 == 0 || bays <= 2);
+                        // Upper floor: symmetric vertical bay alignment & archetype-appropriate balcony rhythm
+                        let allow_balcony = !matches!(self.archetype, BuildingArchetypeM65::IndustrialWarehouse)
+                            && edge_len >= 3.2
+                            && (dist >= 1.15 && dist <= edge_len - 1.15);
+                        let place_balcony = allow_balcony
+                            && match self.archetype {
+                                BuildingArchetypeM65::NoceCondominio => ei == primary_ei || (bays >= 2 && (bi == 0 || bi == bays - 1 || bi == center_bi)),
+                                BuildingArchetypeM65::ModernOffice => ei == primary_ei && bi == center_bi && fl % 2 == 1,
+                                _ => (ei == primary_ei || ei == (primary_ei + 2) % n_edges.max(1)) && ((bi + fl) % 2 == 0 || bays <= 2),
+                            };
                         let win_y = y_cursor + if place_balcony { 1.15 } else { 1.55 };
                         let win_h = if place_balcony { 2.15 } else { 1.60 };
-                        let win_w = (step * 0.48).clamp(0.95, 1.35);
-                        // Constraint check (WS071): never exceed bay width
-                        if win_w > step - 0.2 {
+                        let win_w = (step * 0.48).clamp(0.85, 1.35).min((step - 0.35).max(0.75));
+                        if win_w > step - 0.15 {
                             self.constraint_violations.push(format!("Window exceeds bay at F{}E{}B{}", fl, ei, bi));
                         }
                         self.components.push(BuildingComponentM65 {
@@ -452,7 +764,7 @@ impl BuildingM65 {
                             parent_id: floor_id.clone(),
                             floor_index: fl as i32,
                             kind: "Window".into(),
-                            preset_id: if place_balcony { "window_33_french_balcony_v1".into() } else { "window_14_louvered_open_v2".into() },
+                            preset_id: if place_balcony { "window_33_french_balcony_v1".into() } else { win_preset.into() },
                             local_pos: [pt.x, win_y, pt.y],
                             local_rot_yaw_rad: yaw,
                             size: [win_w, win_h, 0.24],
@@ -462,13 +774,14 @@ impl BuildingM65 {
                             provenance: self.provenance_facade,
                         });
                         if place_balcony {
-                            let bal_w = (step * 0.82).clamp(1.6, 2.7);
+                            let max_corner_w = 2.0 * (dist - 0.25).min(edge_len - dist - 0.25);
+                            let bal_w = (step * 0.82).clamp(1.35, 2.75).min(max_corner_w.max(1.2));
                             self.components.push(BuildingComponentM65 {
                                 component_id: format!("{}_Balcony_E{}_B{}", floor_id, ei, bi),
                                 parent_id: floor_id.clone(),
                                 floor_index: fl as i32,
                                 kind: "Balcony".into(),
-                                preset_id: "balcony_01_single_rect_v1".into(),
+                                preset_id: bal_preset.into(),
                                 local_pos: [pt.x, y_cursor + 0.08, pt.y],
                                 local_rot_yaw_rad: yaw,
                                 size: [bal_w, 1.05, 1.0],
@@ -478,12 +791,12 @@ impl BuildingM65 {
                                 provenance: self.provenance_facade,
                             });
                         }
-                        // Occasional AC unit on upper floors (WS061)
-                        if ei == 1 && bi == 0 && fl == 1 {
+                        // Selective AC unit on residential upper floors (non-shared walls only)
+                        if ei != primary_ei && bi == 0 && fl == 1 && matches!(self.archetype, BuildingArchetypeM65::NoceCondominio | BuildingArchetypeM65::PalermoNovecentoResidential) {
                             self.components.push(BuildingComponentM65 {
                                 component_id: format!("{}_ACUnit_E{}", floor_id, ei),
                                 parent_id: floor_id.clone(),
-                                floor_index: 100,
+                                floor_index: fl as i32,
                                 kind: "UtilityAC".into(),
                                 preset_id: "urban_23_ac_outdoor_unit_v1".into(),
                                 local_pos: [pt.x, y_cursor + 0.5, pt.y],
@@ -559,6 +872,35 @@ impl BuildingM65 {
             y_cursor += fh;
         }
 
+        // Exposed corner downspouts (pluviali) on non-shared corners (M67-E Activity 4)
+        if n_edges >= 3 {
+            let mut downspouts_added = 0usize;
+            for ei in 0..n_edges {
+                let prev_ei = (ei + n_edges - 1) % n_edges;
+                if !self.is_edge_shared(ei) && !self.is_edge_shared(prev_ei) && downspouts_added < 2 {
+                    let c_pt = Vec2::from_array(self.footprint_local[ei]);
+                    let e_next = (Vec2::from_array(self.footprint_local[(ei + 1) % n_edges]) - c_pt).normalize_or_zero();
+                    let out_n = Vec2::new(e_next.y, -e_next.x);
+                    let dp = c_pt + out_n * 0.08 + e_next * 0.12;
+                    self.components.push(BuildingComponentM65 {
+                        component_id: format!("{}_Downspout_C{}", self.building_id, ei),
+                        parent_id: root_id.clone(),
+                        floor_index: 98,
+                        kind: "Downspout".into(),
+                        preset_id: "utility_downspout_v1".into(),
+                        local_pos: [dp.x, y_cursor * 0.5, dp.y],
+                        local_rot_yaw_rad: 0.0,
+                        size: [0.09, y_cursor, 0.09],
+                        material_override: Some("mat_metal_aluminum".into()),
+                        open_state: 0.0,
+                        manual_override: false,
+                        provenance: DataProvenance::ProceduralSynthetic,
+                    });
+                    downspouts_added += 1;
+                }
+            }
+        }
+
         // Roof + Cornice (WS076–WS081)
         self.components.push(BuildingComponentM65 {
             component_id: format!("{}_Roof", self.building_id),
@@ -575,14 +917,24 @@ impl BuildingM65 {
             provenance: self.provenance_facade,
         });
 
-        // Re-apply preserved manual overrides
+        // Re-apply compatible preserved manual overrides; explicitly report incompatible conflicts (M67-E Activity 5)
         for mc in preserved_manual {
+            if mc.floor_index >= self.floors as i32 && mc.floor_index < 90 {
+                let msg = format!(
+                    "Override conflict: manual component '{}' on removed floor {} dropped (building now has {} floors)",
+                    mc.component_id, mc.floor_index, self.floors
+                );
+                self.constraint_violations.push(msg.clone());
+                conflicts.push(msg);
+                continue;
+            }
             if let Some(existing) = self.components.iter_mut().find(|c| c.component_id == mc.component_id) {
                 *existing = mc;
             } else {
                 self.components.push(mc);
             }
         }
+        conflicts
     }
 
     /// Independent building mutation API (§6, §15, AI05/AI06/GEO10)
@@ -644,6 +996,55 @@ impl BuildingM65 {
         self.regenerate_hierarchy();
     }
 
+    pub fn add_floor_checked(&mut self) -> Vec<String> {
+        self.floors = (self.floors + 1).min(24);
+        self.regenerate_hierarchy_checked()
+    }
+
+    pub fn remove_floor(&mut self) -> Vec<String> {
+        if self.floors > 1 {
+            self.floors -= 1;
+        }
+        self.regenerate_hierarchy_checked()
+    }
+
+    pub fn set_archetype(&mut self, new_arch: BuildingArchetypeM65) -> Vec<String> {
+        self.archetype = new_arch;
+        let (wall_mat, ground_mat, trim_mat, roof_mat, roof_kind) = match new_arch {
+            BuildingArchetypeM65::PalermoHistoricMediterranean | BuildingArchetypeM65::CourtyardPalazzo => (
+                "mat_plaster_ochre", "mat_stone_tufo", "mat_stone_travertine", "mat_roof_terracotta", RoofKindM65::PitchedHip,
+            ),
+            BuildingArchetypeM65::PalermoNovecentoResidential | BuildingArchetypeM65::NoceCondominio => (
+                if self.seed % 3 == 0 { "mat_plaster_warm" } else if self.seed % 3 == 1 { "mat_plaster_terracotta" } else { "mat_plaster_weathered" },
+                "mat_stone_travertine", "mat_concrete", "mat_concrete", RoofKindM65::FlatParapet,
+            ),
+            BuildingArchetypeM65::PalermoLibertyVilla => (
+                "mat_plaster_warm", "mat_stone_travertine", "mat_stone_travertine", "mat_roof_terracotta", RoofKindM65::PitchedGable,
+            ),
+            BuildingArchetypeM65::CasaBassa => (
+                "mat_plaster_weathered", "mat_stone_tufo", "mat_stone_tufo", "mat_roof_terracotta", RoofKindM65::TerraceAccessible,
+            ),
+            BuildingArchetypeM65::CommercialCorner => (
+                "mat_plaster_warm", "mat_glass_shop", "mat_stone_travertine", "mat_concrete", RoofKindM65::FlatParapet,
+            ),
+            BuildingArchetypeM65::ModernOffice => (
+                "mat_concrete", "mat_glass_shop", "mat_metal_aluminum", "mat_concrete", RoofKindM65::FlatParapet,
+            ),
+            BuildingArchetypeM65::IndustrialWarehouse => (
+                "mat_concrete", "mat_brick", "mat_iron_wrought", "mat_metal_aluminum", RoofKindM65::PitchedGable,
+            ),
+            BuildingArchetypeM65::PublicCivic => (
+                "mat_stone_travertine", "mat_stone_tufo", "mat_stone_travertine", "mat_roof_terracotta", RoofKindM65::PitchedHip,
+            ),
+        };
+        self.wall_material = wall_mat.into();
+        self.ground_material = ground_mat.into();
+        self.trim_material = trim_mat.into();
+        self.roof_material = roof_mat.into();
+        self.roof_kind = roof_kind;
+        self.regenerate_hierarchy_checked()
+    }
+
     pub fn move_building(&mut self, delta: [f32; 3]) {
         self.local_translation[0] += delta[0];
         self.local_translation[1] += delta[1];
@@ -677,7 +1078,9 @@ impl BuildingM65 {
             by_mat.entry(mat.to_string()).or_default().push((mesh, xf));
         };
 
-        // Fast-path for distant Urban LOD 3 / 4 (HLOD & Skyline silhouette — §20)
+        // Fast-path for distant Urban LOD 3 / 4 (HLOD & Skyline silhouette — M67-I §3):
+        // Preserves polygonal footprint silhouette, main facade & roof materials, stable IDs,
+        // and base physical collider (decoupled from visual LOD).
         if matches!(self.lod_level, UrbanLodLevel::Lod3FarHlod | UrbanLodLevel::Lod4DistantSkyline) {
             let total_h = self.total_height();
             let hull = extrude_polygon_with_holes(
@@ -688,13 +1091,43 @@ impl BuildingM65 {
                 0.25,
                 &self.wall_material,
             );
-            let tris = hull.indices.len() / 3;
-            let verts = hull.vertices.len();
+            let mut material_parts = vec![(self.wall_material.clone(), hull.clone())];
             glb_root.mesh_parts.push((self.wall_material.clone(), hull.clone()));
+            let mut tris = hull.indices.len() / 3;
+            let mut verts = hull.vertices.len();
+            if self.lod_level == UrbanLodLevel::Lod3FarHlod {
+                let mut roof_cap = extrude_polygon_with_holes(
+                    &format!("{}_lod3_roof", self.building_id),
+                    &self.footprint_local,
+                    &[],
+                    0.55,
+                    0.25,
+                    &self.roof_material,
+                );
+                for v in &mut roof_cap.vertices {
+                    v.position[1] += total_h;
+                }
+                tris += roof_cap.indices.len() / 3;
+                verts += roof_cap.vertices.len();
+                glb_root.mesh_parts.push((self.roof_material.clone(), roof_cap.clone()));
+                material_parts.push((self.roof_material.clone(), roof_cap));
+            }
+            let (fmin, fmax) = self.footprint_bounds();
+            colliders.push(ComponentColliderBox {
+                label: format!("{}_lod_hull_col", self.building_id),
+                center: [(fmin[0] + fmax[0]) * 0.5, total_h * 0.5, (fmin[1] + fmax[1]) * 0.5],
+                half_extents: [
+                    ((fmax[0] - fmin[0]) * 0.5).max(0.5),
+                    (total_h * 0.5).max(0.5),
+                    ((fmax[1] - fmin[1]) * 0.5).max(0.5),
+                ],
+                walkable: false,
+                blocking: true,
+            });
             return BuiltBuildingOutput {
                 building_id: self.building_id.clone(),
                 node_count: 1,
-                material_parts: vec![(self.wall_material.clone(), hull)],
+                material_parts,
                 glb_root,
                 colliders,
                 nav_waypoints,
@@ -774,8 +1207,8 @@ impl BuildingM65 {
                 }
                 "EntranceDoor" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     let pl = c.preset_id.to_lowercase();
@@ -819,8 +1252,8 @@ impl BuildingM65 {
                 }
                 "Storefront" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     let mut spec = WindowSpec {
@@ -853,8 +1286,8 @@ impl BuildingM65 {
                 }
                 "Window" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
@@ -895,8 +1328,8 @@ impl BuildingM65 {
                 }
                 "Balcony" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
@@ -978,6 +1411,14 @@ impl BuildingM65 {
                             comp_node.mesh_parts.push((mname.clone(), mesh.clone()));
                             push_part(&mname, mesh, xf);
                         }
+                    }
+                }
+                "Downspout" => {
+                    if detailed {
+                        let mat = c.material_override.as_deref().unwrap_or("mat_metal_aluminum");
+                        let m = primitive_box(&c.component_id, c.size, mat);
+                        comp_node.mesh_parts.push((mat.into(), m.clone()));
+                        push_part(mat, m, xf);
                     }
                 }
                 "Roof" => {

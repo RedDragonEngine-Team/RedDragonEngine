@@ -23,7 +23,9 @@ fn dump(s:&Skeleton,c:&AnimationClip){
 }
 #[test] fn probe(){
 let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
-let pr=root.join("projects/MetallariVsTruzzi/Content");
+let mut projects:Vec<_>=std::fs::read_dir(root.join("projects")).unwrap().flatten().map(|e|e.path().join("Content")).filter(|p|p.join("Characters").is_dir()).collect();
+projects.sort();
+let pr=projects.into_iter().next().expect("no project Content/Characters found");
 let dst=engine_assets::import_gltf(&pr.join("Characters/Lorenzo/Lorenzo_Meshy75.glb")).unwrap().skeletons.remove(0);
 for file in ["Idle.fbx","Standard Walk.fbx","run_sprint.fbx","Jump.fbx","Landing.fbx","Strut Walking.fbx"]{
 let path=[root.join("assets/animations/mixamo"),pr.join("Animations/Salvo"),pr.join("Animations/MixamoM56")].into_iter().map(|p|p.join(file)).find(|p|p.exists()).unwrap();

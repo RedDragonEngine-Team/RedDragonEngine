@@ -35,6 +35,30 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
+fn sample_project_root() -> PathBuf {
+    let projects_dir = workspace_root().join("projects");
+    if let Ok(entries) = std::fs::read_dir(&projects_dir) {
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join("Content/Characters").is_dir())
+            .collect();
+        dirs.sort();
+        if let Some(first) = dirs.into_iter().next() {
+            return first;
+        }
+    }
+    projects_dir
+}
+
+fn resolve_project_asset(rel: &str) -> PathBuf {
+    if rel.starts_with("Content/") {
+        sample_project_root().join(rel)
+    } else {
+        workspace_root().join(rel)
+    }
+}
+
 struct LoadedRig {
     name: String,
     skeleton: Skeleton,
@@ -54,7 +78,7 @@ fn load_rig_and_locomotion_clips(name: &str, rel_glb: &str) -> Option<LoadedRig>
 
 fn load_raw_locomotion(name: &str, rel_glb: &str) -> Option<LoadedRig> {
     let root = workspace_root();
-    let glb_path = root.join(rel_glb);
+    let glb_path = resolve_project_asset(rel_glb);
     if !glb_path.exists() {
         return None;
     }
@@ -74,8 +98,8 @@ fn load_raw_locomotion(name: &str, rel_glb: &str) -> Option<LoadedRig> {
 
     let mut clips: HashMap<String, AnimationClip> = HashMap::new();
     let anim_root = root.join("assets/animations/mixamo");
-    let proj_salvo = root.join("projects/MetallariVsTruzzi/Content/Animations/Salvo");
-    let proj_m56 = root.join("projects/MetallariVsTruzzi/Content/Animations/MixamoM56");
+    let proj_salvo = sample_project_root().join("Content/Animations/Salvo");
+    let proj_m56 = sample_project_root().join("Content/Animations/MixamoM56");
 
     let candidates: &[(&str, &[PathBuf])] = &[
         ("RunStop", &[proj_salvo.join("stop_from_run.fbx")]),
@@ -162,7 +186,7 @@ fn load_raw_locomotion(name: &str, rel_glb: &str) -> Option<LoadedRig> {
             "Jump",
             &[
                 anim_root.join("Jump.fbx"),
-                root.join("projects/MetallariVsTruzzi/Content/Animations/Mixamo/Jumping.fbx"),
+                sample_project_root().join("Content/Animations/Mixamo/Jumping.fbx"),
             ],
         ),
         (
@@ -550,7 +574,7 @@ fn run_baseline_scenario(
 fn baseline_locomotion_metrics_lorenzo() {
     let rig = load_rig_and_locomotion_clips(
         "Lorenzo",
-        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+        "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
     )
     .expect("Lorenzo_Meshy75.glb must be present");
     println!(
@@ -859,7 +883,7 @@ fn run_refined_scenario(
 fn refined_locomotion_suite_lorenzo_all_scenarios_and_tick_rates() {
     let rig = load_rig_and_locomotion_clips(
         "Lorenzo",
-        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+        "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
     )
     .expect("Lorenzo_Meshy75.glb must be present");
     println!(
@@ -967,18 +991,18 @@ fn refined_locomotion_suite_lorenzo_all_scenarios_and_tick_rates() {
 }
 
 const CHARACTER_RIGS: [(&str, &str); 12] = [
-        ("Lorenzo", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
-        ("Lorenzo_Rig", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb"),
-        ("Band_Bassista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Bassista.glb"),
-        ("Band_Batterista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Batterista.glb"),
-        ("Band_Chitarrista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Chitarrista.glb"),
-        ("Salvo_Ironclad", "projects/MetallariVsTruzzi/Content/Characters/Salvo/Salvo_Ironclad.glb"),
-        ("Salvo_Meshy75", "projects/MetallariVsTruzzi/Content/Characters/Salvo_M75/Salvo_Meshy75.glb"),
-        ("Nicolo_Boss", "projects/MetallariVsTruzzi/Content/Characters/Nicolo/Nicolo_Boss.glb"),
-        ("Persona_Civilian", "projects/MetallariVsTruzzi/Content/Characters/Civilians/Persona_Civilian.glb"),
-        ("Metalhead_Friend", "projects/MetallariVsTruzzi/Content/Characters/Metalheads/Metalhead_Friend.glb"),
-        ("Truzzo_01", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_01.glb"),
-        ("Truzzo_02", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_02.glb"),
+        ("Lorenzo", "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
+        ("Lorenzo_Rig", "Content/Characters/Lorenzo/Lorenzo_Rig.glb"),
+        ("Band_Bassista", "Content/Characters/Band/Band_Bassista.glb"),
+        ("Band_Batterista", "Content/Characters/Band/Band_Batterista.glb"),
+        ("Band_Chitarrista", "Content/Characters/Band/Band_Chitarrista.glb"),
+        ("Salvo_Ironclad", "Content/Characters/Salvo/Salvo_Ironclad.glb"),
+        ("Salvo_Meshy75", "Content/Characters/Salvo_M75/Salvo_Meshy75.glb"),
+        ("Nicolo_Boss", "Content/Characters/Nicolo/Nicolo_Boss.glb"),
+        ("Persona_Civilian", "Content/Characters/Civilians/Persona_Civilian.glb"),
+        ("Metalhead_Friend", "Content/Characters/Metalheads/Metalhead_Friend.glb"),
+        ("Truzzo_01", "Content/Characters/Truzzi/Truzzo_01.glb"),
+        ("Truzzo_02", "Content/Characters/Truzzi/Truzzo_02.glb"),
     ];
 
 #[test]
@@ -1427,7 +1451,7 @@ fn run_a02_physics_scenario(
 fn a02_advanced_locomotion_lorenzo_suite() {
     let rig = load_rig_and_locomotion_clips(
         "Lorenzo",
-        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+        "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
     )
     .expect("Lorenzo_Meshy75.glb must be present");
     println!(
@@ -1605,7 +1629,7 @@ fn a02_bis_landings() {
     ] {
         let rig = load_rig_and_locomotion_clips(
             name,
-            &format!("projects/MetallariVsTruzzi/Content/Characters/{path}"),
+            &format!("Content/Characters/{path}"),
         )
         .unwrap();
         for hz in [60., 30., 120.] {
@@ -1707,17 +1731,17 @@ fn a02_bis_landings() {
 #[test]
 fn a02_multi_rig_jump_landing_turn_suite() {
     let rigs = [
-        ("Lorenzo", "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
-        ("Band_Bassista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Bassista.glb"),
-        ("Band_Batterista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Batterista.glb"),
-        ("Band_Chitarrista", "projects/MetallariVsTruzzi/Content/Characters/Band/Band_Chitarrista.glb"),
-        ("Salvo_Ironclad", "projects/MetallariVsTruzzi/Content/Characters/Salvo/Salvo_Ironclad.glb"),
-        ("Salvo_Meshy75", "projects/MetallariVsTruzzi/Content/Characters/Salvo_M75/Salvo_Meshy75.glb"),
-        ("Nicolo_Boss", "projects/MetallariVsTruzzi/Content/Characters/Nicolo/Nicolo_Boss.glb"),
-        ("Persona_Civilian", "projects/MetallariVsTruzzi/Content/Characters/Civilians/Persona_Civilian.glb"),
-        ("Metalhead_Friend", "projects/MetallariVsTruzzi/Content/Characters/Metalheads/Metalhead_Friend.glb"),
-        ("Truzzo_01", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_01.glb"),
-        ("Truzzo_02", "projects/MetallariVsTruzzi/Content/Characters/Truzzi/Truzzo_02.glb"),
+        ("Lorenzo", "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb"),
+        ("Band_Bassista", "Content/Characters/Band/Band_Bassista.glb"),
+        ("Band_Batterista", "Content/Characters/Band/Band_Batterista.glb"),
+        ("Band_Chitarrista", "Content/Characters/Band/Band_Chitarrista.glb"),
+        ("Salvo_Ironclad", "Content/Characters/Salvo/Salvo_Ironclad.glb"),
+        ("Salvo_Meshy75", "Content/Characters/Salvo_M75/Salvo_Meshy75.glb"),
+        ("Nicolo_Boss", "Content/Characters/Nicolo/Nicolo_Boss.glb"),
+        ("Persona_Civilian", "Content/Characters/Civilians/Persona_Civilian.glb"),
+        ("Metalhead_Friend", "Content/Characters/Metalheads/Metalhead_Friend.glb"),
+        ("Truzzo_01", "Content/Characters/Truzzi/Truzzo_01.glb"),
+        ("Truzzo_02", "Content/Characters/Truzzi/Truzzo_02.glb"),
     ];
     println!("\n=== MARCO-A02 MULTI-RIG JUMP/LANDING/PIVOT VALIDATION ===");
     let mut count = 0usize;
@@ -1741,8 +1765,8 @@ fn a02_multi_rig_jump_landing_turn_suite() {
 #[test]
 fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
     use engine_world::world_doc_m66::EditableWorldDocument;
-    let world_path = workspace_root()
-        .join("projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json");
+    let world_path = sample_project_root()
+        .join("Content/Data/palermo_production_world.rde_world.json");
     assert!(
         world_path.exists(),
         "Production world missing at {} (no legacy fallback allowed)",
@@ -1769,7 +1793,7 @@ fn a02_palermo_production_world_materialize_and_lorenzo_smoke() {
 
     let rig = load_rig_and_locomotion_clips(
         "Lorenzo",
-        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+        "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
     )
     .expect("Lorenzo_Meshy75.glb must load");
     let gy = doc.terrain.sample_local_y(0.0, 0.0);
@@ -1821,7 +1845,7 @@ fn ws02_ws03_lorenzo_clip_and_pipeline_audit() {
     };
     let rig = load_rig_and_locomotion_clips(
         "Lorenzo",
-        "projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
+        "Content/Characters/Lorenzo/Lorenzo_Meshy75.glb",
     )
     .expect("Lorenzo rig");
     let skel = &rig.skeleton;
@@ -1911,7 +1935,7 @@ fn ws02_ws03_lorenzo_clip_and_pipeline_audit() {
 
     // Check alternative clips: Strut Walking.fbx & FastRun.glb
     println!("\n=== WS02 ALTERNATIVE CLIPS AUDIT (Lorenzo_Meshy75.glb) ===");
-    let strut_path = workspace_root().join("projects/MetallariVsTruzzi/Content/Animations/MixamoM56/Strut Walking.fbx");
+    let strut_path = sample_project_root().join("Content/Animations/MixamoM56/Strut Walking.fbx");
     if let Ok((_, clip, _)) = engine_assets::fbx_binary_anim::import_binary_fbx_animation(&strut_path, Some("StrutWalking"), Some(skel)) {
         let nat = compute_clip_natural_stride_speed(skel, &clip, scl);
         let mut min_ly = f32::INFINITY; let mut max_ly = f32::NEG_INFINITY;
@@ -2073,7 +2097,7 @@ fn upper_body_locomotion_two_cycles() {
     use engine_animation::wrist::{prepare_locomotion, WristProfile};
     for (name, path) in CHARACTER_RIGS {
         let Some(rig) = load_raw_locomotion(name, path) else {
-            assert!(!workspace_root().join(path).exists(), "invalid {name}");
+            assert!(!resolve_project_asset(path).exists(), "invalid {name}");
             continue;
         };
         let s = &rig.skeleton;
@@ -2160,7 +2184,7 @@ fn upper_body_locomotion_two_cycles() {
 #[test]
 fn lorenzo_rig_embedded_vs_external_clip_audit() {
     let root = workspace_root();
-    let glb_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    let glb_path = sample_project_root().join("Content/Characters/Lorenzo/Lorenzo_Rig.glb");
     assert!(glb_path.exists(), "Lorenzo_Rig.glb must exist in project");
     let bundle = engine_assets::import_gltf(&glb_path).expect("import Lorenzo_Rig.glb");
     let skel = &bundle.skeletons[0];
@@ -2195,12 +2219,12 @@ fn lorenzo_rig_embedded_vs_external_clip_audit() {
     }
 
     for (tag, rel) in [
-        ("Ext_Idle", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Idle.fbx"),
-        ("Ext_Walk", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Standard Walk.fbx"),
-        ("Ext_SalvoSprint", "projects/MetallariVsTruzzi/Content/Animations/Salvo/run_sprint.fbx"),
-        ("Ext_Jump", "projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Jump.fbx"),
+        ("Ext_Idle", "Content/Animations/EngineMixamo/Idle.fbx"),
+        ("Ext_Walk", "Content/Animations/EngineMixamo/Standard Walk.fbx"),
+        ("Ext_SalvoSprint", "Content/Animations/Salvo/run_sprint.fbx"),
+        ("Ext_Jump", "Content/Animations/EngineMixamo/Jump.fbx"),
     ] {
-        let p = root.join(rel);
+        let p = resolve_project_asset(rel);
         let fallback_p = if !p.exists() && rel.contains("EngineMixamo/") {
             root.join("assets/animations/mixamo").join(rel.split("EngineMixamo/").nth(1).unwrap())
         } else {
@@ -2224,7 +2248,7 @@ fn lorenzo_rig_embedded_vs_external_clip_audit() {
 fn lorenzo_rig_startup_idle_stability_no_bent_knees() {
     use engine_animation::procedural_ik::{FootGroundContact, FootPlacementIkSolver};
     let root = workspace_root();
-    let glb_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    let glb_path = sample_project_root().join("Content/Characters/Lorenzo/Lorenzo_Rig.glb");
     let bundle = engine_assets::import_gltf(&glb_path).unwrap();
     let skel = &bundle.skeletons[0];
     let min_y = bundle
@@ -2264,7 +2288,7 @@ fn lorenzo_rig_startup_idle_stability_no_bent_knees() {
         (
             "PlayerClips_EngineMixamo_Idle",
             {
-                let mut p = root.join("projects/MetallariVsTruzzi/Content/Animations/EngineMixamo/Idle.fbx");
+                let mut p = sample_project_root().join("Content/Animations/EngineMixamo/Idle.fbx");
                 if !p.exists() {
                     p = root.join("assets/animations/mixamo/Idle.fbx");
                 }
@@ -2342,8 +2366,8 @@ fn lorenzo_rig_fingers_distal_twist_and_optional_channels() {
         NeutralHandPose,
     };
     let root = workspace_root();
-    let new_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Rig.glb");
-    let old_path = root.join("projects/MetallariVsTruzzi/Content/Characters/Lorenzo/Lorenzo_Meshy75.glb");
+    let new_path = sample_project_root().join("Content/Characters/Lorenzo/Lorenzo_Rig.glb");
+    let old_path = sample_project_root().join("Content/Characters/Lorenzo/Lorenzo_Meshy75.glb");
 
     let new_bundle = engine_assets::import_gltf_preserving_inverse_bind_matrices(&new_path).unwrap();
     let old_bundle = engine_assets::import_gltf_preserving_inverse_bind_matrices(&old_path).unwrap();

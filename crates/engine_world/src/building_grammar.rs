@@ -699,11 +699,29 @@ pub fn emit_grammar_roof(
             });
         }
         for tri in tris.chunks_exact(3) {
-            r_idx.extend_from_slice(&[
-                rbase + tri[0] as u32,
-                rbase + tri[2] as u32,
-                rbase + tri[1] as u32,
-            ]);
+            let p0 = poly[tri[0]];
+            let p1 = poly[tri[1]];
+            let p2 = poly[tri[2]];
+            // Ensure CCW winding facing +Y upward in right-handed (X, Y, Z) so Vulkan never backface-culls roofs
+            let e1x = p1[0] - p0[0];
+            let e1z = p1[1] - p0[1];
+            let e2x = p2[0] - p0[0];
+            let e2z = p2[1] - p0[1];
+            // cross(e1, e2).y = e1z * e2x - e1x * e2z
+            let cross_y = e1z * e2x - e1x * e2z;
+            if cross_y >= 0.0 {
+                r_idx.extend_from_slice(&[
+                    rbase + tri[0] as u32,
+                    rbase + tri[1] as u32,
+                    rbase + tri[2] as u32,
+                ]);
+            } else {
+                r_idx.extend_from_slice(&[
+                    rbase + tri[0] as u32,
+                    rbase + tri[2] as u32,
+                    rbase + tri[1] as u32,
+                ]);
+            }
         }
     }
 

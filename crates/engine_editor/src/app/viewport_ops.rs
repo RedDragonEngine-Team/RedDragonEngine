@@ -400,7 +400,7 @@ impl EditorApp {
         }
 
         let picked = best_actor.or(best_floor);
-        if let Some((_, id)) = picked {
+        if let Some((hit_t, id)) = picked {
             let target_id = world
                 .get(id)
                 .filter(|e| {
@@ -410,8 +410,21 @@ impl EditorApp {
                 })
                 .and_then(|e| e.parent)
                 .unwrap_or(id);
+            let picked_name = world.get(target_id).map(|e| e.name.clone());
+            drop(world);
             self.selected_entity = Some(target_id);
+            if let (Some(ref doc), Some(ref name)) = (&self.m66_world, &picked_name) {
+                let hit_pos = ray_origin + ray_dir * hit_t;
+                if let Some(sem) = doc.resolve_render_entity_pick(
+                    name,
+                    hit_pos.to_array(),
+                    self.urban_world_editor.component_pick_mode,
+                ) {
+                    self.urban_world_editor.m66_selection = Some(sem);
+                }
+            }
         } else {
+            drop(world);
             self.selected_entity = None;
         }
     }

@@ -4319,7 +4319,7 @@ impl EditorApp {
             self.character_debug.last_root_motion_delta = rm_delta.world_translation;
 
             // M50 UnifiedGameplaySession combat, dodge, block, weapon & hit-reaction animation overlay in PIE
-            // (mirrors `engine_runtime/src/main.rs` so MetallariVsTruzzi attacks/dodges/blocks animate identically in Editor!)
+            // (mirrors `engine_runtime/src/main.rs` so project attacks/dodges/blocks animate identically in Editor!)
             let mut m50_active_anim_state: Option<String> = None;
             let mut m50_suppresses_foot_ik = false;
             if !use_runtime_parity_loco {

@@ -152,6 +152,7 @@ pub struct PersistentDrawItem {
     pub world_center: Vec3,
     pub world_radius: f32,
     pub translucent: bool,
+    pub cast_shadows: bool,
 }
 
 /// Persistent GPU-instanced render batch (Mandato 11E §10).

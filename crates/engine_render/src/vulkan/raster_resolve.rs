@@ -96,6 +96,9 @@ pub(super) struct RasterResolve {
     pub hdr_alpha: vk::Pipeline,
     pub hdr_add: vk::Pipeline,
     pub hdr_sky: vk::Pipeline,
+    hdr_scene_layout: vk::PipelineLayout,
+    hdr_depth_layout: vk::PipelineLayout,
+    hdr_sky_layout: vk::PipelineLayout,
     pub scene_pass: vk::RenderPass,
     pub scene_fb: vk::Framebuffer,
     motion_pass: vk::RenderPass,
@@ -243,6 +246,9 @@ impl RasterResolve {
             hdr_alpha: vk::Pipeline::null(),
             hdr_add: vk::Pipeline::null(),
             hdr_sky: vk::Pipeline::null(),
+            hdr_scene_layout: vk::PipelineLayout::null(),
+            hdr_depth_layout: vk::PipelineLayout::null(),
+            hdr_sky_layout: vk::PipelineLayout::null(),
             scene_pass: vk::RenderPass::null(),
             scene_fb: vk::Framebuffer::null(),
             motion_pass: vk::RenderPass::null(),
@@ -320,17 +326,19 @@ impl RasterResolve {
             )?);
         }
         r.scene_pass = create_sampled_scene_pass_with_formats(device, HISTORY_FORMAT, normal_fmt, env_fmt)?;
-        // Identical descriptor and push layouts to the direct swapchain pipelines.
+        // Keep pipeline layouts alive for the full lifetime of their HDR pipelines
+        // (prevents NVIDIA driver UAF on vkCmdDraw* when layouts are destroyed prematurely).
         let (layout, fill, wire, alpha, add) = crate::vulkan_helpers::create_scene_pipelines(
             device, r.scene_pass, scene_layout, inst_layout, pipeline_cache, true)?;
-        device.destroy_pipeline_layout(layout, None);
+        r.hdr_scene_layout = layout;
         (r.hdr_fill, r.hdr_wire, r.hdr_alpha, r.hdr_add) = (fill, wire, alpha, add);
-        let (depth_pre, early_z) = crate::vulkan_helpers::create_depth_prepass_and_early_z_pipelines(
+        let (depth_layout, depth_pre, early_z) = crate::vulkan_helpers::create_depth_prepass_and_early_z_pipelines(
             device, r.scene_pass, scene_layout, inst_layout, pipeline_cache)?;
+        r.hdr_depth_layout = depth_layout;
         (r.hdr_depth_prepass, r.hdr_fill_early_z) = (depth_pre, early_z);
         let (sky_layout, sky) = crate::vulkan_helpers::create_sky_pipeline(
             device, r.scene_pass, scene_layout, pipeline_cache, true)?;
-        device.destroy_pipeline_layout(sky_layout, None);
+        r.hdr_sky_layout = sky_layout;
         r.hdr_sky = sky;
         let views_hdr = [0,1,5,6,7,8].map(|i|r.images[i].2);
         r.scene_fb = device.create_framebuffer(&vk::FramebufferCreateInfo::default()
@@ -959,6 +967,11 @@ impl Drop for RasterResolve {
             let d = &self.device;
             for pipe in [self.hdr_fill,self.hdr_depth_prepass,self.hdr_fill_early_z,self.hdr_wire,self.hdr_alpha,self.hdr_add,self.hdr_sky] {
                 d.destroy_pipeline(pipe,None);
+            }
+            for layout in [self.hdr_scene_layout, self.hdr_depth_layout, self.hdr_sky_layout] {
+                if layout != vk::PipelineLayout::null() {
+                    d.destroy_pipeline_layout(layout, None);
+                }
             }
             d.destroy_pipeline(self.motion_pipeline, None);
             d.destroy_pipeline_layout(self.motion_layout, None);

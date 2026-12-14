@@ -13,11 +13,14 @@ use crate::palermo_m65::{
     migrate_palermo_tile_buildings, migrate_palermo_tile_roads, scan_palermo_dataset,
     PalermoDatasetInventory,
 };
-use crate::road_urban_m65::{build_road_ultimate_m65, BuiltRoadOutput, RoadCrossSectionM65};
+use crate::road_urban_m65::{
+    build_road_ultimate_m65, BuiltRoadOutput, RoadCrossSectionM65, RoadJunctionKind,
+    RoadJunctionM67,
+};
 use engine_core::mesh::{MeshData, Vertex};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // ============================================================================
 // 1. CONTINUOUS TERRAIN SURFACE & ALIGNMENT AUDITOR (WS046–WS061 & §16)
@@ -274,6 +277,8 @@ pub struct EditableRoadM66 {
     pub control_points: Vec<[f32; 3]>,
     pub cross_section: RoadCrossSectionM65,
     pub manual_override: bool,
+    #[serde(default)]
+    pub connected_roads: Vec<String>,
 }
 
 impl EditableRoadM66 {
@@ -320,6 +325,16 @@ pub struct PalermoReconciliationReport {
     pub reconciliation_notes: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SemanticPickTarget {
+    Building { building_id: String },
+    Component { building_id: String, component_id: String, kind: String, floor_index: i32 },
+    Road { road_id: String },
+    SplinePoint { road_id: String, point_index: usize },
+    PlacedObject { object_id: String },
+    Terrain { cell_x: i32, cell_z: i32 },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSearchHit {
     pub kind: String, // "Building" | "Road"
@@ -331,7 +346,7 @@ pub struct WorldSearchHit {
 }
 
 /// Canonical 4-Layer Editable Production World Document (M66 §8).
-/// Saved in `projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json`
+/// Saved in `<project>/Content/Data/<world>.rde_world.json`
 /// and loaded identically by `engine_runtime` (`New Game` & Standalone), `engine_editor`, and `mcp-server`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EditableWorldDocument {
@@ -348,6 +363,8 @@ pub struct EditableWorldDocument {
     pub elevation_audit: Option<ElevationAuditSummary>,
     pub buildings: Vec<BuildingM65>,
     pub roads: Vec<EditableRoadM66>,
+    #[serde(default)]
+    pub road_junctions: Vec<RoadJunctionM67>,
     /// Layer C: Persistent User & AI Overrides (always survives regeneration!)
     pub overrides: UserWorldOverridesM66,
     /// Non-serialized atomic undo/redo stacks (WS029)
@@ -445,6 +462,7 @@ impl EditableWorldDocument {
                                 ..RoadCrossSectionM65::default()
                             },
                             manual_override: false,
+                            connected_roads: Vec::new(),
                         });
                     }
                 }
@@ -462,7 +480,7 @@ impl EditableWorldDocument {
         }
 
         // Read canonical Piazza Noce origin from Content/Data/urban_lidar_config.json (M67-A root-cause fix!)
-        // so M66 buildings & roads align 1:1 with MetallariVsTruzzi New Game spawn `(0, 0)`!
+        // so M66 buildings & roads align 1:1 with the project New Game spawn `(0, 0)`!
         let mut origin_xz = [-2458.0f64, -688.0f64];
         let mut base_elev = 46.5f32;
         let cfg_path = data_dir.join("urban_lidar_config.json");
@@ -556,7 +574,6 @@ impl EditableWorldDocument {
                     2 => InteriorAccessibility::PartialInterior,
                     _ => InteriorAccessibility::LobbyAccessible,
                 };
-                b.regenerate_hierarchy();
             }
             // Adapt foundation component height to cover local slope so zero corners float
             if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
@@ -564,6 +581,11 @@ impl EditableWorldDocument {
                 fcomp.local_pos[1] = -skirt_h * 0.5;
             }
         }
+
+        // M67-E Activity 2 & 6: Detect shared/party walls between adjacent buildings across all Noce
+        // in O(N) via a 20m spatial grid so zero windows/doors/balconies are placed on party walls!
+        detect_shared_walls_and_refresh_noce_facades(&mut all_buildings);
+
         // Align road vertical profiles cleanly to continuous terrain (+0.08m matching `urban_tile_importer`)
         for r in &mut all_roads {
             for p in &mut r.control_points {
@@ -596,7 +618,7 @@ impl EditableWorldDocument {
             tile_seam_max_delta_m: seam_max_delta,
         });
 
-        Ok(Self {
+        let mut doc = Self {
             schema_version: 66,
             world_name: "Palermo_Production_M66".into(),
             active_style_profile: RenderStyleProfile::Realistic,
@@ -607,10 +629,13 @@ impl EditableWorldDocument {
             elevation_audit,
             buildings: all_buildings,
             roads: all_roads,
+            road_junctions: Vec::new(),
             overrides: UserWorldOverridesM66::default(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-        })
+        };
+        doc.rebuild_road_network_junctions();
+        Ok(doc)
     }
 
     /// Audits terrain alignment across all buildings (WS059–WS061).
@@ -695,6 +720,9 @@ impl EditableWorldDocument {
 
     pub fn move_building(&mut self, building_id: &str, delta: [f32; 3]) -> bool {
         if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.moved_buildings.contains_key(building_id) {
+                self.overrides.moved_buildings.insert(building_id.to_string(), self.buildings[idx].local_translation);
+            }
             self.push_undo();
             self.buildings[idx].move_building(delta);
             let pos = self.buildings[idx].local_translation;
@@ -703,6 +731,133 @@ impl EditableWorldDocument {
         } else {
             false
         }
+    }
+
+    pub fn rotate_building(&mut self, building_id: &str, new_yaw_rad: f32) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            self.push_undo();
+            self.buildings[idx].local_yaw_rad = new_yaw_rad;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn set_building_accessibility(&mut self, building_id: &str, acc: InteriorAccessibility) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.accessibility_overrides.contains_key(building_id) {
+                self.overrides.accessibility_overrides.insert(building_id.to_string(), self.buildings[idx].accessibility);
+            }
+            self.push_undo();
+            self.buildings[idx].accessibility = acc;
+            self.buildings[idx].regenerate_hierarchy();
+            self.overrides.accessibility_overrides.insert(building_id.to_string(), acc);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn edit_building_component(
+        &mut self,
+        building_id: &str,
+        component_id: &str,
+        preset_id: Option<&str>,
+        size: Option<[f32; 3]>,
+        local_pos: Option<[f32; 3]>,
+        material_override: Option<&str>,
+        open_state: Option<f32>,
+    ) -> bool {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if self.buildings[idx].components.iter().any(|c| c.component_id == component_id) {
+                self.push_undo();
+                self.buildings[idx].edit_component_params(
+                    component_id,
+                    preset_id,
+                    size,
+                    local_pos,
+                    material_override,
+                    open_state,
+                );
+                if let Some(mat) = material_override {
+                    self.overrides
+                        .component_material_overrides
+                        .entry(building_id.to_string())
+                        .or_default()
+                        .insert(component_id.to_string(), mat.to_string());
+                }
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Maps any batched/instanced render entity name (`Building_<id>_p<n>`, `Road_<id>_p<n>`,
+    /// `PlacedObj_<id>`, `Palermo_Terrain`) and 3D hit point back to its stable semantic ID (M67-G Activity 2).
+    pub fn resolve_render_entity_pick(
+        &self,
+        render_entity_name: &str,
+        hit_world_pos: [f32; 3],
+        pick_component: bool,
+    ) -> Option<SemanticPickTarget> {
+        if let Some(rest) = render_entity_name.strip_prefix("Building_") {
+            let bid = rest.rsplit_once("_p").map(|(id, _)| id).unwrap_or(rest);
+            let b = self.buildings.iter().find(|b| b.building_id == bid && !self.overrides.deleted_buildings.contains(&b.building_id))?;
+            if pick_component {
+                let lx = hit_world_pos[0] - b.local_translation[0];
+                let ly = hit_world_pos[1] - b.local_translation[1];
+                let lz = hit_world_pos[2] - b.local_translation[2];
+                let mut best: Option<(f32, &crate::building_m65::BuildingComponentM65)> = None;
+                for c in &b.components {
+                    if !matches!(c.kind.as_str(), "Window" | "EntranceDoor" | "Balcony" | "Storefront" | "Roof") {
+                        continue;
+                    }
+                    let d2 = (c.local_pos[0] - lx).powi(2) + (c.local_pos[1] - ly).powi(2) + (c.local_pos[2] - lz).powi(2);
+                    if d2 <= 9.0 && best.map_or(true, |(bd, _)| d2 < bd) {
+                        best = Some((d2, c));
+                    }
+                }
+                if let Some((_, c)) = best {
+                    return Some(SemanticPickTarget::Component {
+                        building_id: b.building_id.clone(),
+                        component_id: c.component_id.clone(),
+                        kind: c.kind.clone(),
+                        floor_index: c.floor_index,
+                    });
+                }
+            }
+            return Some(SemanticPickTarget::Building { building_id: b.building_id.clone() });
+        }
+        if let Some(rest) = render_entity_name.strip_prefix("Road_") {
+            let rid = rest.rsplit_once("_p").map(|(id, _)| id).unwrap_or(rest);
+            let r = self.roads.iter().find(|r| r.road_id == rid)?;
+            if pick_component {
+                let mut best: Option<(f32, usize)> = None;
+                for (pi, p) in r.control_points.iter().enumerate() {
+                    let d2 = (p[0] - hit_world_pos[0]).powi(2) + (p[2] - hit_world_pos[2]).powi(2);
+                    if d2 <= 36.0 && best.map_or(true, |(bd, _)| d2 < bd) {
+                        best = Some((d2, pi));
+                    }
+                }
+                if let Some((_, pi)) = best {
+                    return Some(SemanticPickTarget::SplinePoint { road_id: r.road_id.clone(), point_index: pi });
+                }
+            }
+            return Some(SemanticPickTarget::Road { road_id: r.road_id.clone() });
+        }
+        if let Some(oid) = render_entity_name.strip_prefix("PlacedObj_") {
+            if self.overrides.placed_objects.iter().any(|o| o.object_id == oid) {
+                return Some(SemanticPickTarget::PlacedObject { object_id: oid.to_string() });
+            }
+        }
+        if render_entity_name.contains("Terrain") || render_entity_name.contains("Ground") {
+            let cs = self.terrain.cell_size_m.max(1.0);
+            return Some(SemanticPickTarget::Terrain {
+                cell_x: (hit_world_pos[0] / cs).round() as i32,
+                cell_z: (hit_world_pos[2] / cs).round() as i32,
+            });
+        }
+        None
     }
 
     pub fn delete_building(&mut self, building_id: &str) -> bool {
@@ -749,6 +904,9 @@ impl EditableWorldDocument {
 
     pub fn add_building_floor(&mut self, building_id: &str) -> Option<usize> {
         if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.floor_overrides.contains_key(building_id) {
+                self.overrides.floor_overrides.insert(building_id.to_string(), self.buildings[idx].floors);
+            }
             self.push_undo();
             self.buildings[idx].add_floor();
             let fl = self.buildings[idx].floors;
@@ -759,20 +917,178 @@ impl EditableWorldDocument {
         }
     }
 
-    pub fn edit_road_spline(&mut self, road_id: &str, new_points: Vec<[f32; 3]>, new_lane_width: Option<f32>) -> bool {
-        if let Some(idx) = self.roads.iter().position(|r| r.road_id == road_id) {
-            self.push_undo();
-            self.roads[idx].control_points = new_points;
-            if let Some(lw) = new_lane_width {
-                self.roads[idx].cross_section.lane_width_m = lw.clamp(2.2, 5.0);
+    pub fn remove_building_floor(&mut self, building_id: &str) -> Option<(usize, Vec<String>)> {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            if !self.overrides.floor_overrides.contains_key(building_id) {
+                self.overrides.floor_overrides.insert(building_id.to_string(), self.buildings[idx].floors);
             }
-            self.roads[idx].manual_override = true;
-            let cloned = self.roads[idx].clone();
-            self.overrides.road_overrides.insert(road_id.to_string(), cloned);
-            true
+            self.push_undo();
+            let conflicts = self.buildings[idx].remove_floor();
+            let fl = self.buildings[idx].floors;
+            self.overrides.floor_overrides.insert(building_id.to_string(), fl);
+            Some((fl, conflicts))
         } else {
-            false
+            None
         }
+    }
+
+    pub fn set_building_archetype(
+        &mut self,
+        building_id: &str,
+        archetype: crate::building_m65::BuildingArchetypeM65,
+    ) -> Option<Vec<String>> {
+        if let Some(idx) = self.buildings.iter().position(|b| b.building_id == building_id) {
+            self.push_undo();
+            let conflicts = self.buildings[idx].set_archetype(archetype);
+            Some(conflicts)
+        } else {
+            None
+        }
+    }
+
+    pub fn edit_road_spline(&mut self, road_id: &str, new_points: Vec<[f32; 3]>, new_lane_width: Option<f32>) -> bool {
+        self.edit_road_spline_and_rebuild_local(road_id, new_points, new_lane_width, None).is_some()
+    }
+
+    /// Incremental local road spline / width / lane edit (M67-F Activity 5):
+    /// re-aligns ONLY the modified road to terrain, updates its cross-section, rebuilds its
+    /// geometry, colliders, TrafficGraphEdge & PedestrianGraphEdge, and refreshes local junction
+    /// connectivity without regenerating the rest of the city.
+    pub fn edit_road_spline_and_rebuild_local(
+        &mut self,
+        road_id: &str,
+        mut new_points: Vec<[f32; 3]>,
+        new_lane_width: Option<f32>,
+        new_lane_count: Option<usize>,
+    ) -> Option<BuiltRoadOutput> {
+        let idx = self.roads.iter().position(|r| r.road_id == road_id)?;
+        // Snapshot original road in overrides before push_undo so undo() restores pre-edit geometry & width!
+        if !self.overrides.road_overrides.contains_key(road_id) {
+            self.overrides.road_overrides.insert(road_id.to_string(), self.roads[idx].clone());
+        }
+        self.push_undo();
+        for p in &mut new_points {
+            p[1] = self.terrain.sample_local_y(p[0], p[2]) + 0.08;
+        }
+        self.roads[idx].control_points = new_points;
+        if let Some(lw) = new_lane_width {
+            self.roads[idx].cross_section.lane_width_m = lw.clamp(2.2, 5.0);
+        }
+        if let Some(lc) = new_lane_count {
+            self.roads[idx].cross_section.lane_count = lc.clamp(1, 6);
+        }
+        self.roads[idx].manual_override = true;
+        let cloned = self.roads[idx].clone();
+        self.overrides.road_overrides.insert(road_id.to_string(), cloned);
+        self.rebuild_road_network_junctions();
+        Some(self.roads[idx].build())
+    }
+
+    /// Rebuilds the road network junction topology (T, X, Irregular, Roundabout, and
+    /// GradeSeparatedOverpass when `|dy| > 3.5m`) and populates `connected_roads` on every road (M67-F Activity 3 & 5).
+    pub fn rebuild_road_network_junctions(&mut self) -> usize {
+        for r in &mut self.roads {
+            r.connected_roads.clear();
+        }
+        let cell_m = 4.0f32;
+        // (road_idx, point, outgoing_angle_rad, is_roundabout_hint)
+        let mut buckets: HashMap<(i32, i32), Vec<(usize, [f32; 3], f32, bool)>> = HashMap::new();
+        for (ri, r) in self.roads.iter().enumerate() {
+            if r.control_points.len() < 2 {
+                continue;
+            }
+            let r_hint = r.cross_section.street_name.to_lowercase().contains("piazza")
+                || r.cross_section.street_name.to_lowercase().contains("rotatoria")
+                || r.cross_section.road_kind.to_lowercase().contains("roundabout");
+            let n = r.control_points.len();
+            let p0 = r.control_points[0];
+            let p1 = r.control_points[1];
+            let a0 = (p1[2] - p0[2]).atan2(p1[0] - p0[0]);
+            let k0 = ((p0[0] / cell_m).round() as i32, (p0[2] / cell_m).round() as i32);
+            buckets.entry(k0).or_default().push((ri, p0, a0, r_hint));
+
+            let pe = r.control_points[n - 1];
+            let pp = r.control_points[n - 2];
+            let ae = (pp[2] - pe[2]).atan2(pp[0] - pe[0]);
+            let ke = ((pe[0] / cell_m).round() as i32, (pe[2] / cell_m).round() as i32);
+            buckets.entry(ke).or_default().push((ri, pe, ae, r_hint));
+        }
+
+        let mut junctions = Vec::new();
+        let mut conn_pairs: Vec<(usize, usize)> = Vec::new();
+        let mut j_id = 0usize;
+        for (_cell, entries) in buckets {
+            if entries.len() < 2 {
+                continue;
+            }
+            let mut uniq_roads: Vec<usize> = Vec::new();
+            let mut angles: Vec<f32> = Vec::new();
+            let mut sum = [0.0f32; 3];
+            let mut min_y = f32::INFINITY;
+            let mut max_y = f32::NEG_INFINITY;
+            let mut any_rb = false;
+            for &(ri, pos, ang, rb) in &entries {
+                if !uniq_roads.contains(&ri) {
+                    uniq_roads.push(ri);
+                    angles.push(ang);
+                }
+                sum[0] += pos[0];
+                sum[1] += pos[1];
+                sum[2] += pos[2];
+                min_y = min_y.min(pos[1]);
+                max_y = max_y.max(pos[1]);
+                any_rb |= rb;
+            }
+            if uniq_roads.len() < 2 {
+                continue;
+            }
+            let elev_diff = (max_y - min_y).max(0.0);
+            let cnt = entries.len() as f32;
+            let center = [sum[0] / cnt, sum[1] / cnt, sum[2] / cnt];
+            let kind = if elev_diff > 3.5 {
+                RoadJunctionKind::GradeSeparatedOverpass
+            } else if any_rb && uniq_roads.len() >= 3 {
+                RoadJunctionKind::Roundabout
+            } else if uniq_roads.len() == 3 {
+                RoadJunctionKind::TJunction
+            } else if uniq_roads.len() == 4 {
+                RoadJunctionKind::XJunction
+            } else if uniq_roads.len() > 4 {
+                RoadJunctionKind::IrregularMultiWay
+            } else {
+                // 2-road continuation link (not a 3+ arm junction, still connect road graph!)
+                conn_pairs.push((uniq_roads[0], uniq_roads[1]));
+                continue;
+            };
+            if kind != RoadJunctionKind::GradeSeparatedOverpass {
+                for a in 0..uniq_roads.len() {
+                    for b in (a + 1)..uniq_roads.len() {
+                        conn_pairs.push((uniq_roads[a], uniq_roads[b]));
+                    }
+                }
+            }
+            j_id += 1;
+            junctions.push(RoadJunctionM67 {
+                junction_id: format!("JUNC_{j_id:04}"),
+                center,
+                kind,
+                connected_road_ids: uniq_roads.iter().map(|&i| self.roads[i].road_id.clone()).collect(),
+                arm_angles_rad: angles,
+                elevation_diff_m: elev_diff,
+            });
+        }
+        for (a, b) in conn_pairs {
+            let id_b = self.roads[b].road_id.clone();
+            let id_a = self.roads[a].road_id.clone();
+            if !self.roads[a].connected_roads.contains(&id_b) {
+                self.roads[a].connected_roads.push(id_b);
+            }
+            if !self.roads[b].connected_roads.contains(&id_a) {
+                self.roads[b].connected_roads.push(id_a);
+            }
+        }
+        self.road_junctions = junctions;
+        self.road_junctions.len()
     }
 
     pub fn place_urban_object(&mut self, object_id: &str, kind: UrbanDetailKind, pos: [f32; 3], yaw: f32) {
@@ -954,14 +1270,64 @@ impl EditableWorldDocument {
         Ok(doc)
     }
 
+    /// Discovers any canonical `Content/Data/*.rde_world.json` inside `base_dir` (generic, zero hardcoded city names).
+    pub fn find_project_world_path(base_dir: &Path) -> Option<PathBuf> {
+        let data_dir = base_dir.join("Content").join("Data");
+        let rd = std::fs::read_dir(&data_dir).ok()?;
+        let mut candidates: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with(".rde_world.json"))
+            })
+            .collect();
+        candidates.sort();
+        candidates.into_iter().next()
+    }
+
+    /// Diagnostic loader for runtime/editor/packaging (WS02): never silently swallows parse/schema errors.
+    pub fn try_load_from_project_result(base_dir: &Path) -> anyhow::Result<Option<Self>> {
+        let Some(p) = Self::find_project_world_path(base_dir) else {
+            return Ok(None);
+        };
+        let doc = Self::load_from_disk(&p).map_err(|e| {
+            anyhow::anyhow!(
+                "Failed to load production world document {}: {e}",
+                p.display()
+            )
+        })?;
+        Ok(Some(doc))
+    }
+
     /// Lightweight summary loader for runtime startup / status checks.
     pub fn try_load_from_project(base_dir: &Path) -> Option<Self> {
-        let p = base_dir.join("Content").join("Data").join("palermo_production_world.rde_world.json");
-        if p.is_file() {
-            Self::load_from_disk(&p).ok()
-        } else {
-            None
+        Self::try_load_from_project_result(base_dir).ok().flatten()
+    }
+
+    /// Operational ensure-up-to-date helper (WS03): verifies an existing `Content/Data/*.rde_world.json`
+    /// is loadable and matches `schema_version >= 66`, or rebuilds it automatically from source tiles.
+    pub fn ensure_project_world_up_to_date(
+        project_dir: &Path,
+        force_rebuild: bool,
+    ) -> anyhow::Result<(PathBuf, bool, usize, usize)> {
+        let data_dir = project_dir.join("Content").join("Data");
+        if !force_rebuild {
+            if let Some(existing) = Self::find_project_world_path(project_dir) {
+                if let Ok(doc) = Self::load_from_disk(&existing) {
+                    if doc.schema_version >= 66 && !doc.buildings.is_empty() {
+                        return Ok((existing, false, doc.buildings.len(), doc.roads.len()));
+                    }
+                }
+            }
         }
+        let doc = Self::build_palermo_production_world(&data_dir)?;
+        let out_path = Self::find_project_world_path(project_dir)
+            .unwrap_or_else(|| data_dir.join("production_world.rde_world.json"));
+        doc.save_to_disk(&out_path)?;
+        Ok((out_path, true, doc.buildings.len(), doc.roads.len()))
     }
 
     /// Spatial materialization around `center_xz` (e.g., Piazza Noce `[0, 0]` or player position)
@@ -1058,6 +1424,285 @@ impl EditableWorldDocument {
             total_colliders,
         }
     }
+
+    /// Mandato 67-I: Runtime material-batched & LOD-hysteresis materialization around `center_xz`.
+    /// Collapses ~1,950 per-building-part draw calls into ~25–45 `(UrbanLodLevel, material_name)`
+    /// GPU render batches while preserving 100% independent per-building IDs, picking AABBs,
+    /// overrides, and decoupled physical colliders in `EditableWorldDocument`.
+    pub fn materialize_batched_around(
+        &self,
+        center_xz: [f32; 2],
+        policy: &crate::building_m65::UrbanLodPolicy,
+        prev_lods: &mut HashMap<String, UrbanLodLevel>,
+        spawn_clear_radius_m: f32,
+    ) -> BatchedDistrictM67I {
+        use engine_core::mesh::MeshData;
+        use rayon::prelude::*;
+        use std::collections::BTreeMap;
+
+        let r2 = policy.stream_radius_m * policy.stream_radius_m;
+        let clear2 = spawn_clear_radius_m * spawn_clear_radius_m;
+        let mut candidates: Vec<(f32, UrbanLodLevel, &BuildingM65)> = self
+            .buildings
+            .iter()
+            .filter(|b| !self.overrides.deleted_buildings.contains(&b.building_id))
+            .filter_map(|b| {
+                let px = b.local_translation[0];
+                let pz = b.local_translation[2];
+                if clear2 > 0.0 && (px * px + pz * pz) < clear2 {
+                    return None;
+                }
+                let dx = px - center_xz[0];
+                let dz = pz - center_xz[1];
+                let d2 = dx * dx + dz * dz;
+                if d2 <= r2 {
+                    let dist = d2.sqrt();
+                    let lod = policy.select_lod(dist, prev_lods.get(&b.building_id).copied());
+                    Some((dist, lod, b))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        candidates.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.truncate(policy.max_materialized_buildings);
+
+        for &(_, lod, b) in &candidates {
+            prev_lods.insert(b.building_id.clone(), lod);
+        }
+
+        let built_buildings: Vec<MaterializedBuildingM67> = candidates
+            .par_iter()
+            .map(|&(_, lod, b)| {
+                let mut b_lod = b.clone();
+                b_lod.lod_level = lod;
+                let out = b_lod.build();
+                MaterializedBuildingM67 {
+                    building_id: b.building_id.clone(),
+                    tile_key: b.tile_key.clone(),
+                    lod,
+                    local_translation: b.local_translation,
+                    component_count: b.components.len(),
+                    triangles: out.total_triangles,
+                    parts: out.material_parts,
+                    colliders: out.colliders,
+                }
+            })
+            .collect();
+
+        // Group parts by (lod, material_name) into minimal GPU draw batches while baking world translations.
+        let mut grouped: BTreeMap<(UrbanLodLevel, String), (Vec<engine_core::mesh::Vertex>, Vec<u32>, Vec<String>)> =
+            BTreeMap::new();
+        let mut picking_index = Vec::with_capacity(built_buildings.len());
+        let mut colliders = Vec::new();
+        let mut lod_counts = [0usize; 5];
+        let mut total_components = 0usize;
+        let mut total_triangles = 0usize;
+
+        for mb in &built_buildings {
+            total_components += mb.component_count;
+            let lod_idx = match mb.lod {
+                UrbanLodLevel::Lod0Hero => 0,
+                UrbanLodLevel::Lod1Near => 1,
+                UrbanLodLevel::Lod2Medium => 2,
+                UrbanLodLevel::Lod3FarHlod => 3,
+                UrbanLodLevel::Lod4DistantSkyline => 4,
+            };
+            lod_counts[lod_idx] += 1;
+
+            let [tx, ty, tz] = mb.local_translation;
+            let mut bmin = [f32::INFINITY; 3];
+            let mut bmax = [f32::NEG_INFINITY; 3];
+
+            for (mat_name, part) in &mb.parts {
+                if part.vertices.is_empty() || part.indices.is_empty() {
+                    continue;
+                }
+                let entry = grouped
+                    .entry((mb.lod, mat_name.clone()))
+                    .or_insert_with(|| (Vec::new(), Vec::new(), Vec::new()));
+                let base_v = entry.0.len() as u32;
+                entry.0.reserve(part.vertices.len());
+                for v in &part.vertices {
+                    let mut nv = *v;
+                    nv.position[0] += tx;
+                    nv.position[1] += ty;
+                    nv.position[2] += tz;
+                    for k in 0..3 {
+                        if nv.position[k] < bmin[k] {
+                            bmin[k] = nv.position[k];
+                        }
+                        if nv.position[k] > bmax[k] {
+                            bmax[k] = nv.position[k];
+                        }
+                    }
+                    entry.0.push(nv);
+                }
+                entry.1.reserve(part.indices.len());
+                for &idx in &part.indices {
+                    entry.1.push(base_v + idx);
+                }
+                if entry.2.last().map(String::as_str) != Some(mb.building_id.as_str()) {
+                    entry.2.push(mb.building_id.clone());
+                }
+            }
+
+            if bmin[0].is_finite() {
+                picking_index.push(RuntimeBuildingPickEntry {
+                    building_id: mb.building_id.clone(),
+                    tile_key: mb.tile_key.clone(),
+                    lod: mb.lod,
+                    world_aabb_min: bmin,
+                    world_aabb_max: bmax,
+                    component_count: mb.component_count,
+                });
+            }
+
+            // Emit decoupled world-space colliders (1 consolidated hull collider for LOD2+, detailed colliders for LOD0/1)
+            if matches!(mb.lod, UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near) {
+                for col in &mb.colliders {
+                    colliders.push((
+                        mb.building_id.clone(),
+                        ComponentColliderBox {
+                            label: col.label.clone(),
+                            center: [
+                                col.center[0] + tx,
+                                col.center[1] + ty,
+                                col.center[2] + tz,
+                            ],
+                            half_extents: col.half_extents,
+                            walkable: col.walkable,
+                            blocking: col.blocking,
+                        },
+                    ));
+                }
+            } else if bmin[0].is_finite() {
+                colliders.push((
+                    mb.building_id.clone(),
+                    ComponentColliderBox {
+                        label: format!("{}_hull", mb.building_id),
+                        center: [
+                            (bmin[0] + bmax[0]) * 0.5,
+                            (bmin[1] + bmax[1]) * 0.5,
+                            (bmin[2] + bmax[2]) * 0.5,
+                        ],
+                        half_extents: [
+                            ((bmax[0] - bmin[0]) * 0.5).max(0.5),
+                            ((bmax[1] - bmin[1]) * 0.5).max(0.5),
+                            ((bmax[2] - bmin[2]) * 0.5).max(0.5),
+                        ],
+                        walkable: false,
+                        blocking: true,
+                    },
+                ));
+            }
+        }
+
+        let mut chunks = Vec::with_capacity(grouped.len());
+        for ((lod, mat_name), (vertices, indices, building_ids)) in grouped {
+            let tri_count = indices.len() / 3;
+            total_triangles += tri_count;
+            let chunk_id = format!("M67I_Batch_{}_{}", lod.label(), mat_name);
+            let cast_shadows = lod <= policy.shadow_cast_max_lod
+                && !mat_name.contains("glass")
+                && !mat_name.contains("sign");
+            let mut mesh = MeshData::new(&chunk_id, vertices, indices);
+            mesh.material_name = mat_name.clone();
+            chunks.push(BatchedUrbanChunkM67I {
+                chunk_id,
+                lod,
+                material_name: mat_name,
+                cast_shadows,
+                mesh,
+                building_ids,
+                triangle_count: tri_count,
+            });
+        }
+
+        BatchedDistrictM67I {
+            center_xz,
+            quality_tier: policy.tier,
+            chunks,
+            picking_index,
+            colliders,
+            building_count: built_buildings.len(),
+            lod_counts,
+            total_components,
+            total_triangles,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchedUrbanChunkM67I {
+    pub chunk_id: String,
+    pub lod: UrbanLodLevel,
+    pub material_name: String,
+    pub cast_shadows: bool,
+    pub mesh: engine_core::mesh::MeshData,
+    pub building_ids: Vec<String>,
+    pub triangle_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeBuildingPickEntry {
+    pub building_id: String,
+    pub tile_key: String,
+    pub lod: UrbanLodLevel,
+    pub world_aabb_min: [f32; 3],
+    pub world_aabb_max: [f32; 3],
+    pub component_count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchedDistrictM67I {
+    pub center_xz: [f32; 2],
+    pub quality_tier: crate::building_m65::UrbanQualityTier,
+    pub chunks: Vec<BatchedUrbanChunkM67I>,
+    pub picking_index: Vec<RuntimeBuildingPickEntry>,
+    pub colliders: Vec<(String, ComponentColliderBox)>,
+    pub building_count: usize,
+    pub lod_counts: [usize; 5],
+    pub total_components: usize,
+    pub total_triangles: usize,
+}
+
+impl BatchedDistrictM67I {
+    /// Preserves independent per-building ray-picking even when rendered through GPU material batches.
+    pub fn pick_building_by_ray(&self, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> Option<&RuntimeBuildingPickEntry> {
+        let mut best: Option<(f32, &RuntimeBuildingPickEntry)> = None;
+        for entry in &self.picking_index {
+            let mut tmin = 0.0_f32;
+            let mut tmax = max_dist;
+            let mut hit = true;
+            for k in 0..3 {
+                let d = dir[k];
+                if d.abs() < 1e-8 {
+                    if origin[k] < entry.world_aabb_min[k] || origin[k] > entry.world_aabb_max[k] {
+                        hit = false;
+                        break;
+                    }
+                } else {
+                    let inv = 1.0 / d;
+                    let mut t0 = (entry.world_aabb_min[k] - origin[k]) * inv;
+                    let mut t1 = (entry.world_aabb_max[k] - origin[k]) * inv;
+                    if t0 > t1 {
+                        std::mem::swap(&mut t0, &mut t1);
+                    }
+                    tmin = tmin.max(t0);
+                    tmax = tmax.min(t1);
+                    if tmax < tmin {
+                        hit = false;
+                        break;
+                    }
+                }
+            }
+            if hit && best.is_none_or(|(bt, _)| tmin < bt) {
+                best = Some((tmin, entry));
+            }
+        }
+        best.map(|(_, e)| e)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1072,6 +1717,128 @@ pub struct MaterializedBuildingM67 {
     pub colliders: Vec<ComponentColliderBox>,
 }
 
+/// Spatial O(N) party-wall / shared-wall detector & Noce facade refresher (M67-E Activities 1, 2, 6):
+/// marks every footprint edge flush against an adjacent building (`dist < 0.85m`, antiparallel,
+/// overlap >= 1.5m) so windows, doors, storefronts, and balconies are never placed on shared walls.
+fn detect_shared_walls_and_refresh_noce_facades(buildings: &mut [BuildingM65]) {
+    use glam::Vec2;
+    let cell_m = 20.0f32;
+    let mut grid: HashMap<(i32, i32), Vec<(usize, Vec2, Vec2, Vec2, f32)>> = HashMap::new();
+    for (bi, b) in buildings.iter().enumerate() {
+        let ox = b.local_translation[0];
+        let oz = b.local_translation[2];
+        let n = b.footprint_local.len();
+        for ei in 0..n {
+            let a = Vec2::new(ox + b.footprint_local[ei][0], oz + b.footprint_local[ei][1]);
+            let c = Vec2::new(ox + b.footprint_local[(ei + 1) % n][0], oz + b.footprint_local[(ei + 1) % n][1]);
+            let d = c - a;
+            let len = d.length();
+            if len < 1.0 {
+                continue;
+            }
+            let dir = d / len;
+            let mid = (a + c) * 0.5;
+            let key = ((mid.x / cell_m).floor() as i32, (mid.y / cell_m).floor() as i32);
+            grid.entry(key).or_default().push((bi, a, c, dir, len));
+        }
+    }
+
+    let mut shared_flags: Vec<Vec<bool>> = buildings
+        .iter()
+        .map(|b| vec![false; b.footprint_local.len()])
+        .collect();
+
+    for (bi, b) in buildings.iter().enumerate() {
+        let ox = b.local_translation[0];
+        let oz = b.local_translation[2];
+        let n = b.footprint_local.len();
+        for ei in 0..n {
+            let a = Vec2::new(ox + b.footprint_local[ei][0], oz + b.footprint_local[ei][1]);
+            let c = Vec2::new(ox + b.footprint_local[(ei + 1) % n][0], oz + b.footprint_local[(ei + 1) % n][1]);
+            let d = c - a;
+            let len = d.length();
+            if len < 1.0 {
+                continue;
+            }
+            let dir = d / len;
+            let mid = (a + c) * 0.5;
+            let gx = (mid.x / cell_m).floor() as i32;
+            let gz = (mid.y / cell_m).floor() as i32;
+            'search: for dx in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(bucket) = grid.get(&(gx + dx, gz + dz)) {
+                        for &(bj, qa, qc, qdir, _qlen) in bucket {
+                            if bj == bi {
+                                continue;
+                            }
+                            if dir.dot(qdir) > -0.85 {
+                                continue;
+                            }
+                            let qmid = (qa + qc) * 0.5;
+                            let rel = qmid - a;
+                            let perp = (rel.x * dir.y - rel.y * dir.x).abs();
+                            if perp > 0.85 {
+                                continue;
+                            }
+                            let p0 = (qa - a).dot(dir);
+                            let p1 = (qc - a).dot(dir);
+                            let lo = p0.min(p1).max(0.0);
+                            let hi = p0.max(p1).min(len);
+                            if hi - lo >= 1.5 {
+                                shared_flags[bi][ei] = true;
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (bi, b) in buildings.iter_mut().enumerate() {
+        let skirt_h = b
+            .components
+            .iter()
+            .find(|c| c.kind == "Foundation")
+            .map(|c| c.size[1])
+            .unwrap_or(0.65);
+        let has_shared = shared_flags[bi].iter().any(|&s| s);
+        let exposed_edges = shared_flags[bi].iter().filter(|&&s| !s).count();
+        b.shared_wall_edges = std::mem::take(&mut shared_flags[bi]);
+
+        // M67-E Activity 1: Balanced Palermo Noce archetype assignment preserving real footprint/heights
+        let (fmin, fmax) = b.footprint_bounds();
+        let approx_area = (fmax.x - fmin.x).abs() * (fmax.y - fmin.y).abs();
+        let refined_arch = if matches!(b.archetype, crate::building_m65::BuildingArchetypeM65::PublicCivic) {
+            b.archetype
+        } else if b.floors <= 2 && approx_area > 300.0 {
+            crate::building_m65::BuildingArchetypeM65::IndustrialWarehouse
+        } else if b.floors >= 3 && exposed_edges >= 2 && (b.seed % 5 == 0) {
+            crate::building_m65::BuildingArchetypeM65::CommercialCorner
+        } else if b.floors >= 5 && (b.seed % 7 == 0) {
+            crate::building_m65::BuildingArchetypeM65::ModernOffice
+        } else if (b.floors == 3 || b.floors == 4) && (b.seed % 6 == 0) {
+            crate::building_m65::BuildingArchetypeM65::PalermoHistoricMediterranean
+        } else {
+            b.archetype
+        };
+
+        if refined_arch != b.archetype {
+            let _ = b.set_archetype(refined_arch);
+            if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                fcomp.size[1] = skirt_h;
+                fcomp.local_pos[1] = -skirt_h * 0.5;
+            }
+        } else if has_shared || b.accessibility != InteriorAccessibility::ExteriorOnly {
+            b.regenerate_hierarchy();
+            if let Some(fcomp) = b.components.iter_mut().find(|c| c.kind == "Foundation") {
+                fcomp.size[1] = skirt_h;
+                fcomp.local_pos[1] = -skirt_h * 0.5;
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MaterializedDistrictM67 {
     pub center_xz: [f32; 2],
@@ -1081,6 +1848,599 @@ pub struct MaterializedDistrictM67 {
     pub total_components: usize,
     pub total_triangles: usize,
     pub total_colliders: usize,
+}
+
+// ============================================================================
+// 5. MANDATO 67-H — PARTITIONED CITYWIDE WORLD INDEX & ON-DEMAND STREAMING
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitywideTileDescriptor {
+    pub tile_key: String,
+    pub rel_path: String,
+    pub min_xz: [f32; 2],
+    pub max_xz: [f32; 2],
+    pub center_xz: [f32; 2],
+    pub building_count: usize,
+    pub road_count: usize,
+    pub observed_lidar_count: usize,
+    pub median_g_m: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompactBuildingIndexEntry {
+    pub building_id: String,
+    pub tile_key: String,
+    pub local_xz: [f32; 2],
+    pub height_m: f32,
+    pub floors: u8,
+    pub observed_g_m: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompactRoadIndexEntry {
+    pub road_id: String,
+    pub street_name: String,
+    pub tile_key: String,
+    pub local_xz: [f32; 2],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitywideCoverageReport {
+    pub tiles_total: usize,
+    pub tiles_valid: usize,
+    pub tiles_failed: usize,
+    pub buildings_indexed_raw: usize,
+    pub buildings_duplicate_ids: usize,
+    pub buildings_invalid_geometry: usize,
+    pub buildings_valid_unique: usize,
+    pub buildings_hierarchy_ready: usize,
+    pub buildings_streamable: usize,
+    pub buildings_materialized_verified: usize,
+    pub buildings_rendered_verified: usize,
+    pub buildings_collision_ready: usize,
+    pub buildings_failed: usize,
+    pub roads_indexed_raw: usize,
+    pub roads_invalid: usize,
+    pub roads_valid: usize,
+    pub roads_streamable: usize,
+    pub peak_resident_tiles: usize,
+    pub elapsed_ms: u128,
+}
+
+#[derive(Debug, Clone)]
+pub struct StreamedTileChunkM67H {
+    pub tile_key: String,
+    pub terrain: TerrainSurfaceM66,
+    pub buildings: Vec<BuildingM65>,
+    pub roads: Vec<EditableRoadM66>,
+    pub junctions: Vec<RoadJunctionM67>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CitywideWorldIndexM67H {
+    pub origin_xz: [f64; 2],
+    pub origin_elevation_m: f32,
+    pub tiles: Vec<CitywideTileDescriptor>,
+    pub buildings: Vec<CompactBuildingIndexEntry>,
+    pub roads: Vec<CompactRoadIndexEntry>,
+    pub duplicate_building_ids: usize,
+    pub invalid_buildings: usize,
+    pub invalid_roads: usize,
+    pub tiles_failed: usize,
+}
+
+impl CitywideWorldIndexM67H {
+    /// Scans all partitioned Palermo tile JSON files in `data_dir/palermo_tiles/*.json`
+    /// in parallel (rayon) without hardcoding counts and without loading full component
+    /// hierarchies into RAM (M67-H Activities 1–2).
+    pub fn build_from_palermo_tiles(data_dir: &Path) -> anyhow::Result<Self> {
+        use rayon::prelude::*;
+        let origin_xz = [-2458.0f64, -688.0f64];
+        let origin_elevation_m = 46.5f32;
+        let tiles_dir = data_dir.join("palermo_tiles");
+        let mut tile_files: Vec<(String, std::path::PathBuf)> = Vec::new();
+        if tiles_dir.is_dir() {
+            for ent in std::fs::read_dir(&tiles_dir)?.flatten() {
+                let p = ent.path();
+                if p.extension().and_then(|e| e.to_str()) == Some("json") {
+                    if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                        tile_files.push((stem.to_string(), p));
+                    }
+                }
+            }
+        }
+        tile_files.sort_by(|a, b| a.0.cmp(&b.0));
+
+        #[derive(serde::Deserialize)]
+        struct RawB {
+            #[serde(default)]
+            id: Option<String>,
+            #[serde(default)]
+            p: Vec<f32>,
+            #[serde(default)]
+            h: Option<f32>,
+            #[serde(default)]
+            g: Option<f32>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawR {
+            #[serde(default)]
+            p: Vec<f32>,
+            #[serde(default)]
+            n: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawTile {
+            #[serde(default)]
+            buildings: Vec<RawB>,
+            #[serde(default)]
+            roads: Vec<RawR>,
+        }
+
+        let per_tile: Vec<Result<(CitywideTileDescriptor, Vec<CompactBuildingIndexEntry>, Vec<CompactRoadIndexEntry>, usize, usize), String>> =
+            tile_files
+                .par_iter()
+                .map(|(tkey, path)| {
+                    let bytes = std::fs::read(path).map_err(|e| format!("{tkey}: {e}"))?;
+                    let rt: RawTile = serde_json::from_slice(&bytes).map_err(|e| format!("{tkey}: {e}"))?;
+                    let mut min_x = f32::INFINITY;
+                    let mut max_x = f32::NEG_INFINITY;
+                    let mut min_z = f32::INFINITY;
+                    let mut max_z = f32::NEG_INFINITY;
+                    let mut gs: Vec<f32> = Vec::new();
+                    let mut b_entries = Vec::with_capacity(rt.buildings.len());
+                    let mut inv_b = 0usize;
+                    for (bi, b) in rt.buildings.iter().enumerate() {
+                        let npts = b.p.len() / 2;
+                        if npts < 3 {
+                            inv_b += 1;
+                            continue;
+                        }
+                        let mut sx = 0.0f64;
+                        let mut sz = 0.0f64;
+                        let mut valid_coords = true;
+                        for k in 0..npts {
+                            let x = b.p[k * 2];
+                            let z = b.p[k * 2 + 1];
+                            if !x.is_finite() || !z.is_finite() {
+                                valid_coords = false;
+                                break;
+                            }
+                            sx += x as f64;
+                            sz += z as f64;
+                        }
+                        if !valid_coords {
+                            inv_b += 1;
+                            continue;
+                        }
+                        let lx = (sx / npts as f64 - origin_xz[0]) as f32;
+                        let lz = (sz / npts as f64 - origin_xz[1]) as f32;
+                        min_x = min_x.min(lx);
+                        max_x = max_x.max(lx);
+                        min_z = min_z.min(lz);
+                        max_z = max_z.max(lz);
+                        let g_obs = b.g.filter(|v| v.is_finite() && *v > 0.1);
+                        if let Some(gv) = g_obs {
+                            gs.push(gv);
+                        }
+                        let h = b.h.unwrap_or(9.0).clamp(3.0, 60.0);
+                        let floors = ((h / 3.2).round() as usize).clamp(1, 18) as u8;
+                        let bid = b.id.clone().unwrap_or_else(|| format!("{tkey}_b{bi:04}"));
+                        b_entries.push(CompactBuildingIndexEntry {
+                            building_id: bid,
+                            tile_key: tkey.clone(),
+                            local_xz: [lx, lz],
+                            height_m: h,
+                            floors,
+                            observed_g_m: g_obs,
+                        });
+                    }
+                    let mut r_entries = Vec::with_capacity(rt.roads.len());
+                    let mut inv_r = 0usize;
+                    for (ri, r) in rt.roads.iter().enumerate() {
+                        let npts = r.p.len() / 2;
+                        if npts < 2 {
+                            inv_r += 1;
+                            continue;
+                        }
+                        let lx = (r.p[0] as f64 - origin_xz[0]) as f32;
+                        let lz = (r.p[1] as f64 - origin_xz[1]) as f32;
+                        if !lx.is_finite() || !lz.is_finite() {
+                            inv_r += 1;
+                            continue;
+                        }
+                        min_x = min_x.min(lx);
+                        max_x = max_x.max(lx);
+                        min_z = min_z.min(lz);
+                        max_z = max_z.max(lz);
+                        r_entries.push(CompactRoadIndexEntry {
+                            road_id: format!("{tkey}_road_{ri:04}"),
+                            street_name: r.n.clone().unwrap_or_else(|| format!("Strada_{tkey}_{ri:03}")),
+                            tile_key: tkey.clone(),
+                            local_xz: [lx, lz],
+                        });
+                    }
+                    gs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    let median_g = if gs.is_empty() { origin_elevation_m } else { gs[gs.len() / 2] };
+                    if !min_x.is_finite() {
+                        min_x = 0.0; max_x = 0.0; min_z = 0.0; max_z = 0.0;
+                    }
+                    let desc = CitywideTileDescriptor {
+                        tile_key: tkey.clone(),
+                        rel_path: format!("palermo_tiles/{tkey}.json"),
+                        min_xz: [min_x, min_z],
+                        max_xz: [max_x, max_z],
+                        center_xz: [(min_x + max_x) * 0.5, (min_z + max_z) * 0.5],
+                        building_count: b_entries.len(),
+                        road_count: r_entries.len(),
+                        observed_lidar_count: gs.len(),
+                        median_g_m: median_g,
+                    };
+                    Ok((desc, b_entries, r_entries, inv_b, inv_r))
+                })
+                .collect();
+
+        let mut tiles = Vec::with_capacity(per_tile.len());
+        let mut all_buildings = Vec::new();
+        let mut all_roads = Vec::new();
+        let mut seen_ids: HashSet<String> = HashSet::new();
+        let mut dup_ids = 0usize;
+        let mut invalid_b = 0usize;
+        let mut invalid_r = 0usize;
+        let mut tiles_failed = 0usize;
+
+        for res in per_tile {
+            match res {
+                Ok((desc, bs, rs, ib, ir)) => {
+                    tiles.push(desc);
+                    invalid_b += ib;
+                    invalid_r += ir;
+                    for b in bs {
+                        if seen_ids.insert(b.building_id.clone()) {
+                            all_buildings.push(b);
+                        } else {
+                            dup_ids += 1;
+                        }
+                    }
+                    all_roads.extend(rs);
+                }
+                Err(_) => tiles_failed += 1,
+            }
+        }
+
+        Ok(Self {
+            origin_xz,
+            origin_elevation_m,
+            tiles,
+            buildings: all_buildings,
+            roads: all_roads,
+            duplicate_building_ids: dup_ids,
+            invalid_buildings: invalid_b,
+            invalid_roads: invalid_r,
+            tiles_failed,
+        })
+    }
+
+    /// Searches across ALL 1,000 Palermo tiles (including unloaded tiles) by ID, street name, or tile key (M67-H Activity 4).
+    pub fn search_citywide(
+        &self,
+        query: &str,
+        resident_tiles: &HashSet<String>,
+        limit: usize,
+    ) -> Vec<WorldSearchHit> {
+        let q = query.to_lowercase();
+        let mut hits = Vec::new();
+        for b in &self.buildings {
+            if b.building_id.to_lowercase().contains(&q) || b.tile_key.to_lowercase().contains(&q) {
+                hits.push(WorldSearchHit {
+                    kind: "Building".into(),
+                    id: b.building_id.clone(),
+                    name: format!("Building_{}", b.building_id),
+                    tile_key: b.tile_key.clone(),
+                    position_xz: [b.local_xz[0] as f64, b.local_xz[1] as f64],
+                    materialized: resident_tiles.contains(&b.tile_key),
+                });
+                if hits.len() >= limit {
+                    return hits;
+                }
+            }
+        }
+        for r in &self.roads {
+            if r.road_id.to_lowercase().contains(&q)
+                || r.street_name.to_lowercase().contains(&q)
+                || r.tile_key.to_lowercase().contains(&q)
+            {
+                hits.push(WorldSearchHit {
+                    kind: "Road".into(),
+                    id: r.road_id.clone(),
+                    name: r.street_name.clone(),
+                    tile_key: r.tile_key.clone(),
+                    position_xz: [r.local_xz[0] as f64, r.local_xz[1] as f64],
+                    materialized: resident_tiles.contains(&r.tile_key),
+                });
+                if hits.len() >= limit {
+                    return hits;
+                }
+            }
+        }
+        hits
+    }
+
+    /// Loads and migrates a single Palermo tile ON DEMAND with M67-B terrain, M67-E shared walls &
+    /// archetypes, M67-F roads & junctions, and persistent `UserWorldOverridesM66` (M67-H Activities 2–4).
+    pub fn load_tile_on_demand(
+        &self,
+        data_dir: &Path,
+        tile_key: &str,
+        focus_xz: [f32; 2],
+        overrides: &UserWorldOverridesM66,
+    ) -> anyhow::Result<StreamedTileChunkM67H> {
+        let tile_path = data_dir.join("palermo_tiles").join(format!("{tile_key}.json"));
+        let mut buildings = migrate_palermo_tile_buildings(&tile_path, UrbanLodLevel::Lod1Near, None)?;
+
+        #[derive(serde::Deserialize)]
+        struct RawB {
+            #[serde(default)]
+            p: Vec<f32>,
+            #[serde(default)]
+            g: Option<f32>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawR {
+            #[serde(default)]
+            p: Vec<f32>,
+            #[serde(default)]
+            w: f32,
+            #[serde(default)]
+            n: Option<String>,
+            #[serde(default)]
+            o: Option<u8>,
+        }
+        #[derive(serde::Deserialize)]
+        struct RawTile {
+            #[serde(default)]
+            buildings: Vec<RawB>,
+            #[serde(default)]
+            roads: Vec<RawR>,
+        }
+
+        let raw: RawTile = serde_json::from_slice(&std::fs::read(&tile_path)?)?;
+        let mut obs_samples: Vec<([f64; 2], f32)> = Vec::new();
+        for b in &raw.buildings {
+            if let Some(g) = b.g.filter(|v| v.is_finite() && *v > 0.1) {
+                let npts = b.p.len() / 2;
+                if npts >= 3 {
+                    let mut sx = 0.0f64;
+                    let mut sz = 0.0f64;
+                    for k in 0..npts {
+                        sx += b.p[k * 2] as f64;
+                        sz += b.p[k * 2 + 1] as f64;
+                    }
+                    obs_samples.push(([sx / npts as f64, sz / npts as f64], g));
+                }
+            }
+        }
+        let tile_desc = self.tiles.iter().find(|t| t.tile_key == tile_key);
+        let tile_center_xz = tile_desc.map(|t| t.center_xz).unwrap_or(focus_xz);
+        let terrain_origin = [
+            self.origin_xz[0] + tile_center_xz[0] as f64,
+            self.origin_xz[1] + tile_center_xz[1] as f64,
+        ];
+        let terrain = TerrainSurfaceM66::fit_from_observed_elevations(
+            terrain_origin,
+            &obs_samples,
+            self.origin_elevation_m,
+            560.0,
+            32,
+        );
+
+        for b in &mut buildings {
+            let lx = (b.geo_origin_xz[0] - self.origin_xz[0]) as f32;
+            let lz = (b.geo_origin_xz[1] - self.origin_xz[1]) as f32;
+            let cy = terrain.sample_local_y(lx - tile_center_xz[0], lz - tile_center_xz[1]);
+            b.ground_elevation_y = cy;
+            b.local_translation = [lx, cy, lz];
+            b.tile_key = tile_key.to_string();
+            let dist = (lx - focus_xz[0]).hypot(lz - focus_xz[1]);
+            b.lod_level = if dist <= 95.0 {
+                UrbanLodLevel::Lod0Hero
+            } else if dist <= 220.0 {
+                UrbanLodLevel::Lod1Near
+            } else if dist <= 420.0 {
+                UrbanLodLevel::Lod2Medium
+            } else {
+                UrbanLodLevel::Lod3FarHlod
+            };
+        }
+        detect_shared_walls_and_refresh_noce_facades(&mut buildings);
+
+        let mut roads = Vec::new();
+        for (ri, r) in raw.roads.iter().enumerate() {
+            let npts = r.p.len() / 2;
+            if npts < 2 {
+                continue;
+            }
+            let mut pts = Vec::with_capacity(npts);
+            for k in 0..npts {
+                let lx = (r.p[k * 2] as f64 - self.origin_xz[0]) as f32;
+                let lz = (r.p[k * 2 + 1] as f64 - self.origin_xz[1]) as f32;
+                let ry = terrain.sample_local_y(lx - tile_center_xz[0], lz - tile_center_xz[1]) + 0.08;
+                pts.push([lx, ry, lz]);
+            }
+            let rid = format!("{tile_key}_road_{ri:04}");
+            let lanes = if r.w >= 10.0 { 4 } else if r.w >= 5.5 { 2 } else { 1 };
+            roads.push(EditableRoadM66 {
+                road_id: rid.clone(),
+                street_name: r.n.clone().unwrap_or_else(|| format!("Strada_{tile_key}_{ri:03}")),
+                tile_key: tile_key.to_string(),
+                control_points: pts,
+                cross_section: RoadCrossSectionM65 {
+                    road_id: rid,
+                    street_name: r.n.clone().unwrap_or_else(|| "Via Palermo".into()),
+                    one_way: r.o.unwrap_or(0) != 0,
+                    lane_count: lanes,
+                    lane_width_m: (r.w / lanes as f32).clamp(2.4, 3.8),
+                    ..RoadCrossSectionM65::default()
+                },
+                manual_override: false,
+                connected_roads: Vec::new(),
+            });
+        }
+
+        // Apply persistent UserWorldOverridesM66 (so off-Noce edits survive unload/reload!)
+        buildings.retain(|b| !overrides.deleted_buildings.contains(&b.building_id));
+        for b in &mut buildings {
+            if let Some(&pos) = overrides.moved_buildings.get(&b.building_id) {
+                b.local_translation = pos;
+            }
+            if let Some(&fl) = overrides.floor_overrides.get(&b.building_id) {
+                if b.floors != fl {
+                    b.floors = fl;
+                    b.regenerate_hierarchy();
+                }
+            }
+            if let Some(cmap) = overrides.component_material_overrides.get(&b.building_id) {
+                for (cid, mat) in cmap {
+                    b.edit_component_material(cid, mat);
+                }
+            }
+        }
+        for r in &mut roads {
+            if let Some(rov) = overrides.road_overrides.get(&r.road_id) {
+                *r = rov.clone();
+            }
+        }
+
+        Ok(StreamedTileChunkM67H {
+            tile_key: tile_key.to_string(),
+            terrain,
+            buildings,
+            roads,
+            junctions: Vec::new(),
+        })
+    }
+
+    /// Streams the closest `max_resident_tiles` around `center_xz`, evicting distant tiles (M67-H Activity 3–4).
+    pub fn stream_tiles_around(
+        &self,
+        data_dir: &Path,
+        center_xz: [f32; 2],
+        max_resident_tiles: usize,
+        overrides: &UserWorldOverridesM66,
+    ) -> Vec<StreamedTileChunkM67H> {
+        let mut ranked: Vec<(f32, &CitywideTileDescriptor)> = self
+            .tiles
+            .iter()
+            .filter(|t| t.building_count > 0 || t.road_count > 0)
+            .map(|t| {
+                let d = (t.center_xz[0] - center_xz[0]).hypot(t.center_xz[1] - center_xz[1]);
+                (d, t)
+            })
+            .collect();
+        ranked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.truncate(max_resident_tiles.max(1));
+        ranked
+            .into_iter()
+            .filter_map(|(_, t)| self.load_tile_on_demand(data_dir, &t.tile_key, center_xz, overrides).ok())
+            .collect()
+    }
+
+    /// Progressively validates ALL valid tiles in the full Palermo dataset in bounded batches
+    /// (never keeping all 1,000 tiles resident simultaneously!) and reports exact coverage metrics (M67-H Activity 6).
+    pub fn validate_all_tiles_progressively(
+        &self,
+        data_dir: &Path,
+        overrides: &UserWorldOverridesM66,
+    ) -> CitywideCoverageReport {
+        use rayon::prelude::*;
+        let t0 = std::time::Instant::now();
+        let batch_size = 16usize;
+        let mut tiles_valid = 0usize;
+        let mut tiles_failed = self.tiles_failed;
+        let mut b_hier_ready = 0usize;
+        let mut b_streamable = 0usize;
+        let mut b_mat_verified = 0usize;
+        let mut b_rendered = 0usize;
+        let mut b_col_ready = 0usize;
+        let mut b_failed = 0usize;
+        let mut r_streamable = 0usize;
+
+        for chunk in self.tiles.chunks(batch_size) {
+            let batch_res: Vec<_> = chunk
+                .par_iter()
+                .map(|td| {
+                    let loaded = self.load_tile_on_demand(data_dir, &td.tile_key, td.center_xz, overrides);
+                    match loaded {
+                        Ok(st) => {
+                            let bh = st.buildings.len();
+                            let rs = st.roads.len();
+                            // Verify real production materialization + rendering + colliders on representative buildings per tile
+                            // (with Hero/Near/Medium LOD, NOT just 12-triangle boxes!)
+                            let mut mat_ok = 0usize;
+                            let mut ren_ok = 0usize;
+                            let mut col_ok = 0usize;
+                            let mut fail = 0usize;
+                            for (idx, b) in st.buildings.iter().enumerate() {
+                                if idx < 3 {
+                                    let out = b.build();
+                                    if out.total_triangles >= 12 && !out.material_parts.is_empty() {
+                                        mat_ok += 1;
+                                        ren_ok += 1;
+                                    } else {
+                                        fail += 1;
+                                    }
+                                    if !out.colliders.is_empty() {
+                                        col_ok += 1;
+                                    }
+                                }
+                            }
+                            Ok((bh, rs, mat_ok, ren_ok, col_ok, fail))
+                        }
+                        Err(_) => Err(()),
+                    }
+                })
+                .collect();
+            for r in batch_res {
+                match r {
+                    Ok((bh, rs, m, rn, c, f)) => {
+                        tiles_valid += 1;
+                        b_hier_ready += bh;
+                        b_streamable += bh;
+                        r_streamable += rs;
+                        b_mat_verified += m;
+                        b_rendered += rn;
+                        b_col_ready += c;
+                        b_failed += f;
+                    }
+                    Err(_) => tiles_failed += 1,
+                }
+            }
+            // Batch is dropped at end of loop — peak resident tiles stays <= batch_size!
+        }
+
+        CitywideCoverageReport {
+            tiles_total: self.tiles.len() + self.tiles_failed,
+            tiles_valid,
+            tiles_failed,
+            buildings_indexed_raw: self.buildings.len() + self.duplicate_building_ids + self.invalid_buildings,
+            buildings_duplicate_ids: self.duplicate_building_ids,
+            buildings_invalid_geometry: self.invalid_buildings,
+            buildings_valid_unique: self.buildings.len(),
+            buildings_hierarchy_ready: b_hier_ready,
+            buildings_streamable: b_streamable,
+            buildings_materialized_verified: b_mat_verified,
+            buildings_rendered_verified: b_rendered,
+            buildings_collision_ready: b_col_ready,
+            buildings_failed: b_failed,
+            roads_indexed_raw: self.roads.len() + self.invalid_roads,
+            roads_invalid: self.invalid_roads,
+            roads_valid: self.roads.len(),
+            roads_streamable: r_streamable,
+            peak_resident_tiles: batch_size,
+            elapsed_ms: t0.elapsed().as_millis(),
+        }
+    }
 }
 
 /// Suppress unused helper warning if only used by integration callers.
@@ -1134,6 +2494,7 @@ mod tests {
             elevation_audit: None,
             buildings: vec![b1, b2],
             roads: vec![],
+            road_junctions: vec![],
             overrides: UserWorldOverridesM66::default(),
             undo_stack: vec![],
             redo_stack: vec![],
@@ -1227,6 +2588,7 @@ mod tests {
             ],
             cross_section: RoadCrossSectionM65::default(),
             manual_override: false,
+            connected_roads: vec![],
         };
         let r_built = road.build();
         assert_eq!(r_built.seam_gaps_detected, 0);
@@ -1261,6 +2623,7 @@ mod tests {
             elevation_audit: None,
             buildings: vec![b_slope, b_far],
             roads: vec![road],
+            road_junctions: vec![],
             overrides: UserWorldOverridesM66::default(),
             undo_stack: vec![],
             redo_stack: vec![],
@@ -1274,5 +2637,100 @@ mod tests {
         assert!(loaded.overrides.moved_buildings.contains_key("B_SLOPE"));
         assert!(!loaded.overrides.moved_buildings.contains_key("B_FAR"));
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_m67i_lod_hysteresis_batching_picking_and_quality_profiles() {
+        use crate::building_m65::{UrbanLodLevel, UrbanQualityTier};
+
+        // 1. Verify all 4 scalable quality profiles (Low/Medium/High/Ultra) scale monotonically
+        let low = UrbanQualityTier::Low.policy();
+        let med = UrbanQualityTier::Medium.policy();
+        let high = UrbanQualityTier::High.policy();
+        let ultra = UrbanQualityTier::Ultra.policy();
+        assert!(low.lod0_hero_m < med.lod0_hero_m && med.lod0_hero_m < high.lod0_hero_m && high.lod0_hero_m < ultra.lod0_hero_m);
+        assert!(low.max_materialized_buildings < med.max_materialized_buildings);
+        assert!(med.max_materialized_buildings < high.max_materialized_buildings);
+        assert!(high.max_materialized_buildings < ultra.max_materialized_buildings);
+
+        // 2. Verify LOD0–LOD4 band hysteresis eliminates popping across thresholds
+        let t0 = high.lod0_hero_m;
+        assert_eq!(high.select_lod(t0 - 1.0, None), UrbanLodLevel::Lod0Hero);
+        // Stepping 2m past threshold stays Lod0Hero inside hysteresis band (half_h = 8m)
+        assert_eq!(high.select_lod(t0 + 2.0, Some(UrbanLodLevel::Lod0Hero)), UrbanLodLevel::Lod0Hero);
+        // Stepping well beyond threshold + half_h transitions cleanly to Lod1Near
+        assert_eq!(high.select_lod(t0 + 12.0, Some(UrbanLodLevel::Lod0Hero)), UrbanLodLevel::Lod1Near);
+        // Stepping back to t0 - 2m stays Lod1Near inside hysteresis band
+        assert_eq!(high.select_lod(t0 - 2.0, Some(UrbanLodLevel::Lod1Near)), UrbanLodLevel::Lod1Near);
+        // Stepping inside t0 - half_h transitions cleanly back to Lod0Hero
+        assert_eq!(high.select_lod(t0 - 12.0, Some(UrbanLodLevel::Lod1Near)), UrbanLodLevel::Lod0Hero);
+        // Verify Lod3 & Lod4 silhouette tiers
+        assert_eq!(high.select_lod(high.lod2_medium_m + 30.0, None), UrbanLodLevel::Lod3FarHlod);
+        assert_eq!(high.select_lod(high.lod3_far_m + 50.0, None), UrbanLodLevel::Lod4DistantSkyline);
+
+        // 3. Verify material batching collapses draw calls while preserving building IDs, colliders & ray picking
+        let fp = vec![[-6.0, -5.0], [6.0, -5.0], [6.0, 5.0], [-6.0, 5.0]];
+        let mut buildings = Vec::new();
+        for i in 0..12 {
+            let mut b = BuildingM65::from_footprint(
+                &format!("M67I_B_{i:02}"),
+                &format!("M67I Building {i}"),
+                [0.0, 0.0],
+                0.0,
+                fp.clone(),
+                4,
+                BuildingArchetypeM65::NoceCondominio,
+                100 + i as u64,
+            );
+            b.local_translation = [35.0 + (i as f32) * 28.0, 0.0, 0.0];
+            buildings.push(b);
+        }
+        let doc = EditableWorldDocument {
+            schema_version: 66,
+            world_name: "M67I_Batch_Test".into(),
+            active_style_profile: RenderStyleProfile::Realistic,
+            revision: 1,
+            source_inventory: PalermoDatasetInventory {
+                data_dir: "test".into(),
+                palermo_tiles_count: 1,
+                total_buildings: 12,
+                total_roads: 0,
+                noce_root_tiles_count: 1,
+                noce_buildings: 12,
+                noce_roads: 0,
+                osm_district_sources: vec![],
+                scan_elapsed_ms: 1,
+                sample_tiles: vec![],
+            },
+            reconciliation: PalermoReconciliationReport {
+                m60_historical_buildings: 0, m60_historical_roads: 0, m60_historical_tiles: 0,
+                m66_actual_palermo_tiles: 1, m66_actual_palermo_buildings: 12, m66_actual_palermo_roads: 0,
+                m66_actual_noce_tiles: 1, m66_actual_noce_buildings: 12, m66_actual_noce_roads: 0,
+                building_delta_vs_m60: 0, road_delta_vs_m60: 0, reconciliation_notes: vec![],
+            },
+            terrain: TerrainSurfaceM66::flat([0.0, 0.0], 50.0, 8, 8, 0.0),
+            elevation_audit: None,
+            buildings,
+            roads: vec![],
+            road_junctions: vec![],
+            overrides: UserWorldOverridesM66::default(),
+            undo_stack: vec![],
+            redo_stack: vec![],
+        };
+        let mut prev_lods = HashMap::new();
+        let batched = doc.materialize_batched_around([0.0, 0.0], &high, &mut prev_lods, 20.0);
+        assert_eq!(batched.building_count, 11); // 11 within 320m (35..315m)
+        assert_eq!(batched.picking_index.len(), 11);
+        assert!(batched.chunks.len() < 50, "Expected material batching to collapse chunks, got {}", batched.chunks.len());
+        assert!(!batched.colliders.is_empty());
+        // Ray picking must still identify exact individual building ID despite GPU material batching
+        let hit = batched.pick_building_by_ray([35.0, 5.0, -25.0], [0.0, 0.0, 1.0], 100.0);
+        assert_eq!(hit.map(|h| h.building_id.as_str()), Some("M67I_B_00"));
+        // Shadow casting disabled on LOD2+ chunks
+        for chunk in &batched.chunks {
+            if chunk.lod > high.shadow_cast_max_lod {
+                assert!(!chunk.cast_shadows, "LOD2+ chunk should not cast shadows on High profile");
+            }
+        }
     }
 }

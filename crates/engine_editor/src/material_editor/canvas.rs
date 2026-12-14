@@ -1058,7 +1058,7 @@ pub(super) fn draw_material_details_panel(
                 });
 
             egui::CollapsingHeader::new("PBR Direct Values")
-                .default_open(false)
+                .default_open(true)
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.small("Base Color:");
@@ -1068,6 +1068,57 @@ pub(super) fn draw_material_details_panel(
                     ui.add(egui::Slider::new(&mut m.roughness, 0.04..=1.0).text("Roughness"));
                     ui.add(egui::Slider::new(&mut m.opacity, 0.05..=1.0).text("Opacity"));
                     ui.add(egui::Slider::new(&mut m.ambient_occlusion, 0.0..=1.0).text("AO"));
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.normal_scale, 0.0..=2.5)
+                            .text("Normal Strength"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.occlusion_strength, 0.0..=1.5)
+                            .text("AO Strength"),
+                    );
+                    ui.separator();
+                    ui.small("UV Transform (Tiling / Offset / Rotation)");
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.uv_scale[0], 0.05..=16.0)
+                            .text("UV Tiling X"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.uv_scale[1], 0.05..=16.0)
+                            .text("UV Tiling Y"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.uv_offset[0], -4.0..=4.0)
+                            .text("UV Offset X"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.uv_offset[1], -4.0..=4.0)
+                            .text("UV Offset Y"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut m.pbr_ext.uv_rotation, -3.1416..=3.1416)
+                            .text("UV Rotation"),
+                    );
+                    ui.separator();
+                    ui.small(format!(
+                        "Albedo: {}",
+                        m.albedo_texture.as_deref().unwrap_or("(none)")
+                    ));
+                    ui.small(format!(
+                        "Normal: {}",
+                        m.normal_texture.as_deref().unwrap_or("(none)")
+                    ));
+                    ui.small(format!(
+                        "ORM: {}",
+                        m.metallic_roughness_texture.as_deref().unwrap_or("(none)")
+                    ));
+                    if ui.button("Reset PBR / UV Defaults").clicked() {
+                        m.base_color = [1.0, 1.0, 1.0, 1.0];
+                        m.pbr_ext.normal_scale = 1.0;
+                        m.pbr_ext.occlusion_strength = 1.0;
+                        m.pbr_ext.uv_scale = [1.0, 1.0];
+                        m.pbr_ext.uv_offset = [0.0, 0.0];
+                        m.pbr_ext.uv_rotation = 0.0;
+                    }
                     ui.horizontal(|ui| {
                         ui.small("Emissive:");
                         ui.color_edit_button_rgb(&mut m.emissive);

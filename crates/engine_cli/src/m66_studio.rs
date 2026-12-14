@@ -1,7 +1,7 @@
 //! Mandato 66 — DragonCity Palermo Production World & Fully Editable Open World
 //! Certification Suite (`engine-cli certify-m66`).
 //!
-//! Builds `projects/MetallariVsTruzzi/Content/Data/palermo_production_world.rde_world.json`,
+//! Builds `<project>/Content/Data/<world>.rde_world.json`,
 //! migrates ALL 8 Noce tiles (4,079 buildings & 553 roads), reconciles ALL 1,000 Palermo tiles
 //! (81,486 buildings & 24,257 roads), delivers all 270 preset JSONs, exports GLB 2.0 with embedded
 //! PNG textures, runs 15 real MCP stdio workflows (AI01–AI15), WORLD01–WORLD20, 260+ 1080p/1440p/4K
@@ -986,7 +986,17 @@ mod m67b_tests {
 
     #[test]
     fn test_m67b_real_palermo_mesh_vs_physics_world() {
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
@@ -997,7 +1007,7 @@ mod m67b_tests {
         assert_eq!(audit.grid_resolution, [128, 128]);
         assert!(audit.tile_seam_max_delta_m < 0.05, "seam_delta={}", audit.tile_seam_max_delta_m);
 
-        // Save updated M67-B production world directly to MetallariVsTruzzi
+        // Save updated M67-B production world directly to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         // Build real terrain mesh & register trimesh collider in Rapier PhysicsWorld
@@ -1091,12 +1101,22 @@ mod m67b_tests {
         }
 
         // 3. Independent edit of 1 window + 1 balcony on real Noce EditableWorldDocument, save & reload!
-        let data_dir = Path::new("../../projects/MetallariVsTruzzi/Content/Data");
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
         if !data_dir.exists() {
             return;
         }
         let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
-        // Save fresh M67-D production world to MetallariVsTruzzi
+        // Save fresh M67-D production world to the active project
         doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
 
         let b0_idx = doc.buildings.iter().position(|b| {
@@ -1166,6 +1186,414 @@ mod m67b_tests {
         println!(
             "[M67-D] Real Noce physics + independent edit + LOD verified: B0={} (Hero={} tris -> Med={} tris), door_closed=BLOCKED, door_open=CLEAR, balcony_floor=WALKABLE, railing=BLOCKING",
             rb0.building_id, out_hi.total_triangles, out_med.total_triangles
+        );
+    }
+
+    #[test]
+    fn test_m67e_noce_six_building_types_edits_accessibility_and_lod() {
+        use engine_world::building_m65::{BuildingArchetypeM65, InteriorAccessibility, UrbanLodLevel};
+        use std::collections::BTreeMap;
+
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        // Save updated M67-E production world to the active project
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Audit Noce archetype distribution, shared walls, and progressive LOD distribution
+        let mut arch_counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut lod_counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut shared_buildings = 0usize;
+        let mut shared_edges_total = 0usize;
+        for b in &doc.buildings {
+            *arch_counts.entry(format!("{:?}", b.archetype)).or_insert(0) += 1;
+            *lod_counts.entry(format!("{:?}", b.lod_level)).or_insert(0) += 1;
+            let se = b.shared_wall_edges.iter().filter(|&&s| s).count();
+            if se > 0 {
+                shared_buildings += 1;
+                shared_edges_total += se;
+            }
+        }
+        println!("[M67-E] Noce archetypes: {arch_counts:?}");
+        println!("[M67-E] Noce LODs: {lod_counts:?}");
+        println!("[M67-E] Shared party walls detected: {shared_buildings}/{} buildings ({shared_edges_total} shared edges)", doc.buildings.len());
+        assert!(arch_counts.len() >= 4, "Noce must have >= 4 distinct archetypes, got {arch_counts:?}");
+        assert!(shared_buildings > 100, "Expected >100 adjacent buildings with shared walls in Noce, got {shared_buildings}");
+        assert!(lod_counts.get("Lod0Hero").copied().unwrap_or(0) < doc.buildings.len() / 2, "Must NOT materialize all Noce buildings at Hero LOD");
+
+        // 2. Select & verify 6 representative real Noce buildings:
+        // residential, corner/commercial, concave, adjacent (shared wall), multi-story (>=5 floors), accessible
+        let b_res = doc.buildings.iter().find(|b| matches!(b.archetype, BuildingArchetypeM65::NoceCondominio | BuildingArchetypeM65::PalermoNovecentoResidential)).expect("residential");
+        let b_com = doc.buildings.iter().find(|b| matches!(b.archetype, BuildingArchetypeM65::CommercialCorner) && b.components.iter().any(|c| c.kind == "Storefront")).expect("commercial");
+        let b_conc = doc.buildings.iter().find(|b| b.is_concave_footprint() && b.components.iter().any(|c| c.kind == "Window")).expect("concave");
+        let b_adj = doc.buildings.iter().find(|b| b.shared_wall_edges.iter().any(|&s| s) && b.shared_wall_edges.iter().any(|&s| !s)).expect("adjacent");
+        let b_tall = doc.buildings.iter().find(|b| b.floors >= 5).expect("multi-story");
+        let b_acc = doc.buildings.iter().find(|b| b.accessibility != InteriorAccessibility::ExteriorOnly && !b.interior_rooms.is_empty()).expect("accessible");
+
+        // Verify ZERO openings/balconies on any shared party wall of `b_adj`
+        for (ei, &is_shared) in b_adj.shared_wall_edges.iter().enumerate() {
+            if is_shared {
+                let tag = format!("_E{ei}_");
+                let bad: Vec<_> = b_adj.components.iter().filter(|c| {
+                    matches!(c.kind.as_str(), "Window" | "Balcony" | "EntranceDoor" | "Storefront")
+                        && c.component_id.contains(&tag)
+                }).collect();
+                assert!(bad.is_empty(), "Shared wall edge {ei} on {} must have 0 openings, found {:?}", b_adj.building_id, bad);
+            }
+        }
+
+        for (label, b) in [
+            ("residential", b_res),
+            ("commercial", b_com),
+            ("concave", b_conc),
+            ("adjacent", b_adj),
+            ("multi_story", b_tall),
+            ("accessible", b_acc),
+        ] {
+            let roof = b.components.iter().find(|c| c.kind == "Roof").expect("Roof component");
+            assert!((roof.local_pos[1] - b.total_height()).abs() < 1e-3, "{label}: Roof Y {} != total_height {}", roof.local_pos[1], b.total_height());
+            let mut b_hi = b.clone();
+            b_hi.lod_level = UrbanLodLevel::Lod0Hero;
+            let o_hi = b_hi.build();
+            let mut b_far = b.clone();
+            b_far.lod_level = UrbanLodLevel::Lod3FarHlod;
+            let o_far = b_far.build();
+            assert!(o_far.total_triangles < o_hi.total_triangles, "{label}: Far LOD must simplify vs Hero");
+            assert!(o_hi.constraint_violations.is_empty(), "{label} had violations: {:?}", o_hi.constraint_violations);
+            println!("[M67-E] Verified {label}: id={}, arch={:?}, floors={}, concave={}, shared_edges={}, Hero={} tris -> Far={} tris",
+                b.building_id, b.archetype, b.floors, b.is_concave_footprint(),
+                b.shared_wall_edges.iter().filter(|&&s| s).count(), o_hi.total_triangles, o_far.total_triangles);
+        }
+
+        // 3. Test add_floor, manual edits (compatible + incompatible), remove_floor conflict reporting,
+        //    set_archetype, save & reload, and zero neighbor mutation!
+        let target_id = b_res.building_id.clone();
+        let mut acc_open = b_acc.clone();
+        let neighbor_idx = (doc.buildings.iter().position(|b| b.building_id == target_id).unwrap() + 1) % doc.buildings.len();
+        let neighbor_snap = serde_json::to_string(&doc.buildings[neighbor_idx]).unwrap();
+        let orig_floors = doc.buildings.iter().find(|b| b.building_id == target_id).unwrap().floors;
+
+        let new_fl = doc.add_building_floor(&target_id).unwrap();
+        assert_eq!(new_fl, orig_floors + 1);
+        let top_fl_idx = (new_fl - 1) as i32;
+
+        // Edit a compatible window on floor 0/1 AND an incompatible window on the newly added top floor
+        let (compat_win_id, top_win_id) = {
+            let b = doc.buildings.iter_mut().find(|b| b.building_id == target_id).unwrap();
+            let cw = b.components.iter().find(|c| c.kind == "Window" && c.floor_index < top_fl_idx).unwrap().component_id.clone();
+            let tw = b.components.iter().find(|c| c.kind == "Window" && c.floor_index == top_fl_idx).unwrap().component_id.clone();
+            assert!(b.edit_component_params(&cw, None, None, None, Some("mat_wood_shutter_brown"), None));
+            assert!(b.edit_component_params(&tw, None, None, None, Some("mat_metal_brass"), None));
+            (cw, tw)
+        };
+
+        // Remove the top floor -> must report 1 explicit conflict for `top_win_id` and preserve `compat_win_id`!
+        let (after_rem_fl, conflicts) = doc.remove_building_floor(&target_id).unwrap();
+        assert_eq!(after_rem_fl, orig_floors);
+        assert!(conflicts.iter().any(|m| m.contains(&top_win_id)), "Expected explicit conflict for removed-floor override {top_win_id}, got {conflicts:?}");
+        {
+            let b = doc.buildings.iter().find(|b| b.building_id == target_id).unwrap();
+            assert!(b.components.iter().any(|c| c.component_id == compat_win_id && c.material_override.as_deref() == Some("mat_wood_shutter_brown")));
+            assert!(!b.components.iter().any(|c| c.component_id == top_win_id));
+        }
+
+        // Change archetype -> updates materials while preserving compatible override
+        let _ = doc.set_building_archetype(&target_id, BuildingArchetypeM65::ModernOffice).unwrap();
+        let tmp = std::env::temp_dir().join("rde_m67e_edit_verify.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        let rb = reloaded.buildings.iter().find(|b| b.building_id == target_id).unwrap();
+        assert_eq!(rb.archetype, BuildingArchetypeM65::ModernOffice);
+        assert!(rb.components.iter().any(|c| c.component_id == compat_win_id && c.material_override.as_deref() == Some("mat_wood_shutter_brown")));
+        assert_eq!(neighbor_snap, serde_json::to_string(&reloaded.buildings[neighbor_idx]).unwrap(), "Neighbor building must be completely untouched!");
+
+        // 4. Verify entrance & interior walkability of accessible Noce building in Rapier PhysicsWorld
+        acc_open.lod_level = UrbanLodLevel::Lod0Hero;
+        acc_open.set_door_open_state(1.0);
+        let acc_out = acc_open.build();
+        let ctx = EngineContext::new();
+        let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+        for col in &acc_out.colliders {
+            let eid = ctx.world.write().spawn(Entity::new(&col.label));
+            let bm = engine_world::geometry_core::primitive_box(
+                &col.label,
+                [col.half_extents[0] * 2.0, col.half_extents[1] * 2.0, col.half_extents[2] * 2.0],
+                "col",
+            );
+            pw.add_trimesh_collider(eid, Vec3::from_array(col.center), Quat::IDENTITY, Vec3::ONE, &bm, 0.8, 0.0);
+        }
+        pw.step(&ctx, 1.0 / 60.0);
+        let lobby = &acc_open.interior_rooms[0];
+        let lx = (lobby.min_xz[0] + lobby.max_xz[0]) * 0.5;
+        let lz = (lobby.min_xz[1] + lobby.max_xz[1]) * 0.5;
+        let hit = pw.raycast(Vec3::new(lx, 1.5, lz), -Vec3::Y, 3.0).expect("Accessible Noce building lobby floor must be walkable");
+        assert!(hit.point.y >= -0.05 && hit.point.y <= 0.25, "Lobby floor hit y={}", hit.point.y);
+        println!("[M67-E] Accessible building {} lobby walkable at y={:.3}m; floor/archetype/conflict/persistence checks PASSED", acc_open.building_id, hit.point.y);
+    }
+
+    #[test]
+    fn test_m67f_noce_roads_junctions_physics_and_local_edit() {
+        use engine_world::road_urban_m65::{build_intersection_m65, RoadJunctionKind};
+        use std::collections::BTreeMap;
+
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::build_palermo_production_world(data_dir).unwrap();
+        // Save updated M67-F production world to the active project
+        doc.save_to_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Audit all 553 Noce roads, junctions, and graph connectivity
+        assert_eq!(doc.roads.len(), 553, "Expected 553 real Noce road segments");
+        let mut j_counts: BTreeMap<String, usize> = BTreeMap::new();
+        for j in &doc.road_junctions {
+            *j_counts.entry(format!("{:?}", j.kind)).or_insert(0) += 1;
+        }
+        let connected_roads = doc.roads.iter().filter(|r| !r.connected_roads.is_empty()).count();
+        println!(
+            "[M67-F] Noce roads={}, connected_roads={}, junctions={} ({j_counts:?})",
+            doc.roads.len(), connected_roads, doc.road_junctions.len()
+        );
+        assert!(connected_roads > 300, "Expected >300 connected roads in Noce graph, got {connected_roads}");
+        assert!(doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::TJunction), "Expected T-junctions in Noce");
+        assert!(doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::XJunction), "Expected X-junctions in Noce");
+
+        // 2. Verify straight segment, curved segment, tile-crossing road, separate markings/parking,
+        //    sidewalk + ramp + crosswalk pedestrian graph & Rapier PhysicsWorld walkability!
+        let r_straight = doc.roads.iter().find(|r| r.control_points.len() == 2).expect("straight road");
+        let r_curved = doc.roads.iter().find(|r| r.control_points.len() >= 3 && r.build().total_length_m > 25.0).expect("curved road");
+        let r_tile_cross = doc.roads.iter().find(|r| {
+            let min_x = r.control_points.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+            let max_x = r.control_points.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, f32::max);
+            min_x < 250.0 && max_x > 250.0
+        });
+        let built_s = r_straight.build();
+        let built_c = r_curved.build();
+        assert_eq!(built_s.seam_gaps_detected, 0);
+        assert_eq!(built_c.seam_gaps_detected, 0);
+        assert!(!built_c.traffic_edges.is_empty());
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "sidewalk_left"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "sidewalk_right"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "crosswalk"));
+        assert!(built_c.pedestrian_edges.iter().any(|e| e.kind == "ramp"));
+        // Verify markings are strictly separate from asphalt mesh
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_asphalt"));
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_road_marking_white"));
+        assert!(built_c.parts.iter().any(|(m, _)| m == "mat_sidewalk_basalt"));
+
+        // Register real curved Noce road trimeshes in Rapier PhysicsWorld and walk road + sidewalk + crosswalk!
+        {
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            for (mat, mesh) in &built_c.parts {
+                if mat == "mat_asphalt" || mat == "mat_sidewalk_basalt" {
+                    let eid = ctx.world.write().spawn(Entity::new(mat));
+                    assert!(pw.add_trimesh_collider(eid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, mesh, 0.9, 0.0));
+                }
+            }
+            pw.step(&ctx, 1.0 / 60.0);
+            // Probe road centerline, left sidewalk, and crosswalk edge midpoints
+            let cw_edge = built_c.pedestrian_edges.iter().find(|e| e.kind == "crosswalk").unwrap();
+            let cw_mid = Vec3::from_array(cw_edge.from_pos).lerp(Vec3::from_array(cw_edge.to_pos), 0.5);
+            let sw_edge = built_c.pedestrian_edges.iter().find(|e| e.kind == "sidewalk_left").unwrap();
+            let sw_mid = Vec3::from_array(sw_edge.from_pos).lerp(Vec3::from_array(sw_edge.to_pos), 0.5);
+
+            let road_hit = pw.raycast(cw_mid + Vec3::Y * 5.0, -Vec3::Y, 10.0).expect("PhysicsWorld must hit road at crosswalk");
+            let sw_hit = pw.raycast(sw_mid + Vec3::Y * 5.0, -Vec3::Y, 10.0).expect("PhysicsWorld must hit sidewalk");
+            let road_delta = (road_hit.point.y - cw_mid.y).abs();
+            let sw_delta = (sw_hit.point.y - sw_mid.y).abs();
+            println!(
+                "[M67-F] Curved road {} (L={:.1}m, tile_cross={}): road_delta={:.4}m, sidewalk_delta={:.4}m, traffic_edges={}, ped_edges={}",
+                r_curved.road_id, built_c.total_length_m, r_tile_cross.is_some(),
+                road_delta, sw_delta, built_c.traffic_edges.len(), built_c.pedestrian_edges.len()
+            );
+            assert!(road_delta < 0.08, "Road physics delta too high: {road_delta}");
+            assert!(sw_delta < 0.08, "Sidewalk physics delta too high: {sw_delta}");
+        }
+
+        // 3. Explicit targeted tests for Roundabout & Grade-Separated Overpass (M67-F §Verifica)
+        let rb = build_intersection_m65("targeted_roundabout", 7.5, true);
+        assert!(rb.parts.iter().any(|(m, _)| m == "mat_sidewalk_basalt") && !rb.pedestrian_edges.is_empty());
+        {
+            let mut tmp_doc = doc.clone();
+            tmp_doc.roads.truncate(2);
+            tmp_doc.roads[0].control_points = vec![[-20.0, 0.0, 0.0], [0.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
+            tmp_doc.roads[1].control_points = vec![[0.0, 5.5, -20.0], [0.0, 5.5, 0.0], [0.0, 5.5, 20.0]];
+            // Put endpoints near (0,0) with 5.5m vertical separation to verify GradeSeparatedOverpass
+            tmp_doc.roads[0].control_points = vec![[0.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
+            tmp_doc.roads[1].control_points = vec![[0.5, 5.5, 0.0], [0.5, 5.5, 20.0]];
+            tmp_doc.rebuild_road_network_junctions();
+            assert!(
+                tmp_doc.road_junctions.iter().any(|j| j.kind == RoadJunctionKind::GradeSeparatedOverpass),
+                "Expected GradeSeparatedOverpass classification when |dy| = 5.5m > 3.5m"
+            );
+            assert!(tmp_doc.roads[0].connected_roads.is_empty(), "Overpass must NOT merge into at-grade connection");
+        }
+
+        // 4. Local spline + width edit -> save -> reload -> verify updated geometry/colliders/graph -> undo restore!
+        let target_rid = r_curved.road_id.clone();
+        let orig_pts = r_curved.control_points.clone();
+        let orig_lw = r_curved.cross_section.lane_width_m;
+        let orig_len = built_c.total_length_m;
+        let mut new_pts = orig_pts.clone();
+        new_pts[1][0] += 3.5;
+        new_pts[1][2] += 2.5;
+        let rebuilt = doc.edit_road_spline_and_rebuild_local(&target_rid, new_pts.clone(), Some(4.2), None).unwrap();
+        assert!((rebuilt.total_length_m - orig_len).abs() > 0.1, "Edited spline must change road length");
+        assert!(!rebuilt.traffic_edges.is_empty() && !rebuilt.pedestrian_edges.is_empty());
+
+        let tmp = std::env::temp_dir().join("rde_m67f_road_edit_test.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+        let rr = reloaded.roads.iter().find(|r| r.road_id == target_rid).unwrap();
+        assert!((rr.cross_section.lane_width_m - 4.2).abs() < 1e-4);
+        assert!(rr.manual_override);
+
+        // Restore test edit cleanly via undo
+        assert!(doc.undo());
+        let restored = doc.roads.iter().find(|r| r.road_id == target_rid).unwrap();
+        assert!((restored.cross_section.lane_width_m - orig_lw).abs() < 1e-4);
+        println!("[M67-F] Local spline/width edit, save/reload, undo restore, roundabout & overpass checks PASSED");
+    }
+
+    #[test]
+    fn test_m67h_full_palermo_1000_tiles_streaming_teleport_and_off_noce_edits() {
+        use engine_world::world_doc_m66::CitywideWorldIndexM67H;
+        use std::collections::HashSet;
+
+        let data_dir_buf = std::env::var_os("RDE_PROJECT_DIR")
+            .map(|p| std::path::PathBuf::from(p).join("Content/Data"))
+            .or_else(|| {
+                std::fs::read_dir("../../projects")
+                    .ok()?
+                    .flatten()
+                    .map(|e| e.path().join("Content/Data"))
+                    .find(|p| p.is_dir())
+            })
+            .unwrap_or_else(|| std::path::PathBuf::from("../../projects"));
+        let data_dir = data_dir_buf.as_path();
+        if !data_dir.exists() {
+            return;
+        }
+        let mut doc = EditableWorldDocument::load_from_disk(&data_dir.join("palermo_production_world.rde_world.json")).unwrap();
+
+        // 1. Build partitioned citywide index across ALL Palermo tiles (zero hardcoded counts!)
+        let idx = CitywideWorldIndexM67H::build_from_palermo_tiles(data_dir).unwrap();
+        // Save compact citywide index alongside production world
+        let idx_path = data_dir.join("palermo_citywide_index.rde_index.json");
+        std::fs::write(&idx_path, serde_json::to_vec(&idx).unwrap()).unwrap();
+
+        // 2. Progressively validate ALL tiles in bounded batches (peak_resident_tiles <= 16)
+        let cov = idx.validate_all_tiles_progressively(data_dir, &doc.overrides);
+        println!(
+            "[M67-H] Citywide Coverage ({}ms): tiles={}/{} (failed={}), buildings_raw={}, dup_ids={}, invalid={}, valid_unique={}, hier_ready={}, streamable={}, mat_verified={}, rendered={}, col_ready={}, failed={}, roads_valid={}/{} (streamable={}), peak_resident_tiles={}",
+            cov.elapsed_ms, cov.tiles_valid, cov.tiles_total, cov.tiles_failed,
+            cov.buildings_indexed_raw, cov.buildings_duplicate_ids, cov.buildings_invalid_geometry,
+            cov.buildings_valid_unique, cov.buildings_hierarchy_ready, cov.buildings_streamable,
+            cov.buildings_materialized_verified, cov.buildings_rendered_verified,
+            cov.buildings_collision_ready, cov.buildings_failed,
+            cov.roads_valid, cov.roads_indexed_raw, cov.roads_streamable, cov.peak_resident_tiles
+        );
+        assert_eq!(cov.tiles_failed, 0);
+        assert!(cov.tiles_valid >= 900, "Expected >= 900 valid Palermo tiles, got {}", cov.tiles_valid);
+        assert!(cov.buildings_valid_unique > 70_000, "Expected > 70k unique Palermo buildings");
+        assert!(cov.roads_valid > 20_000, "Expected > 20k valid Palermo roads");
+        assert_eq!(cov.buildings_failed, 0);
+        assert!(cov.peak_resident_tiles <= 16);
+
+        // 3. Explore Piazza Noce + 2 distant representative Palermo districts + return teleport to Noce!
+        let districts = [
+            ("Noce", [0.0f32, 0.0f32]),
+            ("Centro_Est", [1400.0, 350.0]),
+            ("Sud_Ovest", [-1800.0, -2400.0]),
+            ("Return_Noce", [0.0, 0.0]),
+        ];
+        for (label, pos) in districts {
+            let chunks = idx.stream_tiles_around(data_dir, pos, 4, &doc.overrides);
+            assert!(!chunks.is_empty() && chunks.len() <= 4, "{label}: bounded streaming failed");
+            let total_b: usize = chunks.iter().map(|c| c.buildings.len()).sum();
+            let total_r: usize = chunks.iter().map(|c| c.roads.len()).sum();
+            assert!(total_b > 0, "{label}: expected buildings");
+
+            // Verify terrain collision in Rapier PhysicsWorld at streamed tile center
+            let c0 = &chunks[0];
+            let tmesh = c0.terrain.build_mesh(&format!("terrain_{label}"));
+            let ctx = EngineContext::new();
+            let mut pw = PhysicsWorld::new(Vec3::new(0.0, -9.81, 0.0));
+            let teid = ctx.world.write().spawn(Entity::new("terrain"));
+            assert!(pw.add_trimesh_collider(teid, Vec3::ZERO, Quat::IDENTITY, Vec3::ONE, &tmesh, 0.8, 0.0));
+            pw.step(&ctx, 1.0 / 60.0);
+            let hit = pw.raycast(Vec3::new(0.0, 40.0, 0.0), -Vec3::Y, 80.0)
+                .unwrap_or_else(|| panic!("{label}: PhysicsWorld missed streamed terrain"));
+            // Verify real Hero/Near building mesh (not 12-tri box)
+            let b_out = c0.buildings[0].build();
+            assert!(b_out.total_triangles > 20 && !b_out.colliders.is_empty());
+            println!(
+                "[M67-H] District {label}: tiles={}, buildings={}, roads={}, terrain_y={:.2}m, sample_b_tris={}",
+                chunks.len(), total_b, total_r, hit.point.y, b_out.total_triangles
+            );
+        }
+
+        // 4. Citywide search for an off-Noce tile + edit 1 off-Noce building & 1 off-Noce road ->
+        //    save -> reload -> stream out/in -> verify persistence -> restore cleanly!
+        let off_noce_tile = idx.tiles.iter().find(|t| {
+            t.building_count > 10 && t.road_count > 5 && t.center_xz[0].hypot(t.center_xz[1]) > 1500.0
+        }).expect("off-Noce tile").clone();
+        let search_hits = idx.search_citywide(&off_noce_tile.tile_key, &HashSet::new(), 10);
+        assert!(!search_hits.is_empty() && search_hits.iter().all(|h| !h.materialized), "Off-Noce search must find unloaded elements");
+
+        let chunk_before = idx.load_tile_on_demand(data_dir, &off_noce_tile.tile_key, off_noce_tile.center_xz, &doc.overrides).unwrap();
+        let off_b = chunk_before.buildings[0].clone();
+        let off_r = chunk_before.roads[0].clone();
+        let new_pos = [off_b.local_translation[0] + 4.0, off_b.local_translation[1], off_b.local_translation[2] - 3.0];
+        let new_floors = (off_b.floors + 2).min(18);
+        let mut edited_r = off_r.clone();
+        edited_r.cross_section.lane_width_m = 4.35;
+        edited_r.manual_override = true;
+
+        doc.overrides.moved_buildings.insert(off_b.building_id.clone(), new_pos);
+        doc.overrides.floor_overrides.insert(off_b.building_id.clone(), new_floors);
+        doc.overrides.road_overrides.insert(off_r.road_id.clone(), edited_r);
+
+        let tmp = std::env::temp_dir().join("rde_m67h_off_noce_persist.rde_world.json");
+        doc.save_to_disk(&tmp).unwrap();
+        let reloaded = EditableWorldDocument::load_from_disk(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        // Stream off-Noce tile fresh from disk with reloaded overrides (simulating stream-out / stream-in!)
+        let chunk_after = idx.load_tile_on_demand(data_dir, &off_noce_tile.tile_key, off_noce_tile.center_xz, &reloaded.overrides).unwrap();
+        let rb = chunk_after.buildings.iter().find(|b| b.building_id == off_b.building_id).unwrap();
+        let rr = chunk_after.roads.iter().find(|r| r.road_id == off_r.road_id).unwrap();
+        assert!((rb.local_translation[0] - new_pos[0]).abs() < 1e-3 && rb.floors == new_floors);
+        assert!((rr.cross_section.lane_width_m - 4.35).abs() < 1e-4 && rr.manual_override);
+        println!(
+            "[M67-H] Off-Noce edit persistence verified on tile {} (building={}, road={})",
+            off_noce_tile.tile_key, off_b.building_id, off_r.road_id
         );
     }
 }

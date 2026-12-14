@@ -370,6 +370,9 @@ pub struct VulkanRenderer {
     // Set after acquisition and cleared only after present and any required swapchain recreation.
     // A renderer that cannot account for its acquired image and binary semaphores must be rebuilt.
     frame_recovery_required: bool,
+    // Set when the Win32/OS window is minimized (0x0 extent) so render_frame skips cleanly
+    // without destroying the swapchain or triggering ERROR_OUT_OF_DATE_KHR -> 0x0 swapchain UB.
+    pub(crate) surface_minimized: bool,
 
     // Directional Shadow Map (2048x2048 D32_SFLOAT + PCF comparison sampler)
     shadow_image: vk::Image,
@@ -1740,6 +1743,7 @@ impl VulkanRenderer {
                 render_finished_sems,
                 images_in_flight,
                 frame_recovery_required: false,
+                surface_minimized: false,
                 shadow_image,
                 shadow_memory,
                 shadow_view,
@@ -2331,13 +2335,43 @@ impl VulkanRenderer {
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if width == 0 || height == 0 {
+            self.surface_minimized = true;
             return Ok(());
         }
-        self.last_requested_extent = (width, height);
         unsafe {
+            // Check live surface capabilities BEFORE destroying the current swapchain:
+            // on Windows minimize / DWM transitions, current_extent becomes 0x0 even if
+            // the caller passed the previous extent from acquire_next_image(OUT_OF_DATE).
+            if let Some(ref sl) = self.surface_loader {
+                let caps = sl.get_physical_device_surface_capabilities(
+                    self.physical_device,
+                    self.surface,
+                )?;
+                let eff_w = if caps.current_extent.width != u32::MAX {
+                    caps.current_extent.width
+                } else {
+                    width.clamp(caps.min_image_extent.width, caps.max_image_extent.width)
+                };
+                let eff_h = if caps.current_extent.height != u32::MAX {
+                    caps.current_extent.height
+                } else {
+                    height.clamp(caps.min_image_extent.height, caps.max_image_extent.height)
+                };
+                if eff_w == 0 || eff_h == 0 {
+                    self.surface_minimized = true;
+                    return Ok(());
+                }
+            }
+
+            self.last_requested_extent = (width, height);
             self.device.device_wait_idle()?;
             self.finish_all_screenshots(Ok(()));
-            let previous_recovery_state = self.frame_recovery_required;
+            // Reclaim all completed async staging transfers and retired streaming meshes
+            // while the device is already idle for swapchain recreation.
+            self.staging_ring.poll_completed(&self.device);
+            self.mem_mgr.drain_deferred(&self.device, u64::MAX);
+            self.retired_compute_skins.clear();
+
             self.frame_recovery_required = true;
             self.destroy_swapchain_targets();
 
@@ -2389,10 +2423,18 @@ impl VulkanRenderer {
                 self.render_finished_sems
                     .push(self.device.create_semaphore(&sem_info, None)?);
             }
+            // Refresh per-slot acquire semaphores so no acquired-but-unsubmitted semaphore
+            // can stay signaled across a swapchain recreation.
+            for frame in &mut self.frames {
+                let fresh = self.device.create_semaphore(&sem_info, None)?;
+                let old = std::mem::replace(&mut frame.image_available, fresh);
+                self.device.destroy_semaphore(old, None);
+            }
             self.images_in_flight = vec![vk::Fence::null(); imgs.len()];
             self.extent = ext;
             self.swapchain_images = imgs;
-            self.frame_recovery_required = previous_recovery_state;
+            self.surface_minimized = false;
+            self.frame_recovery_required = false;
         }
         Ok(())
     }

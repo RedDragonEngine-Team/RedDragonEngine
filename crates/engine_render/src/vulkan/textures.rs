@@ -117,10 +117,13 @@ impl VulkanRenderer {
     pub fn invalidate_mesh(&mut self, name: &str) {
         self.shadow_cache.invalidate_all();
         self.scene_cache.batches_dirty = true;
+        self.scene_cache.cached_batches.clear();
+        self.scene_cache.cached_mesh_bounds.remove(name);
         self.scene_cache.synced_mesh_version = 0;
         self.pending_skin_meshes.remove(name);
         if let Some(m) = self.mesh_cache.remove(name) {
-            let retire = self.frame_counter.wrapping_add(1);
+            let safe_delay = (self.active_frames_in_flight as u64).max(3) + 4;
+            let retire = self.frame_counter.wrapping_add(safe_delay);
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
             if let Some(skin) = m.skin {
@@ -878,6 +881,14 @@ impl VulkanRenderer {
 
             // 4. Bind maps, or reset an existing material set to defaults when no
             // assigned map resolved/uploaded. Count only materials with real maps.
+            // Vulkan VUID-vkUpdateDescriptorSets-None-03047: never mutate an existing
+            // descriptor set while it may still be bound in an in-flight command buffer.
+            let mutates_existing_ds = items
+                .iter()
+                .any(|(mat_name, ..)| self.material_textures.contains_key(mat_name));
+            if mutates_existing_ds {
+                self.wait_in_flight_graphics_fences()?;
+            }
             let mut bound_count = 0usize;
             for (mat_name, alb, norm, mr, em, cutoff, srgb, samplers) in items {
                 let color_slot = if *srgb { 3 } else { 0 };
