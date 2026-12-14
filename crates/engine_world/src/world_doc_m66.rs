@@ -1374,6 +1374,285 @@ impl EditableWorldDocument {
             total_colliders,
         }
     }
+
+    /// Mandato 67-I: Runtime material-batched & LOD-hysteresis materialization around `center_xz`.
+    /// Collapses ~1,950 per-building-part draw calls into ~25–45 `(UrbanLodLevel, material_name)`
+    /// GPU render batches while preserving 100% independent per-building IDs, picking AABBs,
+    /// overrides, and decoupled physical colliders in `EditableWorldDocument`.
+    pub fn materialize_batched_around(
+        &self,
+        center_xz: [f32; 2],
+        policy: &crate::building_m65::UrbanLodPolicy,
+        prev_lods: &mut HashMap<String, UrbanLodLevel>,
+        spawn_clear_radius_m: f32,
+    ) -> BatchedDistrictM67I {
+        use engine_core::mesh::MeshData;
+        use rayon::prelude::*;
+        use std::collections::BTreeMap;
+
+        let r2 = policy.stream_radius_m * policy.stream_radius_m;
+        let clear2 = spawn_clear_radius_m * spawn_clear_radius_m;
+        let mut candidates: Vec<(f32, UrbanLodLevel, &BuildingM65)> = self
+            .buildings
+            .iter()
+            .filter(|b| !self.overrides.deleted_buildings.contains(&b.building_id))
+            .filter_map(|b| {
+                let px = b.local_translation[0];
+                let pz = b.local_translation[2];
+                if clear2 > 0.0 && (px * px + pz * pz) < clear2 {
+                    return None;
+                }
+                let dx = px - center_xz[0];
+                let dz = pz - center_xz[1];
+                let d2 = dx * dx + dz * dz;
+                if d2 <= r2 {
+                    let dist = d2.sqrt();
+                    let lod = policy.select_lod(dist, prev_lods.get(&b.building_id).copied());
+                    Some((dist, lod, b))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        candidates.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        candidates.truncate(policy.max_materialized_buildings);
+
+        for &(_, lod, b) in &candidates {
+            prev_lods.insert(b.building_id.clone(), lod);
+        }
+
+        let built_buildings: Vec<MaterializedBuildingM67> = candidates
+            .par_iter()
+            .map(|&(_, lod, b)| {
+                let mut b_lod = b.clone();
+                b_lod.lod_level = lod;
+                let out = b_lod.build();
+                MaterializedBuildingM67 {
+                    building_id: b.building_id.clone(),
+                    tile_key: b.tile_key.clone(),
+                    lod,
+                    local_translation: b.local_translation,
+                    component_count: b.components.len(),
+                    triangles: out.total_triangles,
+                    parts: out.material_parts,
+                    colliders: out.colliders,
+                }
+            })
+            .collect();
+
+        // Group parts by (lod, material_name) into minimal GPU draw batches while baking world translations.
+        let mut grouped: BTreeMap<(UrbanLodLevel, String), (Vec<engine_core::mesh::Vertex>, Vec<u32>, Vec<String>)> =
+            BTreeMap::new();
+        let mut picking_index = Vec::with_capacity(built_buildings.len());
+        let mut colliders = Vec::new();
+        let mut lod_counts = [0usize; 5];
+        let mut total_components = 0usize;
+        let mut total_triangles = 0usize;
+
+        for mb in &built_buildings {
+            total_components += mb.component_count;
+            let lod_idx = match mb.lod {
+                UrbanLodLevel::Lod0Hero => 0,
+                UrbanLodLevel::Lod1Near => 1,
+                UrbanLodLevel::Lod2Medium => 2,
+                UrbanLodLevel::Lod3FarHlod => 3,
+                UrbanLodLevel::Lod4DistantSkyline => 4,
+            };
+            lod_counts[lod_idx] += 1;
+
+            let [tx, ty, tz] = mb.local_translation;
+            let mut bmin = [f32::INFINITY; 3];
+            let mut bmax = [f32::NEG_INFINITY; 3];
+
+            for (mat_name, part) in &mb.parts {
+                if part.vertices.is_empty() || part.indices.is_empty() {
+                    continue;
+                }
+                let entry = grouped
+                    .entry((mb.lod, mat_name.clone()))
+                    .or_insert_with(|| (Vec::new(), Vec::new(), Vec::new()));
+                let base_v = entry.0.len() as u32;
+                entry.0.reserve(part.vertices.len());
+                for v in &part.vertices {
+                    let mut nv = *v;
+                    nv.position[0] += tx;
+                    nv.position[1] += ty;
+                    nv.position[2] += tz;
+                    for k in 0..3 {
+                        if nv.position[k] < bmin[k] {
+                            bmin[k] = nv.position[k];
+                        }
+                        if nv.position[k] > bmax[k] {
+                            bmax[k] = nv.position[k];
+                        }
+                    }
+                    entry.0.push(nv);
+                }
+                entry.1.reserve(part.indices.len());
+                for &idx in &part.indices {
+                    entry.1.push(base_v + idx);
+                }
+                if entry.2.last().map(String::as_str) != Some(mb.building_id.as_str()) {
+                    entry.2.push(mb.building_id.clone());
+                }
+            }
+
+            if bmin[0].is_finite() {
+                picking_index.push(RuntimeBuildingPickEntry {
+                    building_id: mb.building_id.clone(),
+                    tile_key: mb.tile_key.clone(),
+                    lod: mb.lod,
+                    world_aabb_min: bmin,
+                    world_aabb_max: bmax,
+                    component_count: mb.component_count,
+                });
+            }
+
+            // Emit decoupled world-space colliders (1 consolidated hull collider for LOD2+, detailed colliders for LOD0/1)
+            if matches!(mb.lod, UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near) {
+                for col in &mb.colliders {
+                    colliders.push((
+                        mb.building_id.clone(),
+                        ComponentColliderBox {
+                            label: col.label.clone(),
+                            center: [
+                                col.center[0] + tx,
+                                col.center[1] + ty,
+                                col.center[2] + tz,
+                            ],
+                            half_extents: col.half_extents,
+                            walkable: col.walkable,
+                            blocking: col.blocking,
+                        },
+                    ));
+                }
+            } else if bmin[0].is_finite() {
+                colliders.push((
+                    mb.building_id.clone(),
+                    ComponentColliderBox {
+                        label: format!("{}_hull", mb.building_id),
+                        center: [
+                            (bmin[0] + bmax[0]) * 0.5,
+                            (bmin[1] + bmax[1]) * 0.5,
+                            (bmin[2] + bmax[2]) * 0.5,
+                        ],
+                        half_extents: [
+                            ((bmax[0] - bmin[0]) * 0.5).max(0.5),
+                            ((bmax[1] - bmin[1]) * 0.5).max(0.5),
+                            ((bmax[2] - bmin[2]) * 0.5).max(0.5),
+                        ],
+                        walkable: false,
+                        blocking: true,
+                    },
+                ));
+            }
+        }
+
+        let mut chunks = Vec::with_capacity(grouped.len());
+        for ((lod, mat_name), (vertices, indices, building_ids)) in grouped {
+            let tri_count = indices.len() / 3;
+            total_triangles += tri_count;
+            let chunk_id = format!("M67I_Batch_{}_{}", lod.label(), mat_name);
+            let cast_shadows = lod <= policy.shadow_cast_max_lod
+                && !mat_name.contains("glass")
+                && !mat_name.contains("sign");
+            let mut mesh = MeshData::new(&chunk_id, vertices, indices);
+            mesh.material_name = mat_name.clone();
+            chunks.push(BatchedUrbanChunkM67I {
+                chunk_id,
+                lod,
+                material_name: mat_name,
+                cast_shadows,
+                mesh,
+                building_ids,
+                triangle_count: tri_count,
+            });
+        }
+
+        BatchedDistrictM67I {
+            center_xz,
+            quality_tier: policy.tier,
+            chunks,
+            picking_index,
+            colliders,
+            building_count: built_buildings.len(),
+            lod_counts,
+            total_components,
+            total_triangles,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchedUrbanChunkM67I {
+    pub chunk_id: String,
+    pub lod: UrbanLodLevel,
+    pub material_name: String,
+    pub cast_shadows: bool,
+    pub mesh: engine_core::mesh::MeshData,
+    pub building_ids: Vec<String>,
+    pub triangle_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeBuildingPickEntry {
+    pub building_id: String,
+    pub tile_key: String,
+    pub lod: UrbanLodLevel,
+    pub world_aabb_min: [f32; 3],
+    pub world_aabb_max: [f32; 3],
+    pub component_count: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchedDistrictM67I {
+    pub center_xz: [f32; 2],
+    pub quality_tier: crate::building_m65::UrbanQualityTier,
+    pub chunks: Vec<BatchedUrbanChunkM67I>,
+    pub picking_index: Vec<RuntimeBuildingPickEntry>,
+    pub colliders: Vec<(String, ComponentColliderBox)>,
+    pub building_count: usize,
+    pub lod_counts: [usize; 5],
+    pub total_components: usize,
+    pub total_triangles: usize,
+}
+
+impl BatchedDistrictM67I {
+    /// Preserves independent per-building ray-picking even when rendered through GPU material batches.
+    pub fn pick_building_by_ray(&self, origin: [f32; 3], dir: [f32; 3], max_dist: f32) -> Option<&RuntimeBuildingPickEntry> {
+        let mut best: Option<(f32, &RuntimeBuildingPickEntry)> = None;
+        for entry in &self.picking_index {
+            let mut tmin = 0.0_f32;
+            let mut tmax = max_dist;
+            let mut hit = true;
+            for k in 0..3 {
+                let d = dir[k];
+                if d.abs() < 1e-8 {
+                    if origin[k] < entry.world_aabb_min[k] || origin[k] > entry.world_aabb_max[k] {
+                        hit = false;
+                        break;
+                    }
+                } else {
+                    let inv = 1.0 / d;
+                    let mut t0 = (entry.world_aabb_min[k] - origin[k]) * inv;
+                    let mut t1 = (entry.world_aabb_max[k] - origin[k]) * inv;
+                    if t0 > t1 {
+                        std::mem::swap(&mut t0, &mut t1);
+                    }
+                    tmin = tmin.max(t0);
+                    tmax = tmax.min(t1);
+                    if tmax < tmin {
+                        hit = false;
+                        break;
+                    }
+                }
+            }
+            if hit && best.is_none_or(|(bt, _)| tmin < bt) {
+                best = Some((tmin, entry));
+            }
+        }
+        best.map(|(_, e)| e)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -2308,5 +2587,100 @@ mod tests {
         assert!(loaded.overrides.moved_buildings.contains_key("B_SLOPE"));
         assert!(!loaded.overrides.moved_buildings.contains_key("B_FAR"));
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn test_m67i_lod_hysteresis_batching_picking_and_quality_profiles() {
+        use crate::building_m65::{UrbanLodLevel, UrbanQualityTier};
+
+        // 1. Verify all 4 scalable quality profiles (Low/Medium/High/Ultra) scale monotonically
+        let low = UrbanQualityTier::Low.policy();
+        let med = UrbanQualityTier::Medium.policy();
+        let high = UrbanQualityTier::High.policy();
+        let ultra = UrbanQualityTier::Ultra.policy();
+        assert!(low.lod0_hero_m < med.lod0_hero_m && med.lod0_hero_m < high.lod0_hero_m && high.lod0_hero_m < ultra.lod0_hero_m);
+        assert!(low.max_materialized_buildings < med.max_materialized_buildings);
+        assert!(med.max_materialized_buildings < high.max_materialized_buildings);
+        assert!(high.max_materialized_buildings < ultra.max_materialized_buildings);
+
+        // 2. Verify LOD0–LOD4 band hysteresis eliminates popping across thresholds
+        let t0 = high.lod0_hero_m;
+        assert_eq!(high.select_lod(t0 - 1.0, None), UrbanLodLevel::Lod0Hero);
+        // Stepping 2m past threshold stays Lod0Hero inside hysteresis band (half_h = 8m)
+        assert_eq!(high.select_lod(t0 + 2.0, Some(UrbanLodLevel::Lod0Hero)), UrbanLodLevel::Lod0Hero);
+        // Stepping well beyond threshold + half_h transitions cleanly to Lod1Near
+        assert_eq!(high.select_lod(t0 + 12.0, Some(UrbanLodLevel::Lod0Hero)), UrbanLodLevel::Lod1Near);
+        // Stepping back to t0 - 2m stays Lod1Near inside hysteresis band
+        assert_eq!(high.select_lod(t0 - 2.0, Some(UrbanLodLevel::Lod1Near)), UrbanLodLevel::Lod1Near);
+        // Stepping inside t0 - half_h transitions cleanly back to Lod0Hero
+        assert_eq!(high.select_lod(t0 - 12.0, Some(UrbanLodLevel::Lod1Near)), UrbanLodLevel::Lod0Hero);
+        // Verify Lod3 & Lod4 silhouette tiers
+        assert_eq!(high.select_lod(high.lod2_medium_m + 30.0, None), UrbanLodLevel::Lod3FarHlod);
+        assert_eq!(high.select_lod(high.lod3_far_m + 50.0, None), UrbanLodLevel::Lod4DistantSkyline);
+
+        // 3. Verify material batching collapses draw calls while preserving building IDs, colliders & ray picking
+        let fp = vec![[-6.0, -5.0], [6.0, -5.0], [6.0, 5.0], [-6.0, 5.0]];
+        let mut buildings = Vec::new();
+        for i in 0..12 {
+            let mut b = BuildingM65::from_footprint(
+                &format!("M67I_B_{i:02}"),
+                &format!("M67I Building {i}"),
+                [0.0, 0.0],
+                0.0,
+                fp.clone(),
+                4,
+                BuildingArchetypeM65::NoceCondominio,
+                100 + i as u64,
+            );
+            b.local_translation = [35.0 + (i as f32) * 28.0, 0.0, 0.0];
+            buildings.push(b);
+        }
+        let doc = EditableWorldDocument {
+            schema_version: 66,
+            world_name: "M67I_Batch_Test".into(),
+            active_style_profile: RenderStyleProfile::Realistic,
+            revision: 1,
+            source_inventory: PalermoDatasetInventory {
+                data_dir: "test".into(),
+                palermo_tiles_count: 1,
+                total_buildings: 12,
+                total_roads: 0,
+                noce_root_tiles_count: 1,
+                noce_buildings: 12,
+                noce_roads: 0,
+                osm_district_sources: vec![],
+                scan_elapsed_ms: 1,
+                sample_tiles: vec![],
+            },
+            reconciliation: PalermoReconciliationReport {
+                m60_historical_buildings: 0, m60_historical_roads: 0, m60_historical_tiles: 0,
+                m66_actual_palermo_tiles: 1, m66_actual_palermo_buildings: 12, m66_actual_palermo_roads: 0,
+                m66_actual_noce_tiles: 1, m66_actual_noce_buildings: 12, m66_actual_noce_roads: 0,
+                building_delta_vs_m60: 0, road_delta_vs_m60: 0, reconciliation_notes: vec![],
+            },
+            terrain: TerrainSurfaceM66::flat([0.0, 0.0], 50.0, 8, 8, 0.0),
+            elevation_audit: None,
+            buildings,
+            roads: vec![],
+            road_junctions: vec![],
+            overrides: UserWorldOverridesM66::default(),
+            undo_stack: vec![],
+            redo_stack: vec![],
+        };
+        let mut prev_lods = HashMap::new();
+        let batched = doc.materialize_batched_around([0.0, 0.0], &high, &mut prev_lods, 20.0);
+        assert_eq!(batched.building_count, 11); // 11 within 320m (35..315m)
+        assert_eq!(batched.picking_index.len(), 11);
+        assert!(batched.chunks.len() < 50, "Expected material batching to collapse chunks, got {}", batched.chunks.len());
+        assert!(!batched.colliders.is_empty());
+        // Ray picking must still identify exact individual building ID despite GPU material batching
+        let hit = batched.pick_building_by_ray([35.0, 5.0, -25.0], [0.0, 0.0, 1.0], 100.0);
+        assert_eq!(hit.map(|h| h.building_id.as_str()), Some("M67I_B_00"));
+        // Shadow casting disabled on LOD2+ chunks
+        for chunk in &batched.chunks {
+            if chunk.lod > high.shadow_cast_max_lod {
+                assert!(!chunk.cast_shadows, "LOD2+ chunk should not cast shadows on High profile");
+            }
+        }
     }
 }

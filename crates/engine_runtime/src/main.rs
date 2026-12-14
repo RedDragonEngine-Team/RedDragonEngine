@@ -306,13 +306,104 @@ struct RuntimeCapture {
     morph_animated_parts: usize,
 }
 
+/// Mandato 67-I: Non-invasive reproducible runtime benchmark harness (zero PNG/readback overhead).
+struct RuntimeBenchmark {
+    scenario: String,
+    duration_secs: u64,
+    warmup_frames: u64,
+    frames_seen: u64,
+    started_at: Option<Instant>,
+    last_tick_interval: Option<u64>,
+    total_ms: Vec<f32>,
+    cpu_active_ms: Vec<f32>,
+    gpu_ms: Vec<f32>,
+    present_wait_ms: Vec<f32>,
+    fence_wait_ms: Vec<f32>,
+    acquire_wait_ms: Vec<f32>,
+    upload_wait_ms: Vec<f32>,
+    draw_calls_sum: u64,
+    shadow_draw_calls_sum: u64,
+    triangles_sum: u128,
+    shadow_triangles_sum: u128,
+    culled_sum: u64,
+    stutters_gt_33ms: u64,
+    stutters_gt_50ms: u64,
+    peak_vram_mib: f64,
+    streaming_refreshes: u64,
+    streaming_install_ms_sum: f64,
+    streaming_install_ms_max: f64,
+}
+
+impl RuntimeBenchmark {
+    fn from_env() -> Option<Self> {
+        let duration_secs = std::env::var("RDE_BENCH_SECONDS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&s| s > 0)?;
+        let warmup_frames = std::env::var("RDE_BENCH_WARMUP_FRAMES")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(60);
+        let scenario = std::env::var("RDE_BENCH_SCENARIO")
+            .unwrap_or_else(|_| "urban_walk_run".to_string());
+        Some(Self {
+            scenario,
+            duration_secs,
+            warmup_frames,
+            frames_seen: 0,
+            started_at: None,
+            last_tick_interval: None,
+            total_ms: Vec::with_capacity((duration_secs as usize).saturating_mul(120).min(200_000)),
+            cpu_active_ms: Vec::with_capacity((duration_secs as usize).saturating_mul(120).min(200_000)),
+            gpu_ms: Vec::with_capacity((duration_secs as usize).saturating_mul(120).min(200_000)),
+            present_wait_ms: Vec::with_capacity(8192),
+            fence_wait_ms: Vec::with_capacity(8192),
+            acquire_wait_ms: Vec::with_capacity(8192),
+            upload_wait_ms: Vec::with_capacity(8192),
+            draw_calls_sum: 0,
+            shadow_draw_calls_sum: 0,
+            triangles_sum: 0,
+            shadow_triangles_sum: 0,
+            culled_sum: 0,
+            stutters_gt_33ms: 0,
+            stutters_gt_50ms: 0,
+            peak_vram_mib: 0.0,
+            streaming_refreshes: 0,
+            streaming_install_ms_sum: 0.0,
+            streaming_install_ms_max: 0.0,
+        })
+    }
+
+    fn avg(samples: &[f32]) -> f64 {
+        if samples.is_empty() {
+            0.0
+        } else {
+            samples.iter().map(|&v| v as f64).sum::<f64>() / samples.len() as f64
+        }
+    }
+}
+
+enum PendingDistrictMesh {
+    Direct {
+        mesh: MeshData,
+        needs_collider: bool,
+    },
+    Surface(MeshData),
+    Detail {
+        mesh: MeshData,
+        entity_name: &'static str,
+    },
+}
+
 struct RuntimeCity {
     manager: engine_world::urban_tile_importer::CityStreamingManager,
     worker: engine_world::urban_stream_worker::UrbanStreamWorker,
+    pending_install: std::collections::VecDeque<PendingDistrictMesh>,
+    install_budget_ms: f64,
 }
 
 impl RuntimeCity {
-    fn open(base: &Path) -> anyhow::Result<Option<Self>> {
+    fn open(base: &Path, install_budget_ms: f64) -> anyhow::Result<Option<Self>> {
         let path = if base.join("game.urban.json").is_file() {
             base.join("game.urban.json")
         } else if base.join("Content/Data/urban_lidar_config.json").is_file() {
@@ -328,15 +419,24 @@ impl RuntimeCity {
         // The serialized/hydrated meshes and their colliders cover the initial [0,0] district.
         manager.last_stream_local_xz = [0.0, 0.0];
         let worker = manager.start_worker()?;
-        Ok(Some(Self { manager, worker }))
+        Ok(Some(Self {
+            manager,
+            worker,
+            pending_install: std::collections::VecDeque::new(),
+            install_budget_ms: install_budget_ms.max(1.0),
+        }))
     }
 }
 
 pub(crate) struct StandaloneGame {
     city: Option<RuntimeCity>,
+    urban_policy: engine_world::building_m65::UrbanLodPolicy,
+    #[allow(dead_code)]
+    building_picking_index: Vec<engine_world::world_doc_m66::RuntimeBuildingPickEntry>,
     hydrated_city_metrics: engine_world::urban_scene::HydratedDistrictMetrics,
     protagonist_contracts: Vec<engine_animation::contract_validator::ClipContract>,
     capture: Option<RuntimeCapture>,
+    benchmark: Option<RuntimeBenchmark>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) renderer: Option<VulkanRenderer>,
     pub(crate) egui_ctx: egui::Context,
@@ -491,10 +591,23 @@ impl StandaloneGame {
         let distance = 220.0_f32.min((city.manager.stream_radius_m * 0.5).max(1.0));
         match city.worker.tick(&mut city.manager, viewer, dt, distance) {
             Ok(Some(district)) => {
+                // Mandato 67-I: Time-sliced incremental district installation!
+                // Cancel any unfinished install from a previous district, install terrain + roads
+                // immediately (Frame 0, <15ms) so player never loses ground collision, and budget
+                // all remaining building/prop/surface meshes across subsequent frames.
+                let t_install = Instant::now();
                 let buildings = district.building_count;
-                let names = engine_world::urban_scene::install_district(&self.ctx, district);
+                city.pending_install.clear();
+                let mut immediate_names = Vec::with_capacity(2);
+                {
+                    let mut assets = self.ctx.asset_registry.write();
+                    for mesh in [district.terrain_mesh, district.roads_mesh] {
+                        immediate_names.push(mesh.name.clone());
+                        assets.register_mesh(mesh.name.clone(), mesh, false);
+                    }
+                }
                 if let Some(renderer) = self.renderer.as_mut() {
-                    for name in &names {
+                    for name in &immediate_names {
                         renderer.invalidate_mesh(name);
                     }
                 }
@@ -502,7 +615,7 @@ impl StandaloneGame {
                     if entity
                         .mesh
                         .as_ref()
-                        .is_some_and(|mesh| names.contains(mesh))
+                        .is_some_and(|mesh| immediate_names.contains(mesh))
                     {
                         self.physics.remove_body(entity.id);
                     }
@@ -510,15 +623,53 @@ impl StandaloneGame {
                 let report = sync_runtime_scene_colliders(
                     &self.ctx,
                     &mut self.physics,
-                    "district replacement",
+                    "district terrain+roads",
                 );
+                // Queue remaining meshes in priority order (buildings first, then visual details)
+                for (_, mesh) in district.buildings_by_mat {
+                    city.pending_install.push_back(PendingDistrictMesh::Direct {
+                        mesh,
+                        needs_collider: true,
+                    });
+                }
+                for mesh in district.surface_meshes {
+                    city.pending_install.push_back(PendingDistrictMesh::Surface(mesh));
+                }
+                city.pending_install.push_back(PendingDistrictMesh::Direct {
+                    mesh: district.roofs_mesh,
+                    needs_collider: false,
+                });
+                city.pending_install.push_back(PendingDistrictMesh::Direct {
+                    mesh: district.arch_components_mesh,
+                    needs_collider: false,
+                });
+                city.pending_install.push_back(PendingDistrictMesh::Detail {
+                    mesh: district.props_mesh,
+                    entity_name: "Urban_Tile_Props",
+                });
+                city.pending_install.push_back(PendingDistrictMesh::Detail {
+                    mesh: district.fences_mesh,
+                    entity_name: "Urban_Tile_Fences",
+                });
+                let install_ms = t_install.elapsed().as_secs_f64() * 1000.0;
+                if let Some(bench) = self.benchmark.as_mut() {
+                    bench.streaming_refreshes += 1;
+                    bench.streaming_install_ms_sum += install_ms;
+                    if install_ms > bench.streaming_install_ms_max {
+                        bench.streaming_install_ms_max = install_ms;
+                    }
+                }
                 self.ctx.logger.info(
                     "CityStreaming",
                     format!(
-                    "Installed {} tiles at {:?}: {} buildings, {} mesh groups, {} active colliders",
-                    city.manager.active_tiles_loaded, city.manager.last_stream_local_xz,
-                    buildings, names.len(), report.colliders_active,
-                ),
+                        "Installed {} tiles (terrain+roads) at {:?} in {:.2}ms: {} buildings, {} queued meshes, {} active colliders",
+                        city.manager.active_tiles_loaded,
+                        city.manager.last_stream_local_xz,
+                        install_ms,
+                        buildings,
+                        city.pending_install.len(),
+                        report.colliders_active,
+                    ),
                 );
             }
             Err(error) => self
@@ -526,6 +677,81 @@ impl StandaloneGame {
                 .logger
                 .warn("CityStreaming", format!("District refresh: {error}")),
             Ok(None) => {}
+        }
+        // Drain time-sliced district mesh queue within `install_budget_ms` per frame
+        if !city.pending_install.is_empty() {
+            let budget_ms = city.install_budget_ms;
+            let t_slice = Instant::now();
+            let mut installed_colliders = Vec::new();
+            while let Some(item) = city.pending_install.pop_front() {
+                match item {
+                    PendingDistrictMesh::Direct {
+                        mesh,
+                        needs_collider,
+                    } => {
+                        let name = mesh.name.clone();
+                        self.ctx
+                            .asset_registry
+                            .write()
+                            .register_mesh(name.clone(), mesh, false);
+                        if let Some(renderer) = self.renderer.as_mut() {
+                            renderer.invalidate_mesh(&name);
+                        }
+                        if needs_collider {
+                            installed_colliders.push(name);
+                        }
+                    }
+                    PendingDistrictMesh::Surface(mesh) => {
+                        let name = mesh.name.clone();
+                        let needs_col = !matches!(
+                            name.as_str(),
+                            "urban_shop_signs"
+                                | "urban_shop_windows"
+                                | "urban_shop_shutters"
+                                | "urban_entrances"
+                        );
+                        engine_world::urban_scene::register_streamed_surfaces(&self.ctx, vec![mesh]);
+                        if let Some(renderer) = self.renderer.as_mut() {
+                            renderer.invalidate_mesh(&name);
+                        }
+                        if needs_col {
+                            installed_colliders.push(name);
+                        }
+                    }
+                    PendingDistrictMesh::Detail { mesh, entity_name } => {
+                        let name = mesh.name.clone();
+                        engine_world::urban_scene::register_urban_detail_mesh(
+                            &self.ctx,
+                            mesh,
+                            entity_name,
+                        );
+                        if let Some(renderer) = self.renderer.as_mut() {
+                            renderer.invalidate_mesh(&name);
+                        }
+                    }
+                }
+                if installed_colliders.len() >= 2
+                    || t_slice.elapsed().as_secs_f64() * 1000.0 >= budget_ms
+                {
+                    break;
+                }
+            }
+            if !installed_colliders.is_empty() {
+                for entity in self.ctx.world.read().entities.values() {
+                    if entity
+                        .mesh
+                        .as_ref()
+                        .is_some_and(|mesh| installed_colliders.contains(mesh))
+                    {
+                        self.physics.remove_body(entity.id);
+                    }
+                }
+                let _ = sync_runtime_scene_colliders(
+                    &self.ctx,
+                    &mut self.physics,
+                    "incremental district slice",
+                );
+            }
         }
         let [cx, cz] = city.manager.last_stream_local_xz;
         let coverage = city.manager.stream_radius_m + 40.0;
@@ -577,8 +803,29 @@ impl StandaloneGame {
                 .ok()
                 .and_then(|raw| serde_json::from_str(&raw).ok())
                 .unwrap_or_default();
+        let urban_tier = std::env::var("RDE_BENCH_QUALITY")
+            .ok()
+            .and_then(|v| engine_world::building_m65::UrbanQualityTier::from_str_opt(&v))
+            .unwrap_or(engine_world::building_m65::UrbanQualityTier::High);
+        let urban_policy = urban_tier.policy();
         if let Some(value) = std::env::var_os("RDE_RUNTIME_ANIMATION_LOD") {
-            config.animation_lod_strides = (value == "1").then_some([1, 2, 4, 8]);
+            config.animation_lod_strides = (value == "1").then_some(urban_policy.animation_lod_strides);
+        } else if config.animation_lod_strides.is_none() {
+            config.animation_lod_strides = Some(urban_policy.animation_lod_strides);
+        }
+        if let Some(w) = std::env::var("RDE_BENCH_WIDTH").ok().and_then(|v| v.parse::<u32>().ok()) {
+            config.window_width = w.clamp(640, 7680);
+        }
+        if let Some(h) = std::env::var("RDE_BENCH_HEIGHT").ok().and_then(|v| v.parse::<u32>().ok()) {
+            config.window_height = h.clamp(360, 4320);
+        }
+        let benchmark = RuntimeBenchmark::from_env();
+        if benchmark.is_some() {
+            config.fullscreen = false;
+            config.lock_cursor = false;
+            config.enable_splash_screen = false;
+            config.frame_pacing.fps_cap = 0;
+            config.frame_pacing.background_throttling = false;
         }
         if let Some(strides) = &mut config.animation_lod_strides {
             *strides = strides.map(|stride| stride.clamp(1, 32));
@@ -1566,7 +1813,8 @@ impl StandaloneGame {
             &base_dir.join("Content"),
             &ctx.logger,
         );
-        let city = RuntimeCity::open(&base_dir).unwrap_or_else(|error| {
+        let city = RuntimeCity::open(&base_dir, urban_policy.main_thread_install_budget_ms)
+            .unwrap_or_else(|error| {
             ctx.logger.warn(
                 "CityStreaming",
                 format!("Could not open packaged city: {error}"),
@@ -1582,6 +1830,7 @@ impl StandaloneGame {
                 ),
             );
         }
+        let mut building_picking_index = Vec::new();
         // Mandato 67-A: Register M65/M66 PBR architectural materials & materialize dense Piazza Noce /
         // Via Lancia di Brolo buildings, roads & colliders around Lorenzo's spawn `[0, 0]`!
         if let Some(m66_doc) = engine_world::world_doc_m66::EditableWorldDocument::try_load_from_project(&base_dir) {
@@ -1608,48 +1857,58 @@ impl StandaloneGame {
             }
             let align = m66_doc.audit_terrain_alignment();
             let active_b = m66_doc.active_building_count();
-            let mat_dist = m66_doc.materialize_around([0.0, 0.0], 320.0, 180, 65);
+            let mut prev_lods = std::collections::HashMap::new();
+            let batched = m66_doc.materialize_batched_around(
+                [0.0, 0.0],
+                &urban_policy,
+                &mut prev_lods,
+                20.0,
+            );
             let mut spawned_cols = 0usize;
-            for mb in &mat_dist.buildings {
-                let pos = Vec3::from_array(mb.local_translation);
-                // Keep Piazza Noce monument & player spawn clearing (r < 20m) unobstructed
-                if (pos.x * pos.x + pos.z * pos.z).sqrt() < 20.0 {
-                    continue;
+            for chunk in &batched.chunks {
+                ctx.insert_mesh(&chunk.chunk_id, chunk.mesh.clone());
+                let mut ent = Entity::new(&chunk.chunk_id)
+                    .with_mesh(&chunk.chunk_id, &chunk.material_name)
+                    .with_tag("CityLayer")
+                    .with_tag("NoCollision");
+                if !chunk.cast_shadows {
+                    ent = ent.with_tag("NoShadow");
                 }
-                for (pi, (mat, mesh)) in mb.parts.iter().enumerate() {
-                    let mid = format!("Building_{}_p{}_{}", mb.building_id, pi, mat);
-                    ctx.insert_mesh(&mid, mesh.clone());
-                    let mut ent = Entity::new(&mid).with_mesh(&mid, mat);
-                    ent.transform.position = pos;
-                    ctx.world.write().spawn(ent);
-                }
-                for col in &mb.colliders {
-                    let eid = ctx.world.write().spawn(Entity::new(&format!("col_{}_{}", mb.building_id, col.label)));
-                    let he = Vec3::from_array(col.half_extents).max(Vec3::splat(0.05));
-                    physics.add_mesh_aabb_collider(
-                        eid,
-                        pos + Vec3::from_array(col.center),
-                        Quat::IDENTITY,
-                        Vec3::ONE,
-                        engine_core::mesh::Aabb { min: -he, max: he },
-                        BodyKind::Static,
-                    );
-                    spawned_cols += 1;
-                }
+                ctx.world.write().spawn(ent);
             }
+            for (bid, col) in &batched.colliders {
+                let eid = ctx
+                    .world
+                    .write()
+                    .spawn(Entity::new(&format!("col_{}_{}", bid, col.label)));
+                let he = Vec3::from_array(col.half_extents).max(Vec3::splat(0.05));
+                physics.add_mesh_aabb_collider(
+                    eid,
+                    Vec3::from_array(col.center),
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                    engine_core::mesh::Aabb { min: -he, max: he },
+                    BodyKind::Static,
+                );
+                spawned_cols += 1;
+            }
+            building_picking_index = batched.picking_index;
             // Note: Streets/sidewalks at Piazza Noce are already rendered cleanly at y=0.0 by CityHydration;
             // M67-A roads provide editable spline metadata & traffic graph without floating overlaps.
             ctx.logger.info(
                 "M67AProductionWorld",
                 format!(
-                    "Materialized {} around Piazza Noce [0,0] (r=320m): {}/{} buildings, {}/{} roads, {} components, {} tris, {} colliders, floating={}",
+                    "Materialized {} [{} / {}] around Piazza Noce [0,0] (r={:.0}m): {}/{} buildings ({} GPU batches, LOD={:?}), {} components, {} tris, {} colliders, floating={}",
                     m66_doc.world_name,
-                    mat_dist.buildings.len(),
+                    urban_policy.tier.label(),
+                    urban_policy.tier.target_hardware_hint(),
+                    urban_policy.stream_radius_m,
+                    batched.building_count,
                     active_b,
-                    mat_dist.roads.len(),
-                    m66_doc.roads.len(),
-                    mat_dist.total_components,
-                    mat_dist.total_triangles,
+                    batched.chunks.len(),
+                    batched.lod_counts,
+                    batched.total_components,
+                    batched.total_triangles,
                     spawned_cols,
                     align.floating_buildings
                 ),
@@ -1657,6 +1916,7 @@ impl StandaloneGame {
         }
         let action_rpg = None;
         let show_menu_initially = std::env::var_os("RDE_SKIP_MAIN_MENU").is_none()
+            && benchmark.is_none()
             && (std::env::var_os("RDE_RUNTIME_CAPTURE").is_none()
                 || std::env::var_os("RDE_FORCE_MAIN_MENU").is_some());
         let mut m50_ui_backend =
@@ -1738,8 +1998,11 @@ impl StandaloneGame {
         let game = Self {
             action_sounds,
             city,
+            urban_policy,
+            building_picking_index,
             hydrated_city_metrics,
             protagonist_contracts,
+            benchmark,
             window: None,
             renderer: None,
             egui_ctx: egui::Context::default(),
@@ -1893,6 +2156,9 @@ impl ApplicationHandler for StandaloneGame {
                 } else {
                     self.ctx.logger.warn("Lighting", format!("Unknown preset {requested}"));
                 }
+            }
+            if self.urban_policy.render_scale < 0.999 {
+                renderer.settings.render_scale = self.urban_policy.render_scale;
             }
             if let Ok(vm) = std::env::var("RDE_CAPTURE_VIEW_MODE") {
                 use engine_render::view_mode::ViewportMode;
@@ -2638,6 +2904,65 @@ impl ApplicationHandler for StandaloneGame {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Mandato 67-I: Deterministic benchmark scenario driver (moves real Lorenzo + follow camera)
+                if let Some(ref bench) = self.benchmark {
+                    let t = bench
+                        .started_at
+                        .map_or(0.0_f32, |s| s.elapsed().as_secs_f32());
+                    match bench.scenario.as_str() {
+                        "urban_walk_run" => {
+                            // Deterministic walk/sprint loop along Piazza Noce & Via Lancia di Brolo
+                            let phase = (t % 20.0) / 20.0;
+                            let target_yaw = if phase < 0.5 { 0.35 } else { 0.35 + std::f32::consts::PI };
+                            self.player_ctrl.cam_yaw = target_yaw;
+                            self.player_ctrl.yaw = target_yaw;
+                            self.keys.insert(KeyCode::KeyW);
+                            if (t as u64 / 5) % 2 == 1 {
+                                self.keys.insert(KeyCode::ShiftLeft);
+                            } else {
+                                self.keys.remove(&KeyCode::ShiftLeft);
+                            }
+                        }
+                        "tile_crossing" => {
+                            // Continuous brisk traversal across Palermo tiles triggering async streaming
+                            let waypoints = [
+                                Vec3::new(0.0, 0.0, 0.0),
+                                Vec3::new(260.0, 0.0, 40.0),
+                                Vec3::new(280.0, 0.0, 280.0),
+                                Vec3::new(-40.0, 0.0, 260.0),
+                            ];
+                            let seg_dur = 15.0_f32;
+                            let idx = ((t / seg_dur) as usize) % waypoints.len();
+                            let next = (idx + 1) % waypoints.len();
+                            let frac = (t % seg_dur) / seg_dur;
+                            let desired = waypoints[idx].lerp(waypoints[next], frac);
+                            let dir = desired - self.player_ctrl.position;
+                            let yaw = dir.x.atan2(dir.z);
+                            self.player_ctrl.position.x = desired.x;
+                            self.player_ctrl.position.z = desired.z;
+                            self.player_ctrl.yaw = yaw;
+                            self.player_ctrl.cam_yaw = yaw;
+                            self.keys.insert(KeyCode::KeyW);
+                            self.keys.insert(KeyCode::ShiftLeft);
+                        }
+                        "dense_npc" => {
+                            // Dense Piazza Noce hub with all 20 active skeletal NPCs & smooth orbit
+                            self.keys.remove(&KeyCode::KeyW);
+                            self.keys.remove(&KeyCode::ShiftLeft);
+                            self.player_ctrl.cam_yaw = t * 0.35;
+                        }
+                        "interior" => {
+                            // Accessible building threshold sweep
+                            self.keys.remove(&KeyCode::KeyW);
+                            self.keys.remove(&KeyCode::ShiftLeft);
+                            self.player_ctrl.position.x = 24.0 + (t * 0.25).sin() * 2.5;
+                            self.player_ctrl.position.z = 18.0;
+                            self.player_ctrl.cam_yaw = 1.2 + (t * 0.4).sin() * 0.8;
+                        }
+                        _ => {}
                     }
                 }
 
@@ -5070,6 +5395,116 @@ impl ApplicationHandler for StandaloneGame {
                 let sleep_ms = engine_core::perf_budget::pace_frame_limiter(now, effective_cap);
                 self.ctx.profiler.set_frame_limiter_sleep_ms(sleep_ms);
                 self.ctx.profiler.end_frame();
+                if let Some(bench) = self.benchmark.as_mut() {
+                    if city_has_collision {
+                        bench.frames_seen += 1;
+                    }
+                    if city_has_collision && bench.frames_seen > bench.warmup_frames {
+                        let started = *bench.started_at.get_or_insert_with(Instant::now);
+                        if let Some(m) = self.ctx.profiler.latest() {
+                            let tot = m.total_frame_ms as f32;
+                            bench.total_ms.push(tot);
+                            bench.cpu_active_ms.push(m.cpu_active_ms as f32);
+                            bench.gpu_ms.push(m.gpu_frame_ms as f32);
+                            bench.present_wait_ms.push(m.present_wait_ms as f32);
+                            bench.fence_wait_ms.push(m.fence_wait_ms as f32);
+                            bench.acquire_wait_ms.push(m.acquire_wait_ms as f32);
+                            bench.upload_wait_ms.push(m.upload_wait_ms as f32);
+                            bench.draw_calls_sum += u64::from(m.draw_calls);
+                            bench.shadow_draw_calls_sum += u64::from(m.shadow_draw_calls);
+                            bench.triangles_sum += u128::from(m.triangles);
+                            bench.shadow_triangles_sum += u128::from(m.shadow_triangles);
+                            bench.culled_sum += u64::from(m.culled_entities);
+                            if tot > 33.33 {
+                                bench.stutters_gt_33ms += 1;
+                            }
+                            if tot > 50.0 {
+                                bench.stutters_gt_50ms += 1;
+                            }
+                            if let Some(vram) = self
+                                .renderer
+                                .as_ref()
+                                .and_then(|r| r.device_local_usage_mib())
+                            {
+                                if vram > bench.peak_vram_mib {
+                                    bench.peak_vram_mib = vram;
+                                }
+                            }
+                        }
+                        let elapsed_s = started.elapsed().as_secs_f64();
+                        let tick_idx = (elapsed_s as u64) / 30;
+                        let finished = elapsed_s >= bench.duration_secs as f64;
+                        if finished || bench.last_tick_interval != Some(tick_idx) {
+                            let pacing =
+                                engine_core::perf_budget::analyze_frame_pacing(&bench.total_ms);
+                            let n = bench.total_ms.len().max(1) as f64;
+                            let vram_mib = self
+                                .renderer
+                                .as_ref()
+                                .and_then(|r| r.device_local_usage_mib())
+                                .unwrap_or(0.0);
+                            let tiles_active = self
+                                .city
+                                .as_ref()
+                                .map_or(0, |c| c.manager.active_tiles_loaded);
+                            let active_npcs = self
+                                .m50_session
+                                .as_ref()
+                                .map_or(self.zombies.len(), |s| s.skeletal_npcs.rigs.len());
+                            let gpu_name = self
+                                .renderer
+                                .as_ref()
+                                .map_or("unknown", |r| r.gpu_name.as_str());
+                            let tag = if finished { "BENCH_SUMMARY" } else { "BENCH_TICK" };
+                            println!(
+                                "{tag} {}",
+                                serde_json::json!({
+                                    "scenario": bench.scenario,
+                                    "quality": self.urban_policy.tier.label(),
+                                    "gpu": gpu_name,
+                                    "resolution": format!("{}x{}", self.config.window_width, self.config.window_height),
+                                    "elapsed_s": (elapsed_s * 100.0).round() / 100.0,
+                                    "frames": bench.total_ms.len(),
+                                    "avg_fps": if pacing.avg_ms > 0.0 { (1000.0 / pacing.avg_ms as f64 * 100.0).round() / 100.0 } else { 0.0 },
+                                    "avg_ms": (pacing.avg_ms as f64 * 100.0).round() / 100.0,
+                                    "p50_ms": (pacing.p50_ms as f64 * 100.0).round() / 100.0,
+                                    "p95_ms": (pacing.p95_ms as f64 * 100.0).round() / 100.0,
+                                    "p99_ms": (pacing.p99_ms as f64 * 100.0).round() / 100.0,
+                                    "one_percent_low_fps": (pacing.one_percent_low_fps as f64 * 100.0).round() / 100.0,
+                                    "point_one_percent_low_fps": (pacing.point_one_percent_low_fps as f64 * 100.0).round() / 100.0,
+                                    "avg_cpu_active_ms": (RuntimeBenchmark::avg(&bench.cpu_active_ms) * 100.0).round() / 100.0,
+                                    "avg_gpu_ms": (RuntimeBenchmark::avg(&bench.gpu_ms) * 100.0).round() / 100.0,
+                                    "avg_present_wait_ms": (RuntimeBenchmark::avg(&bench.present_wait_ms) * 100.0).round() / 100.0,
+                                    "avg_fence_wait_ms": (RuntimeBenchmark::avg(&bench.fence_wait_ms) * 100.0).round() / 100.0,
+                                    "avg_acquire_wait_ms": (RuntimeBenchmark::avg(&bench.acquire_wait_ms) * 100.0).round() / 100.0,
+                                    "avg_upload_wait_ms": (RuntimeBenchmark::avg(&bench.upload_wait_ms) * 100.0).round() / 100.0,
+                                    "readback_encode_ms": 0.0,
+                                    "avg_draw_calls": (bench.draw_calls_sum as f64 / n).round() as u64,
+                                    "avg_shadow_draw_calls": (bench.shadow_draw_calls_sum as f64 / n).round() as u64,
+                                    "avg_triangles": (bench.triangles_sum as f64 / n).round() as u64,
+                                    "avg_shadow_triangles": (bench.shadow_triangles_sum as f64 / n).round() as u64,
+                                    "avg_culled_entities": (bench.culled_sum as f64 / n).round() as u64,
+                                    "stutters_gt_33ms": bench.stutters_gt_33ms,
+                                    "stutters_gt_50ms": bench.stutters_gt_50ms,
+                                    "vram_device_local_mib": (vram_mib * 10.0).round() / 10.0,
+                                    "peak_vram_mib": (bench.peak_vram_mib * 10.0).round() / 10.0,
+                                    "visible_tiles": tiles_active,
+                                    "active_npcs": active_npcs,
+                                    "streaming_refreshes": bench.streaming_refreshes,
+                                    "avg_streaming_install_ms": if bench.streaming_refreshes > 0 {
+                                        (bench.streaming_install_ms_sum / bench.streaming_refreshes as f64 * 100.0).round() / 100.0
+                                    } else { 0.0 },
+                                    "max_streaming_install_ms": (bench.streaming_install_ms_max * 100.0).round() / 100.0,
+                                })
+                            );
+                            let _ = std::io::Write::flush(&mut std::io::stdout());
+                            bench.last_tick_interval = Some(tick_idx);
+                        }
+                        if finished {
+                            event_loop.exit();
+                        }
+                    }
+                }
                 if let Some(w) = self.window.as_ref() {
                     w.request_redraw();
                 }

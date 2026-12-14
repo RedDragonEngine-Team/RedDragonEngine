@@ -117,10 +117,13 @@ impl VulkanRenderer {
     pub fn invalidate_mesh(&mut self, name: &str) {
         self.shadow_cache.invalidate_all();
         self.scene_cache.batches_dirty = true;
+        self.scene_cache.cached_batches.clear();
+        self.scene_cache.cached_mesh_bounds.remove(name);
         self.scene_cache.synced_mesh_version = 0;
         self.pending_skin_meshes.remove(name);
         if let Some(m) = self.mesh_cache.remove(name) {
-            let retire = self.frame_counter.wrapping_add(1);
+            let safe_delay = (self.active_frames_in_flight as u64).max(3) + 4;
+            let retire = self.frame_counter.wrapping_add(safe_delay);
             self.mem_mgr.defer_free_buffer(retire, m.vb);
             self.mem_mgr.defer_free_buffer(retire, m.ib);
             if let Some(skin) = m.skin {

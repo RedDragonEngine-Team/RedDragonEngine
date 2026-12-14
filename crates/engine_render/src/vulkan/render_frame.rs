@@ -592,6 +592,7 @@ impl VulkanRenderer {
                             let world_radius = (bounds.1 * scale_max).max(1.5);
                             let d_slot = self.scene_cache.cached_draw_items.len();
                             self.scene_cache.entity_to_draw_slot.insert(ent.id, d_slot);
+                            let cast_shadows = !ent.tags.iter().any(|t| t == "NoShadow");
                             self.scene_cache.cached_draw_items.push(
                                 super::scene_cache::PersistentDrawItem {
                                     entity_id: ent.id,
@@ -605,6 +606,7 @@ impl VulkanRenderer {
                                     world_center,
                                     world_radius,
                                     translucent,
+                                    cast_shadows,
                                 },
                             );
                         }
@@ -2579,6 +2581,9 @@ impl VulkanRenderer {
                     let shadow_planes = extract_frustum_planes(*tile_vp);
                     let mut last_shadow_vb: Option<vk::Buffer> = None;
                     for item in &self.scene_cache.cached_draw_items {
+                        if !item.cast_shadows {
+                            continue;
+                        }
                         let masked = item.alpha_params[1] > 0.5;
                         if (item.emissive_flags[3] >= 4.5 && item.emissive_flags[3] <= 6.5)
                             || (!masked && item.color[3] < 0.05)

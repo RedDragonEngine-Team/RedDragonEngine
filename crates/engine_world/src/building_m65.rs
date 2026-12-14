@@ -30,13 +30,228 @@ pub enum RenderStyleProfile {
     Cinematic,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum UrbanLodLevel {
     Lod0Hero,
     Lod1Near,
     Lod2Medium,
     Lod3FarHlod,
     Lod4DistantSkyline,
+}
+
+impl UrbanLodLevel {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Lod0Hero => "LOD0_Hero",
+            Self::Lod1Near => "LOD1_Near",
+            Self::Lod2Medium => "LOD2_Medium",
+            Self::Lod3FarHlod => "LOD3_Far",
+            Self::Lod4DistantSkyline => "LOD4_Skyline",
+        }
+    }
+}
+
+/// Mandato 67-I: Scalable urban quality tier (Iris Xe / RTX 3060 / RTX 5060 Ti).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UrbanQualityTier {
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+impl UrbanQualityTier {
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "low" | "iris_xe" => Some(Self::Low),
+            "medium" | "med" | "rtx3060" => Some(Self::Medium),
+            "high" | "rtx5060ti" => Some(Self::High),
+            "ultra" => Some(Self::Ultra),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+            Self::Ultra => "Ultra",
+        }
+    }
+
+    pub fn target_hardware_hint(self) -> &'static str {
+        match self {
+            Self::Low => "Intel Iris Xe / Integrated",
+            Self::Medium => "RTX 3060 / Mid-Range",
+            Self::High => "RTX 5060 Ti 1080p/1440p High",
+            Self::Ultra => "RTX 5060 Ti Ultra",
+        }
+    }
+
+    pub fn policy(self) -> UrbanLodPolicy {
+        match self {
+            Self::Low => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 38.0,
+                lod1_near_m: 90.0,
+                lod2_medium_m: 175.0,
+                lod3_far_m: 300.0,
+                hysteresis_m: 12.0,
+                max_materialized_buildings: 90,
+                max_roads: 40,
+                stream_radius_m: 220.0,
+                max_async_stream_jobs: 2,
+                main_thread_install_budget_ms: 3.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 0.75,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::Medium => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 55.0,
+                lod1_near_m: 130.0,
+                lod2_medium_m: 240.0,
+                lod3_far_m: 420.0,
+                hysteresis_m: 14.0,
+                max_materialized_buildings: 135,
+                max_roads: 55,
+                stream_radius_m: 280.0,
+                max_async_stream_jobs: 4,
+                main_thread_install_budget_ms: 4.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 0.90,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::High => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 68.0,
+                lod1_near_m: 155.0,
+                lod2_medium_m: 290.0,
+                lod3_far_m: 500.0,
+                hysteresis_m: 16.0,
+                max_materialized_buildings: 180,
+                max_roads: 65,
+                stream_radius_m: 320.0,
+                max_async_stream_jobs: 4,
+                main_thread_install_budget_ms: 4.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod1Near,
+                render_scale: 1.0,
+                animation_lod_strides: [1, 2, 4, 8],
+            },
+            Self::Ultra => UrbanLodPolicy {
+                tier: self,
+                lod0_hero_m: 95.0,
+                lod1_near_m: 210.0,
+                lod2_medium_m: 380.0,
+                lod3_far_m: 650.0,
+                hysteresis_m: 18.0,
+                max_materialized_buildings: 260,
+                max_roads: 85,
+                stream_radius_m: 400.0,
+                max_async_stream_jobs: 6,
+                main_thread_install_budget_ms: 5.0,
+                shadow_cast_max_lod: UrbanLodLevel::Lod2Medium,
+                render_scale: 1.0,
+                animation_lod_strides: [1, 2, 4, 6],
+            },
+        }
+    }
+}
+
+/// Configurable LOD0–LOD4 distance policy with band hysteresis to eliminate popping/flickering.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct UrbanLodPolicy {
+    pub tier: UrbanQualityTier,
+    pub lod0_hero_m: f32,
+    pub lod1_near_m: f32,
+    pub lod2_medium_m: f32,
+    pub lod3_far_m: f32,
+    pub hysteresis_m: f32,
+    pub max_materialized_buildings: usize,
+    pub max_roads: usize,
+    pub stream_radius_m: f32,
+    pub max_async_stream_jobs: usize,
+    pub main_thread_install_budget_ms: f64,
+    pub shadow_cast_max_lod: UrbanLodLevel,
+    pub render_scale: f32,
+    pub animation_lod_strides: [u32; 4],
+}
+
+impl Default for UrbanLodPolicy {
+    fn default() -> Self {
+        UrbanQualityTier::High.policy()
+    }
+}
+
+impl UrbanLodPolicy {
+    /// Selects `UrbanLodLevel` with symmetric band hysteresis (`±hysteresis_m * 0.5`) so
+    /// walking back and forth across a threshold never causes LOD thrashing or popping.
+    pub fn select_lod(&self, dist_m: f32, prev: Option<UrbanLodLevel>) -> UrbanLodLevel {
+        let half_h = (self.hysteresis_m * 0.5).max(0.0);
+        let raw = if dist_m <= self.lod0_hero_m {
+            UrbanLodLevel::Lod0Hero
+        } else if dist_m <= self.lod1_near_m {
+            UrbanLodLevel::Lod1Near
+        } else if dist_m <= self.lod2_medium_m {
+            UrbanLodLevel::Lod2Medium
+        } else if dist_m <= self.lod3_far_m {
+            UrbanLodLevel::Lod3FarHlod
+        } else {
+            UrbanLodLevel::Lod4DistantSkyline
+        };
+        let Some(p) = prev else {
+            return raw;
+        };
+        if p == raw {
+            return p;
+        }
+        match p {
+            UrbanLodLevel::Lod0Hero => {
+                if dist_m <= self.lod0_hero_m + half_h {
+                    UrbanLodLevel::Lod0Hero
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod1Near => {
+                if raw == UrbanLodLevel::Lod0Hero && dist_m > self.lod0_hero_m - half_h {
+                    UrbanLodLevel::Lod1Near
+                } else if raw > UrbanLodLevel::Lod1Near && dist_m <= self.lod1_near_m + half_h {
+                    UrbanLodLevel::Lod1Near
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod2Medium => {
+                if raw < UrbanLodLevel::Lod2Medium && dist_m > self.lod1_near_m - half_h {
+                    UrbanLodLevel::Lod2Medium
+                } else if raw > UrbanLodLevel::Lod2Medium && dist_m <= self.lod2_medium_m + half_h {
+                    UrbanLodLevel::Lod2Medium
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod3FarHlod => {
+                if raw < UrbanLodLevel::Lod3FarHlod && dist_m > self.lod2_medium_m - half_h {
+                    UrbanLodLevel::Lod3FarHlod
+                } else if raw == UrbanLodLevel::Lod4DistantSkyline
+                    && dist_m <= self.lod3_far_m + half_h
+                {
+                    UrbanLodLevel::Lod3FarHlod
+                } else {
+                    raw
+                }
+            }
+            UrbanLodLevel::Lod4DistantSkyline => {
+                if dist_m > self.lod3_far_m - half_h {
+                    UrbanLodLevel::Lod4DistantSkyline
+                } else {
+                    raw
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -863,7 +1078,9 @@ impl BuildingM65 {
             by_mat.entry(mat.to_string()).or_default().push((mesh, xf));
         };
 
-        // Fast-path for distant Urban LOD 3 / 4 (HLOD & Skyline silhouette — §20)
+        // Fast-path for distant Urban LOD 3 / 4 (HLOD & Skyline silhouette — M67-I §3):
+        // Preserves polygonal footprint silhouette, main facade & roof materials, stable IDs,
+        // and base physical collider (decoupled from visual LOD).
         if matches!(self.lod_level, UrbanLodLevel::Lod3FarHlod | UrbanLodLevel::Lod4DistantSkyline) {
             let total_h = self.total_height();
             let hull = extrude_polygon_with_holes(
@@ -874,13 +1091,43 @@ impl BuildingM65 {
                 0.25,
                 &self.wall_material,
             );
-            let tris = hull.indices.len() / 3;
-            let verts = hull.vertices.len();
+            let mut material_parts = vec![(self.wall_material.clone(), hull.clone())];
             glb_root.mesh_parts.push((self.wall_material.clone(), hull.clone()));
+            let mut tris = hull.indices.len() / 3;
+            let mut verts = hull.vertices.len();
+            if self.lod_level == UrbanLodLevel::Lod3FarHlod {
+                let mut roof_cap = extrude_polygon_with_holes(
+                    &format!("{}_lod3_roof", self.building_id),
+                    &self.footprint_local,
+                    &[],
+                    0.55,
+                    0.25,
+                    &self.roof_material,
+                );
+                for v in &mut roof_cap.vertices {
+                    v.position[1] += total_h;
+                }
+                tris += roof_cap.indices.len() / 3;
+                verts += roof_cap.vertices.len();
+                glb_root.mesh_parts.push((self.roof_material.clone(), roof_cap.clone()));
+                material_parts.push((self.roof_material.clone(), roof_cap));
+            }
+            let (fmin, fmax) = self.footprint_bounds();
+            colliders.push(ComponentColliderBox {
+                label: format!("{}_lod_hull_col", self.building_id),
+                center: [(fmin[0] + fmax[0]) * 0.5, total_h * 0.5, (fmin[1] + fmax[1]) * 0.5],
+                half_extents: [
+                    ((fmax[0] - fmin[0]) * 0.5).max(0.5),
+                    (total_h * 0.5).max(0.5),
+                    ((fmax[1] - fmin[1]) * 0.5).max(0.5),
+                ],
+                walkable: false,
+                blocking: true,
+            });
             return BuiltBuildingOutput {
                 building_id: self.building_id.clone(),
                 node_count: 1,
-                material_parts: vec![(self.wall_material.clone(), hull)],
+                material_parts,
                 glb_root,
                 colliders,
                 nav_waypoints,
@@ -960,8 +1207,8 @@ impl BuildingM65 {
                 }
                 "EntranceDoor" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     let pl = c.preset_id.to_lowercase();
@@ -1005,8 +1252,8 @@ impl BuildingM65 {
                 }
                 "Storefront" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     let mut spec = WindowSpec {
@@ -1039,8 +1286,8 @@ impl BuildingM65 {
                 }
                 "Window" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
@@ -1081,8 +1328,8 @@ impl BuildingM65 {
                 }
                 "Balcony" => {
                     let comp_lod = match self.lod_level {
-                        UrbanLodLevel::Lod0Hero | UrbanLodLevel::Lod1Near => ComponentLodDetail::High,
-                        UrbanLodLevel::Lod2Medium => ComponentLodDetail::Medium,
+                        UrbanLodLevel::Lod0Hero => ComponentLodDetail::High,
+                        UrbanLodLevel::Lod1Near => ComponentLodDetail::Medium,
                         _ => ComponentLodDetail::Low,
                     };
                     if detailed || matches!(self.lod_level, UrbanLodLevel::Lod2Medium) {
